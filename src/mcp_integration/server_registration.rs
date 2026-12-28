@@ -31,24 +31,20 @@ impl McpServer {
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     async fn register_agent_tools(&self) -> Result<(), Box<dyn std::error::Error>> {
+        use crate::agents::analyzer_actor::AnalyzerActor;
+        use crate::agents::transformer_actor::TransformerActor;
+        use crate::agents::validator_actor::ValidatorActor;
         use crate::mcp_integration::tools::*;
+        use actix::Actor;
+
+        let analyzer = AnalyzerActor::default().start();
+        let transformer = TransformerActor::default().start();
+        let validator = ValidatorActor::default().start();
 
         let mut tools = self.context.tools.write();
-
-        // Register analyze tool
-        tools.register(Arc::new(AnalyzeTool::new(
-            self.context.agent_registry.clone(),
-        )));
-
-        // Register transform tool
-        tools.register(Arc::new(TransformTool::new(
-            self.context.agent_registry.clone(),
-        )));
-
-        // Register validate tool
-        tools.register(Arc::new(ValidateTool::new(
-            self.context.agent_registry.clone(),
-        )));
+        tools.register(Arc::new(AnalyzeTool::new(analyzer.clone())));
+        tools.register(Arc::new(TransformTool::new(transformer)));
+        tools.register(Arc::new(ValidateTool::new(analyzer, validator)));
 
         // Register orchestrate tool
         tools.register(Arc::new(OrchestrateTool::new(

@@ -7,9 +7,7 @@
 use anyhow::Result;
 use std::path::Path;
 
-use crate::cli::language_analyzer::{analyze_with_heuristics, Language};
 use crate::models::error::TemplateError;
-use crate::services::complexity::FileComplexityMetrics;
 use crate::services::context::FileContext;
 use crate::services::file_classifier::FileClassifier;
 
@@ -28,32 +26,6 @@ use swc_common::{FileName, SourceMap};
 use swc_ecma_ast::Module;
 #[cfg(feature = "typescript-ast-swc")]
 use swc_ecma_parser::{lexer::Lexer, Parser, StringInput, Syntax, TsSyntax};
-
-/// Analyze a TypeScript file and return complexity metrics (compatibility function)
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn analyze_typescript_file_with_complexity(
-    path: &Path,
-) -> Result<FileComplexityMetrics, TemplateError> {
-    analyze_typescript_file_with_complexity_and_classifier(path, None).await
-}
-
-/// Analyze a TypeScript file with optional classifier (compatibility function)
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn analyze_typescript_file_with_complexity_and_classifier(
-    path: &Path,
-    _classifier: Option<&FileClassifier>,
-) -> Result<FileComplexityMetrics, TemplateError> {
-    measure(path, Language::TypeScript).await
-}
-
-/// The counter behind `pmat analyze complexity`.
-async fn measure(path: &Path, language: Language) -> Result<FileComplexityMetrics, TemplateError> {
-    let content = tokio::fs::read_to_string(path)
-        .await
-        .map_err(TemplateError::Io)?;
-    analyze_with_heuristics(path, &content, language)
-        .map_err(|e| TemplateError::InvalidUtf8(e.to_string()))
-}
 
 /// Analyze a TypeScript file and return context (compatibility function)
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
@@ -118,23 +90,6 @@ pub async fn analyze_typescript_file_with_classifier(
         items,
         complexity_metrics: None,
     })
-}
-
-/// Analyze a JavaScript file and return complexity metrics (compatibility function)
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn analyze_javascript_file_with_complexity(
-    path: &Path,
-) -> Result<FileComplexityMetrics, TemplateError> {
-    analyze_javascript_file_with_complexity_and_classifier(path, None).await
-}
-
-/// Analyze a JavaScript file with optional classifier (compatibility function)
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn analyze_javascript_file_with_complexity_and_classifier(
-    path: &Path,
-    _classifier: Option<&FileClassifier>,
-) -> Result<FileComplexityMetrics, TemplateError> {
-    measure(path, Language::JavaScript).await
 }
 
 /// Analyze a JavaScript file and return context (compatibility function)

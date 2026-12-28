@@ -150,19 +150,6 @@ mod coverage_tests {
     }
 
     #[test]
-    fn test_add_data_point() {
-        let release = default_metrics();
-        let stable = default_metrics();
-        let mut baseline = QualityBaseline::new(release, stable);
-
-        baseline.add_data_point(default_metrics());
-        assert_eq!(baseline.rolling_window.data_points.len(), 1);
-
-        baseline.add_data_point(default_metrics());
-        assert_eq!(baseline.rolling_window.data_points.len(), 2);
-    }
-
-    #[test]
     fn test_health_score_degradation() {
         let release = custom_metrics(10, 15, 20);
         let stable = custom_metrics(10, 15, 20);

@@ -46,92 +46,10 @@ impl CacheOrchestrator {
         }
     }
 
-    /// Register a cache strategy
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn register_strategy(&self, strategy: Box<dyn CacheStrategy + Send + Sync>) -> Result<()> {
-        let strategy_id = strategy.strategy_id().to_string();
-        self.strategies
-            .write()
-            .insert(strategy_id.clone(), strategy);
-        info!("Registered cache strategy: {}", strategy_id);
-        Ok(())
-    }
-
-    /// Analyze workload and recommend optimal strategy
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn recommend_strategy(&self) -> Result<StrategyRecommendation> {
-        let workload = self.workload_profile.read().clone();
-        let recommendation = self.analyze_workload_and_recommend(&workload).await?;
-
-        self.counters
-            .recommendations_generated
-            .fetch_add(1, Ordering::Relaxed);
-
-        info!(
-            "Generated strategy recommendation: {:?}",
-            recommendation.eviction_policy
-        );
-        Ok(recommendation)
-    }
-
-    /// Update workload profile based on current metrics
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn update_workload_profile(&self, new_profile: WorkloadProfile) -> Result<()> {
-        {
-            let mut current_profile = self.workload_profile.write();
-            *current_profile = new_profile;
-        } // Drop lock before await
-
-        // If auto-switching is enabled, evaluate if we need a new strategy
-        if self.config.auto_strategy_switching {
-            self.evaluate_and_switch_if_needed().await?;
-        }
-
-        Ok(())
-    }
-
     /// Get current performance metrics
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn get_performance_metrics(&self) -> PerformanceMetrics {
         self.metrics.read().clone()
-    }
-
-    /// Run continuous optimization
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn run_optimization_loop(&self) -> Result<()> {
-        let mut interval = tokio::time::interval(self.config.evaluation_interval);
-
-        loop {
-            interval.tick().await;
-
-            if let Err(e) = self.perform_optimization_cycle().await {
-                warn!("Optimization cycle failed: {}", e);
-            }
-        }
-    }
-
-    /// Force strategy evaluation and potential switch
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn evaluate_and_switch_if_needed(&self) -> Result<()> {
-        let recommendation = self.recommend_strategy().await?;
-        let _current_metrics = self.get_performance_metrics();
-
-        // Check if switching would provide significant improvement
-        if recommendation.expected_improvement > self.config.min_improvement_threshold
-            && recommendation.confidence > 0.7
-        {
-            info!(
-                "Switching cache strategy due to expected {:.2}% improvement",
-                recommendation.expected_improvement * 100.0
-            );
-
-            self.switch_to_recommended_strategy(recommendation).await?;
-            self.counters
-                .strategy_switches
-                .fetch_add(1, Ordering::Relaxed);
-        }
-
-        Ok(())
     }
 
     /// Get orchestrator statistics

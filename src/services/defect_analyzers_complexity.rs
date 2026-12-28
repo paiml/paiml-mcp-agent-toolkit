@@ -45,13 +45,6 @@ impl DefectAnalyzer for ComplexityDefectAnalyzer {
         Ok(defects)
     }
 
-    fn category(&self) -> DefectCategory {
-        DefectCategory::Complexity
-    }
-
-    fn supports_incremental(&self) -> bool {
-        true
-    }
 }
 
 impl ComplexityDefectAnalyzer {

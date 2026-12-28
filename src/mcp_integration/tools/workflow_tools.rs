@@ -22,15 +22,6 @@ impl OrchestrateTool {
         ));
         Self { registry, executor }
     }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// New with executor.
-    pub fn new_with_executor(
-        registry: Arc<AgentRegistry>,
-        executor: Arc<dyn crate::workflow::WorkflowExecutor>,
-    ) -> Self {
-        Self { registry, executor }
-    }
 }
 
 #[async_trait]
@@ -144,111 +135,6 @@ impl McpTool for OrchestrateTool {
                 context.execution_id,
                 serde_json::to_string_pretty(&result).unwrap_or_else(|_| "{}".to_string())
             )
-        }))
-    }
-}
-
-// Quality gate tool
-/// Quality gate tool.
-pub struct QualityGateTool {
-    pub(super) _registry: Arc<AgentRegistry>,
-}
-
-impl QualityGateTool {
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Create a new instance.
-    pub fn new(registry: Arc<AgentRegistry>) -> Self {
-        Self {
-            _registry: registry,
-        }
-    }
-}
-
-#[async_trait]
-impl McpTool for QualityGateTool {
-    fn metadata(&self) -> ToolMetadata {
-        ToolMetadata {
-            name: "quality_gate".to_string(),
-            description: "Run quality gate checks with zero tolerance".to_string(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "code": {
-                        "type": "string",
-                        "description": "Source code to check"
-                    },
-                    "language": {
-                        "type": "string",
-                        "description": "Programming language"
-                    },
-                    "gates": {
-                        "type": "array",
-                        "items": {
-                            "type": "string",
-                            "enum": ["complexity", "satd", "efficiency", "entropy"]
-                        },
-                        "description": "Quality gates to run"
-                    }
-                },
-                "required": ["code", "language"]
-            }),
-        }
-    }
-
-    async fn execute(&self, params: Value) -> Result<Value, McpError> {
-        let code = params["code"].as_str().ok_or_else(|| McpError {
-            code: error_codes::INVALID_PARAMS,
-            message: "Missing code parameter".to_string(),
-            data: None,
-        })?;
-
-        let language = params["language"].as_str().ok_or_else(|| McpError {
-            code: error_codes::INVALID_PARAMS,
-            message: "Missing language parameter".to_string(),
-            data: None,
-        })?;
-
-        let gates = params["gates"]
-            .as_array()
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|v| v.as_str().map(String::from))
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_else(|| vec!["complexity".to_string(), "satd".to_string()]);
-
-        // Run quality gates through supervisor
-        use crate::quality::complexity::ComplexityAnalyzer;
-        use crate::quality::satd::SatdDetector;
-
-        let mut results = json!({});
-
-        for gate in gates {
-            match gate.as_str() {
-                "complexity" => {
-                    // Note: ComplexityAnalyzer currently only supports Rust (uses syn::parse_file)
-                    // For non-Rust languages, this will fail gracefully and return default metrics
-                    let analyzer = ComplexityAnalyzer::new();
-                    let complexity = if language.to_lowercase() == "rust" {
-                        analyzer.analyze_string(code).unwrap_or_default()
-                    } else {
-                        // Return default/zero metrics for unsupported languages
-                        Default::default()
-                    };
-                    results["complexity"] = json!(complexity);
-                }
-                "satd" => {
-                    let detector = SatdDetector::new();
-                    let satd = detector.detect(code);
-                    results["satd"] = json!(satd);
-                }
-                _ => {}
-            }
-        }
-
-        Ok(json!({
-            "type": "text",
-            "text": serde_json::to_string_pretty(&results).expect("internal error")
         }))
     }
 }

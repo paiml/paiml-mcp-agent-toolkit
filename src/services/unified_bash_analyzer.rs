@@ -12,7 +12,7 @@
 //! Expected gain: 40-50% reduction in parse time
 
 use anyhow::Result;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 #[cfg(test)]
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -64,12 +64,6 @@ impl UnifiedBashAnalyzer {
             #[cfg(test)]
             parse_count: AtomicUsize::new(0),
         }
-    }
-
-    /// Get the file path being analyzed
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn file_path(&self) -> &Path {
-        &self.file_path
     }
 
     /// Analyze file with single parse
@@ -287,13 +281,6 @@ impl UnifiedBashAnalyzer {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_analyzer_creation() {
-        let path = PathBuf::from("test.sh");
-        let analyzer = UnifiedBashAnalyzer::new(path.clone());
-        assert_eq!(analyzer.file_path(), path.as_path());
-    }
 
     #[tokio::test]
     async fn test_parse_count_increments() {

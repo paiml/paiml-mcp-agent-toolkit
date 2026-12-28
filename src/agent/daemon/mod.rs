@@ -12,9 +12,7 @@ mod types;
 // Re-export all public types for backward compatibility
 pub use lifecycle::AgentDaemon;
 pub use manager::DaemonManager;
-pub use types::{
-    DaemonCommand, DaemonConfig, DaemonSettings, DaemonState, DaemonStatus, QualityGateResult,
-};
+pub use types::{DaemonConfig, DaemonSettings, DaemonState, DaemonStatus, QualityGateResult};
 
 #[cfg(test)]
 mod tests;

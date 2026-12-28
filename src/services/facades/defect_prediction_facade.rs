@@ -1,4 +1,3 @@
-#![allow(unused)]
 //! Defect Prediction Analysis Facade
 //!
 //! Provides a simplified interface for defect prediction and risk analysis.
@@ -726,24 +725,6 @@ impl DefectPredictionFacade {
             metrics,
             embedded_decision: None,
         })
-    }
-
-    /// Quick analysis with defaults
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn quick_analysis(&self, project_path: PathBuf) -> Result<DefectPredictionResult> {
-        let request = DefectPredictionRequest {
-            project_path,
-            confidence_threshold: 0.5,
-            min_lines: 50,
-            include_low_confidence: false,
-            high_risk_only: false,
-            include_recommendations: true,
-            include: None,
-            exclude: Some(vec!["test".to_string(), "vendor".to_string()]),
-            top_files: 10,
-        };
-
-        self.analyze_project(request).await
     }
 }
 

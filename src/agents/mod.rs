@@ -5,55 +5,16 @@ pub mod messages;
 pub mod messaging;
 pub mod orchestrator_actor;
 pub mod registry;
-pub mod supervisor;
 pub mod transformer_actor;
 pub mod validator_actor;
 
 #[cfg(test)]
 mod registry_tests;
 
-use actix::prelude::*;
-use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 pub type AgentId = Uuid;
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-/// Agent capabilities.
-pub struct AgentCapabilities {
-    pub name: String,
-    pub version: String,
-    pub capabilities: Vec<String>,
-    pub max_concurrent_tasks: usize,
-}
-
-#[async_trait]
-/// Trait defining Pmat agent behavior.
-pub trait PmatAgent: Send + Sync + 'static {
-    type Config: Send + Sync;
-    type State: AgentState;
-    type Message: AgentMessage;
-
-    fn capabilities(&self) -> AgentCapabilities;
-    async fn initialize(config: Self::Config) -> Result<Self, AgentError>
-    where
-        Self: Sized;
-    async fn process(&mut self, msg: Self::Message) -> Result<AgentResponse, AgentError>;
-    async fn checkpoint(&self) -> Result<Self::State, AgentError>;
-}
-
-/// Trait defining Agent state behavior.
-pub trait AgentState: Send + Sync + Clone + Serialize + for<'de> Deserialize<'de> {
-    fn last_event_id(&self) -> u64;
-    fn events_since_snapshot(&self) -> usize;
-    fn time_since_snapshot(&self) -> std::time::Duration;
-}
-
-/// Trait defining Agent message behavior.
-pub trait AgentMessage: Send + Sync + Message<Result = Result<AgentResponse, AgentError>> {
-    fn priority(&self) -> Priority;
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 /// Agent response.
@@ -109,13 +70,8 @@ pub struct AgentSpec {
 
 // Removed AgentHandle for now - will implement properly with specific actor types
 
-// System initialization
-// Note: actix::System::new() returns SystemRunner, not System
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-/// Init agent system.
-pub fn init_agent_system() {
-    // actix::System::new() returns SystemRunner which auto-runs
-}
+#[cfg(test)]
+mod message_types_tests;
 
 #[cfg(test)]
 mod tests {

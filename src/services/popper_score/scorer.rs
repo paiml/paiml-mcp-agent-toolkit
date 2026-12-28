@@ -201,11 +201,6 @@ pub trait PopperScorer: Send + Sync {
     /// Maximum possible points for this category
     fn max_points(&self) -> f64;
 
-    /// Whether this category is the gateway (Category A)
-    fn is_gateway(&self) -> bool {
-        self.category_id() == 'A'
-    }
-
     /// Analyze a project and return the score for this category
     ///
     /// # Arguments
@@ -243,23 +238,6 @@ mod tests {
         fn score(&self, _project_path: &Path) -> PopperScorerResult<PopperCategoryScore> {
             Ok(PopperCategoryScore::new(&self.name, 10.0, self.max))
         }
-    }
-
-    #[test]
-    fn test_gateway_detection() {
-        let gateway = MockScorer {
-            name: "Falsifiability".to_string(),
-            category: 'A',
-            max: 25.0,
-        };
-        assert!(gateway.is_gateway());
-
-        let non_gateway = MockScorer {
-            name: "Reproducibility".to_string(),
-            category: 'B',
-            max: 25.0,
-        };
-        assert!(!non_gateway.is_gateway());
     }
 
     #[test]

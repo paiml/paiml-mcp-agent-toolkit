@@ -11,12 +11,6 @@ impl DefectReportService {
         }
     }
 
-    /// Generate a comprehensive defect report
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn generate_report(&self, project_path: &Path) -> Result<DefectReport> {
-        self.generate_report_of(project_path, &[], 50).await
-    }
-
     /// Generate a report of some analyses (none named: all of them), without the findings whose
     /// confidence, from 0 to 100, is under `min_confidence`. Only performance findings have one.
     pub async fn generate_report_of(

@@ -60,13 +60,6 @@ impl RsFinding {
         }
     }
 
-    /// `RULE<TAB>file:line<TAB>message`, the script's output format.
-    pub(crate) fn tsv(&self) -> String {
-        format!(
-            "{}\t{}:{}\t{}",
-            self.rule, self.file, self.line, self.message
-        )
-    }
 }
 
 fn rs_re(pattern: &str) -> regex::Regex {
@@ -549,3 +542,16 @@ pub(crate) fn check_runner_smells(project_path: &Path) -> Vec<ComplianceCheck> {
         })
         .collect()
 }
+
+
+#[cfg(test)]
+impl RsFinding {
+    /// `RULE<TAB>file:line<TAB>message`, the script's output format.
+    pub(crate) fn tsv(&self) -> String {
+        format!(
+            "{}\t{}:{}\t{}",
+            self.rule, self.file, self.line, self.message
+        )
+    }
+}
+

@@ -8,8 +8,7 @@
 
 use anyhow::Result;
 use std::path::Path;
-use syn::{visit::Visit, Attribute, Expr, Item, ItemFn, Stmt};
-use walkdir::WalkDir;
+use syn::{visit::Visit, Attribute, Expr, Item, Stmt};
 
 use crate::services::source_line_index::{FunctionSpans, LineSpan};
 
@@ -34,22 +33,6 @@ impl AccurateComplexityAnalyzer {
             exclude_tests: false,
             respect_annotations: false,
         }
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Exclude tests.
-    pub fn exclude_tests(mut self, exclude: bool) -> Self {
-        self.exclude_tests = exclude;
-        self
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Respect annotations.
-    pub fn respect_annotations(mut self, respect: bool) -> Self {
-        self.respect_annotations = respect;
-        self
     }
 }
 
@@ -104,13 +87,6 @@ pub fn measure_block(function_name: &str, block: &syn::Block) -> BlockComplexity
         cognitive: visitor.cognitive,
         max_nesting: visitor.max_nesting,
     }
-}
-
-/// Result of analyzing a project
-#[derive(Debug, Clone)]
-pub struct ProjectComplexityResult {
-    pub files_analyzed: usize,
-    pub file_metrics: Vec<FileComplexityResult>,
 }
 
 /// One function definition found in a Rust file, with the body to measure.
@@ -195,3 +171,6 @@ pub fn spans_of(functions: &[DiscoveredFn<'_>], content: &str) -> Vec<LineSpan> 
 include!("accurate_complexity_analyzer_core.rs");
 include!("accurate_complexity_analyzer_visitor.rs");
 include!("accurate_complexity_analyzer_tests.rs");
+
+#[cfg(test)]
+use syn::ItemFn;

@@ -116,17 +116,6 @@ mod coverage_tests {
         assert!(debug_str.contains("file.txt"));
     }
 
-    /// Test TemplateResponse Debug implementation
-    #[test]
-    fn test_template_response_debug() {
-        let response = TemplateResponse {
-            content: "response content".to_string(),
-        };
-
-        let debug_str = format!("{:?}", response);
-        assert!(debug_str.contains("response content"));
-    }
-
     /// Test deserialization with invalid JSON
     #[test]
     fn test_invalid_json_deserialization() {

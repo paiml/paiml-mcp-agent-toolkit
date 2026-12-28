@@ -7,20 +7,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_is_source_file() {
-        assert!(is_source_file(Path::new("test.rs")));
-        assert!(is_source_file(Path::new("test.js")));
-        assert!(!is_source_file(Path::new("test.txt")));
-    }
-
-    #[test]
-    fn test_extract_dependencies() {
-        let content = "use std::collections::HashMap;\nmod utils;";
-        let deps = extract_dependencies(content, Path::new("main.rs")).expect("internal error");
-        assert!(deps.contains(&"utils.rs".to_string()));
-    }
-
-    #[test]
     fn test_graph_metrics_result() {
         let result = GraphMetricsResult {
             nodes: vec![],
@@ -199,107 +185,9 @@ mod coverage_tests {
         assert!(should_include_path_sprint85("/any/path/here", &None));
     }
 
-    #[test]
-    fn test_should_traverse_directory_valid() {
-        assert!(should_traverse_directory_sprint85("src"));
-        assert!(should_traverse_directory_sprint85("lib"));
-        assert!(should_traverse_directory_sprint85("utils"));
-    }
-
-    #[test]
-    fn test_should_traverse_directory_hidden() {
-        assert!(!should_traverse_directory_sprint85(".git"));
-        assert!(!should_traverse_directory_sprint85(".vscode"));
-        assert!(!should_traverse_directory_sprint85(".hidden"));
-    }
-
-    #[test]
-    fn test_should_traverse_directory_excluded() {
-        assert!(!should_traverse_directory_sprint85("node_modules"));
-        assert!(!should_traverse_directory_sprint85("target"));
-    }
-
     // is_source_file tests (extended)
 
-    #[test]
-    fn test_is_source_file_all_extensions() {
-        assert!(is_source_file(Path::new("main.rs")));
-        assert!(is_source_file(Path::new("app.js")));
-        assert!(is_source_file(Path::new("index.ts")));
-        assert!(is_source_file(Path::new("script.py")));
-        assert!(is_source_file(Path::new("Main.java")));
-    }
-
-    #[test]
-    fn test_is_source_file_non_source() {
-        assert!(!is_source_file(Path::new("readme.md")));
-        assert!(!is_source_file(Path::new("config.toml")));
-        assert!(!is_source_file(Path::new("data.json")));
-        assert!(!is_source_file(Path::new("style.css")));
-        assert!(!is_source_file(Path::new("noextension")));
-    }
-
     // extract_dependencies tests
-
-    #[test]
-    fn test_extract_dependencies_rust() {
-        let content = r#"
-            use std::collections::HashMap;
-            use serde::Serialize;
-            mod utils;
-            mod helpers;
-        "#;
-        let deps = extract_dependencies(content, Path::new("main.rs")).unwrap();
-        assert!(deps.contains(&"utils.rs".to_string()));
-        assert!(deps.contains(&"helpers.rs".to_string()));
-    }
-
-    #[test]
-    fn test_extract_dependencies_javascript() {
-        let content = r#"
-            import foo from './foo';
-            const bar = require('./bar');
-        "#;
-        let deps = extract_dependencies(content, Path::new("main.js")).unwrap();
-        assert!(deps.contains(&"foo.js".to_string()));
-        assert!(deps.contains(&"bar.js".to_string()));
-    }
-
-    #[test]
-    fn test_extract_dependencies_typescript() {
-        let content = r#"
-            import { something } from './component';
-            import utils from './utils';
-        "#;
-        let deps = extract_dependencies(content, Path::new("app.ts")).unwrap();
-        assert!(deps.contains(&"component.ts".to_string()));
-        assert!(deps.contains(&"utils.ts".to_string()));
-    }
-
-    #[test]
-    fn test_extract_dependencies_python() {
-        let content = r#"
-            from utils import helper
-            import json
-            from mymodule import something
-        "#;
-        let deps = extract_dependencies(content, Path::new("main.py")).unwrap();
-        assert!(deps.contains(&"utils.py".to_string()));
-        assert!(deps.contains(&"mymodule.py".to_string()));
-    }
-
-    #[test]
-    fn test_extract_dependencies_unknown_extension() {
-        let content = "some content";
-        let deps = extract_dependencies(content, Path::new("file.txt")).unwrap();
-        assert!(deps.is_empty());
-    }
-
-    #[test]
-    fn test_extract_dependencies_empty_content() {
-        let deps = extract_dependencies("", Path::new("empty.rs")).unwrap();
-        assert!(deps.is_empty());
-    }
 
     // calculate_metrics tests with mock graph
 

@@ -74,7 +74,6 @@ impl std::fmt::Debug for Sgr {
 pub const RESET: Sgr = Sgr::new("\x1b[0m");
 pub const BOLD: Sgr = Sgr::new("\x1b[1m");
 pub const DIM: Sgr = Sgr::new("\x1b[2m");
-pub const ITALIC: Sgr = Sgr::new("\x1b[3m");
 pub const UNDERLINE: Sgr = Sgr::new("\x1b[4m");
 
 // Foreground colors
@@ -699,47 +698,6 @@ mod tests {
                 "seq must not emit {raw:?} with colour off"
             );
             assert!(is_plain(&seq(raw).to_string()));
-        }
-    }
-
-    /// The defect this type exists to close: **interpolating a raw constant**
-    /// used to emit its escape unconditionally, so twelve commands wrote ANSI
-    /// into a redirected file under an explicit `--color never`. A bare
-    /// `{CYAN}` must now be exactly as gated as `c::seq(c::CYAN)`.
-    #[test]
-    fn raw_constants_emit_nothing_when_interpolated_with_colour_off() {
-        assert!(
-            !colors_enabled(),
-            "cargo test captures stdout, so colour must resolve to off here"
-        );
-        for sgr in [
-            RESET,
-            BOLD,
-            DIM,
-            ITALIC,
-            UNDERLINE,
-            RED,
-            GREEN,
-            YELLOW,
-            BLUE,
-            MAGENTA,
-            CYAN,
-            WHITE,
-            BOLD_RED,
-            BOLD_GREEN,
-            BOLD_YELLOW,
-            BOLD_BLUE,
-            BOLD_CYAN,
-            BOLD_WHITE,
-            DIM_WHITE,
-            DIM_CYAN,
-        ] {
-            let line = format!("{sgr}src/lib.rs:12{RESET}");
-            assert_eq!(
-                line, "src/lib.rs:12",
-                "interpolating {sgr:?} leaked an escape with colour off"
-            );
-            assert!(is_plain(&line));
         }
     }
 

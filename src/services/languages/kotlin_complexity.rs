@@ -48,27 +48,4 @@ impl KotlinComplexityAnalyzer {
         }
     }
 
-    /// Analyzes coroutine complexity (complexity ≤10)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn analyze_coroutine_complexity(&mut self, source: &str) -> Result<u32, String> {
-        self.coroutine_complexity = 0;
-
-        let lines: Vec<&str> = source.lines().collect();
-        for line in lines {
-            let trimmed = line.trim();
-            if trimmed.contains("suspend ")
-                || trimmed.contains("async ")
-                || trimmed.contains("launch ")
-            {
-                self.coroutine_complexity += 1;
-            }
-        }
-
-        // Ensure at least complexity 1 if any coroutines detected
-        if self.coroutine_complexity > 0 {
-            self.coroutine_complexity = self.coroutine_complexity.max(1);
-        }
-
-        Ok(self.coroutine_complexity)
-    }
 }

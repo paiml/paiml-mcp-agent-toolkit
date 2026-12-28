@@ -241,13 +241,6 @@ indicatif = "0.17"
     }
 
     #[tokio::test]
-    async fn test_category_name_and_max_score() {
-        let scorer = DemoScorer::new();
-        assert_eq!(scorer.category_name(), "Demo Quality");
-        assert_eq!(scorer.max_score(), 10.0);
-    }
-
-    #[tokio::test]
     async fn test_empty_repo() {
         let temp_dir = create_temp_repo();
         let repo_path = temp_dir.path();
@@ -263,4 +256,10 @@ indicatif = "0.17"
         // Empty repo should still return a valid score
         assert!(result.score >= 0.0);
         assert_eq!(result.max_score, 10.0);
+    }
+
+#[tokio::test]
+    async fn test_category_name_and_max_score() {
+        let scorer = DemoScorer::new();
+        assert_eq!(scorer.max_score(), 10.0);
     }

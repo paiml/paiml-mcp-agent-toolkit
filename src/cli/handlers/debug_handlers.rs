@@ -68,18 +68,6 @@ pub async fn handle_debug_replay(
     std::process::exit(DEBUG_UNIMPLEMENTED_EXIT_CODE);
 }
 
-// Placeholder for DAP compare handler
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub async fn handle_debug_compare() -> anyhow::Result<()> {
-    anyhow::bail!("Debug compare command not yet implemented")
-}
-
-// Placeholder for DAP timeline handler
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub async fn handle_debug_timeline() -> anyhow::Result<()> {
-    anyhow::bail!("Debug timeline command not yet implemented")
-}
-
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod coverage_tests {
@@ -182,23 +170,5 @@ mod coverage_tests {
                 "`debug {name}` must be labelled unimplemented in the command list, got: {about}"
             );
         }
-    }
-
-    /// Test that handle_debug_compare returns the expected error
-    #[tokio::test]
-    async fn test_handle_debug_compare_returns_not_implemented() {
-        let result = handle_debug_compare().await;
-        assert!(result.is_err());
-        let err = result.unwrap_err();
-        assert!(err.to_string().contains("not yet implemented"));
-    }
-
-    /// Test that handle_debug_timeline returns the expected error
-    #[tokio::test]
-    async fn test_handle_debug_timeline_returns_not_implemented() {
-        let result = handle_debug_timeline().await;
-        assert!(result.is_err());
-        let err = result.unwrap_err();
-        assert!(err.to_string().contains("not yet implemented"));
     }
 }

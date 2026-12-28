@@ -399,15 +399,6 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
-    fn test_transparency_scorer_basics() {
-        let scorer = TransparencyScorer::new();
-        assert_eq!(scorer.name(), "Transparency & Openness");
-        assert_eq!(scorer.category_id(), 'C');
-        assert_eq!(scorer.max_points(), 20.0);
-        assert!(!scorer.is_gateway());
-    }
-
-    #[test]
     fn test_project_with_mit_license() {
         let temp_dir = tempdir().unwrap();
 
@@ -492,5 +483,13 @@ mod tests {
         // Should have contributing points
         let c3 = result.sub_scores.iter().find(|s| s.id == "C3").unwrap();
         assert!(c3.earned >= 1.0);
+    }
+
+    #[test]
+    fn test_transparency_scorer_basics() {
+        let scorer = TransparencyScorer::new();
+        assert_eq!(scorer.name(), "Transparency & Openness");
+        assert_eq!(scorer.category_id(), 'C');
+        assert_eq!(scorer.max_points(), 20.0);
     }
 }

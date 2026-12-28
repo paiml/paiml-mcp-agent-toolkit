@@ -2,16 +2,10 @@
 
 #[cfg(test)]
 mod tests {
-    use super::super::helpers::{
-        format_metric_name, grade_delta, grade_description, grade_to_number, progress_bar,
-    };
-    use super::super::{
-        format_comparison, format_human, format_json, format_markdown, format_project,
-    };
+    use super::super::helpers::{format_metric_name, grade_description, progress_bar};
+    use super::super::{format_human, format_json, format_markdown, format_project};
     use crate::tdg::language_simple::Language;
-    use crate::tdg::{
-        Comparison, Grade, MetricCategory, PenaltyAttribution, ProjectScore, TdgScore,
-    };
+    use crate::tdg::{Grade, MetricCategory, PenaltyAttribution, ProjectScore, TdgScore};
     use std::collections::HashSet;
     use std::path::PathBuf;
 
@@ -290,34 +284,6 @@ mod tests {
     }
 
     #[test]
-    fn test_grade_delta() {
-        assert_eq!(grade_delta(Grade::B, Grade::A), "↑3");
-        assert_eq!(grade_delta(Grade::A, Grade::B), "↓3");
-        assert_eq!(grade_delta(Grade::B, Grade::B), "=");
-    }
-
-    #[test]
-    fn test_grade_delta_extremes() {
-        assert_eq!(grade_delta(Grade::F, Grade::APlus), "↑10");
-        assert_eq!(grade_delta(Grade::APlus, Grade::F), "↓10");
-    }
-
-    #[test]
-    fn test_grade_to_number() {
-        assert_eq!(grade_to_number(Grade::APlus), 11);
-        assert_eq!(grade_to_number(Grade::A), 10);
-        assert_eq!(grade_to_number(Grade::AMinus), 9);
-        assert_eq!(grade_to_number(Grade::BPlus), 8);
-        assert_eq!(grade_to_number(Grade::B), 7);
-        assert_eq!(grade_to_number(Grade::BMinus), 6);
-        assert_eq!(grade_to_number(Grade::CPlus), 5);
-        assert_eq!(grade_to_number(Grade::C), 4);
-        assert_eq!(grade_to_number(Grade::CMinus), 3);
-        assert_eq!(grade_to_number(Grade::D), 2);
-        assert_eq!(grade_to_number(Grade::F), 1);
-    }
-
-    #[test]
     fn test_grade_description() {
         assert!(grade_description(Grade::APlus).contains("A+"));
         assert!(grade_description(Grade::A).contains("A"));
@@ -355,50 +321,6 @@ mod tests {
             format_metric_name(&MetricCategory::Consistency),
             "Consistency"
         );
-    }
-
-    #[test]
-    fn test_format_comparison() {
-        let source1 = TdgScore {
-            total: 70.0,
-            grade: Grade::BMinus,
-            ..TdgScore::default()
-        };
-        let source2 = TdgScore {
-            total: 85.0,
-            grade: Grade::AMinus,
-            ..TdgScore::default()
-        };
-        let mut comparison = Comparison::new(source1, source2);
-        comparison
-            .improvements
-            .push("Reduced complexity".to_string());
-
-        let output = format_comparison(&comparison);
-        assert!(output.contains("TDG Comparison"));
-        assert!(output.contains("70.0"));
-        assert!(output.contains("85.0"));
-    }
-
-    #[test]
-    fn test_format_comparison_with_regressions() {
-        let source1 = TdgScore {
-            total: 90.0,
-            grade: Grade::A,
-            ..TdgScore::default()
-        };
-        let source2 = TdgScore {
-            total: 85.0,
-            grade: Grade::AMinus,
-            ..TdgScore::default()
-        };
-        let mut comparison = Comparison::new(source1, source2);
-        comparison
-            .regressions
-            .push("Increased complexity".to_string());
-
-        let output = format_comparison(&comparison);
-        assert!(output.contains("Regressions"));
     }
 
     #[test]

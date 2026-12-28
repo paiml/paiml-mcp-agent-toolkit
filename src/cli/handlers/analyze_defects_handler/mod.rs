@@ -8,8 +8,6 @@ pub mod handler;
 pub mod output;
 pub mod types;
 
-// Re-export public API
-pub use handler::handle_analyze_defects;
 pub use types::{DefectReport, DefectSummary, OutputFormat, SeverityCount};
 
 #[cfg(test)]

@@ -24,6 +24,3 @@ mod tests {
     // Async I/O tests, edge cases, and serialization
     include!("refactor_docs_tests_async_serial.rs");
 }
-
-// Property-based stability tests
-include!("refactor_docs_tests_property.rs");

@@ -34,53 +34,6 @@ fn create_empty_analysis() -> DebugAnalysis {
     DebugAnalysis::new("Empty issue".to_string())
 }
 
-fn create_multi_why_analysis() -> DebugAnalysis {
-    let mut analysis = DebugAnalysis::new("Complex issue".to_string());
-
-    // Add multiple why iterations with varying confidence
-    for i in 1..=5 {
-        let mut why = WhyIteration::new(
-            i,
-            format!("Why {} question?", i),
-            format!("Hypothesis for why {}", i),
-        )
-        .with_confidence(0.9 - (i as f64 * 0.1));
-
-        if i % 2 == 0 {
-            why.add_evidence(Evidence::new(
-                EvidenceSource::SATD,
-                PathBuf::from(format!("file_{}.rs", i)),
-                "satd".to_string(),
-                serde_json::json!({"count": i}),
-                format!("Found {} SATD markers", i),
-            ));
-        }
-
-        analysis.whys.push(why);
-    }
-
-    analysis.root_cause = Some("Deep nested root cause".to_string());
-    analysis
-        .recommendations
-        .push(Recommendation::high("High priority fix".to_string(), None));
-    analysis.recommendations.push(Recommendation::medium(
-        "Medium priority refactor".to_string(),
-        None,
-    ));
-    analysis.recommendations.push(Recommendation::low(
-        "Low priority cleanup".to_string(),
-        None,
-    ));
-
-    analysis.evidence_summary.complexity_violations = 5;
-    analysis.evidence_summary.satd_markers = 10;
-    analysis.evidence_summary.tdg_score = 65.5;
-    analysis.evidence_summary.tdg_measured = true;
-    analysis.evidence_summary.git_churn_high = true;
-
-    analysis
-}
-
 // ========================================================================
 // format_text Tests
 // ========================================================================
@@ -110,18 +63,6 @@ fn test_format_text_empty_analysis() {
 }
 
 #[test]
-fn test_format_text_multi_why() {
-    let analysis = create_multi_why_analysis();
-    let output = format_text(&analysis).unwrap();
-
-    assert!(output.contains("Why 1:"));
-    assert!(output.contains("Why 2:"));
-    assert!(output.contains("Why 3:"));
-    assert!(output.contains("Why 4:"));
-    assert!(output.contains("Why 5:"));
-}
-
-#[test]
 fn test_format_text_evidence_display() {
     let analysis = create_test_analysis();
     let output = strip_ansi(&format_text(&analysis).unwrap());
@@ -138,32 +79,6 @@ fn test_format_text_confidence_display() {
 
     assert!(output.contains("Confidence:"));
     assert!(output.contains("80.0%"));
-}
-
-#[test]
-fn test_format_text_recommendation_priorities() {
-    let analysis = create_multi_why_analysis();
-    let output = strip_ansi(&format_text(&analysis).unwrap());
-
-    assert!(output.contains("[HIGH]"));
-    assert!(output.contains("[MEDIUM]"));
-    assert!(output.contains("[LOW]"));
-}
-
-#[test]
-fn test_format_text_evidence_summary() {
-    let analysis = create_multi_why_analysis();
-    let output = strip_ansi(&format_text(&analysis).unwrap());
-
-    assert!(output.contains("Evidence Summary:"));
-    assert!(output.contains("Complexity violations:"));
-    assert!(output.contains("5"));
-    assert!(output.contains("SATD markers:"));
-    assert!(output.contains("10"));
-    assert!(output.contains("TDG score:"));
-    assert!(output.contains("65.5"));
-    assert!(output.contains("100.0"));
-    assert!(output.contains("Git churn: HIGH"));
 }
 
 #[test]
@@ -214,27 +129,6 @@ fn test_format_json_roundtrip() {
     );
 }
 
-#[test]
-fn test_format_json_multi_why() {
-    let analysis = create_multi_why_analysis();
-    let output = format_json(&analysis).unwrap();
-
-    let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
-    assert_eq!(parsed["whys"].as_array().unwrap().len(), 5);
-    assert_eq!(parsed["recommendations"].as_array().unwrap().len(), 3);
-}
-
-#[test]
-fn test_format_json_evidence_summary() {
-    let analysis = create_multi_why_analysis();
-    let output = format_json(&analysis).unwrap();
-
-    let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
-    assert_eq!(parsed["evidence_summary"]["complexity_violations"], 5);
-    assert_eq!(parsed["evidence_summary"]["satd_markers"], 10);
-    assert_eq!(parsed["evidence_summary"]["git_churn_high"], true);
-}
-
 // ========================================================================
 // format_markdown Tests
 // ========================================================================
@@ -270,16 +164,6 @@ fn test_format_markdown_empty_analysis() {
 }
 
 #[test]
-fn test_format_markdown_table() {
-    let analysis = create_multi_why_analysis();
-    let output = format_markdown(&analysis).unwrap();
-
-    // Check markdown table structure
-    assert!(output.contains("| Metric | Value | Status |"));
-    assert!(output.contains("|--------|-------|--------|"));
-}
-
-#[test]
 fn test_format_markdown_evidence_section() {
     let analysis = create_test_analysis();
     let output = format_markdown(&analysis).unwrap();
@@ -294,26 +178,6 @@ fn test_format_markdown_confidence() {
     let output = format_markdown(&analysis).unwrap();
 
     assert!(output.contains("**Confidence**: 80%"));
-}
-
-#[test]
-fn test_format_markdown_recommendations() {
-    let analysis = create_multi_why_analysis();
-    let output = format_markdown(&analysis).unwrap();
-
-    assert!(output.contains("## Recommendations"));
-    assert!(output.contains("**HIGH**"));
-    assert!(output.contains("**MEDIUM**"));
-    assert!(output.contains("**LOW**"));
-}
-
-#[test]
-fn test_format_markdown_status_icons() {
-    let analysis = create_multi_why_analysis();
-    let output = format_markdown(&analysis).unwrap();
-
-    // With violations, should show warning icons
-    assert!(output.contains("⚠️")); // Warning for violations
 }
 
 #[test]
@@ -353,18 +217,6 @@ fn test_format_markdown_no_violations() {
     let output = format_markdown(&analysis).unwrap();
     // Should have all green checkmarks
     assert!(output.contains("✅"));
-}
-
-#[test]
-fn test_format_markdown_multi_why() {
-    let analysis = create_multi_why_analysis();
-    let output = format_markdown(&analysis).unwrap();
-
-    assert!(output.contains("## Why 1:"));
-    assert!(output.contains("## Why 2:"));
-    assert!(output.contains("## Why 3:"));
-    assert!(output.contains("## Why 4:"));
-    assert!(output.contains("## Why 5:"));
 }
 
 #[test]

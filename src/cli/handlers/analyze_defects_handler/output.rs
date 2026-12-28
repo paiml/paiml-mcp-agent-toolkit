@@ -7,12 +7,6 @@ use crate::services::defect_detector::{DefectPattern, Severity};
 use anyhow::{Context, Result};
 use std::fmt::Write;
 
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-/// Print text report.
-pub fn print_text_report(report: &DefectReport) {
-    print!("{}", text_report(report));
-}
-
 /// The report for people, with colours.
 pub(crate) fn text_report(report: &DefectReport) -> String {
     let mut out = String::new();
@@ -187,24 +181,10 @@ fn write_defect_pattern(out: &mut String, defect: &DefectPattern) {
     );
 }
 
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-/// Print json report.
-pub fn print_json_report(report: &DefectReport) -> Result<()> {
-    print!("{}", json_report(report)?);
-    Ok(())
-}
-
 pub(crate) fn json_report(report: &DefectReport) -> Result<String> {
     let json =
         serde_json::to_string_pretty(report).context("Failed to serialize report to JSON")?;
     Ok(json + "\n")
-}
-
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-/// Print junit report.
-pub fn print_junit_report(report: &DefectReport) -> Result<()> {
-    print!("{}", junit_report(report));
-    Ok(())
 }
 
 pub(crate) fn junit_report(report: &DefectReport) -> String {

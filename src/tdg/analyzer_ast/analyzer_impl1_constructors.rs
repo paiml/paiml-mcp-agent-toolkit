@@ -12,34 +12,6 @@ impl TdgAnalyzerAst {
         })
     }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// With config.
-    pub fn with_config(config: TdgConfig) -> Result<Self> {
-        Ok(Self {
-            config,
-            storage: None,
-            scheduler: None,
-            adaptive_manager: None,
-            files_at_once: Semaphore::new(FILES_AT_ONCE),
-            git_context: None,
-        })
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// With storage.
-    pub fn with_storage(config: TdgConfig) -> Result<Self> {
-        let storage = TieredStorageFactory::create_default()?;
-        let scheduler = SchedulerFactory::create_balanced();
-        let adaptive_manager = AdaptiveThresholdFactory::create_default();
-        Ok(Self {
-            config,
-            storage: Some(storage),
-            scheduler: Some(scheduler),
-            adaptive_manager: Some(adaptive_manager),
-            files_at_once: Semaphore::new(FILES_AT_ONCE),
-            git_context: None,
-        })
-    }
 
     /// Create an analyzer whose cache lives with the PROJECT being analysed.
     ///
@@ -122,3 +94,24 @@ impl TdgAnalyzerAst {
         self.storage.as_ref()
     }
 }
+
+
+#[cfg(test)]
+impl TdgAnalyzerAst {
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    /// With storage.
+    pub fn with_storage(config: TdgConfig) -> Result<Self> {
+        let storage = TieredStorageFactory::create_default()?;
+        let scheduler = SchedulerFactory::create_balanced();
+        let adaptive_manager = AdaptiveThresholdFactory::create_default();
+        Ok(Self {
+            config,
+            storage: Some(storage),
+            scheduler: Some(scheduler),
+            adaptive_manager: Some(adaptive_manager),
+            files_at_once: Semaphore::new(FILES_AT_ONCE),
+            git_context: None,
+        })
+    }
+}
+

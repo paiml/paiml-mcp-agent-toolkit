@@ -17,19 +17,6 @@ impl HelpGenerator {
         }
     }
 
-    /// Create with explicit color setting
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn with_color(mut self, color: bool) -> Self {
-        self.color = color;
-        self
-    }
-
-    /// Create with explicit width
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn with_width(mut self, width: usize) -> Self {
-        self.width = width;
-        self
-    }
 
     /// Generate help for a specific command path.
     ///
@@ -351,55 +338,16 @@ impl HelpGenerator {
             .collect()
     }
 
-    /// Print help to stdout with colors
+}
+
+
+#[cfg(test)]
+impl HelpGenerator {
+    /// Create with explicit width
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn print_help(&self, path: Option<&str>) -> std::io::Result<()> {
-        let help = match path {
-            Some(p) => self.generate(p),
-            None => self.generate_overview(),
-        };
-
-        if self.color {
-            self.print_colored(&help)
-        } else {
-            print!("{}", help);
-            Ok(())
-        }
-    }
-
-    /// Print with ANSI colors
-    fn print_colored(&self, text: &str) -> std::io::Result<()> {
-        // A private copy of the palette used to live here as `const &str`, which
-        // is precisely the shape that cannot consult `colors_enabled()`. These
-        // are the shared `Sgr` values: with colour off each renders to the empty
-        // string, so this branch degrades to plain text instead of leaking.
-        use crate::cli::colors::{BOLD, CYAN, GREEN, RED, RESET, YELLOW};
-
-        for line in text.lines() {
-            if line.starts_with("USAGE:")
-                || line.starts_with("COMMANDS:")
-                || line.starts_with("OPTIONS:")
-                || line.starts_with("ARGUMENTS:")
-                || line.starts_with("EXAMPLES:")
-                || line.starts_with("SEE ALSO:")
-                || line.starts_with("SUBCOMMANDS:")
-            {
-                println!("{BOLD}{YELLOW}{line}{RESET}");
-            } else if line.starts_with("DEPRECATED:") {
-                println!("{BOLD}{RED}{line}{RESET}");
-            } else if line.starts_with("    #") {
-                // Comment in examples
-                println!("{CYAN}{line}{RESET}");
-            } else if line.starts_with("    $") {
-                // Command in examples
-                println!("{GREEN}{line}{RESET}");
-            } else if line.starts_with("error:") {
-                println!("{BOLD}{RED}{line}{RESET}");
-            } else {
-                println!("{line}");
-            }
-        }
-
-        Ok(())
+    pub fn with_width(mut self, width: usize) -> Self {
+        self.width = width;
+        self
     }
 }
+

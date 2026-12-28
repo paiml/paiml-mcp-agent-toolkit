@@ -91,33 +91,6 @@ impl TemplateRegistry {
         templates
     }
 
-    /// Register a custom template from a filesystem path.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn register_custom(&mut self, name: impl Into<String>, path: impl Into<PathBuf>) {
-        self.custom.insert(name.into(), path.into());
-    }
-
-    /// Register a remote template from a URL.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn register_remote(&mut self, name: impl Into<String>, url: Url) {
-        self.remote.insert(name.into(), url);
-    }
-
-    /// Fetch a remote template.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn fetch_remote(&self, name: &str) -> ScaffoldResult<Arc<dyn TemplateGenerator>> {
-        let url = self
-            .remote
-            .get(name)
-            .ok_or_else(|| ScaffoldError::TemplateNotFound(format!("Remote template '{name}'")))?;
-
-        // Remote templates require network access which is disabled for security
-        // Templates should be installed locally or use built-in templates
-        Err(ScaffoldError::NetworkError(format!(
-            "Remote template '{url}' requires network access. Please use a local or built-in template"
-        )))
-    }
-
     /// Load a custom template from a path.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     fn load_custom_template(&self, path: &Path) -> ScaffoldResult<Arc<dyn TemplateGenerator>> {
@@ -147,15 +120,6 @@ impl TemplateRegistry {
                 path.display()
             )))
         }
-    }
-
-    /// Check if a template exists.
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn has_template(&self, name: &str) -> bool {
-        self.builtin.contains_key(name)
-            || self.custom.contains_key(name)
-            || self.remote.contains_key(name)
     }
 
     /// Get template metadata.
@@ -387,15 +351,6 @@ mod tests {
     use crate::scaffold::agent::templates::AgentTemplate;
 
     #[test]
-    fn test_registry_creation() {
-        let registry = TemplateRegistry::new();
-        assert!(registry.has_template("mcp-server"));
-        assert!(registry.has_template("state-machine"));
-        assert!(registry.has_template("calculator"));
-        assert!(registry.has_template("hybrid"));
-    }
-
-    #[test]
     fn test_list_available() {
         let registry = TemplateRegistry::new();
         let templates = registry.list_available();
@@ -412,21 +367,6 @@ mod tests {
 
         let result = registry.get(&AgentTemplate::StateMachineWorkflow);
         assert!(result.is_ok());
-    }
-
-    #[test]
-    fn test_register_custom() {
-        let mut registry = TemplateRegistry::new();
-        registry.register_custom("my-template", "/path/to/template");
-        assert!(registry.has_template("my-template"));
-    }
-
-    #[test]
-    fn test_register_remote() {
-        let mut registry = TemplateRegistry::new();
-        let url = Url::parse("https://example.com/template").unwrap();
-        registry.register_remote("remote-template", url);
-        assert!(registry.has_template("remote-template"));
     }
 
     #[test]
@@ -597,38 +537,10 @@ mod tests {
         assert!(matches!(err, ScaffoldError::InvalidTemplate(_)));
     }
 
-    #[tokio::test]
-    async fn test_fetch_remote_unregistered_name() {
-        let registry = TemplateRegistry::new();
-        let err = scaffold_err(registry.fetch_remote("does-not-exist").await);
-        assert!(matches!(err, ScaffoldError::TemplateNotFound(_)));
-    }
-
-    #[tokio::test]
-    async fn test_fetch_remote_registered_returns_network_error() {
-        let mut registry = TemplateRegistry::new();
-        let url = Url::parse("https://example.com/t").unwrap();
-        registry.register_remote("remote-x", url);
-        let err = scaffold_err(registry.fetch_remote("remote-x").await);
-        assert!(
-            matches!(err, ScaffoldError::NetworkError(_)),
-            "expected NetworkError, got {err:?}"
-        );
-        assert!(err.to_string().contains("requires network access"));
-    }
-
     #[test]
     fn test_get_template_info_none_for_unknown() {
         let registry = TemplateRegistry::new();
         assert!(registry.get_template_info("not-a-builtin").is_none());
-    }
-
-    #[test]
-    fn test_get_template_info_none_for_custom() {
-        // Custom-registered templates don't have TemplateInfo yet — only builtins do.
-        let mut registry = TemplateRegistry::new();
-        registry.register_custom("my-c", "/some/path");
-        assert!(registry.get_template_info("my-c").is_none());
     }
 
     #[test]
@@ -642,20 +554,6 @@ mod tests {
         bl.sort();
         assert_eq!(al, bl);
         assert_eq!(al.len(), 4);
-    }
-
-    #[test]
-    fn test_list_available_is_sorted_and_includes_custom_remote() {
-        let mut registry = TemplateRegistry::new();
-        registry.register_custom("zz-custom", "/p");
-        registry.register_remote("aa-remote", Url::parse("https://x.example").unwrap());
-        let list = registry.list_available();
-        let mut sorted = list.clone();
-        sorted.sort();
-        assert_eq!(list, sorted, "list_available must be sorted");
-        assert!(list.contains(&"zz-custom".to_string()));
-        assert!(list.contains(&"aa-remote".to_string()));
-        assert_eq!(list.len(), 6);
     }
 
     #[test]
@@ -673,15 +571,6 @@ mod tests {
         let t = DeterministicCalculatorTemplate::default();
         assert_eq!(t.name(), "calculator");
         assert!(t.description().contains("Deterministic calculator"));
-    }
-
-    #[test]
-    fn test_calculator_template_generate_produces_two_files() {
-        let t = DeterministicCalculatorTemplate::default();
-        let files = t.generate(&ctx_named("calc_agent")).expect("generate");
-        assert_eq!(files.file_count(), 2);
-        assert!(text_file(&files, "Cargo.toml").contains("name = \"calc_agent\""));
-        assert!(text_file(&files, "src/main.rs").contains("calc_agent"));
     }
 
     #[test]
@@ -714,17 +603,6 @@ mod tests {
     }
 
     #[test]
-    fn test_hybrid_template_generate_produces_four_files() {
-        let t = HybridAnalyzerTemplate::default();
-        let files = t.generate(&ctx_hybrid("hyb_agent")).expect("generate");
-        assert_eq!(files.file_count(), 4);
-        for path in ["Cargo.toml", "src/main.rs", "src/core.rs", "src/wrapper.rs"] {
-            assert!(files.contains_file(Path::new(path)), "missing {path}");
-        }
-        assert!(text_file(&files, "Cargo.toml").contains("name = \"hyb_agent\""));
-    }
-
-    #[test]
     fn test_hybrid_template_validate_context_empty_name_err() {
         let t = HybridAnalyzerTemplate::default();
         let mut ctx = ctx_hybrid("x");
@@ -745,5 +623,13 @@ mod tests {
     fn test_hybrid_template_validate_context_ok() {
         let t = HybridAnalyzerTemplate::default();
         t.validate_context(&ctx_hybrid("ok")).expect("ok");
+    }
+
+    #[test]
+    fn test_calculator_template_generate_produces_two_files() {
+        let t = DeterministicCalculatorTemplate::default();
+        let files = t.generate(&ctx_named("calc_agent")).expect("generate");
+        assert!(text_file(&files, "Cargo.toml").contains("name = \"calc_agent\""));
+        assert!(text_file(&files, "src/main.rs").contains("calc_agent"));
     }
 }

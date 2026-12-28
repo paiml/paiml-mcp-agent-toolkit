@@ -8,7 +8,6 @@ pub mod advanced_analysis_handlers;
 #[cfg(feature = "agent-daemon")]
 pub mod agent_handlers;
 pub mod agy_handler;
-pub mod analysis;
 #[cfg(test)]
 mod analysis_empty_tree_regression_tests; // #1015
 pub mod analysis_handlers;
@@ -22,14 +21,12 @@ pub mod bottleneck_handler; // Architectural churn bottleneck detection
 pub mod brick_score_handlers; // PMAT-446: ComputeBrick profiling score
 pub mod bug_report_handler; // Issue #81: Auto GitHub bug reports from errors
 pub mod cache;
-pub mod churn_formatter;
 pub mod ci_local_handler; // Local CI simulation to avoid push-wait-fix loops
 pub mod cleanup_resources_handler; // Issue #86: System resource cleanup
 pub mod complexity_handlers;
 pub mod comply_cb_detect; // CB pattern detection extracted for file health (CB-040)
 pub mod comply_handlers; // GH-96: PMAT compliance and migration system
 pub mod comprehensive_analysis_handler;
-pub mod comprehensive_handler;
 pub mod config_command_handlers;
 pub mod configuration_handlers;
 pub mod coverage_improve_handler;
@@ -42,8 +39,6 @@ pub mod parity_handlers; // GH-1947: pmat parity record/replay/gate
 #[cfg(any(feature = "wasm-ast", feature = "deep-wasm"))]
 pub mod deep_wasm_handlers;
 pub mod defect_prediction_handler;
-#[cfg(feature = "demo")]
-pub mod demo_handlers;
 pub mod demo_score_handlers; // GH-109/112: Demo Quality scoring (Category G)
 pub mod deps_audit_handlers; // Dependency audit for Sovereign AI stack migration
 pub mod doc_validate_handlers;
@@ -53,9 +48,6 @@ pub mod enhanced_reporting_handlers;
 pub mod extract_handler; // GH-215: pmat extract --list
 pub mod five_whys_handlers; // Five Whys root cause analysis (Toyota Way)
 pub mod generation_handlers;
-#[cfg(test)]
-pub mod graph_context_integration_tests;
-pub mod handler_utils; // Unit-testable pure functions extracted from handlers
 pub mod health_handler;
 pub mod hooks_command_handlers;
 pub mod hooks_stack_handler; // Stack-wide hook management for sovereign AI repos
@@ -84,7 +76,6 @@ pub mod provability_handler;
 pub mod qa_mcp_sweep; // MACS F5 (Component 32): LLM-free deterministic MCP sweep
 pub mod qa_work_handler;
 pub mod qdd_handlers;
-pub mod quality_gate_formatter;
 #[cfg(test)]
 pub mod quality_gate_property_tests;
 pub mod quality_gates_handler; // TICKET-PMAT-5023
@@ -101,7 +92,6 @@ pub mod rust_project_score_handlers; // Sprint 3: Rust Project Score v1.1
 pub mod satd_handler;
 pub mod score_handler;
 pub mod showcase_handler; // #2631: pmat showcase (v3.70.0)
-pub mod similarity_handler;
 pub mod spec_falsify_handler;
 pub mod spec_handlers; // master-plan-pmat-work-system.md: Spec management commands
 pub mod split_auto_handler; // File split --auto: automated project-wide file splitting
@@ -111,7 +101,6 @@ pub mod stack_scaffold_handler; // Stack scaffold: SQI-compliant boilerplate gen
 pub mod stack_sync_handler; // Cross-repo dependency coordination for sovereign AI stack
 pub mod subagent_handlers;
 pub mod tdg_diagnostic_handler;
-pub mod tdg_formatter;
 #[cfg(test)]
 pub mod tdg_git_context_tests; // Sprint 65 Phase 2: Git-commit correlation
 pub mod tdg_handlers;
@@ -121,10 +110,8 @@ pub mod telemetry_handlers;
 pub mod test_discovery_handlers; // GH-98: Systematic test discovery and fixing
 pub mod test_handlers;
 pub mod test_stability_handler; // Flaky test detection and timeout sensitivity analysis
-pub mod unified_context_advanced;
 #[cfg(test)]
 pub mod unified_context_advanced_tests;
-pub mod unified_context_builder;
 #[cfg(test)]
 pub mod unified_context_property_tests;
 pub mod utility_handlers;
@@ -143,7 +130,7 @@ pub mod work_verification_level; // Component 28: typed verification ladder (Ver
 // Re-export handler functions
 pub use advanced_analysis_handlers::{
     handle_analyze_comprehensive, handle_analyze_deep_context, handle_analyze_graph_metrics,
-    handle_analyze_makefile, handle_analyze_symbol_table, handle_analyze_tdg,
+    handle_analyze_makefile, handle_analyze_symbol_table,
 };
 #[cfg(feature = "agent-daemon")]
 pub use agent_handlers::handle_agent_command;
@@ -157,10 +144,8 @@ pub use complexity_handlers::{
 pub use config_command_handlers::handle_config_command;
 pub use configuration_handlers::handle_configuration;
 pub use dead_code_handlers::handle_analyze_dead_code;
-pub use debug_handlers::{handle_debug_compare, handle_debug_timeline}; // Sprint 77: TIMELINE-004
+// Sprint 77: TIMELINE-004
 pub use defect_prediction_handler::handle_analyze_defect_prediction;
-#[cfg(feature = "demo")]
-pub use demo_handlers::handle_quality_gate;
 pub use demo_score_handlers::handle_demo_score; // GH-109/112: Demo Quality scoring
 pub use doc_validate_handlers::ValidateDocsCmd;
 pub use duplication_analysis::handle_analyze_duplicates;
@@ -203,9 +188,7 @@ pub use score_handler::handle_score;
 pub use tdg_handlers::handle_tdg_command;
 pub use telemetry_handlers::handle_telemetry;
 pub use test_handlers::handle_test;
-pub use utility_handlers::{
-    handle_context, handle_diagnose, handle_list, handle_search, handle_serve,
-};
+pub use utility_handlers::{handle_context, handle_list, handle_search, handle_serve};
 pub use wasm_handlers::{handle_analyze_assemblyscript, handle_analyze_webassembly}; // Phase 4: Organizational Intelligence Integration
 
 // CUDA-SIMD TDG exports (100-point Popper falsification scoring)

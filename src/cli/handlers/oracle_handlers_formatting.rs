@@ -1,33 +1,3 @@
-fn format_iteration_result(
-    result: &crate::services::oracle::PdcaIterationResult,
-    format: &OracleOutputFormat,
-    output: Option<&Path>,
-) -> Result<()> {
-    let formatted = match format {
-        OracleOutputFormat::Text => format!(
-            "Defects found: {}\nDefects that would be fixed: {}\nSkipped: {}\n",
-            result.defects_found, result.defects_fixed, result.defects_skipped
-        ),
-        OracleOutputFormat::Json => serde_json::to_string_pretty(&serde_json::json!({
-            "defects_found": result.defects_found,
-            "defects_fixed": result.defects_fixed,
-            "defects_skipped": result.defects_skipped,
-            "dry_run": true
-        }))?,
-        OracleOutputFormat::Markdown => format!(
-            "## Dry Run Results\n\n- Defects found: {}\n- Would fix: {}\n- Skipped: {}\n",
-            result.defects_found, result.defects_fixed, result.defects_skipped
-        ),
-    };
-
-    if let Some(path) = output {
-        std::fs::write(path, &formatted)?;
-    } else {
-        println!("{}", formatted);
-    }
-
-    Ok(())
-}
 
 /// One line of the status: its name, the value and the target as text, and whether the
 /// value meets the target. A gap (see `CollectedMetrics`) is `None`.

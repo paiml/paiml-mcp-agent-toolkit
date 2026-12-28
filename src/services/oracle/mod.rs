@@ -13,7 +13,6 @@
 //! # Scientific Foundation
 //! Based on 15 peer-reviewed publications (see specification).
 
-pub mod convergence;
 pub mod pdca_loop;
 pub mod signal_collector;
 pub mod types;
@@ -22,7 +21,6 @@ pub mod types;
 #[cfg(test)]
 mod tests;
 
-pub use convergence::*;
 pub use pdca_loop::*;
 pub use signal_collector::*;
 pub use types::*;

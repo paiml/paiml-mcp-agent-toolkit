@@ -151,26 +151,6 @@ impl ReviewFinding {
         }
     }
 
-    /// The spec the finding is about.
-    pub fn spec(&self) -> &str {
-        match self {
-            ReviewFinding::NoReview { spec, .. }
-            | ReviewFinding::BadReview { spec, .. }
-            | ReviewFinding::SpecMismatch { spec, .. }
-            | ReviewFinding::StaleReview { spec, .. }
-            | ReviewFinding::NoPlan { spec }
-            | ReviewFinding::UnknownRole { spec, .. }
-            | ReviewFinding::MissingRole { spec, .. }
-            | ReviewFinding::LaneNotPass { spec, .. }
-            | ReviewFinding::Partial { spec }
-            | ReviewFinding::ExtraLane { spec, .. }
-            | ReviewFinding::DuplicateLane { spec, .. }
-            | ReviewFinding::SlugCollision { spec, .. }
-            | ReviewFinding::NotAgreed { spec }
-            | ReviewFinding::Unjudgeable { spec, .. } => spec,
-        }
-    }
-
     /// One line a reader can act on.
     pub fn render(&self) -> String {
         match self {

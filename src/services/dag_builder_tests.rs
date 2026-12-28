@@ -183,42 +183,6 @@ mod tests {
     }
 
     #[test]
-    fn test_prune_graph_pagerank_no_pruning_needed() {
-        let graph = create_test_graph();
-        let pruned = prune_graph_pagerank(&graph, 10);
-
-        // No pruning needed since we have fewer nodes than max
-        assert_eq!(pruned.nodes.len(), graph.nodes.len());
-        assert_eq!(pruned.edges.len(), graph.edges.len());
-    }
-
-    #[test]
-    fn test_prune_graph_pagerank_with_pruning() {
-        let graph = create_test_graph();
-        let pruned = prune_graph_pagerank(&graph, 2);
-
-        // Should prune to 2 nodes
-        assert!(pruned.nodes.len() <= 2);
-
-        // Edges should only reference remaining nodes
-        for edge in &pruned.edges {
-            assert!(pruned.nodes.contains_key(&edge.from));
-            assert!(pruned.nodes.contains_key(&edge.to));
-        }
-    }
-
-    #[test]
-    fn test_prune_graph_pagerank_adds_centrality_metadata() {
-        let graph = create_test_graph();
-        let pruned = prune_graph_pagerank(&graph, 3);
-
-        // Each remaining node should have centrality metadata
-        for node in pruned.nodes.values() {
-            assert!(node.metadata.contains_key("centrality"));
-        }
-    }
-
-    #[test]
     fn test_add_pagerank_scores() {
         let graph = create_test_graph();
         let scored = add_pagerank_scores(graph.clone());
@@ -240,26 +204,6 @@ mod tests {
 
         assert!(scored.nodes.is_empty());
         assert!(scored.edges.is_empty());
-    }
-
-    #[test]
-    fn test_prune_graph_empty() {
-        let graph = DependencyGraph::new();
-        let pruned = prune_graph_pagerank(&graph, 5);
-
-        assert!(pruned.nodes.is_empty());
-        assert!(pruned.edges.is_empty());
-    }
-
-    #[test]
-    fn test_prune_graph_single_node() {
-        let mut graph = DependencyGraph::new();
-        graph.add_node(create_test_node("single", NodeType::Function));
-
-        let pruned = prune_graph_pagerank(&graph, 5);
-
-        assert_eq!(pruned.nodes.len(), 1);
-        assert!(pruned.nodes.contains_key("single"));
     }
 
     #[test]

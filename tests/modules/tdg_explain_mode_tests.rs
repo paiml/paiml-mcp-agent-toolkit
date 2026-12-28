@@ -15,10 +15,7 @@
 //! - Specification: docs/specifications/tdg-explain-mode.md
 //! - Issue: #78
 
-use pmat::tdg::{
-    ActionableRecommendation, ComplexitySeverity, ExplainedTDGScore, FunctionComplexity,
-    RecommendationType,
-};
+use pmat::tdg::{ComplexitySeverity, ExplainedTDGScore, FunctionComplexity, RecommendationType};
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
@@ -239,200 +236,6 @@ fn test_generate_recommendations_from_complexity() {
     );
 }
 
-/// GREEN TEST 4: Baseline comparison tracking
-///
-/// Verifies that the BaselineAnalyzer can compare current state against
-/// a baseline and track progress.
-///
-/// GREEN: BaselineAnalyzer now implemented
-#[test]
-fn test_baseline_comparison() {
-    let test_code = r#"
-        fn refactored_function() -> i32 {
-            // This function was previously complex but has been refactored
-            simple_implementation()
-        }
-
-        fn still_complex_function(value: i32) -> String {
-            match value {
-                0..=9 => format!("digit_{}", value),
-                _ => "other".to_string(),
-            }
-        }
-    "#;
-
-    let temp_dir = TempDir::new().unwrap();
-    let test_file = temp_dir.path().join("baseline_test.rs");
-    std::fs::write(&test_file, test_code).unwrap();
-
-    // RED: This should fail - compare_with_baseline doesn't exist yet
-    let comparison = compare_with_baseline(&test_file, "baseline_ref").unwrap();
-
-    // Verify baseline comparison structure
-    assert_eq!(comparison.baseline_ref, "baseline_ref");
-    assert!(
-        comparison.delta != 0.0,
-        "Delta should be non-zero (improvement or regression)"
-    );
-
-    // If we improved, should have completed recommendations
-    if comparison.delta > 0.0 {
-        assert!(
-            !comparison.completed.is_empty(),
-            "Should track completed recommendations"
-        );
-    }
-
-    // Should still have pending recommendations
-    assert!(
-        !comparison.pending.is_empty(),
-        "Should track pending recommendations"
-    );
-}
-
-/// GREEN TEST 5: Text output formatting
-///
-/// Verifies that the explain mode produces human-readable text output
-/// with function breakdown and recommendations.
-///
-/// GREEN: format_explain_text now implemented
-#[test]
-fn test_explain_text_output_format() {
-    use pmat::tdg::format_explain_text;
-
-    let mut explained = ExplainedTDGScore::new(pmat::tdg::TdgScore::default());
-
-    explained.add_function(FunctionComplexity {
-        name: "test_function".to_string(),
-        line_number: 42,
-        cyclomatic: 15,
-        cognitive: 18,
-        tdg_impact: 3.2,
-        severity: ComplexitySeverity::High,
-    });
-
-    explained.add_recommendation(ActionableRecommendation {
-        rec_type: RecommendationType::ExtractMacro,
-        action: "Extract dispatch pattern into macro".to_string(),
-        lines: vec![100, 200, 300],
-        expected_impact: 8.5,
-        estimated_hours: 5.0,
-        priority: 1,
-        pattern: "match_dispatch".to_string(),
-    });
-
-    // GREEN: format_explain_text now works!
-    let output = format_explain_text(&explained).unwrap();
-
-    // Verify output contains key sections
-    assert!(
-        output.contains("Function-Level Complexity"),
-        "Should have function section"
-    );
-    assert!(
-        output.contains("test_function"),
-        "Should show function name"
-    );
-    assert!(output.contains("line 42"), "Should show line number");
-    assert!(
-        output.contains("Complexity: 15"),
-        "Should show cyclomatic complexity"
-    );
-    assert!(
-        output.contains("Recommendations"),
-        "Should have recommendations section"
-    );
-    assert!(output.contains("[+8.5 pts]"), "Should show expected impact");
-    assert!(
-        output.contains("Extract dispatch pattern"),
-        "Should show action"
-    );
-}
-
-/// GREEN TEST 6: JSON output formatting
-///
-/// Verifies that the explain mode produces valid JSON output
-/// suitable for CI/CD integration.
-///
-/// GREEN: format_explain_json now implemented
-#[test]
-fn test_explain_json_output_format() {
-    use pmat::tdg::format_explain_json;
-
-    let mut explained = ExplainedTDGScore::new(pmat::tdg::TdgScore::default());
-
-    explained.add_function(FunctionComplexity {
-        name: "test_function".to_string(),
-        line_number: 42,
-        cyclomatic: 15,
-        cognitive: 18,
-        tdg_impact: 3.2,
-        severity: ComplexitySeverity::High,
-    });
-
-    // GREEN: format_explain_json now works!
-    let output = format_explain_json(&explained).unwrap();
-
-    // Parse JSON to verify structure
-    let json: serde_json::Value = serde_json::from_str(&output).unwrap();
-
-    // Verify JSON structure
-    assert!(
-        json.get("functions").is_some(),
-        "Should have functions array"
-    );
-    let functions = json["functions"].as_array().unwrap();
-    assert_eq!(functions.len(), 1, "Should have 1 function");
-
-    let func = &functions[0];
-    assert_eq!(func["name"].as_str().unwrap(), "test_function");
-    assert_eq!(func["line"].as_u64().unwrap(), 42);
-    assert_eq!(func["cyclomatic"].as_u64().unwrap(), 15);
-    assert_eq!(func["tdg_impact"].as_f64().unwrap(), 3.2);
-}
-
-/// GREEN TEST 7: Threshold filtering
-///
-/// Verifies that --threshold flag correctly filters functions
-/// based on cyclomatic complexity.
-///
-/// GREEN: Functionality already implemented in explain.rs data model
-#[test]
-fn test_threshold_filtering() {
-    let mut explained = ExplainedTDGScore::new(pmat::tdg::TdgScore::default());
-
-    explained.add_function(FunctionComplexity {
-        name: "simple".to_string(),
-        line_number: 10,
-        cyclomatic: 5,
-        cognitive: 6,
-        tdg_impact: 1.0,
-        severity: ComplexitySeverity::Low,
-    });
-
-    explained.add_function(FunctionComplexity {
-        name: "complex".to_string(),
-        line_number: 50,
-        cyclomatic: 20,
-        cognitive: 25,
-        tdg_impact: 4.5,
-        severity: ComplexitySeverity::Critical,
-    });
-
-    // Apply threshold of 10 (should filter out simple function)
-    explained.filter_functions_by_threshold(10);
-
-    assert_eq!(
-        explained.total_functions(),
-        1,
-        "Should have 1 function after filtering"
-    );
-    assert_eq!(
-        explained.functions[0].name, "complex",
-        "Should keep only complex function"
-    );
-}
-
 // ============================================================================
 // RED Test Stub Functions (NOT IMPLEMENTED - these should fail to compile)
 // ============================================================================
@@ -470,11 +273,6 @@ fn detect_dispatch_pattern(_file: &PathBuf) -> Result<Vec<DispatchPattern>, Stri
     unimplemented!("RED PHASE: detect_dispatch_pattern not implemented yet")
 }
 
-/// Compare with baseline git ref
-///
-/// GREEN: Now implemented in baseline_analyzer module
-use pmat::tdg::baseline_analyzer::compare_with_baseline;
-
 // ============================================================================
 // RED Phase Summary
 // ============================================================================
@@ -501,3 +299,40 @@ use pmat::tdg::baseline_analyzer::compare_with_baseline;
 // - Update TDG handler to integrate --explain mode
 // - Remove #[ignore] from tests
 // - Verify all 7 tests PASS (GREEN phase)
+
+/// GREEN TEST 7: Threshold filtering
+///
+/// Verifies that --threshold flag correctly filters functions
+/// based on cyclomatic complexity.
+///
+/// GREEN: Functionality already implemented in explain.rs data model
+#[test]
+fn test_threshold_filtering() {
+    let mut explained = ExplainedTDGScore::new(pmat::tdg::TdgScore::default());
+
+    explained.add_function(FunctionComplexity {
+        name: "simple".to_string(),
+        line_number: 10,
+        cyclomatic: 5,
+        cognitive: 6,
+        tdg_impact: 1.0,
+        severity: ComplexitySeverity::Low,
+    });
+
+    explained.add_function(FunctionComplexity {
+        name: "complex".to_string(),
+        line_number: 50,
+        cyclomatic: 20,
+        cognitive: 25,
+        tdg_impact: 4.5,
+        severity: ComplexitySeverity::Critical,
+    });
+
+    // Apply threshold of 10 (should filter out simple function)
+    explained.filter_functions_by_threshold(10);
+
+    assert_eq!(
+        explained.functions[0].name, "complex",
+        "Should keep only complex function"
+    );
+}

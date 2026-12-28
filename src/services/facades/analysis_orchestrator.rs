@@ -1,4 +1,3 @@
-#![allow(unused)]
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Analysis Orchestrator
 //!
@@ -8,7 +7,6 @@ use super::{ComplexityFacade, DeadCodeFacade, SatdFacade};
 use crate::services::service_registry::ServiceRegistry;
 use anyhow::Result;
 use serde::Serialize;
-use std::path::Path;
 use std::sync::Arc;
 
 /// Comprehensive analysis request
@@ -366,25 +364,6 @@ impl AnalysisOrchestrator {
             },
             duration_ms: 0, // Will be set by caller
         })
-    }
-
-    /// Quick analysis with sensible defaults
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn quick_analysis<P: AsRef<Path>>(
-        &self,
-        path: P,
-    ) -> Result<ComprehensiveAnalysisResult> {
-        let request = ComprehensiveAnalysisRequest {
-            path: path.as_ref().to_path_buf(),
-            include_complexity: true,
-            include_dead_code: true,
-            include_satd: true,
-            include_tests: false,
-            language: None, // Auto-detect
-            parallel: true,
-        };
-
-        self.analyze(request).await
     }
 }
 

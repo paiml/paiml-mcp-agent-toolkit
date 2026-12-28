@@ -1,6 +1,6 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 use super::messaging::request_response::{AnalyzeRequest, TransformRequest, ValidateRequest};
-use super::{AgentError, AgentResponse, AgentState};
+use super::{AgentError, AgentResponse};
 use actix::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -25,20 +25,6 @@ impl Default for OrchestratorState {
             events_since_snapshot: 0,
             time_since_snapshot: Duration::ZERO,
         }
-    }
-}
-
-impl AgentState for OrchestratorState {
-    fn last_event_id(&self) -> u64 {
-        self.last_event_id
-    }
-
-    fn events_since_snapshot(&self) -> usize {
-        self.events_since_snapshot
-    }
-
-    fn time_since_snapshot(&self) -> Duration {
-        self.time_since_snapshot
     }
 }
 

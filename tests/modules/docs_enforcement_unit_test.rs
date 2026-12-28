@@ -2,9 +2,7 @@
 //!
 //! PMAT-7001 Phase 3
 
-use pmat::docs_enforcement::mcp_checker::{
-    generate_validation_report_json, load_mcp_tool_definitions, validate_mcp_documentation,
-};
+use pmat::docs_enforcement::mcp_checker::{load_mcp_tool_definitions, validate_mcp_documentation};
 
 #[test]
 fn test_load_and_validate_mcp_tools() {
@@ -64,41 +62,4 @@ fn test_load_and_validate_mcp_tools() {
             }
         }
     }
-}
-
-#[test]
-fn test_json_validation_report() {
-    let json_result = generate_validation_report_json();
-    assert!(
-        json_result.is_ok(),
-        "Should generate JSON report: {:?}",
-        json_result.err()
-    );
-
-    let json = json_result.unwrap();
-    println!("JSON Validation Report:");
-    println!("{}", json);
-
-    // Parse to verify it's valid JSON
-    let parsed: serde_json::Value = serde_json::from_str(&json).expect("Should be valid JSON");
-
-    assert!(
-        parsed["total_tools"].is_number(),
-        "Should have total_tools count"
-    );
-    assert!(
-        parsed["valid_tools"].is_number(),
-        "Should have valid_tools count"
-    );
-    assert!(
-        parsed["invalid_tools"].is_number(),
-        "Should have invalid_tools count"
-    );
-    assert!(parsed["tools"].is_array(), "Should have tools array");
-
-    let total = parsed["total_tools"].as_u64().unwrap();
-    assert!(total > 0, "Should have at least one tool");
-
-    let valid = parsed["valid_tools"].as_u64().unwrap();
-    assert_eq!(valid, total, "All tools should be valid");
 }

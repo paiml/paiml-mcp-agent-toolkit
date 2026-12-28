@@ -5,34 +5,6 @@ use std::path::Path;
 
 use super::types::FileComplexityMetrics;
 
-/// Cache key computation for complexity metrics
-/// Computes a cache key for complexity analysis based on file path and content
-///
-/// # Examples
-///
-/// ```rust,no_run
-/// use pmat::services::complexity::compute_complexity_cache_key;
-/// use std::path::Path;
-///
-/// let path = Path::new("src/main.rs");
-/// let content = b"fn main() { println!(\"Hello\"); }";
-///
-/// let key = compute_complexity_cache_key(path, content);
-/// assert!(key.starts_with("cx:"));
-/// assert!(key.len() > 10);
-/// ```
-#[must_use]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn compute_complexity_cache_key(path: &Path, content: &[u8]) -> String {
-    use std::collections::hash_map::DefaultHasher;
-    use std::hash::{Hash, Hasher};
-
-    let mut hasher = DefaultHasher::new();
-    content.hash(&mut hasher);
-    path.hash(&mut hasher);
-    format!("cx:{:x}", hasher.finish())
-}
-
 /// Analyze file complexity WITHOUT using TDG cache (Issue #67 fix)
 ///
 /// This function performs fresh analysis and always reports accurate

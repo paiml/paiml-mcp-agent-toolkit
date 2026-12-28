@@ -1,4 +1,3 @@
-#![allow(unused)]
 // Evidence Gatherer: Multi-source validation for hallucination detection
 //
 // Specification: Section 3.2 - Claim Categories
@@ -91,15 +90,6 @@ impl Default for EvidenceGatherer {
     fn default() -> Self {
         Self::new()
     }
-}
-
-// Supporting types for repository context
-#[derive(Debug, Clone)]
-/// Information about commit.
-pub struct CommitInfo {
-    pub message: String,
-    pub timestamp: i64,
-    pub author: String,
 }
 
 #[derive(Debug, Clone, Default)]

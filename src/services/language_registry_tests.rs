@@ -5,15 +5,6 @@ mod tests {
     use std::path::PathBuf;
 
     #[test]
-    fn test_language_count() {
-        let registry = LanguageRegistry::new();
-        assert!(
-            registry.language_count() >= 50,
-            "Should support 50+ languages"
-        );
-    }
-
-    #[test]
     fn test_language_detection() {
         assert_eq!(Language::from_extension("rs"), Language::Rust);
         assert_eq!(Language::from_extension("py"), Language::Python);
@@ -57,24 +48,6 @@ mod tests {
             Language::from_path(&PathBuf::from("docker-compose.yml")),
             Language::YAML
         );
-    }
-
-    #[test]
-    fn test_ast_support() {
-        assert!(Language::Rust.has_ast_support());
-        assert!(Language::Python.has_ast_support());
-        assert!(Language::TypeScript.has_ast_support());
-        assert!(Language::JSON.has_ast_support());
-        assert!(!Language::Unknown.has_ast_support());
-    }
-
-    #[test]
-    fn test_complexity_support() {
-        assert!(Language::Rust.supports_complexity());
-        assert!(Language::Python.supports_complexity());
-        assert!(Language::Java.supports_complexity());
-        assert!(!Language::JSON.supports_complexity());
-        assert!(!Language::Markdown.supports_complexity());
     }
 
     #[test]
@@ -172,39 +145,6 @@ mod tests {
     }
 
     #[test]
-    fn test_language_registry_methods() {
-        let registry = LanguageRegistry::new();
-
-        // Test supported_languages
-        let languages = registry.supported_languages();
-        assert!(languages.len() >= 50);
-
-        // Test detect_language
-        assert_eq!(
-            registry.detect_language(&PathBuf::from("test.rs")),
-            Language::Rust
-        );
-
-        // Test ast_supported_languages
-        let ast_langs = registry.ast_supported_languages();
-        assert!(ast_langs.contains(&Language::Rust));
-        assert!(ast_langs.contains(&Language::Python));
-        assert!(ast_langs.contains(&Language::TypeScript));
-
-        // Test complexity_supported_languages
-        let complexity_langs = registry.complexity_supported_languages();
-        assert!(complexity_langs.contains(&Language::Rust));
-        assert!(complexity_langs.contains(&Language::Python));
-        assert!(!complexity_langs.contains(&Language::JSON));
-    }
-
-    #[test]
-    fn test_language_registry_default() {
-        let registry = LanguageRegistry::default();
-        assert!(registry.language_count() >= 50);
-    }
-
-    #[test]
     fn test_unknown_extension() {
         assert_eq!(Language::from_extension("xyz"), Language::Unknown);
         assert_eq!(Language::from_extension("abc123"), Language::Unknown);
@@ -233,21 +173,6 @@ mod tests {
         let json = serde_json::to_string(&lang).unwrap();
         let deserialized: Language = serde_json::from_str(&json).unwrap();
         assert_eq!(lang, deserialized);
-    }
-
-    #[test]
-    fn test_language_stats_fields() {
-        let stats = LanguageStats {
-            language: Language::Rust,
-            file_count: 10,
-            total_lines: 1000,
-            code_lines: 800,
-            comment_lines: 150,
-            blank_lines: 50,
-        };
-        assert_eq!(stats.language, Language::Rust);
-        assert_eq!(stats.file_count, 10);
-        assert_eq!(stats.total_lines, 1000);
     }
 
     #[test]

@@ -30,10 +30,6 @@ impl Default for SupplyChainScorer {
 
 #[async_trait]
 impl InfraScorer for SupplyChainScorer {
-    fn category_name(&self) -> &str {
-        "Supply Chain Security"
-    }
-
     fn max_score(&self) -> f64 {
         15.0
     }

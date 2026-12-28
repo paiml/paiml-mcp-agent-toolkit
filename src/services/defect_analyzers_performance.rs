@@ -18,21 +18,6 @@ impl Default for PerformanceDefectAnalyzer {
     }
 }
 
-impl ArchitectureDefectAnalyzer {
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Create a new instance.
-    pub fn new() -> Self {
-        Self {}
-    }
-}
-
-impl Default for ArchitectureDefectAnalyzer {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 #[async_trait]
 impl DefectAnalyzer for PerformanceDefectAnalyzer {
     type Config = PerformanceConfig;
@@ -57,13 +42,6 @@ impl DefectAnalyzer for PerformanceDefectAnalyzer {
         Ok(defects)
     }
 
-    fn category(&self) -> DefectCategory {
-        DefectCategory::Performance
-    }
-
-    fn supports_incremental(&self) -> bool {
-        true
-    }
 }
 
 impl PerformanceDefectAnalyzer {
@@ -148,28 +126,3 @@ impl PerformanceDefectAnalyzer {
     }
 }
 
-#[async_trait]
-impl DefectAnalyzer for ArchitectureDefectAnalyzer {
-    type Config = ArchitectureConfig;
-
-    async fn analyze(&self, project_path: &Path, _config: Self::Config) -> Result<Vec<Defect>> {
-        let defects = Vec::new();
-
-        // Build dependency graph
-        let project = crate::services::project_analyzer::Project::new(project_path)?;
-        let _dag = project.build_dependency_graph().await?;
-
-        // Analyze architecture issues
-        // This is a placeholder for actual architecture analysis
-
-        Ok(defects)
-    }
-
-    fn category(&self) -> DefectCategory {
-        DefectCategory::Architecture
-    }
-
-    fn supports_incremental(&self) -> bool {
-        false
-    }
-}

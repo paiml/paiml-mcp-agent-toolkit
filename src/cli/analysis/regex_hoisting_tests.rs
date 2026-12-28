@@ -42,11 +42,6 @@ mod tests {
             "fn extract_names",
             "called once per file from name_similarity_file_collection.rs",
         ),
-        (
-            "src/cli/analysis/graph_metrics_handler.rs",
-            "fn extract_dependencies",
-            "called once per file from build_dependency_graph",
-        ),
     ];
 
     /// The body of `func` in `file`, from its signature to the next top-level
@@ -106,10 +101,6 @@ mod tests {
             (
                 "src/cli/analysis/name_similarity_scoring.rs",
                 "static NAME_PATTERNS",
-            ),
-            (
-                "src/cli/analysis/graph_metrics_handler.rs",
-                "static DEP_PATTERNS",
             ),
         ] {
             let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(file);

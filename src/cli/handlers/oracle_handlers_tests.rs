@@ -158,44 +158,11 @@ mod tests {
         }
     }
 
-    fn default_targets() -> crate::services::oracle::ConvergenceTargets {
-        crate::services::oracle::ConvergenceTargets::default()
-    }
-
     // ── format_pdca_results dispatcher ──
 
     // ── format_pdca_text: converged + non-converged + summary section ──
 
     // ── format_iteration_result dispatcher (no output path) ──
-
-    #[test]
-    fn test_format_iteration_result_text_to_stdout() {
-        let r = make_iter_result(1, true);
-        // None output_path → println! to stdout.
-        format_iteration_result(&r, &OracleOutputFormat::Text, None).unwrap();
-    }
-
-    #[test]
-    fn test_format_iteration_result_json_to_stdout() {
-        let r = make_iter_result(1, true);
-        format_iteration_result(&r, &OracleOutputFormat::Json, None).unwrap();
-    }
-
-    #[test]
-    fn test_format_iteration_result_markdown_to_stdout() {
-        let r = make_iter_result(1, true);
-        format_iteration_result(&r, &OracleOutputFormat::Markdown, None).unwrap();
-    }
-
-    #[test]
-    fn test_format_iteration_result_writes_to_provided_path() {
-        let temp = tempfile::TempDir::new().unwrap();
-        let out_path = temp.path().join("iter.txt");
-        let r = make_iter_result(1, true);
-        format_iteration_result(&r, &OracleOutputFormat::Text, Some(&out_path)).unwrap();
-        let written = std::fs::read_to_string(&out_path).unwrap();
-        assert!(written.contains("Defects found:"));
-    }
 
     // ── format_single_result dispatcher (3 arms) ──
 

@@ -107,13 +107,6 @@ impl EntropyReport {
         }
     }
 
-    /// Format as human-readable report, listing every violation.
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn format_report(&self) -> String {
-        self.format_report_top(0)
-    }
-
     /// Format as human-readable report, listing at most `top_n` violations
     /// (`0` = all) in the same "highest priority first" order `--top-violations`
     /// uses everywhere else.

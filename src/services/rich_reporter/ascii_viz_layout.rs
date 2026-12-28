@@ -44,23 +44,6 @@ impl Default for BoxDrawer {
 }
 
 impl BoxDrawer {
-    /// Create a double-line box drawer (for emphasis)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn double() -> Self {
-        BoxDrawer {
-            tl: '╔',
-            tr: '╗',
-            bl: '╚',
-            br: '╝',
-            h: '═',
-            v: '║',
-            t_left: '╠',
-            t_right: '╣',
-            t_top: '╦',
-            t_bottom: '╩',
-            cross: '╬',
-        }
-    }
 
     /// Draw a horizontal line
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -94,17 +77,6 @@ impl BoxDrawer {
         lines.join("\n")
     }
 
-    /// Draw a section header
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn section_header(&self, title: &str, width: usize) -> String {
-        let dash_count = width.saturating_sub(title.len() + 2);
-        format!(
-            "{} {} {}",
-            self.horizontal(2),
-            title,
-            self.horizontal(dash_count)
-        )
-    }
 }
 
 /// ASCII table renderer
@@ -235,15 +207,4 @@ impl TreeRenderer {
         format!("└── {}", text)
     }
 
-    /// Render a continuation line
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn continuation(text: &str) -> String {
-        format!("│   {}", text)
-    }
-
-    /// Render empty continuation
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn empty_continuation(text: &str) -> String {
-        format!("    {}", text)
-    }
 }

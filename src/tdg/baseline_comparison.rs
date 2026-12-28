@@ -5,11 +5,6 @@ impl BaselineComparison {
         !self.regressed.is_empty()
     }
 
-    /// Get total number of changes
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn total_changes(&self) -> usize {
-        self.improved.len() + self.regressed.len() + self.added.len() + self.removed.len()
-    }
 
     /// Format comparison as human-readable text
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -85,3 +80,14 @@ impl BaselineComparison {
         output
     }
 }
+
+
+#[cfg(test)]
+impl BaselineComparison {
+    /// Get total number of changes
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    pub fn total_changes(&self) -> usize {
+        self.improved.len() + self.regressed.len() + self.added.len() + self.removed.len()
+    }
+}
+

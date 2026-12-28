@@ -397,11 +397,10 @@ fn uses_arrow_member_access(path: &str) -> bool {
 /// Group files that Rust's `include!()` splices into one another.
 ///
 /// `include!("sibling.rs")` pastes the fragment's tokens into the includer, so
-/// the two are ONE module: a file-private `struct ArchitectureIndicators` in
-/// `polyglot_analyzer_types.rs` really is visible to `polyglot_analyzer_
-/// architecture.rs`, which uses it at 8 sites. Treating them as separate files
-/// meant those uses matched neither the local index (different file) nor the
-/// exported index (not `pub`), so nothing was attributed and the symbol was
+/// the two are ONE module: a private item of one fragment is visible to all the
+/// others. Treating them as separate files meant that uses matched neither the
+/// local index (different file) nor the exported index (not `pub`), so nothing
+/// was attributed and the symbol was
 /// listed in `unreferenced_symbols` with refs:1. Same story for
 /// `count_lean_sorry_ast`.
 ///

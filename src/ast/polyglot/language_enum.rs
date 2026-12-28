@@ -39,35 +39,6 @@ impl Language {
         }
     }
 
-    /// Returns the language from a file extension
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn from_extension(ext: &str) -> Option<Self> {
-        match ext.to_lowercase().as_str() {
-            "java" => Some(Language::Java),
-            "kt" | "kts" => Some(Language::Kotlin),
-            "scala" | "sc" => Some(Language::Scala),
-            "ts" | "tsx" => Some(Language::TypeScript),
-            "js" | "jsx" => Some(Language::JavaScript),
-            "py" => Some(Language::Python),
-            "rs" => Some(Language::Rust),
-            "go" => Some(Language::Go),
-            "cpp" | "cc" | "cxx" | "c++" | "h" | "hpp" | "cu" | "cuh" => Some(Language::Cpp),
-            "cs" => Some(Language::CSharp),
-            "rb" => Some(Language::Ruby),
-            "swift" => Some(Language::Swift),
-            "php" => Some(Language::Php),
-            _ => None,
-        }
-    }
-
-    /// Returns the language from a file path
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn from_path(path: &Path) -> Option<Self> {
-        path.extension()
-            .and_then(|ext| ext.to_str())
-            .and_then(Self::from_extension)
-    }
-
     /// Returns common file extensions for this language
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn file_extensions(&self) -> Vec<&'static str> {

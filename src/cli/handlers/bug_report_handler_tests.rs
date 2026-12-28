@@ -132,34 +132,6 @@ mod tests {
 
     #[test]
     #[serial(bug_report_error_file)]
-    fn test_capture_command_error_with_code() {
-        // Test capturing error with exit code
-        capture_command_error_with_code("pmat", &["work".to_string()], "exit error", 1);
-    }
-
-    #[test]
-    #[serial(bug_report_error_file)]
-    fn test_capture_command_error_with_code_zero() {
-        // Edge case: zero exit code
-        capture_command_error_with_code("pmat", &["work".to_string()], "success but captured", 0);
-    }
-
-    #[test]
-    #[serial(bug_report_error_file)]
-    fn test_capture_command_error_with_code_negative() {
-        // Edge case: negative exit code (signal-based termination)
-        capture_command_error_with_code("pmat", &["work".to_string()], "signal error", -9);
-    }
-
-    #[test]
-    #[serial(bug_report_error_file)]
-    fn test_capture_command_error_with_code_large() {
-        // Edge case: large exit code
-        capture_command_error_with_code("pmat", &["work".to_string()], "error", 255);
-    }
-
-    #[test]
-    #[serial(bug_report_error_file)]
     fn test_capture_command_error_with_special_characters() {
         // Error message with special characters that might break markdown
         capture_command_error(
@@ -301,16 +273,6 @@ mod tests {
         assert!(error.exit_code.is_none());
     }
 
-    /// Test CapturedError with exit code for bug reports
-    #[test]
-    fn test_captured_error_with_exit_code_for_bug_report() {
-        let error = CapturedError::new("pmat", &["analyze".to_string()], "Analysis failed")
-            .with_exit_code(42);
-
-        assert_eq!(error.exit_code, Some(42));
-        assert_eq!(error.command, "pmat");
-    }
-
     /// Test CapturedError with backtrace for bug reports
     #[test]
     fn test_captured_error_with_backtrace_for_bug_report() {
@@ -319,17 +281,6 @@ mod tests {
             CapturedError::new("pmat", &["work".to_string()], "Panic").with_backtrace(backtrace);
 
         assert_eq!(error.backtrace, Some(backtrace.to_string()));
-    }
-
-    /// Test CapturedError chaining with_backtrace and with_exit_code
-    #[test]
-    fn test_captured_error_chaining() {
-        let error = CapturedError::new("pmat", &[], "error")
-            .with_exit_code(1)
-            .with_backtrace("trace");
-
-        assert_eq!(error.exit_code, Some(1));
-        assert_eq!(error.backtrace, Some("trace".to_string()));
     }
 
     /// Test that version and OS are populated in CapturedError
@@ -428,28 +379,6 @@ mod tests {
         let md = generate_issue_markdown(&error, Some("Test"));
 
         assert!(md.contains("pmat work status"));
-    }
-
-    /// Test generate_issue_markdown includes all sections
-    #[test]
-    fn test_generate_issue_markdown_all_sections() {
-        let error = CapturedError::new("pmat", &["test".to_string()], "Test error")
-            .with_exit_code(1)
-            .with_backtrace("backtrace content");
-
-        let md = generate_issue_markdown(&error, None);
-
-        // Check all required sections exist
-        assert!(md.contains("## Summary"));
-        assert!(md.contains("## Environment"));
-        assert!(md.contains("## Command Executed"));
-        assert!(md.contains("## Error Output"));
-        assert!(md.contains("<details>"));
-        assert!(md.contains("Backtrace"));
-        assert!(md.contains("**Exit Code**: 1"));
-        assert!(md.contains("## Steps to Reproduce"));
-        assert!(md.contains("## Expected Behavior"));
-        assert!(md.contains("Generated automatically by `pmat maintain bug-report`"));
     }
 
     /// Test generate_issue_markdown default title

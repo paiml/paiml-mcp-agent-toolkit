@@ -1,6 +1,5 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 /// PDMT todo item with comprehensive quality specifications
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -15,42 +14,6 @@ pub struct PdmtTodo {
     pub validation_commands: ValidationCommands,
     pub success_criteria: Vec<String>,
     pub implementation_specs: ImplementationSpecs,
-}
-
-impl PdmtTodo {
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Create a new instance.
-    pub fn new(content: String, priority: TodoPriority) -> Self {
-        Self {
-            id: Uuid::new_v4().to_string(),
-            content,
-            status: TodoStatus::Pending,
-            priority,
-            estimated_hours: 4.0,
-            dependencies: Vec::new(),
-            quality_gates: TodoQualityGates::default(),
-            validation_commands: ValidationCommands::default(),
-            success_criteria: vec![
-                "Unit tests pass with >80% coverage".to_string(),
-                "All doctests execute successfully".to_string(),
-                "Quality proxy approves all changes".to_string(),
-                "Zero SATD comments present".to_string(),
-            ],
-            implementation_specs: ImplementationSpecs::default(),
-        }
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Get primary file path.
-    pub fn get_primary_file_path(&self) -> String {
-        self.implementation_specs
-            .primary_files
-            .first()
-            .cloned()
-            .unwrap_or_else(|| "src/lib.rs".to_string())
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -230,6 +193,35 @@ impl ValidationOutcome {
     }
 }
 
+#[cfg(test)]
+use uuid::Uuid;
+
+#[cfg(test)]
+impl PdmtTodo {
+    #[must_use]
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    /// Create a new instance.
+    pub fn new(content: String, priority: TodoPriority) -> Self {
+        Self {
+            id: Uuid::new_v4().to_string(),
+            content,
+            status: TodoStatus::Pending,
+            priority,
+            estimated_hours: 4.0,
+            dependencies: Vec::new(),
+            quality_gates: TodoQualityGates::default(),
+            validation_commands: ValidationCommands::default(),
+            success_criteria: vec![
+                "Unit tests pass with >80% coverage".to_string(),
+                "All doctests execute successfully".to_string(),
+                "Quality proxy approves all changes".to_string(),
+                "Zero SATD comments present".to_string(),
+            ],
+            implementation_specs: ImplementationSpecs::default(),
+        }
+    }
+}
+
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tests {
@@ -260,21 +252,6 @@ mod tests {
         assert_eq!(todo.quality_gates, TodoQualityGates::default());
         assert_eq!(todo.validation_commands, ValidationCommands::default());
         assert_eq!(todo.implementation_specs, ImplementationSpecs::default());
-    }
-
-    #[test]
-    fn test_get_primary_file_path_with_files() {
-        let mut todo = PdmtTodo::new("Test".to_string(), TodoPriority::Low);
-        todo.implementation_specs.primary_files =
-            vec!["src/main.rs".to_string(), "src/lib.rs".to_string()];
-
-        assert_eq!(todo.get_primary_file_path(), "src/main.rs");
-    }
-
-    #[test]
-    fn test_get_primary_file_path_empty() {
-        let todo = PdmtTodo::new("Test".to_string(), TodoPriority::Low);
-        assert_eq!(todo.get_primary_file_path(), "src/lib.rs");
     }
 
     #[test]

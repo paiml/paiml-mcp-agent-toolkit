@@ -25,19 +25,9 @@ pub struct JavaAstVisitor {
     class_count: usize,
 }
 
-/// Java complexity analyzer for extracting Java-specific metrics (complexity ≤10)
-#[cfg(feature = "java-ast")]
-pub struct JavaComplexityAnalyzer {
-    cyclomatic_complexity: u32,
-    cognitive_complexity: u32,
-}
-
 // --- Implementation split across include files ---
 
 #[cfg(feature = "java-ast")]
 include!("java_visitor.rs");
-
-#[cfg(feature = "java-ast")]
-include!("java_complexity.rs");
 
 include!("java_tests.rs");

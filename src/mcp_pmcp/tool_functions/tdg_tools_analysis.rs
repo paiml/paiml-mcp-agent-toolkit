@@ -136,53 +136,13 @@ async fn analyze_multiple_tdg_paths(
     }))
 }
 
-/// Compare TDG scores between two files or directories
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn compare_tdg(
-    path1: &Path,
-    path2: &Path,
-    with_git_context: Option<bool>, // Sprint 65: Git-commit correlation
-) -> Result<Value> {
-    use crate::tdg::TdgAnalyzer;
-
-    let mut analyzer = TdgAnalyzer::new()?;
-
-    // Sprint 65: Extract git context if requested (uses first path as reference)
-    if with_git_context.unwrap_or(false) {
-        let git_context = crate::models::git_context::GitContext::try_from_current_dir(path1);
-        analyzer.set_git_context(git_context.clone());
-    }
-
-    let comparison = analyzer.compare(path1, path2).await?;
-    let git_context = analyzer.get_git_context();
-
-    Ok(json!({
-        "status": "completed",
-        "message": "TDG comparison completed",
-        "result_type": "comparison",
-        "results": comparison,
-        "git_context": git_context.map(|git| json!({
-            "commit_sha": git.commit_sha,
-            "commit_sha_short": git.commit_sha_short,
-            "branch": git.branch,
-            "author_name": git.author_name,
-            "author_email": git.author_email,
-            "commit_timestamp": git.commit_timestamp.to_rfc3339(),
-            "commit_message": git.commit_message,
-            "tags": git.tags,
-            "is_clean": git.is_clean,
-            "uncommitted_files": git.uncommitted_files,
-        }))
-    }))
-}
-
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tdg_tools_analysis_wave2_tests {
-    use super::*;
+use super::*;
 
-    #[tokio::test]
-    async fn test_analyze_tdg_empty_single_project_multi_and_compare() {
+#[tokio::test]
+    async fn test_analyze_tdg_empty_single_project_and_multi() {
         // Empty paths must fail
         let empty = analyze_tdg(&[], None, None, None, None).await;
         assert!(empty.is_err());
@@ -223,11 +183,5 @@ mod tdg_tools_analysis_wave2_tests {
             .expect("multi-path tdg");
         assert_eq!(multi["result_type"], "multi_path");
 
-        // Compare two files
-        let cmp = compare_tdg(&f1, &f2, Some(true))
-            .await
-            .expect("compare tdg");
-        assert_eq!(cmp["result_type"], "comparison");
-        assert_eq!(cmp["status"], "completed");
     }
 }

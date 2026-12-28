@@ -193,10 +193,3 @@ mod tests {
 mod quality_tests {
     include!("proxy_quality_tests.rs");
 }
-
-// Property-based tests using proptest
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod property_tests {
-    include!("proxy_property_tests.rs");
-}

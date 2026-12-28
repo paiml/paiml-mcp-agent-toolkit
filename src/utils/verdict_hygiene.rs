@@ -88,14 +88,6 @@ pub fn caught_panics_snapshot() -> Vec<CaughtPanic> {
     guard.clone()
 }
 
-/// Clear the caught-panic ledger (primarily for unit tests).
-pub fn clear_caught_panics() {
-    let mut guard = ledger()
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    guard.clear();
-}
-
 /// Execute `f` inside `std::panic::catch_unwind`, recording any panic into the
 /// caught-panic ledger instead of silently swallowing it.
 pub fn run_catching_panic<T, F>(site: &str, f: F) -> Option<T>
@@ -192,6 +184,15 @@ pub fn enforce_strict_exit(
     Err(crate::cli_exit::analysis_error(anyhow::anyhow!(
         "COULD_NOT_TELL (--strict-exits): {joined}"
     )))
+}
+
+/// Clear the caught-panic ledger (primarily for unit tests).
+#[cfg(test)]
+pub fn clear_caught_panics() {
+    let mut guard = ledger()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    guard.clear();
 }
 
 #[cfg(test)]

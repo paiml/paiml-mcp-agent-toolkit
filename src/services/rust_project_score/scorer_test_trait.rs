@@ -127,55 +127,6 @@ mod scorer_trait_tests {
 // Scorer Error Handling Tests
 // ==========================================================================
 
-mod scorer_error_handling_tests {
-    use super::*;
-
-    #[test]
-    fn test_scorer_command_error() {
-        let scorer = FailingScorer::new("command");
-        let path = PathBuf::from("/tmp/test");
-        let result = scorer.score(&path);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().is_command_error());
-    }
-
-    #[test]
-    fn test_scorer_parse_error() {
-        let scorer = FailingScorer::new("parse");
-        let path = PathBuf::from("/tmp/test");
-        let result = scorer.score(&path);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().is_parse_error());
-    }
-
-    #[test]
-    fn test_scorer_tool_not_found() {
-        let scorer = FailingScorer::new("tool");
-        let path = PathBuf::from("/tmp/test");
-        let result = scorer.score(&path);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().is_tool_not_found());
-    }
-
-    #[test]
-    fn test_scorer_invalid_project() {
-        let scorer = FailingScorer::new("project");
-        let path = PathBuf::from("/tmp/test");
-        let result = scorer.score(&path);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().is_invalid_project());
-    }
-
-    #[test]
-    fn test_scorer_io_error() {
-        let scorer = FailingScorer::new("io");
-        let path = PathBuf::from("/tmp/test");
-        let result = scorer.score(&path);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().is_io_error());
-    }
-}
-
 // ==========================================================================
 // Scorer Thread Safety Tests
 // ==========================================================================

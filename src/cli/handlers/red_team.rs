@@ -6,8 +6,7 @@
 
 use crate::cli::progress::MultiStageProgress;
 use crate::red_team::{
-    Claim, ClaimExtractor, CommitInfo, EvidenceGatherer, EvidenceResult, IntentClassifier,
-    RepositoryContext,
+    Claim, ClaimExtractor, EvidenceGatherer, EvidenceResult, IntentClassifier, RepositoryContext,
 };
 use anyhow::Context;
 use clap::{Parser, Subcommand, ValueEnum};
@@ -295,16 +294,6 @@ impl RedTeamHandler {
             hallucinations_detected: any_hallucination,
             confidence: max_contradiction_confidence,
         }
-    }
-
-    /// Analyze a pair of commits to classify intent
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn analyze_commit_pair(
-        &self,
-        original: &CommitInfo,
-        followup: &CommitInfo,
-    ) -> crate::red_team::IntentClassification {
-        self.classifier.classify(original, followup)
     }
 }
 

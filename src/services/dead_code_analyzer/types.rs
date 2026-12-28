@@ -1,4 +1,3 @@
-#![allow(unused)]
 //! Types, enums, and structs for dead code analysis.
 
 use crate::models::unified_ast::NodeKey;
@@ -21,68 +20,6 @@ impl HierarchicalBitSet {
             set: HashSet::new(),
             total_nodes: capacity,
         }
-    }
-
-    /// Sets the bit at the given index
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::services::dead_code_analyzer::HierarchicalBitSet;
-    ///
-    /// let mut bitset = HierarchicalBitSet::new(100);
-    /// bitset.set(42);
-    /// assert!(bitset.is_set(42));
-    /// ```
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn set(&mut self, index: u32) {
-        self.set.insert(index);
-    }
-
-    /// Checks if the bit at the given index is set
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::services::dead_code_analyzer::HierarchicalBitSet;
-    ///
-    /// let mut bitset = HierarchicalBitSet::new(100);
-    /// assert!(!bitset.is_set(10));
-    /// bitset.set(10);
-    /// assert!(bitset.is_set(10));
-    /// ```
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn is_set(&self, index: u32) -> bool {
-        self.set.contains(&index)
-    }
-
-    /// As mut slice.
-    pub fn as_mut_slice(&mut self) -> &mut [u8] {
-        // For now, we'll use a simple approach without SIMD
-        // This method isn't actually used in the current implementation
-        // but we need it to compile
-        &mut []
-    }
-
-    /// Returns the count of set bits
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::services::dead_code_analyzer::HierarchicalBitSet;
-    ///
-    /// let mut bitset = HierarchicalBitSet::new(100);
-    /// assert_eq!(bitset.count_set(), 0);
-    /// bitset.set(10);
-    /// bitset.set(20);
-    /// bitset.set(30);
-    /// assert_eq!(bitset.count_set(), 3);
-    /// ```
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn count_set(&self) -> usize {
-        self.set.len()
     }
 }
 
@@ -126,14 +63,6 @@ impl CrossLangReferenceGraph {
             nodes: HashMap::new(),
             edge_index: HashMap::new(),
         }
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Edges for chunk.
-    pub fn edges_for_chunk(&self, _chunk: &[u8]) -> Vec<ReferenceEdge> {
-        // TRACKED: Implement efficient edge lookup for chunks
-        Vec::new()
     }
 }
 
@@ -212,25 +141,6 @@ impl VTableResolver {
             vtables: HashMap::new(),
             interface_impls: HashMap::new(),
         }
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Resolve dynamic call.
-    pub fn resolve_dynamic_call(&self, interface: &str, method: &str) -> Vec<NodeKey> {
-        let mut targets = Vec::new();
-
-        if let Some(impls) = self.interface_impls.get(interface) {
-            for impl_type in impls {
-                if let Some(vtable) = self.vtables.get(impl_type) {
-                    if let Some(&node_key) = vtable.methods.get(method) {
-                        targets.push(node_key);
-                    }
-                }
-            }
-        }
-
-        targets
     }
 }
 
@@ -359,27 +269,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_hierarchical_bitset() {
-        let mut bitset = HierarchicalBitSet::new(1000);
-
-        bitset.set(10);
-        bitset.set(100);
-
-        assert!(bitset.is_set(10));
-        assert!(bitset.is_set(100));
-        assert!(!bitset.is_set(50));
-        assert_eq!(bitset.count_set(), 2);
-    }
-
-    #[test]
-    fn test_vtable_resolver() {
-        let resolver = VTableResolver::new();
-
-        let targets = resolver.resolve_dynamic_call("IRenderer", "render");
-        assert_eq!(targets.len(), 0);
-    }
-
-    #[test]
     fn test_reference_edge_creation() {
         let edge = ReferenceEdge {
             from: 1,
@@ -430,34 +319,5 @@ mod tests {
 
         assert!(coverage.covered_lines.contains_key("test.rs"));
         assert!(coverage.execution_counts.contains_key("test.rs"));
-    }
-
-    #[test]
-    fn test_cross_lang_reference_graph() {
-        let mut graph = CrossLangReferenceGraph::new();
-
-        let node = ReferenceNode {
-            key: 1,
-            name: "test".to_string(),
-            language: crate::models::unified_ast::Language::Rust,
-        };
-
-        graph.nodes.insert(1, node);
-
-        let edge = ReferenceEdge {
-            from: 1,
-            to: 2,
-            reference_type: ReferenceType::DirectCall,
-            confidence: 0.9,
-        };
-
-        graph.edges.push(edge);
-
-        assert_eq!(graph.nodes.len(), 1);
-        assert_eq!(graph.edges.len(), 1);
-
-        let chunk = &[0u8; 8];
-        let edges = graph.edges_for_chunk(chunk);
-        assert_eq!(edges.len(), 0); // Implementation returns empty vec
     }
 }

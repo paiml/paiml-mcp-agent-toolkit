@@ -10,12 +10,6 @@ mod tests {
     }
 
     #[test]
-    fn test_analyzer_shallow() {
-        let analyzer = BytecodeAnalyzer::with_deep_analysis(false);
-        assert!(!analyzer.deep_analysis);
-    }
-
-    #[test]
     fn test_valtype_conversion() {
         assert_eq!(valtype_to_string(&ValType::I32), "i32");
         assert_eq!(valtype_to_string(&ValType::I64), "i64");

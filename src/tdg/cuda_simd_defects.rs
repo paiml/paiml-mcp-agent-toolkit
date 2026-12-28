@@ -71,7 +71,13 @@ impl DefectTaxonomy {
     pub fn all(&self) -> impl Iterator<Item = &DefectClass> {
         self.patterns.values()
     }
+}
 
+// Tauranta defect pattern definitions (with_tauranta_patterns impl)
+include!("cuda_simd_defects_patterns.rs");
+
+#[cfg(test)]
+impl DefectTaxonomy {
     /// Get total number of patterns
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -86,9 +92,6 @@ impl DefectTaxonomy {
         self.patterns.is_empty()
     }
 }
-
-// Tauranta defect pattern definitions (with_tauranta_patterns impl)
-include!("cuda_simd_defects_patterns.rs");
 
 // Unit tests
 include!("cuda_simd_defects_tests.rs");

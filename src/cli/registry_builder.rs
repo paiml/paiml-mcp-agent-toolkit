@@ -31,13 +31,6 @@ impl CommandMetadataBuilder {
     }
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Alias.
-    pub fn alias(mut self, alias: impl Into<String>) -> Self {
-        self.metadata.aliases.push(alias.into());
-        self
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Aliases.
     pub fn aliases(mut self, aliases: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.metadata
@@ -60,24 +53,11 @@ impl CommandMetadataBuilder {
         self
     }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Mcp.
-    pub fn mcp(mut self, mcp: McpToolMetadata) -> Self {
-        self.metadata.mcp = Some(mcp);
-        self
-    }
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Subcommand.
     pub fn subcommand(mut self, sub: CommandMetadata) -> Self {
         self.metadata.subcommands.push(sub);
-        self
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Tag.
-    pub fn tag(mut self, tag: impl Into<String>) -> Self {
-        self.metadata.tags.push(tag.into());
         self
     }
 
@@ -88,17 +68,38 @@ impl CommandMetadataBuilder {
         self
     }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Related.
-    pub fn related(mut self, related: impl Into<String>) -> Self {
-        self.metadata.related.push(related.into());
-        self
-    }
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Category.
     pub fn category(mut self, category: impl Into<String>) -> Self {
         self.metadata.category = category.into();
+        self
+    }
+
+
+
+
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    /// Build and return the final result.
+    pub fn build(self) -> CommandMetadata {
+        self.metadata
+    }
+}
+
+
+#[cfg(test)]
+impl CommandMetadataBuilder {
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    /// Mcp.
+    pub fn mcp(mut self, mcp: McpToolMetadata) -> Self {
+        self.metadata.mcp = Some(mcp);
+        self
+    }
+
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    /// Related.
+    pub fn related(mut self, related: impl Into<String>) -> Self {
+        self.metadata.related.push(related.into());
         self
     }
 
@@ -122,10 +123,5 @@ impl CommandMetadataBuilder {
         self.metadata.execution_time = time;
         self
     }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Build and return the final result.
-    pub fn build(self) -> CommandMetadata {
-        self.metadata
-    }
 }
+

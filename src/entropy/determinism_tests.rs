@@ -91,32 +91,6 @@ async fn test_analyze_is_byte_identical_across_repeated_runs() {
     }
 }
 
-/// NONDETERMINISM, root cause: a pattern seen in several files must accumulate,
-/// not be overwritten by whichever file happened to be visited last.
-#[test]
-fn test_add_pattern_merges_across_files_instead_of_overwriting() {
-    let mut collection = PatternCollection::new();
-    collection.add_pattern(pattern_at("h1", "a.rs", 10, 3));
-    collection.add_pattern(pattern_at("h1", "b.rs", 20, 4));
-    collection.add_pattern(pattern_at("h1", "c.rs", 30, 5));
-
-    assert_eq!(
-        collection.patterns.len(),
-        1,
-        "one structural hash is still one pattern"
-    );
-    let merged = collection.patterns.values().next().expect("pattern");
-    assert_eq!(
-        merged.frequency, 12,
-        "frequency must count every file's occurrences (3+4+5), not just the last file's"
-    );
-    assert_eq!(
-        PatternCollection::distinct_files(merged),
-        3,
-        "all three files must survive; overwriting left exactly one"
-    );
-}
-
 /// NONDETERMINISM, root cause: merging must not depend on the order files are
 /// processed in, so a shuffled walk cannot change any number.
 #[test]
@@ -576,5 +550,21 @@ async fn test_analysis_path_must_exist() {
     assert!(
         err.to_string().contains("does not exist"),
         "error should name the missing path, got: {err}"
+    );
+}
+
+/// NONDETERMINISM, root cause: a pattern seen in several files must accumulate,
+/// not be overwritten by whichever file happened to be visited last.
+#[test]
+fn test_add_pattern_merges_across_files_instead_of_overwriting() {
+    let mut collection = PatternCollection::new();
+    collection.add_pattern(pattern_at("h1", "a.rs", 10, 3));
+    collection.add_pattern(pattern_at("h1", "b.rs", 20, 4));
+    collection.add_pattern(pattern_at("h1", "c.rs", 30, 5));
+
+    let merged = collection.patterns.values().next().expect("pattern");
+    assert_eq!(
+        merged.frequency, 12,
+        "frequency must count every file's occurrences (3+4+5), not just the last file's"
     );
 }

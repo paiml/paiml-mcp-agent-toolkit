@@ -154,12 +154,3 @@ pub fn capture_cli_failure(argv: &[String], error: &anyhow::Error) {
     capture_command_error("pmat", &args, &format!("{error:#}"));
 }
 
-/// Capture an error with exit code
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn capture_command_error_with_code(command: &str, args: &[String], error: &str, code: i32) {
-    let captured = CapturedError::new(command, args, error).with_exit_code(code);
-
-    if let Err(e) = crate::services::error_capture::save_error(&captured) {
-        eprintln!("Warning: Failed to capture error for bug reporting: {}", e);
-    }
-}

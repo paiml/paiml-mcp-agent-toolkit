@@ -25,48 +25,6 @@ impl AccurateComplexityAnalyzer {
         })
     }
 
-    /// Analyze an entire project
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn analyze_project(&self, path: &Path) -> Result<ProjectComplexityResult> {
-        let mut file_metrics = Vec::new();
-        let mut files_analyzed = 0;
-
-        for entry in WalkDir::new(path)
-            .into_iter()
-            .filter_map(std::result::Result::ok)
-            .filter(|e| e.path().extension().is_some_and(|ext| ext == "rs"))
-        {
-            let file_path = entry.path();
-
-            // Skip test files if requested
-            if self.exclude_tests && self.is_test_file(file_path) {
-                continue;
-            }
-
-            if let Ok(result) = self.analyze_file(file_path).await {
-                files_analyzed += 1;
-                file_metrics.push(result);
-            }
-        }
-
-        Ok(ProjectComplexityResult {
-            files_analyzed,
-            file_metrics,
-        })
-    }
-
-    /// Analyze a single free function (kept for callers holding an `ItemFn`).
-    fn analyze_function(&self, func: &ItemFn, span: LineSpan) -> FunctionMetrics {
-        self.measure_discovered(
-            &DiscoveredFn {
-                name: func.sig.ident.to_string(),
-                attrs: &func.attrs,
-                block: &func.block,
-            },
-            span,
-        )
-    }
-
     /// Measure one discovered function body, wherever it was declared.
     fn measure_discovered(&self, func: &DiscoveredFn<'_>, span: LineSpan) -> FunctionMetrics {
         let suppressed = self.respect_annotations && self.has_suppress_annotation(func.attrs);
@@ -82,17 +40,6 @@ impl AccurateComplexityAnalyzer {
             line_start: span.start,
             line_end: span.end,
         }
-    }
-
-    /// Check if file is a test file
-    fn is_test_file(&self, path: &Path) -> bool {
-        let path_str = path.to_string_lossy();
-        path_str.contains("/tests/")
-            || path_str.contains("/test/")
-            || path_str.ends_with("_test.rs")
-            || path_str.ends_with("_tests.rs")
-            || path_str.contains("test_")
-            || path_str.contains("tests.rs")
     }
 
     /// Check if function has suppression annotation

@@ -8,7 +8,6 @@ use anyhow::Result;
 use pmat::scaffold::agent::{
     AgentContextBuilder, AgentFeature, MonitoringBackend, QualityLevel, TraceExporter,
 };
-use std::collections::HashMap;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -277,44 +276,4 @@ fn show_deployment_checklist() -> Result<()> {
     println!("   ```");
 
     Ok(())
-}
-
-/// Example metrics that the agent would collect
-#[allow(dead_code)]
-fn example_metrics() -> HashMap<&'static str, f64> {
-    let mut metrics = HashMap::new();
-
-    // Complexity metrics
-    metrics.insert("complexity_analysis_duration_ms", 45.2);
-    metrics.insert("files_analyzed_total", 1523.0);
-    metrics.insert("average_complexity", 4.7);
-    metrics.insert("max_complexity_found", 9.0);
-
-    // SATD metrics
-    metrics.insert("satd_comments_found", 0.0);
-    metrics.insert("satd_detection_duration_ms", 12.3);
-
-    // Performance metrics
-    metrics.insert("memory_usage_mb", 124.5);
-    metrics.insert("cpu_usage_percent", 23.4);
-
-    metrics
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_metrics_collection() {
-        let metrics = example_metrics();
-
-        // Verify all metrics are non-negative
-        for (_, value) in metrics.iter() {
-            assert!(*value >= 0.0);
-        }
-
-        // Verify complexity is within bounds
-        assert!(metrics["max_complexity_found"] <= 10.0);
-    }
 }

@@ -241,31 +241,6 @@ mod tests {
     }
 
     #[test]
-    fn test_scala_complexity_analysis() {
-        let mut analyzer = ScalaComplexityAnalyzer::new();
-        let (cyclomatic, cognitive) = analyzer
-            .analyze_complexity(SCALA_COMPREHENSIVE_EXAMPLE)
-            .expect("Should analyze Scala complexity");
-
-        assert!(
-            cyclomatic >= 1,
-            "Should have at least cyclomatic complexity of 1"
-        );
-        assert!(
-            cognitive >= 1,
-            "Should have at least cognitive complexity of 1"
-        );
-        assert!(
-            cyclomatic <= 20,
-            "Should maintain reasonable cyclomatic complexity"
-        );
-        assert!(
-            cognitive <= 20,
-            "Should maintain reasonable cognitive complexity"
-        );
-    }
-
-    #[test]
     fn test_empty_scala_source() {
         let visitor = ScalaAstVisitor::new(Path::new("empty.scala"));
         let items = visitor

@@ -196,24 +196,6 @@ impl ViolationTracker {
         is_anomalous
     }
 
-    /// Record a trust violation (manifest hash changed)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn record_trust_violation(
-        &mut self,
-        work_item_id: &str,
-        manifest_path: &str,
-        message: &str,
-    ) {
-        self.violations.push(RuntimeViolation {
-            work_item_id: work_item_id.to_string(),
-            timestamp: chrono_now(),
-            command: manifest_path.to_string(),
-            violation_type: ViolationType::TrustViolation,
-            duration_ms: None,
-            exit_code: None,
-            message: message.to_string(),
-        });
-    }
 
     /// Get summary statistics for the current session
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -245,36 +227,7 @@ impl ViolationTracker {
         }
     }
 
-    /// Save violation tracker to disk
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn save(&self, project_path: &Path, work_item_id: &str) -> Result<()> {
-        let dir = project_path
-            .join(".pmat-work")
-            .join(work_item_id)
-            .join("violations");
-        std::fs::create_dir_all(&dir)?;
-        let path = dir.join("tracker.json");
-        let json = serde_json::to_string_pretty(self)?;
-        std::fs::write(path, json)?;
-        Ok(())
-    }
 
-    /// Load violation tracker from disk (returns default if not found)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn load(project_path: &Path, work_item_id: &str) -> Self {
-        let path = project_path
-            .join(".pmat-work")
-            .join(work_item_id)
-            .join("violations")
-            .join("tracker.json");
-        if !path.exists() {
-            return Self::default();
-        }
-        std::fs::read_to_string(&path)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
-    }
 }
 
 /// Content hash chain entry for trust history integrity (§14.7.3)
@@ -325,3 +278,58 @@ fn chrono_now() -> String {
     // ISO-8601 approximate (year-month-day only for simplicity)
     format!("{}Z", secs)
 }
+
+
+#[cfg(test)]
+impl ViolationTracker {
+    /// Record a trust violation (manifest hash changed)
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    pub fn record_trust_violation(
+        &mut self,
+        work_item_id: &str,
+        manifest_path: &str,
+        message: &str,
+    ) {
+        self.violations.push(RuntimeViolation {
+            work_item_id: work_item_id.to_string(),
+            timestamp: chrono_now(),
+            command: manifest_path.to_string(),
+            violation_type: ViolationType::TrustViolation,
+            duration_ms: None,
+            exit_code: None,
+            message: message.to_string(),
+        });
+    }
+
+    /// Save violation tracker to disk
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+    pub fn save(&self, project_path: &Path, work_item_id: &str) -> Result<()> {
+        let dir = project_path
+            .join(".pmat-work")
+            .join(work_item_id)
+            .join("violations");
+        std::fs::create_dir_all(&dir)?;
+        let path = dir.join("tracker.json");
+        let json = serde_json::to_string_pretty(self)?;
+        std::fs::write(path, json)?;
+        Ok(())
+    }
+
+    /// Load violation tracker from disk (returns default if not found)
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+    pub fn load(project_path: &Path, work_item_id: &str) -> Self {
+        let path = project_path
+            .join(".pmat-work")
+            .join(work_item_id)
+            .join("violations")
+            .join("tracker.json");
+        if !path.exists() {
+            return Self::default();
+        }
+        std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
+    }
+}
+

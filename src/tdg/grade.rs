@@ -237,19 +237,6 @@ impl MetricCategory {
             Self::CriticalDefect => 0.0,
         }
     }
-
-    /// The name of the component in the breakdown of `pmat tdg`.
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            Self::StructuralComplexity => "structural_complexity",
-            Self::SemanticComplexity => "semantic_complexity",
-            Self::Duplication => "duplication",
-            Self::Coupling => "coupling",
-            Self::Documentation => "documentation",
-            Self::Consistency => "consistency",
-            Self::CriticalDefect => "critical_defect",
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -525,4 +512,3 @@ fn grade_order_is_parseable() {
         "GRADE_VARIANTS and Grade::all() disagree"
     );
 }
-const GRADE_ORDER_IS_PARSEABLE: () = ();

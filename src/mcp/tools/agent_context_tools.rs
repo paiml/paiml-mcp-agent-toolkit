@@ -50,12 +50,6 @@ impl ToolError {
             Self::InvalidParams(m) | Self::Internal(m) => m,
         }
     }
-
-    /// Whether this is the caller's fault (⇒ -32602) rather than ours.
-    #[must_use]
-    pub fn is_invalid_params(&self) -> bool {
-        matches!(self, Self::InvalidParams(_))
-    }
 }
 
 impl std::fmt::Display for ToolError {
@@ -85,8 +79,6 @@ impl From<&str> for ToolError {
 /// MCP Tool trait (same as semantic_search_tools)
 #[async_trait]
 pub trait McpTool: Send + Sync {
-    fn name(&self) -> &str;
-    fn schema(&self) -> Value;
     async fn execute(&self, params: Value) -> Result<Value, ToolError>;
 }
 
@@ -336,3 +328,12 @@ include!("agent_context_tools_query_tool.rs");
 include!("agent_context_tools_lookup_tools.rs");
 include!("agent_context_tools_tests.rs");
 include!("agent_context_tools_index_lock_tests.rs");
+
+#[cfg(test)]
+impl ToolError {
+    /// Whether this is the caller's fault (⇒ -32602) rather than ours.
+    #[must_use]
+    pub fn is_invalid_params(&self) -> bool {
+        matches!(self, Self::InvalidParams(_))
+    }
+}

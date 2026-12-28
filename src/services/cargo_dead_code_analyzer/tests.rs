@@ -244,22 +244,14 @@ mod integration_tests {
             );
         }
 
-        // With the test trees in scope the pmat codebase has many suppression
-        // attributes (#[allow(unused)] etc.).
-        // Note: Not all suppression attrs have items on the next line (some are on fields)
+        // How many there are is not asserted: the number is meant to fall. The planted project
+        // of `test_suppression_scan_detects_allow_dead_code` holds the exact count.
         let with_tests = CargoDeadCodeAnalyzer::new(&project_path)
             .without_cache()
             .include_tests()
             .scan_for_suppression_attributes()
             .unwrap();
 
-        assert!(
-            with_tests.len() >= 20,
-            "Expected at least 20 suppressed items in the pmat codebase with \
-             --include-tests, found {}. This suggests the suppression scan may \
-             not be working correctly.",
-            with_tests.len()
-        );
         assert!(
             with_tests.len() > default_items.len(),
             "--include-tests must widen the scan: {} with tests vs {} without",

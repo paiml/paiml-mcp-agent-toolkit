@@ -18,8 +18,8 @@
 #
 # The same gap broke three FULL STRUCT LITERALS when a field was added to the
 # public `TdgScore`: benches/storage_backend_bench.rs, examples/
-# quality_gate_violations.rs, and src/tdg/olap_analytics_trueno.rs. The last
-# sits behind analytics-gpu / advanced-analysis / full, so
+# quality_gate_violations.rs, and a module (gone since 3.77.0) that
+# sat behind advanced-analysis / full, so
 # `cargo install pmat --features full` did not compile for an entire release.
 #
 # A feature a user can type is a feature that must build. This job is the only
@@ -109,7 +109,7 @@ jobs:
             # --tests, not just --lib. `cargo check --lib` does not build test
             # targets, so a feature whose TESTS have rotted looks perfectly
             # healthy here. `src/agents_md/` — 27 files, 4,299 lines, 255 test
-            # functions behind `feature = "agents-md"` — had tests that did not
+            # functions behind a feature of its own — had tests that did not
             # compile at all: `PathBuf` used and never imported, three unused
             # imports. `cargo test --lib -- --list` reported 19,946 tests and
             # not one of them was from that module, and a deliberate syntax
@@ -165,15 +165,11 @@ jobs:
   #   default            20,283    20,291   <- what ci.yml runs
   #   full               22,203    22,204
   #   mcp-integration    21,200    21,201
-  #   unified-protocol   20,570    20,575
-  #   agents-md          20,530    (unmeasured this pass)
   #
-  # `unified-protocol` is why this job exists. It is in neither `default` nor
-  # `full`, so its 287 lib tests had never once executed, and no invocation had
-  # ever pointed clippy at it: it sat with two `-D warnings` errors in
-  # `error_tests.rs` (`io::Error::new(ErrorKind::Other, _)`) that were
-  # unreportable because `cargo check` does not run lints and nothing else
-  # named the feature. A feature can be green under `cargo check` and still be
+  # `unified-protocol` (gone since 3.77.0) is why this job exists. It was in neither
+  # `default` nor `full`, so its 287 lib tests had never once executed, and its two
+  # clippy errors were unreportable because `cargo check` does not run lints and
+  # nothing else named the feature. A feature can be green under `cargo check` and still be
   # red under the two things that decide whether it works.
   #
   # Only add a feature here once clippy and the suite are green with it locally. A gate that lands
@@ -182,7 +178,7 @@ jobs:
     # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
-    name: run the tests / full, mcp-integration, unified-protocol
+    name: run the tests / full, mcp-integration
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -200,26 +196,25 @@ jobs:
         run: |
           set -uo pipefail
           rc=0
-          for feature in full mcp-integration unified-protocol; do
+          for feature in full mcp-integration; do
             echo "::group::$feature"
             cargo clippy --all-targets --locked --features "$feature" -- -D warnings || {
               echo "::error::clippy is red with --features $feature"; rc=1; }
             echo "::endgroup::"
           done
           exit "$rc"
-      # One build and one run for the three (#2808). Three runs repeated the default tests three
-      # times. The union of their test names is what this run executes; a test that needs one of the
+      # One build and one run for both (#2808). A run for each repeated the default tests. The union of their test names is what this run executes; a test that needs one of the
       # sets to be OFF would be missing here, and the job `unrun-tests` reports such a test.
-      - name: the lib suite with the three feature sets
+      - name: the lib suite with both feature sets
         if: ${{ !cancelled() }}
         shell: bash
         run: |
           set -uo pipefail
           # Each set brings a module that no default build has. No test in it means that the flag
           # did nothing.
-          list=$(cargo test --lib --locked --features full,mcp-integration,unified-protocol -- --list) || exit 1
+          list=$(cargo test --lib --locked --features full,mcp-integration -- --list) || exit 1
           echo "::notice::$(grep -c ': test$' <<< "$list") lib tests"
-          for module in demo mcp_integration unified_protocol; do
+          for module in demo mcp_integration; do
             n=$(grep -c "^${module}::.*: test\$" <<< "$list" || true)
             echo "$module: $n tests"
             if [ "$n" -eq 0 ]; then
@@ -229,7 +224,7 @@ jobs:
           done
           # Two tests assert tree-wide state (the committed ratchet and the orphan ledger), not the
           # code of a feature. The default `ci / test` leg runs them.
-          cargo test --lib --locked --features full,mcp-integration,unified-protocol -- \
+          cargo test --lib --locked --features full,mcp-integration -- \
             --skip the_committed_ratchet_holds_at_head \
             --skip the_committed_ledger_matches_the_tree
 
@@ -281,37 +276,22 @@ jobs:
           # `full` is NOT listed here and must not be: it is a closure root, so
           # it is not an orphan, and the `stale` check below would reject it.
           # The job `feature-tests` runs it all the same.
-          TESTED = {'unified-protocol', 'mcp-integration'}
+          TESTED = {'mcp-integration'}
 
           # Each entry is a reason this feature's tests are not executed here.
           # Every reason below was checked against the tree, not assumed.
           # `files_with_cfg` is `grep -rl 'feature = "F"' src/ --include='*.rs'`.
           EXCLUDED = {
               # MEASURED DEBT, not a clean bill of health. The previous
-              # revision excluded all three of these as one "clippy-red" group
-              # of 14 errors. `mcp-integration` has since been fixed and
-              # promoted to TESTED (11 of those errors were reachable from it
-              # alone). These two have NOT been re-measured since that fix, so
-              # the honest state is unknown, not red:
-              'agents-md':         'clippy state unremeasured since the mcp-integration fix; +247 lib tests never run',
+              # revision excluded it as part of a "clippy-red" group of 14
+              # errors. It has NOT been re-measured since `mcp-integration` was
+              # fixed, so the honest state is unknown, not red:
               'agent-daemon':      'clippy state unremeasured since the mcp-integration fix; lib-test delta unmeasured',
 
               # Deliberate quarantines. `broken-tests` was here too, until #1023
               # made it the cfg flag `pmat_broken_tests`; it is not a feature any
               # more, so an entry for it would be stale and this job would say so.
               'red-phase-tests':   'deliberate expected-failure quarantine',
-
-              # Cannot run on this runner.
-              'gpu':               'needs GPU hardware; ubuntu-latest has none',
-              # NOTE: over-broad for at least one test. `services::
-              # analytics_backend::test_gpu_is_reported_unavailable_and_never_
-              # selected` (added in the 3.32.0 cycle) asserts that GPU
-              # detection reports FALSE and that the selector never picks
-              # Backend::Gpu -- it wants a GPU-less runner, which is exactly
-              # what ubuntu-latest is. Splitting the hardware-needing tests
-              # from the hardware-asserting ones would let this feature be
-              # tested here; until someone does, it is unrun.
-              'analytics-gpu':     'needs GPU hardware; ubuntu-latest has none',
 
               # Select tests/ targets rather than lib tests; a Makefile target
               # owns each one. Target names verified present in Makefile.
@@ -324,7 +304,6 @@ jobs:
               'most-languages':    'bundle, 0 cfg sites in src/; members covered by default or full',
               'extended-languages':'bundle, 0 cfg sites in src/; members covered by default or full',
               'rust-only':         'bundle, 0 cfg sites in src/; members covered by default',
-              'internal_tests':    '0 cfg sites in src/; nothing behind it to run',
 
               # Referenced by no Makefile target, no script and no workflow —
               # the flag exists and selects nothing. Left excluded rather than
@@ -351,18 +330,11 @@ jobs:
               'skip-slow-tests':      'lib-test delta unmeasured; compile-checked only',
               'polyglot-kotlin':      'lib-test delta unmeasured; compile-checked only',
               'kotlin-ast':           'lib-test delta unmeasured; compile-checked only',
-              'tui':                  'lib-test delta unmeasured; compile-checked only',
-              'dap':                  'lib-test delta unmeasured; compile-checked only',
               'git-lib':              'lib-test delta unmeasured; compile-checked only',
               'github-api':           'lib-test delta unmeasured; compile-checked only',
-              'diagnostics':          'lib-test delta unmeasured; compile-checked only',
               'watch':                'lib-test delta unmeasured; compile-checked only',
               'simd':                 'lib-test delta unmeasured; compile-checked only',
-              'sovereign-compression':'lib-test delta unmeasured; compile-checked only',
-              'syntax-highlighting':  'lib-test delta unmeasured; compile-checked only',
               'org-intelligence':     'lib-test delta unmeasured; compile-checked only',
-              'prometheus-metrics':   'lib-test delta unmeasured; compile-checked only',
-              'raft-consensus':       'lib-test delta unmeasured; compile-checked only',
           }
 
           unaccounted = sorted(orphans - TESTED - set(EXCLUDED))

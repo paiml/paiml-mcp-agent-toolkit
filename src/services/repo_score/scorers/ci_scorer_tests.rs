@@ -219,10 +219,10 @@ jobs:
         assert!(result.score >= 0.0 && result.score <= 2.0);
     }
 
-    #[tokio::test]
+
+#[tokio::test]
     async fn test_ci_category_name() {
         let scorer = CiScorer::new();
-        assert_eq!(scorer.category_name(), "Continuous Integration");
         assert_eq!(scorer.max_score(), 20.0);
     }
 }

@@ -1,4 +1,3 @@
-#![allow(unused)]
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Core entropy calculation logic.
 //!
@@ -6,7 +5,7 @@
 //! for measuring pattern diversity across codebases.
 
 use anyhow::Result;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use crate::entropy::pattern_extractor::{AstPattern, PatternCollection};
 use crate::entropy::EntropyConfig;

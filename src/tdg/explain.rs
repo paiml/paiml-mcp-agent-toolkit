@@ -245,17 +245,14 @@ impl ExplainedTDGScore {
     pub fn filter_functions_by_threshold(&mut self, threshold: u32) {
         self.functions.retain(|f| f.cyclomatic >= threshold);
     }
+}
 
+#[cfg(test)]
+impl ExplainedTDGScore {
     /// Get total number of functions analyzed
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn total_functions(&self) -> usize {
         self.functions.len()
-    }
-
-    /// Get total number of recommendations
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn total_recommendations(&self) -> usize {
-        self.recommendations.len()
     }
 }
 

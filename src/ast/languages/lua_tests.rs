@@ -253,45 +253,6 @@ end
             assert_eq!(child_node.parent, parent_key);
         }
 
-        #[test]
-        fn test_lua_do_statement() {
-            let strategy = LuaStrategy::new();
-            let code = "do\n  local x = 1\nend";
-            let tree = strategy.parse_with_tree_sitter(code).unwrap();
-            let dag = strategy.convert_tree_to_dag(&tree, code);
-            assert!(!dag.nodes.is_empty());
-        }
-
-        #[test]
-        fn test_lua_return_statement() {
-            let strategy = LuaStrategy::new();
-            let code = "function foo()\n  return 42\nend";
-            let tree = strategy.parse_with_tree_sitter(code).unwrap();
-            let dag = strategy.convert_tree_to_dag(&tree, code);
-
-            let has_return = dag
-                .nodes
-                .iter()
-                .any(|node| matches!(node.kind, AstKind::Statement(StmtKind::Return)));
-            assert!(has_return, "Should have a return statement node");
-        }
-
-        #[test]
-        fn test_lua_for_generic_statement() {
-            let strategy = LuaStrategy::new();
-            let code = "for k, v in pairs(t) do\n  print(k, v)\nend";
-            let tree = strategy.parse_with_tree_sitter(code).unwrap();
-            let dag = strategy.convert_tree_to_dag(&tree, code);
-
-            let has_control_flow = dag
-                .nodes
-                .iter()
-                .any(|node| node.flags.has(NodeFlags::CONTROL_FLOW));
-            assert!(
-                has_control_flow,
-                "for-in (generic for) should add control flow"
-            );
-        }
     }
 
     #[cfg(not(feature = "lua-ast"))]

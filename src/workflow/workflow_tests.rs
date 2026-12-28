@@ -4,21 +4,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_workflow_builder() {
-        let workflow = WorkflowBuilder::new("test_workflow")
-            .description("Test workflow")
-            .version("2.0.0")
-            .error_strategy(ErrorStrategy::Continue)
-            .timeout(Duration::from_secs(300))
-            .build();
-
-        assert_eq!(workflow.name, "test_workflow");
-        assert_eq!(workflow.version, "2.0.0");
-        assert!(matches!(workflow.error_strategy, ErrorStrategy::Continue));
-        assert_eq!(workflow.timeout, Some(Duration::from_secs(300)));
-    }
-
-    #[test]
     fn test_step_builder() {
         let step = StepBuilder::action("step1", "Analyze", "analyzer", "analyze")
             .params(serde_json::json!({"language": "rust"}))
@@ -176,16 +161,6 @@ mod tests {
     }
 
     #[test]
-    fn test_workflow_builder_defaults() {
-        let workflow = WorkflowBuilder::new("default_test").build();
-        assert_eq!(workflow.name, "default_test");
-        assert_eq!(workflow.version, "1.0.0");
-        assert!(matches!(workflow.error_strategy, ErrorStrategy::FailFast));
-        assert!(workflow.timeout.is_none());
-        assert!(workflow.description.is_none());
-    }
-
-    #[test]
     fn test_step_type_action() {
         let step_type = StepType::Action {
             agent: "analyzer".to_string(),
@@ -216,17 +191,6 @@ mod tests {
         } else {
             panic!("Expected Wait step type");
         }
-    }
-
-    #[test]
-    fn test_workflow_serialization() {
-        let workflow = WorkflowBuilder::new("serialization_test")
-            .description("Test serialization")
-            .version("1.0.0")
-            .build();
-        let json = serde_json::to_string(&workflow).unwrap();
-        assert!(json.contains("serialization_test"));
-        assert!(json.contains("Test serialization"));
     }
 
     #[test]

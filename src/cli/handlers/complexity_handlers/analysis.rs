@@ -454,25 +454,6 @@ pub(super) fn apply_top_files_limit(
     }
 }
 
-/// Analyze files based on the specified mode (single, multiple, or project)
-///
-/// The banner below used to be the ENTIRETY of `--timeout`: nothing in this
-/// module ever built a `Duration` from `config.timeout`, so `analyze complexity
-/// -p . --timeout 1` printed "⏰ Analysis timeout set to 1 seconds", ran for
-/// 8.1s and exited 0. Same shape as #929 in `analyze dead-code`, and the fix is
-/// deliberately not a third private copy: the budget is enforced by
-/// `run_within_analysis_budget`, which lives beside the `--timeout` flag
-/// declarations that promise it.
-pub(super) async fn analyze_files_by_mode(
-    file: Option<PathBuf>,
-    files: Vec<PathBuf>,
-    config: &ComplexityConfig,
-) -> Result<Vec<FileComplexityMetrics>> {
-    analyze_files_by_mode_with_census(file, files, config)
-        .await
-        .map(|t| t.metrics)
-}
-
 /// What one complexity run produced, and what it walked past to produce it.
 ///
 /// Issue #1050 P3. `--format json` reported `files_discovered` equal to
@@ -917,6 +898,26 @@ pub(crate) fn has_complexity_violations(
             cyclomatic_exceeded || cognitive_exceeded
         })
     })
+}
+
+/// Analyze files based on the specified mode (single, multiple, or project)
+///
+/// The banner below used to be the ENTIRETY of `--timeout`: nothing in this
+/// module ever built a `Duration` from `config.timeout`, so `analyze complexity
+/// -p . --timeout 1` printed "⏰ Analysis timeout set to 1 seconds", ran for
+/// 8.1s and exited 0. Same shape as #929 in `analyze dead-code`, and the fix is
+/// deliberately not a third private copy: the budget is enforced by
+/// `run_within_analysis_budget`, which lives beside the `--timeout` flag
+/// declarations that promise it.
+#[cfg(test)]
+pub(super) async fn analyze_files_by_mode(
+    file: Option<PathBuf>,
+    files: Vec<PathBuf>,
+    config: &ComplexityConfig,
+) -> Result<Vec<FileComplexityMetrics>> {
+    analyze_files_by_mode_with_census(file, files, config)
+        .await
+        .map(|t| t.metrics)
 }
 
 #[cfg(test)]

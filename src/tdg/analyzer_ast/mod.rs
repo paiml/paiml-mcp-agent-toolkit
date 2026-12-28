@@ -9,7 +9,7 @@ use tokio::sync::Semaphore;
 
 use crate::tdg::{
     config::TdgConfig, AdaptiveThresholdFactory, AdaptiveThresholdManager, AnalysisMetadata,
-    ComponentScores, FileIdentity, FullTdgRecord, Grade, Language, MetricCategory, PenaltyTracker,
+    ComponentScores, FileIdentity, FullTdgRecord, Language, MetricCategory, PenaltyTracker,
     ProjectScore, SchedulerFactory, SemanticSignature, SimpleFairScheduler, TdgScore,
     TieredStorageFactory, TieredStore,
 };

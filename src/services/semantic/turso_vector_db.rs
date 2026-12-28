@@ -1,4 +1,3 @@
-#![allow(unused)]
 #![cfg_attr(coverage_nightly, coverage(off))]
 // Turso Vector Database Integration
 // PMAT-SEARCH-003: Store and query code embeddings using SIMD-accelerated VectorStore
@@ -26,9 +25,6 @@ mod tests {
 
     // Unit tests: struct creation, cosine similarity edge cases, DB operations
     include!("turso_vector_db_tests_unit.rs");
-
-    // SIMD cosine similarity tests: equivalence, performance, edge cases
-    include!("turso_vector_db_tests_simd.rs");
 
     // Regression: an embedding of a different dimension used to silently
     // replace the whole VectorStore, destroying every vector already indexed.

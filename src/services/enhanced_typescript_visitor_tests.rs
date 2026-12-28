@@ -1,11 +1,10 @@
 // Tests for EnhancedTypeScriptVisitor: unit tests and property-based tests
 
 #[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
+#[cfg(all(test, feature = "typescript-ast-swc"))]
 mod tests {
     use super::*;
 
-    #[cfg(feature = "typescript-ast-swc")]
     mod typescript_tests {
         use super::*;
         use std::sync::Arc;
@@ -185,7 +184,6 @@ mod tests {
 
                 // Only test valid TypeScript code
                 if is_valid_typescript(&code) {
-                    #[cfg(feature = "typescript-ast-swc")]
                     {
                         if let Ok(module) = try_parse_typescript(&code) {
                             let visitor = EnhancedTypeScriptVisitor::new(Path::new("test.ts"));
@@ -219,7 +217,6 @@ mod tests {
                 let async_keyword = if is_async { "async " } else { "" };
                 let code = format!("{}function testFunc() {{ return 42; }}", async_keyword);
 
-                #[cfg(feature = "typescript-ast-swc")]
                 {
                     if let Ok(module) = try_parse_typescript(&code) {
                         let visitor = EnhancedTypeScriptVisitor::new(Path::new("test.ts"));
@@ -251,7 +248,6 @@ mod tests {
             !code.is_empty() && code.is_ascii()
         }
 
-        #[cfg(feature = "typescript-ast-swc")]
         fn try_parse_typescript(code: &str) -> Result<Module, ()> {
             use std::sync::Arc;
             use swc_common::{FileName, SourceMap};

@@ -36,22 +36,9 @@ pub struct ProgressTracker {
     enable_progress: bool,
 }
 
-/// Progress reporter for file classification
-pub struct FileClassificationReporter {
-    tracker: ProgressTracker,
-    skipped_count: AtomicU64,
-    large_files_skipped: Arc<Mutex<Vec<std::path::PathBuf>>>,
-}
-
-/// Simple MultiProgress that doesn't do anything fancy
-/// Used as a zero-dependency replacement for indicatif::MultiProgress
-#[derive(Clone, Default)]
-pub struct SimpleMultiProgress;
-
 // Type aliases to ease transition from indicatif
 pub type ProgressBar = SimpleProgressBar;
 pub type ProgressStyle = SimpleProgressStyle;
-pub type MultiProgress = SimpleMultiProgress;
 
 // --- Submodule includes ---
 

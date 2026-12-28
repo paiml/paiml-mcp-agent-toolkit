@@ -5,7 +5,6 @@
 //! Enhanced with formal verification metadata for proof-enriched ASTs.
 
 mod kinds;
-mod location;
 mod node;
 mod proof;
 mod storage;
@@ -13,7 +12,6 @@ mod types;
 
 // Re-export all public types for backward compatibility
 pub use kinds::*;
-pub use location::*;
 pub use node::*;
 pub use proof::*;
 pub use storage::*;

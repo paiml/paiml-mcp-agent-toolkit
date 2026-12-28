@@ -44,40 +44,11 @@
 //! ```
 
 use anyhow::Result;
-use git2::{build::RepoBuilder, FetchOptions, Progress, RemoteCallbacks, Repository};
-use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock};
+use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Mutex;
-use tokio::time::Instant;
-
-// Pre-compiled regex patterns for GitHub URL parsing
-// Name pattern: alphanumeric at start/end, can contain dash, underscore, dot in middle
-// Single char names are also valid
-const NAME_PATTERN: &str = r"[a-zA-Z0-9](?:[a-zA-Z0-9\-_\.]*[a-zA-Z0-9])?";
-
-static GITHUB_HTTPS_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(
-        r"^https://github\.com/({name})/({name})(?:\.git)?/?$",
-        name = NAME_PATTERN
-    ))
-    .expect("Invalid HTTPS regex pattern")
-});
-
-static GITHUB_SSH_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(
-        r"^git@github\.com:({name})/({name})(?:\.git)?$",
-        name = NAME_PATTERN
-    ))
-    .expect("Invalid SSH regex pattern")
-});
-
-static GITHUB_SHORT_REGEX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(r"^({name})/({name})$", name = NAME_PATTERN))
-        .expect("Invalid short format regex pattern")
-});
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 /// Clone progress.
@@ -86,36 +57,6 @@ pub struct CloneProgress {
     pub current: usize,
     pub total: usize,
     pub bytes_transferred: usize,
-}
-
-#[derive(Clone, Debug)]
-/// Cloned repo.
-pub struct ClonedRepo {
-    pub path: PathBuf,
-    pub url: String,
-    pub cached: bool,
-}
-
-#[derive(Debug, thiserror::Error)]
-/// Error variants for clone operations.
-pub enum CloneError {
-    #[error("Git error: {0}")]
-    GitError(#[from] git2::Error),
-
-    #[error("Repository too large: {size_mb}MB exceeds limit")]
-    TooLarge { size_mb: u64 },
-
-    #[error("Clone operation timed out")]
-    Timeout,
-
-    #[error("Invalid GitHub URL: {0}")]
-    InvalidUrl(String),
-
-    #[error("GitHub API error: {0}")]
-    ApiError(String),
-
-    #[error("IO error: {0}")]
-    IoError(#[from] std::io::Error),
 }
 
 #[derive(Clone)]
@@ -138,4 +79,3 @@ pub struct ParsedGitHubUrl {
 
 include!("git_clone_operations.rs");
 include!("git_clone_url_parsing.rs");
-include!("git_clone_tests.rs");

@@ -1,7 +1,7 @@
 //! The pure kernels CB-2100 rests on.
 //!
 //! Everything else in this module tree reads YAML, shells out, or touches the
-//! filesystem. These three functions do none of that: they are total, they have
+//! filesystem. These two functions do none of that: they are total, they have
 //! no inputs beyond their arguments, and they are the only place where the two
 //! decisions that make or break the rule are actually taken.
 //!
@@ -11,8 +11,6 @@
 //! * [`select_by_context`] — which candidate does a required context string
 //!   name? Matching is on the *context*; the display name is carried into the
 //!   function precisely so that a proof can show it is never read. (INV-2100-3.)
-//! * [`gates`] — a command that printed a failure verdict and exited 0 did not
-//!   gate anything. (INV-2100-4.)
 //!
 //! Kani harnesses live at the bottom of the file under `#[cfg(kani)]`.
 
@@ -89,16 +87,6 @@ pub fn select_by_context<K: PartialEq>(candidates: &[(K, K)], required: &K) -> O
     candidates
         .iter()
         .position(|(context, _display)| context == required)
-}
-
-/// Did a command that printed a failure verdict actually gate?
-///
-/// The whole of INV-2100-4 in one line: printing `FAILED` and exiting 0 is
-/// theatre. A command that printed nothing damning gates by definition (there
-/// was no verdict to contradict), and any non-zero exit gates.
-#[provable_contracts_macros::contract("comply-gate-effect-v1.yaml", equation = "gates")]
-pub const fn gates(printed_failure_verdict: bool, exit_code: i32) -> bool {
-    !printed_failure_verdict || exit_code != 0
 }
 
 // ── Kani ────────────────────────────────────────────────────────────────────
@@ -227,16 +215,5 @@ mod proofs {
             // display name happened to be.
             None => assert!(c0 != required && c1 != required && c2 != required),
         }
-    }
-
-    /// `KANI-2100-4`: printing a failure verdict and exiting 0 never gates, and
-    /// nothing else is ever called ungated.
-    #[kani::proof]
-    fn verify_gates_only_on_exit_code() {
-        let printed: bool = kani::any();
-        let code: i32 = kani::any();
-        assert_eq!(gates(printed, code), !printed || code != 0);
-        assert!(!gates(true, 0));
-        assert!(gates(false, 0));
     }
 }

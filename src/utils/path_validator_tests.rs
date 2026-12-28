@@ -21,46 +21,10 @@ mod tests {
     }
 
     #[test]
-    fn test_ensure_file_valid() -> Result<()> {
-        let temp_dir = TempDir::new()?;
-        let file_path = temp_dir.path().join("test_file.txt");
-        fs::write(&file_path, "test content")?;
-        assert!(PathValidator::ensure_file(&file_path).is_ok());
-        Ok(())
-    }
-
-    #[test]
     fn test_ensure_directory_valid() -> Result<()> {
         let temp_dir = TempDir::new()?;
         assert!(PathValidator::ensure_directory(temp_dir.path()).is_ok());
         Ok(())
-    }
-
-    #[test]
-    fn test_get_valid_parent() -> Result<()> {
-        let temp_dir = TempDir::new()?;
-        let file_path = temp_dir.path().join("test_file.txt");
-        fs::write(&file_path, "test content")?;
-
-        let parent = PathValidator::get_valid_parent(&file_path)?;
-        assert_eq!(parent, temp_dir.path());
-
-        Ok(())
-    }
-
-    /// path_validator_checks.rs:151-154 — else arm (neither regular file nor directory)
-    /// returns Invalid. /dev/null is a character device: exists, but is_file() and
-    /// is_dir() both return false. Not tested by test_get_valid_parent (file) or
-    /// test_get_valid_parent_directory (dir) or test_get_valid_parent_nonexistent (NotFound).
-    #[cfg(unix)]
-    #[test]
-    fn test_get_valid_parent_on_non_regular_returns_invalid() {
-        let dev_null = Path::new("/dev/null");
-        let result = PathValidator::get_valid_parent(dev_null);
-        assert!(
-            matches!(result, Err(PathValidationError::Invalid { .. })),
-            "non-regular non-directory path must yield Invalid, got {result:?}"
-        );
     }
 
     #[test]
@@ -97,23 +61,6 @@ mod tests {
     }
 
     #[test]
-    fn test_is_source_file() -> Result<()> {
-        let temp_dir = TempDir::new()?;
-
-        // Test Rust file
-        let rs_file = temp_dir.path().join("test.rs");
-        fs::write(&rs_file, "fn main() {}")?;
-        assert!(PathValidator::is_source_file(&rs_file));
-
-        // Test non-source file
-        let txt_file = temp_dir.path().join("test.txt");
-        fs::write(&txt_file, "text content")?;
-        assert!(!PathValidator::is_source_file(&txt_file));
-
-        Ok(())
-    }
-
-    #[test]
     fn test_validate_anyhow_methods() -> Result<()> {
         let temp_dir = TempDir::new()?;
 
@@ -143,24 +90,6 @@ mod tests {
     }
 
     #[test]
-    fn test_ensure_file_with_directory() -> Result<()> {
-        let temp_dir = TempDir::new()?;
-        let dir_path = temp_dir.path().join("test_dir");
-        fs::create_dir(&dir_path)?;
-
-        // Trying to validate a directory as a file should fail
-        let result = PathValidator::ensure_file(&dir_path);
-        assert!(result.is_err());
-        match result {
-            Err(PathValidationError::NotFile { path }) => {
-                assert_eq!(path, dir_path);
-            }
-            _ => panic!("Expected NotFile error"),
-        }
-        Ok(())
-    }
-
-    #[test]
     fn test_ensure_directory_with_file() -> Result<()> {
         let temp_dir = TempDir::new()?;
         let file_path = temp_dir.path().join("test_file.txt");
@@ -176,44 +105,6 @@ mod tests {
             _ => panic!("Expected NotDirectory error"),
         }
         Ok(())
-    }
-
-    #[test]
-    fn test_ensure_readable_valid() -> Result<()> {
-        let temp_dir = TempDir::new()?;
-        let file_path = temp_dir.path().join("readable.txt");
-        fs::write(&file_path, "content")?;
-
-        assert!(PathValidator::ensure_readable(&file_path).is_ok());
-        Ok(())
-    }
-
-    #[test]
-    fn test_ensure_readable_nonexistent() {
-        let path = Path::new("/tmp/nonexistent_readable_file_12345.txt");
-        let result = PathValidator::ensure_readable(path);
-        assert!(result.is_err());
-        match result {
-            Err(PathValidationError::NotFound { .. }) => {}
-            _ => panic!("Expected NotFound error"),
-        }
-    }
-
-    #[test]
-    fn test_get_valid_parent_directory() -> Result<()> {
-        let temp_dir = TempDir::new()?;
-
-        // For a directory, get_valid_parent should return the directory itself
-        let parent = PathValidator::get_valid_parent(temp_dir.path())?;
-        assert_eq!(parent, temp_dir.path());
-        Ok(())
-    }
-
-    #[test]
-    fn test_get_valid_parent_nonexistent() {
-        let path = Path::new("/tmp/nonexistent_parent_test_12345");
-        let result = PathValidator::get_valid_parent(path);
-        assert!(result.is_err());
     }
 
     #[test]
@@ -281,56 +172,4 @@ mod tests {
         assert!(debug_str.contains("NotFound"));
     }
 
-    #[test]
-    fn test_is_source_file_all_extensions() -> Result<()> {
-        let temp_dir = TempDir::new()?;
-
-        // Test all supported source extensions
-        let extensions = ["rs", "py", "js", "ts", "go", "c", "cpp", "h", "hpp"];
-        for ext in extensions {
-            let file_path = temp_dir.path().join(format!("test.{}", ext));
-            fs::write(&file_path, "content")?;
-            assert!(
-                PathValidator::is_source_file(&file_path),
-                "Failed for extension: {}",
-                ext
-            );
-        }
-
-        // Test non-source extensions
-        let non_source = ["md", "json", "toml", "yaml"];
-        for ext in non_source {
-            let file_path = temp_dir.path().join(format!("test.{}", ext));
-            fs::write(&file_path, "content")?;
-            assert!(
-                !PathValidator::is_source_file(&file_path),
-                "Should not be source file: {}",
-                ext
-            );
-        }
-
-        Ok(())
-    }
-
-    #[test]
-    fn test_is_source_file_directory() -> Result<()> {
-        let temp_dir = TempDir::new()?;
-        let dir_path = temp_dir.path().join("src");
-        fs::create_dir(&dir_path)?;
-
-        // Directories should not be considered source files
-        assert!(!PathValidator::is_source_file(&dir_path));
-        Ok(())
-    }
-
-    #[test]
-    fn test_is_source_file_no_extension() -> Result<()> {
-        let temp_dir = TempDir::new()?;
-        let file_path = temp_dir.path().join("Makefile");
-        fs::write(&file_path, "content")?;
-
-        // Files without extensions should not be source files
-        assert!(!PathValidator::is_source_file(&file_path));
-        Ok(())
-    }
 }

@@ -293,18 +293,72 @@ fn count_complexity_violations(
     (total_functions, violations, max_complexity)
 }
 
+/// What the SATD health check counts.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct SatdCount {
+    files_analyzed: usize,
+    files_with_debt: usize,
+    items: usize,
+    high_severity: usize,
+}
+
+impl SatdCount {
+    /// A file that cannot be read as text is not counted.
+    fn add_file(&mut self, detector: &SATDDetector, path: &Path) {
+        let Ok(content) = std::fs::read_to_string(path) else {
+            return;
+        };
+        let Ok(items) = detector.extract_from_content(&content, path) else {
+            return;
+        };
+        self.files_analyzed += 1;
+        self.files_with_debt += usize::from(!items.is_empty());
+        self.items += items.len();
+        self.high_severity += items
+            .iter()
+            .filter(|item| matches!(item.severity, Severity::High | Severity::Critical))
+            .count();
+    }
+}
+
+fn is_source_file(path: &Path) -> bool {
+    const SOURCE: [&str; 11] = [
+        "rs", "ts", "js", "py", "c", "cpp", "h", "hpp", "java", "kt", "go",
+    ];
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| SOURCE.contains(&ext))
+}
+
+/// Count the technical debt of every source file below `dir`, hidden directories left out.
+fn count_satd(dir: &Path) -> Result<SatdCount> {
+    let detector = SATDDetector::new();
+    let mut count = SatdCount::default();
+    let mut dirs: Vec<PathBuf> = dir.is_dir().then(|| dir.to_path_buf()).into_iter().collect();
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            if !path.is_dir() {
+                if is_source_file(&path) {
+                    count.add_file(&detector, &path);
+                }
+            } else if !entry.file_name().to_string_lossy().starts_with('.') {
+                dirs.push(path);
+            }
+        }
+    }
+    Ok(count)
+}
+
 /// Run SATD health check
 async fn run_satd_check(project_dir: &PathBuf) -> Result<HealthCheck> {
     use crate::cli::progress::ProgressIndicator;
-    use crate::services::detection::satd::Severity;
-    use crate::services::detection::UnifiedDetectionProcessor;
 
     let progress = ProgressIndicator::new("Running SATD check...");
     let start = std::time::Instant::now();
 
-    // Use unified detection processor for SATD analysis
-    let processor = UnifiedDetectionProcessor::new();
-    let result = processor.detect_satd(project_dir).await;
+    let result = count_satd(project_dir);
 
     let duration = start.elapsed();
     let check = |status, message, details| {
@@ -317,20 +371,13 @@ async fn run_satd_check(project_dir: &PathBuf) -> Result<HealthCheck> {
     };
 
     match result {
-        Ok(satd_result) if satd_result.total_files_analyzed == 0 => {
+        Ok(satd) if satd.files_analyzed == 0 => {
             progress.finish_with_message("SATD: no source file found");
             let message = "No source file found to analyze".to_string();
             check(CheckStatus::Skip, message, None)
         }
-        Ok(satd_result) => {
-            // Count SATD items by severity
-            let total_items = satd_result.items.len();
-            let high_severity = satd_result
-                .items
-                .iter()
-                .filter(|m| matches!(m.severity, Severity::High | Severity::Critical))
-                .count();
-
+        Ok(satd) => {
+            let (total_items, high_severity) = (satd.items, satd.high_severity);
             let status = classify_satd_status(total_items, high_severity);
 
             progress.finish_with_message(&format!(
@@ -345,7 +392,7 @@ async fn run_satd_check(project_dir: &PathBuf) -> Result<HealthCheck> {
             let details = (total_items > 0).then(|| {
                 format!(
                     "Files with debt: {}. Run 'pmat analyze satd' for details",
-                    satd_result.files_with_debt
+                    satd.files_with_debt
                 )
             });
             check(status, message, details)

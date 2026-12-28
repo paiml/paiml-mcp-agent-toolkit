@@ -1,4 +1,3 @@
-#![allow(unused)]
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Technical Debt Gradient (TDG) calculator for code quality assessment
 //!
@@ -61,18 +60,12 @@ use anyhow::Result;
 use dashmap::DashMap;
 use tokio::sync::{Mutex, Semaphore};
 
-use crate::models::tdg::{
-    RecommendationType, TDGAnalysis, TDGBucket, TDGComponents, TDGConfig, TDGDistribution,
-    TDGHotspot, TDGRecommendation, TDGScore, TDGSeverity, TDGSummary,
-};
-use crate::models::unified_ast::{AstKind, UnifiedAstNode};
-use crate::services::file_discovery::ProjectFileDiscovery;
+use crate::models::tdg::{TDGComponents, TDGConfig, TDGScore, TDGSeverity};
 use crate::services::git_analysis::GitAnalysisService;
 use crate::services::lightweight_provability_analyzer::{
     FunctionId, LightweightProvabilityAnalyzer,
 };
 use crate::services::unified_ast_engine::UnifiedAstEngine;
-use crate::services::verified_complexity::VerifiedComplexityAnalyzer;
 
 // Core types, struct definitions, constructors, and scoring primitives
 include!("tdg_calculator_core.rs");
@@ -85,9 +78,6 @@ include!("tdg_calculator_factors_churn.rs");
 
 // Factor calculation: coupling, duplication, domain risk, provability
 include!("tdg_calculator_factors_coupling.rs");
-
-// Analysis, explanation, recommendations, and distribution
-include!("tdg_calculator_analysis.rs");
 
 // Default implementation moved to models/tdg.rs via #[derive(Default)]
 // CB-128: TDGComponents now has 6 fields including dead_code

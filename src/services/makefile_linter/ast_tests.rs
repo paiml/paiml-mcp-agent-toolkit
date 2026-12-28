@@ -129,27 +129,6 @@ mod tests {
     }
 
     #[test]
-    fn test_count_phony_targets() {
-        let mut ast = MakefileAst::new();
-
-        // Add .PHONY rule with multiple targets
-        ast.add_node(MakefileNode {
-            kind: MakefileNodeKind::Rule,
-            span: SourceSpan::file_level(),
-            children: vec![],
-            data: NodeData::Rule {
-                targets: vec![".PHONY".to_string()],
-                prerequisites: vec!["test".to_string(), "clean".to_string(), "all".to_string()],
-                is_pattern: false,
-                is_phony: true,
-                is_double_colon: false,
-            },
-        });
-
-        assert_eq!(ast.count_phony_targets(), 3);
-    }
-
-    #[test]
     fn test_has_pattern_rules() {
         let mut ast = MakefileAst::new();
 

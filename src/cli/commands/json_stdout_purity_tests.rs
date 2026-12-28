@@ -40,7 +40,6 @@ const GUARDED: &[&str] = &[
     "src/cli/handlers/complexity_handlers/churn.rs",
     "src/cli/handlers/complexity_handlers/mod.rs",
     "src/cli/handlers/complexity_handlers/output.rs",
-    "src/cli/handlers/complexity_handlers/satd.rs",
     "src/cli/handlers/complexity_handlers/watch.rs",
 ];
 

@@ -164,12 +164,6 @@ impl CommitClassifier {
             scores,
         }
     }
-
-    /// Get available classes
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn classes(&self) -> &[String] {
-        &self.classes
-    }
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
@@ -227,22 +221,6 @@ mod tests {
         let result = classifier.classify("fix the bug");
         assert!(!result.class.is_empty());
         assert!(result.confidence > 0.0);
-    }
-
-    #[test]
-    fn test_classifier_classes_method() {
-        let classifier = CommitClassifier {
-            vocabulary: HashMap::new(),
-            classes: vec!["Class1".to_string(), "Class2".to_string()],
-            class_priors: HashMap::new(),
-            feature_log_probs: HashMap::new(),
-            metadata: ClassifierMetadata::default(),
-        };
-
-        let classes = classifier.classes();
-        assert_eq!(classes.len(), 2);
-        assert_eq!(classes[0], "Class1");
-        assert_eq!(classes[1], "Class2");
     }
 
     #[test]

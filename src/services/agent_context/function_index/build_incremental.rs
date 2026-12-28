@@ -369,50 +369,6 @@ impl AgentContextIndex {
         self.called_by = called_by;
     }
 
-    /// Build an incremental index update, re-parsing only changed files.
-    ///
-    /// Uses a two-tier change detection strategy:
-    /// 1. **Mtime fast path**: If file mtime < index built_at, skip read+SHA256 entirely
-    /// 2. **SHA256 fallback**: For files with newer mtime, read and compare checksums
-    ///
-    /// When 0 files were re-parsed, 0 stats drifted, and no files were deleted,
-    /// short-circuits directly without rebuilding the call graph or overwriting
-    /// persisted PageRank / `in_degree` / `out_degree` graph metrics (GH-2157).
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn build_incremental(project_path: &Path, existing: &Self) -> Result<Self, String> {
-        let env_val = std::env::var("PMAT_QUERY_MAX_FILES").ok();
-        let max_files = Self::resolve_max_files_env(env_val.as_deref());
-        let project_root = project_path
-            .canonicalize()
-            .map_err(|e| format!("Invalid project path: {e}"))?;
-        let run_counter = existing.manifest.run_counter.wrapping_add(1);
-        let state = walk_incremental_files(&project_root, existing, run_counter, max_files)?;
-        state.log_summary();
-
-        if state.is_unchanged(existing) {
-            let mut unchanged = existing.clone();
-            unchanged.manifest.last_incremental_changes = 0;
-            unchanged.manifest.run_counter = run_counter;
-            // The walk proved the content unchanged, not that the index was
-            // rebuilt: `built_at` keeps the build time, HEAD is what moved.
-            unchanged.manifest.built_at_commit = git_head_commit(&project_root);
-            return Ok(unchanged);
-        }
-
-        let changes = state.changed_files(existing);
-        let functions = materialize_incremental_functions(existing, state.entries);
-        Ok(finalize_incremental_index(
-            functions,
-            project_root,
-            state.file_count,
-            changes,
-            state.languages_seen,
-            state.file_checksums,
-            state.coverage_off_files,
-            existing.db_path.clone(),
-            run_counter,
-        ))
-    }
 
     /// Freshness probe for an index that has no on-disk marker (an in-memory
     /// index of an unindexed workspace): walk `project_path` with the same
@@ -452,40 +408,7 @@ impl AgentContextIndex {
         Ok(Some(updated))
     }
 
-    /// Ownership-taking variant of `build_incremental`: returns `existing`
-    /// directly with zero cloning when no files changed, were added, or deleted.
-    ///
-    /// Preserves its infallible signature for legacy library callers: if an
-    /// explicit `PMAT_QUERY_MAX_FILES` cap is exceeded, logs a warning to stderr
-    /// and returns `existing` unchanged. CLI `pmat query` calls
-    /// [`Self::build_incremental_owned_with_max_files`] so cap breaches fail loudly.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn build_incremental_owned(project_path: &Path, existing: Self) -> Self {
-        let env_val = std::env::var("PMAT_QUERY_MAX_FILES").ok();
-        Self::build_incremental_owned_with_env(project_path, existing, env_val.as_deref())
-    }
 
-    pub(crate) fn build_incremental_owned_with_env(
-        project_path: &Path,
-        existing: Self,
-        env_raw: Option<&str>,
-    ) -> Self {
-        let Ok(project_root) = project_path.canonicalize() else {
-            return existing;
-        };
-        let max_files = Self::resolve_max_files_env(env_raw);
-        let run_counter = existing.manifest.run_counter.wrapping_add(1);
-        let state = match walk_incremental_files(&project_root, &existing, run_counter, max_files) {
-            Ok(state) => state,
-            Err(err) => {
-                eprintln!(
-                    "Warning: incremental index update skipped ({err}); returning previous index"
-                );
-                return existing;
-            }
-        };
-        Self::finish_incremental_owned(project_root, existing, state, run_counter)
-    }
 
     /// Ownership-taking incremental update enforcing `max_files` (`0` = unlimited).
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
@@ -590,6 +513,89 @@ impl AgentContextIndex {
             }
         }
         expected.next().is_none()
+    }
+}
+
+
+
+#[cfg(test)]
+impl AgentContextIndex {
+    /// Build an incremental index update, re-parsing only changed files.
+    ///
+    /// Uses a two-tier change detection strategy:
+    /// 1. **Mtime fast path**: If file mtime < index built_at, skip read+SHA256 entirely
+    /// 2. **SHA256 fallback**: For files with newer mtime, read and compare checksums
+    ///
+    /// When 0 files were re-parsed, 0 stats drifted, and no files were deleted,
+    /// short-circuits directly without rebuilding the call graph or overwriting
+    /// persisted PageRank / `in_degree` / `out_degree` graph metrics (GH-2157).
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+    pub fn build_incremental(project_path: &Path, existing: &Self) -> Result<Self, String> {
+        let env_val = std::env::var("PMAT_QUERY_MAX_FILES").ok();
+        let max_files = Self::resolve_max_files_env(env_val.as_deref());
+        let project_root = project_path
+            .canonicalize()
+            .map_err(|e| format!("Invalid project path: {e}"))?;
+        let run_counter = existing.manifest.run_counter.wrapping_add(1);
+        let state = walk_incremental_files(&project_root, existing, run_counter, max_files)?;
+        state.log_summary();
+        if state.is_unchanged(existing) {
+            let mut unchanged = existing.clone();
+            unchanged.manifest.last_incremental_changes = 0;
+            unchanged.manifest.run_counter = run_counter;
+            // The walk proved the content unchanged, not that the index was
+            // rebuilt: `built_at` keeps the build time, HEAD is what moved.
+            unchanged.manifest.built_at_commit = git_head_commit(&project_root);
+            return Ok(unchanged);
+        }
+        let changes = state.changed_files(existing);
+        let functions = materialize_incremental_functions(existing, state.entries);
+        Ok(finalize_incremental_index(
+            functions,
+            project_root,
+            state.file_count,
+            changes,
+            state.languages_seen,
+            state.file_checksums,
+            state.coverage_off_files,
+            existing.db_path.clone(),
+            run_counter,
+        ))
+    }
+
+    /// Ownership-taking variant of `build_incremental`: returns `existing`
+    /// directly with zero cloning when no files changed, were added, or deleted.
+    ///
+    /// Preserves its infallible signature for legacy library callers: if an
+    /// explicit `PMAT_QUERY_MAX_FILES` cap is exceeded, logs a warning to stderr
+    /// and returns `existing` unchanged. CLI `pmat query` calls
+    /// [`Self::build_incremental_owned_with_max_files`] so cap breaches fail loudly.
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+    pub fn build_incremental_owned(project_path: &Path, existing: Self) -> Self {
+        let env_val = std::env::var("PMAT_QUERY_MAX_FILES").ok();
+        Self::build_incremental_owned_with_env(project_path, existing, env_val.as_deref())
+    }
+
+    pub(crate) fn build_incremental_owned_with_env(
+        project_path: &Path,
+        existing: Self,
+        env_raw: Option<&str>,
+    ) -> Self {
+        let Ok(project_root) = project_path.canonicalize() else {
+            return existing;
+        };
+        let max_files = Self::resolve_max_files_env(env_raw);
+        let run_counter = existing.manifest.run_counter.wrapping_add(1);
+        let state = match walk_incremental_files(&project_root, &existing, run_counter, max_files) {
+            Ok(state) => state,
+            Err(err) => {
+                eprintln!(
+                    "Warning: incremental index update skipped ({err}); returning previous index"
+                );
+                return existing;
+            }
+        };
+        Self::finish_incremental_owned(project_root, existing, state, run_counter)
     }
 }
 

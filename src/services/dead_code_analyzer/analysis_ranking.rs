@@ -51,7 +51,7 @@ impl DeadCodeAnalyzer {
         let report = self.analyze_project_context(&project_context)?;
 
         // 4. Aggregate by file and create ranking metrics
-        let mut file_metrics = self.aggregate_by_file(&report, &project_context, &config)?;
+        let mut file_metrics = self.aggregate_by_file(&report, &config)?;
 
         // 5. Calculate scores and sort
         for metrics in &mut file_metrics {
@@ -85,7 +85,6 @@ impl DeadCodeAnalyzer {
     fn aggregate_by_file(
         &self,
         report: &DeadCodeReport,
-        project_context: &crate::services::context::ProjectContext,
         config: &crate::models::dead_code::DeadCodeAnalysisConfig,
     ) -> anyhow::Result<Vec<crate::models::dead_code::FileDeadCodeMetrics>> {
         use std::collections::HashMap;

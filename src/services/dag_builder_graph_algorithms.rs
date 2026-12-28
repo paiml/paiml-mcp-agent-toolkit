@@ -1,59 +1,5 @@
 // Graph algorithms: filtering, PageRank scoring, and graph pruning
 
-/// Filters dependency graph to only include call edges
-///
-/// # Examples
-///
-/// ```rust,no_run
-/// use pmat::services::dag_builder::filter_call_edges;
-/// use pmat::models::dag::{DependencyGraph, EdgeType};
-///
-/// let graph = DependencyGraph::new();
-/// let filtered = filter_call_edges(graph);
-/// // All edges in filtered graph will be EdgeType::Calls
-/// ```
-#[must_use]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn filter_call_edges(graph: DependencyGraph) -> DependencyGraph {
-    graph.filter_by_edge_type(EdgeType::Calls)
-}
-
-/// Filters dependency graph to only include import edges
-///
-/// # Examples
-///
-/// ```rust,no_run
-/// use pmat::services::dag_builder::filter_import_edges;
-/// use pmat::models::dag::{DependencyGraph, EdgeType};
-///
-/// let graph = DependencyGraph::new();
-/// let filtered = filter_import_edges(graph);
-/// // All edges in filtered graph will be EdgeType::Imports
-/// ```
-#[must_use]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn filter_import_edges(graph: DependencyGraph) -> DependencyGraph {
-    graph.filter_by_edge_type(EdgeType::Imports)
-}
-
-/// Filters dependency graph to only include inheritance edges
-///
-/// # Examples
-///
-/// ```rust,no_run
-/// use pmat::services::dag_builder::filter_inheritance_edges;
-/// use pmat::models::dag::{DependencyGraph, EdgeType};
-///
-/// let graph = DependencyGraph::new();
-/// let filtered = filter_inheritance_edges(graph);
-/// // All edges in filtered graph will be EdgeType::Inherits
-/// ```
-#[must_use]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn filter_inheritance_edges(graph: DependencyGraph) -> DependencyGraph {
-    graph.filter_by_edge_type(EdgeType::Inherits)
-}
-
 /// Add `PageRank` scores to all nodes in the graph (in-place mutation, no clone)
 ///
 /// # Examples
@@ -85,51 +31,6 @@ pub fn add_pagerank_scores(mut graph: DependencyGraph) -> DependencyGraph {
     }
 
     graph
-}
-
-/// Prune graph using `PageRank` algorithm to keep only the most important nodes
-#[must_use]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn prune_graph_pagerank(graph: &DependencyGraph, max_nodes: usize) -> DependencyGraph {
-    if graph.nodes.len() <= max_nodes {
-        return graph.clone();
-    }
-
-    let scores = compute_pagerank_scores(graph);
-    let node_ids: Vec<&String> = graph.nodes.keys().collect();
-
-    // Select top-k nodes
-    let mut ranked: Vec<_> = scores.iter().enumerate().collect();
-    ranked.sort_by(|a, b| b.1.total_cmp(a.1));
-    let keep: FxHashSet<&String> = ranked
-        .iter()
-        .take(max_nodes)
-        .map(|(i, _)| node_ids[*i])
-        .collect();
-
-    // Create nodes with centrality scores in metadata
-    let mut nodes_with_centrality = FxHashMap::default();
-    for (id, node) in &graph.nodes {
-        if keep.contains(id) {
-            let mut node_copy = node.clone();
-            if let Some(idx) = node_ids.iter().position(|&nid| nid == id) {
-                node_copy
-                    .metadata
-                    .insert("centrality".to_string(), scores[idx].to_string());
-            }
-            nodes_with_centrality.insert(id.clone(), node_copy);
-        }
-    }
-
-    DependencyGraph {
-        nodes: nodes_with_centrality,
-        edges: graph
-            .edges
-            .iter()
-            .filter(|e| keep.contains(&e.from) && keep.contains(&e.to))
-            .cloned()
-            .collect(),
-    }
 }
 
 /// Shared PageRank computation used by both `add_pagerank_scores` and `prune_graph_pagerank`

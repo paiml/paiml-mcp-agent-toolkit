@@ -1,7 +1,5 @@
 use pmat::services::complexity::*;
 use pmat::stateless_server::StatelessTemplateServer;
-use pmat::TemplateServerTrait;
-use std::path::Path;
 
 #[cfg(test)]
 mod coverage_improvement {
@@ -68,23 +66,6 @@ mod coverage_improvement {
         assert_eq!(file_metrics.path, "test.rs");
         assert!(file_metrics.functions.is_empty());
         assert!(file_metrics.classes.is_empty());
-    }
-
-    #[test]
-    fn test_compute_complexity_cache_key() {
-        let path = Path::new("test.rs");
-        let content = b"fn main() { println!(\"Hello\"); }";
-
-        let key1 = compute_complexity_cache_key(path, content);
-        let key2 = compute_complexity_cache_key(path, content);
-
-        // Same content should produce same key
-        assert_eq!(key1, key2);
-
-        // Different content should produce different key
-        let different_content = b"fn main() { println!(\"World\"); }";
-        let key3 = compute_complexity_cache_key(path, different_content);
-        assert_ne!(key1, key3);
     }
 
     #[test]
@@ -183,20 +164,6 @@ mod coverage_improvement {
         // Just test that it can be created
     }
 
-    #[tokio::test]
-    async fn test_stateless_template_server_basic_operations() {
-        let server = StatelessTemplateServer::new().unwrap();
-
-        // Test getting renderer
-        let _renderer = server.get_renderer();
-
-        // Test cache methods (should return None for stateless server)
-        assert!(server.get_metadata_cache().is_none());
-        assert!(server.get_content_cache().is_none());
-        assert!(server.get_s3_client().is_none());
-        assert!(server.get_bucket_name().is_none());
-    }
-
     #[test]
     fn test_various_helper_functions() {
         use minijinja::context;
@@ -228,34 +195,5 @@ mod coverage_improvement {
         let tmpl = env.template_from_str("{{ current_date() }}").unwrap();
         let date_result = tmpl.render(context! {}).unwrap();
         assert_eq!(date_result.len(), 10); // YYYY-MM-DD format
-    }
-
-    #[test]
-    fn test_error_handling_coverage() {
-        use pmat::models::error::*;
-
-        // Test various error types to improve coverage
-        let template_error = TemplateError::NotFound("test".to_string());
-        assert!(format!("{template_error}").contains("test"));
-
-        let validation_error = TemplateError::ValidationError {
-            parameter: "test_param".to_string(),
-            reason: "error1".to_string(),
-        };
-        assert!(format!("{validation_error}").contains("test_param"));
-
-        let invalid_uri_error = TemplateError::InvalidUri {
-            uri: "invalid://test".to_string(),
-        };
-        assert!(format!("{invalid_uri_error}").contains("invalid://test"));
-
-        // Test debug formatting
-        assert!(!format!("{template_error:?}").is_empty());
-        assert!(!format!("{validation_error:?}").is_empty());
-
-        // Test MCP error codes
-        assert_eq!(template_error.to_mcp_code(), -32000);
-        assert_eq!(validation_error.to_mcp_code(), -32003);
-        assert_eq!(invalid_uri_error.to_mcp_code(), -32002);
     }
 }

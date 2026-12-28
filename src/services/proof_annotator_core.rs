@@ -217,11 +217,6 @@ impl ProofAnnotator {
         }
     }
 
-    /// Clear the cache
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn clear_cache(&self) {
-        self.cache.write().clear();
-    }
 }
 
 impl std::fmt::Debug for ProofAnnotator {

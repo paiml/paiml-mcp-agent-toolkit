@@ -119,14 +119,6 @@ impl McpTransport for TcpTransport {
         })
     }
 
-    async fn close(&self) -> Result<(), McpError> {
-        let mut stream = self.stream.lock().await;
-        stream.shutdown().await.map_err(|e| McpError {
-            code: error_codes::INTERNAL_ERROR,
-            message: format!("Failed to close connection: {}", e),
-            data: None,
-        })
-    }
 }
 
 // Unix socket transport
@@ -200,14 +192,6 @@ impl McpTransport for UnixTransport {
         })
     }
 
-    async fn close(&self) -> Result<(), McpError> {
-        let mut stream = self.stream.lock().await;
-        stream.shutdown().await.map_err(|e| McpError {
-            code: error_codes::INTERNAL_ERROR,
-            message: format!("Failed to close connection: {}", e),
-            data: None,
-        })
-    }
 }
 
 // Stdio transport for CLI usage
@@ -260,7 +244,4 @@ impl McpTransport for StdioTransport {
         })
     }
 
-    async fn close(&self) -> Result<(), McpError> {
-        Ok(())
-    }
 }

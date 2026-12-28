@@ -1,12 +1,10 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 use anyhow::Result;
-use lru::LruCache;
 use std::sync::Arc;
-use tokio::sync::RwLock;
 
 use crate::models::template::TemplateResource;
 use crate::services::renderer::TemplateRenderer;
-use crate::{S3Client, TemplateServerTrait};
+use crate::TemplateServerTrait;
 
 /// Stateless template server.
 pub struct StatelessTemplateServer {
@@ -73,22 +71,6 @@ impl TemplateServerTrait for StatelessTemplateServer {
 
     fn get_renderer(&self) -> &TemplateRenderer {
         &self.renderer
-    }
-
-    fn get_metadata_cache(&self) -> Option<&Arc<RwLock<LruCache<String, Arc<TemplateResource>>>>> {
-        None
-    }
-
-    fn get_content_cache(&self) -> Option<&Arc<RwLock<LruCache<String, Arc<str>>>>> {
-        None
-    }
-
-    fn get_s3_client(&self) -> Option<&S3Client> {
-        None
-    }
-
-    fn get_bucket_name(&self) -> Option<&str> {
-        None
     }
 }
 

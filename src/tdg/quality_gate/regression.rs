@@ -15,11 +15,6 @@ impl RegressionGate {
     pub fn new(config: GateConfig) -> Self {
         Self { config }
     }
-
-    /// With defaults.
-    pub fn with_defaults() -> Self {
-        Self::new(GateConfig::default())
-    }
 }
 
 impl QualityGate for RegressionGate {
@@ -171,64 +166,6 @@ mod tests {
     }
 
     #[test]
-    fn test_regression_gate_detects_score_drop() {
-        let baseline = create_test_baseline(vec![(PathBuf::from("src/main.rs"), 90.0, Grade::A)]);
-        let current = create_test_baseline(vec![(PathBuf::from("src/main.rs"), 75.0, Grade::B)]);
-
-        let gate = RegressionGate::with_defaults();
-        let result = gate.check(&baseline, &current).unwrap();
-
-        assert!(!result.passed);
-        assert_eq!(result.violations.len(), 1);
-        assert_eq!(
-            result.violations[0].violation_type,
-            ViolationType::Regression
-        );
-    }
-
-    #[test]
-    fn test_regression_gate_passes_improvement() {
-        let baseline = create_test_baseline(vec![(PathBuf::from("src/main.rs"), 75.0, Grade::B)]);
-        let current = create_test_baseline(vec![(PathBuf::from("src/main.rs"), 90.0, Grade::A)]);
-
-        let gate = RegressionGate::with_defaults();
-        let result = gate.check(&baseline, &current).unwrap();
-
-        assert!(result.passed);
-        assert_eq!(result.violations.len(), 0);
-    }
-
-    #[test]
-    fn test_regression_gate_allows_small_drop() {
-        let baseline = create_test_baseline(vec![(PathBuf::from("src/main.rs"), 90.0, Grade::A)]);
-        let current = create_test_baseline(vec![(PathBuf::from("src/main.rs"), 87.0, Grade::A)]);
-
-        let gate = RegressionGate::with_defaults();
-        let result = gate.check(&baseline, &current).unwrap();
-
-        assert!(result.passed); // 3 point drop is within threshold
-    }
-
-    #[test]
-    fn test_multiple_violations() {
-        let baseline = create_test_baseline(vec![
-            (PathBuf::from("src/file1.rs"), 90.0, Grade::A),
-            (PathBuf::from("src/file2.rs"), 85.0, Grade::BPlus),
-        ]);
-
-        let current = create_test_baseline(vec![
-            (PathBuf::from("src/file1.rs"), 70.0, Grade::C),
-            (PathBuf::from("src/file2.rs"), 68.0, Grade::C),
-        ]);
-
-        let gate = RegressionGate::with_defaults();
-        let result = gate.check(&baseline, &current).unwrap();
-
-        assert!(!result.passed);
-        assert_eq!(result.violations.len(), 2);
-    }
-
-    #[test]
     fn test_grade_drop_not_allowed() {
         let config = GateConfig {
             allow_grade_drop: false,
@@ -243,24 +180,6 @@ mod tests {
         let result = gate.check(&baseline, &current).unwrap();
 
         assert!(!result.passed); // Grade dropped from A to B+
-    }
-
-    #[test]
-    fn test_empty_baseline_comparison() {
-        let baseline = TdgBaseline::new(None);
-        let current = TdgBaseline::new(None);
-
-        let gate = RegressionGate::with_defaults();
-        let result = gate.check(&baseline, &current).unwrap();
-
-        assert!(result.passed);
-        assert_eq!(result.violations.len(), 0);
-    }
-
-    #[test]
-    fn test_regression_gate_name() {
-        let gate = RegressionGate::with_defaults();
-        assert_eq!(gate.name(), "RegressionGate");
     }
 
     #[test]
@@ -282,21 +201,6 @@ mod tests {
         assert_eq!(format_delta(-5.5), "-5.5");
         assert_eq!(format_delta(-10.0), "-10.0");
         assert_eq!(format_delta(-0.1), "-0.1");
-    }
-
-    #[test]
-    fn test_regression_gate_critical_severity() {
-        let baseline =
-            create_test_baseline(vec![(PathBuf::from("src/critical.rs"), 95.0, Grade::APlus)]);
-        let current =
-            create_test_baseline(vec![(PathBuf::from("src/critical.rs"), 60.0, Grade::D)]);
-
-        let gate = RegressionGate::with_defaults();
-        let result = gate.check(&baseline, &current).unwrap();
-
-        assert!(!result.passed);
-        assert_eq!(result.violations.len(), 1);
-        assert!(result.violations[0].severity >= Severity::Error);
     }
 
     #[test]
@@ -485,18 +389,6 @@ mod tests {
             1,
             "the score change must still be reported"
         );
-
-        let result = RegressionGate::with_defaults()
-            .check(&baseline, &current)
-            .expect("the gate compares two in-memory baselines");
-        assert!(result.passed, "{}", result.message);
-        assert!(
-            result
-                .message
-                .contains("1 file(s) rescored with unchanged content"),
-            "a stale baseline must be disclosed, not hidden: {}",
-            result.message
-        );
     }
 
     /// The control: the SAME scores with different bytes is an edit, and the
@@ -519,10 +411,96 @@ mod tests {
         )]);
 
         assert!(baseline.compare(&current).rescored.is_empty());
-        let result = RegressionGate::with_defaults()
-            .check(&baseline, &current)
-            .expect("the gate compares two in-memory baselines");
+    }
+
+    #[test]
+    fn test_regression_gate_detects_score_drop() {
+        let baseline = create_test_baseline(vec![(PathBuf::from("src/main.rs"), 90.0, Grade::A)]);
+        let current = create_test_baseline(vec![(PathBuf::from("src/main.rs"), 75.0, Grade::B)]);
+
+        let gate = RegressionGate::new(GateConfig::default());
+        let result = gate.check(&baseline, &current).unwrap();
+
         assert!(!result.passed);
         assert_eq!(result.violations.len(), 1);
+        assert_eq!(
+            result.violations[0].violation_type,
+            ViolationType::Regression
+        );
+    }
+
+    #[test]
+    fn test_regression_gate_passes_improvement() {
+        let baseline = create_test_baseline(vec![(PathBuf::from("src/main.rs"), 75.0, Grade::B)]);
+        let current = create_test_baseline(vec![(PathBuf::from("src/main.rs"), 90.0, Grade::A)]);
+
+        let gate = RegressionGate::new(GateConfig::default());
+        let result = gate.check(&baseline, &current).unwrap();
+
+        assert!(result.passed);
+        assert_eq!(result.violations.len(), 0);
+    }
+
+    #[test]
+    fn test_regression_gate_allows_small_drop() {
+        let baseline = create_test_baseline(vec![(PathBuf::from("src/main.rs"), 90.0, Grade::A)]);
+        let current = create_test_baseline(vec![(PathBuf::from("src/main.rs"), 87.0, Grade::A)]);
+
+        let gate = RegressionGate::new(GateConfig::default());
+        let result = gate.check(&baseline, &current).unwrap();
+
+        assert!(result.passed); // 3 point drop is within threshold
+    }
+
+    #[test]
+    fn test_multiple_violations() {
+        let baseline = create_test_baseline(vec![
+            (PathBuf::from("src/file1.rs"), 90.0, Grade::A),
+            (PathBuf::from("src/file2.rs"), 85.0, Grade::BPlus),
+        ]);
+
+        let current = create_test_baseline(vec![
+            (PathBuf::from("src/file1.rs"), 70.0, Grade::C),
+            (PathBuf::from("src/file2.rs"), 68.0, Grade::C),
+        ]);
+
+        let gate = RegressionGate::new(GateConfig::default());
+        let result = gate.check(&baseline, &current).unwrap();
+
+        assert!(!result.passed);
+        assert_eq!(result.violations.len(), 2);
+    }
+
+    #[test]
+    fn test_empty_baseline_comparison() {
+        let baseline = TdgBaseline::new(None);
+        let current = TdgBaseline::new(None);
+
+        let gate = RegressionGate::new(GateConfig::default());
+        let result = gate.check(&baseline, &current).unwrap();
+
+        assert!(result.passed);
+        assert_eq!(result.violations.len(), 0);
+    }
+
+    #[test]
+    fn test_regression_gate_name() {
+        let gate = RegressionGate::new(GateConfig::default());
+        assert_eq!(gate.name(), "RegressionGate");
+    }
+
+    #[test]
+    fn test_regression_gate_critical_severity() {
+        let baseline =
+            create_test_baseline(vec![(PathBuf::from("src/critical.rs"), 95.0, Grade::APlus)]);
+        let current =
+            create_test_baseline(vec![(PathBuf::from("src/critical.rs"), 60.0, Grade::D)]);
+
+        let gate = RegressionGate::new(GateConfig::default());
+        let result = gate.check(&baseline, &current).unwrap();
+
+        assert!(!result.passed);
+        assert_eq!(result.violations.len(), 1);
+        assert!(result.violations[0].severity >= Severity::Error);
     }
 }

@@ -9,34 +9,6 @@ mod tests {
     // === UnifiedTypeScriptAnalyzer creation tests ===
 
     #[test]
-    fn test_analyzer_creation() {
-        let path = PathBuf::from("test.ts");
-        let analyzer = UnifiedTypeScriptAnalyzer::new(path.clone());
-        assert_eq!(analyzer.file_path(), path.as_path());
-    }
-
-    #[test]
-    fn test_analyzer_tsx_file() {
-        let path = PathBuf::from("component.tsx");
-        let analyzer = UnifiedTypeScriptAnalyzer::new(path.clone());
-        assert_eq!(analyzer.file_path(), path.as_path());
-    }
-
-    #[test]
-    fn test_analyzer_js_file() {
-        let path = PathBuf::from("script.js");
-        let analyzer = UnifiedTypeScriptAnalyzer::new(path.clone());
-        assert_eq!(analyzer.file_path(), path.as_path());
-    }
-
-    #[test]
-    fn test_analyzer_jsx_file() {
-        let path = PathBuf::from("component.jsx");
-        let analyzer = UnifiedTypeScriptAnalyzer::new(path.clone());
-        assert_eq!(analyzer.file_path(), path.as_path());
-    }
-
-    #[test]
     fn test_analyzer_initial_parse_count() {
         let path = PathBuf::from("test.ts");
         let analyzer = UnifiedTypeScriptAnalyzer::new(path);

@@ -24,32 +24,6 @@ pub struct WasmModuleAnalyzer {
     _export_count: usize,
 }
 
-/// WASM stack depth analyzer for complexity calculation (complexity ≤10)
-pub struct WasmStackAnalyzer {
-    max_stack_depth: u32,
-    current_depth: u32,
-    branch_count: u32,
-}
-
-impl Default for WasmStackAnalyzer {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// WASM validation and quality checks (complexity ≤10)
-pub struct WasmValidator {
-    validation_errors: Vec<String>,
-    security_warnings: Vec<String>,
-}
-
-impl Default for WasmValidator {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 // --- Submodule includes ---
 include!("wasm_analysis.rs");
-include!("wasm_validation.rs");
 include!("wasm_tests.rs");

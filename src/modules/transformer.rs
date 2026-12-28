@@ -1,6 +1,6 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 use super::analyzer::AnalyzerModule;
-use super::{ModuleError, PmatModule};
+use super::ModuleError;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -10,7 +10,6 @@ use std::sync::Arc;
 /// Module interface for transformer operations.
 pub trait TransformerModule: Send + Sync {
     async fn transform(&self, ast: &str) -> Result<TransformResult, ModuleError>;
-    async fn refactor(&self, code: &str, rules: &[RefactorRule]) -> Result<String, ModuleError>;
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -35,14 +34,6 @@ pub enum ChangeType {
     Addition,
     Deletion,
     Modification,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-/// Refactor rule.
-pub struct RefactorRule {
-    pub pattern: String,
-    pub replacement: String,
-    pub description: String,
 }
 
 // Private implementation
@@ -106,13 +97,6 @@ impl TransformerImpl {
             analyzer: None,
         }
     }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// With analyzer.
-    pub fn with_analyzer(mut self, analyzer: Arc<dyn AnalyzerModule>) -> Self {
-        self.analyzer = Some(analyzer);
-        self
-    }
 }
 
 #[async_trait]
@@ -127,38 +111,6 @@ impl TransformerModule for TransformerImpl {
         }
 
         Ok(self.core.lock().apply_transform(code))
-    }
-
-    async fn refactor(&self, code: &str, rules: &[RefactorRule]) -> Result<String, ModuleError> {
-        let mut result = code.to_string();
-
-        for rule in rules {
-            result = result.replace(&rule.pattern, &rule.replacement);
-        }
-
-        Ok(result)
-    }
-}
-
-#[async_trait]
-impl PmatModule for TransformerImpl {
-    type Input = String;
-    type Output = TransformResult;
-
-    fn name(&self) -> &'static str {
-        "TransformerModule"
-    }
-
-    async fn initialize(&mut self) -> Result<(), ModuleError> {
-        Ok(())
-    }
-
-    async fn process(&self, input: Self::Input) -> Result<Self::Output, ModuleError> {
-        self.transform(&input).await
-    }
-
-    async fn shutdown(&mut self) -> Result<(), ModuleError> {
-        Ok(())
     }
 }
 
@@ -176,21 +128,5 @@ mod tests {
 
         assert_eq!(result.transformed, "pub fn test() {}");
         assert_eq!(result.changes.len(), 1);
-    }
-
-    #[tokio::test]
-    async fn test_refactor() {
-        let transformer = TransformerImpl::new();
-
-        let rules = vec![RefactorRule {
-            pattern: "let x".to_string(),
-            replacement: "let mut x".to_string(),
-            description: "Make variable mutable".to_string(),
-        }];
-
-        let code = "let x = 42;";
-        let result = transformer.refactor(code, &rules).await.unwrap();
-
-        assert_eq!(result, "let mut x = 42;");
     }
 }

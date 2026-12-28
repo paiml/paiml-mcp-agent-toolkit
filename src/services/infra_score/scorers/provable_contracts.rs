@@ -30,10 +30,6 @@ impl Default for ProvableContractsScorer {
 
 #[async_trait]
 impl InfraScorer for ProvableContractsScorer {
-    fn category_name(&self) -> &str {
-        "Provable Contracts"
-    }
-
     fn max_score(&self) -> f64 {
         // Single source of truth — the renderer and the --help text used to carry
         // their own (smaller) copy of this number.

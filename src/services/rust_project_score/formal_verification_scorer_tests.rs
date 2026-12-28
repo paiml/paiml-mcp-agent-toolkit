@@ -172,50 +172,6 @@ pub struct Counter {
     }
 
     #[test]
-    fn test_has_vstd_dependency() {
-        let temp_dir = TempDir::new().expect("internal error");
-
-        // Create Cargo.toml with vstd dependency
-        std::fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            r#"[package]
-name = "verus-project"
-version = "0.1.0"
-edition = "2021"
-
-[dependencies]
-vstd = { path = "../vstd" }
-"#,
-        )
-        .expect("internal error");
-
-        let scorer = FormalVerificationScorer::new();
-        assert!(scorer.has_vstd_dependency(temp_dir.path()));
-    }
-
-    #[test]
-    fn test_no_vstd_dependency() {
-        let temp_dir = TempDir::new().expect("internal error");
-
-        // Create Cargo.toml without vstd
-        std::fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            r#"[package]
-name = "regular-project"
-version = "0.1.0"
-edition = "2021"
-
-[dependencies]
-serde = "1.0"
-"#,
-        )
-        .expect("internal error");
-
-        let scorer = FormalVerificationScorer::new();
-        assert!(!scorer.has_vstd_dependency(temp_dir.path()));
-    }
-
-    #[test]
     fn test_contract_macros_give_points() {
         let temp_dir = TempDir::new().expect("internal error");
         let src_dir = temp_dir.path().join("src");

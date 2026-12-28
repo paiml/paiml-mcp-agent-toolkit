@@ -1,4 +1,3 @@
-#![allow(unused)]
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! AST visitor for converting TypeScript/JavaScript AST to unified AST
 
@@ -25,16 +24,6 @@ impl<'a> TypeScriptAstVisitor<'a> {
             language,
             current_parent: None,
         }
-    }
-
-    fn add_node(&mut self, kind: AstKind) -> u32 {
-        let mut node = UnifiedAstNode::new(kind, self.language);
-
-        if let Some(parent) = self.current_parent {
-            node.parent = parent;
-        }
-
-        self.dag.add_node(node)
     }
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]

@@ -23,37 +23,6 @@ impl RoadmapService {
         // Lock released automatically
     }
 
-    /// Upsert an item, refusing a roadmap `pmat work validate` would reject.
-    ///
-    /// PMAT-676 (#1199). `pmat work edit` saved through [`Self::upsert_item`],
-    /// which has no text check at all, so it was the second way to launder a
-    /// roadmap `validate` fails: the duplicate survived the round trip and
-    /// every field the serde model drops was silently discarded with it. The
-    /// check runs on the bytes just read, under the exclusive lock that will
-    /// do the write, so nothing can slip in between.
-    ///
-    /// # Errors
-    ///
-    /// The strict parse error, or the validator's `duplicate id X at
-    /// <path>:<line>, …`. In both cases the roadmap is untouched.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn upsert_item_checked(&self, item: RoadmapItem) -> Result<()> {
-        let lock = self.acquire_write_lock()?;
-
-        // PMAT-1363: judged on the view, so a duplicate a fragment introduces is
-        // refused exactly as one in the base is.
-        let raw = self.read_view_unlocked()?.unwrap_or_default();
-        let mut roadmap = if raw.trim().is_empty() {
-            Roadmap::default()
-        } else {
-            self.parse_roadmap_yaml(&raw)?
-        };
-        crate::services::roadmap_text::check_roadmap_text(&raw, &self.roadmap_path)?;
-
-        roadmap.upsert_item(item);
-        self.write_roadmap_unlocked(&lock, &roadmap)
-        // Lock released automatically
-    }
 
     /// Mint the next ticket id and add the item under ONE exclusive lock.
     ///
@@ -433,11 +402,6 @@ impl RoadmapService {
         Ok(roadmap.find_item_by_github_issue(issue).cloned())
     }
 
-    /// Get the roadmap file path
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn path(&self) -> &Path {
-        &self.roadmap_path
-    }
 
     /// Check if roadmap file exists
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -462,6 +426,47 @@ impl RoadmapService {
 // lines; the tests that pinned them moved with them. The name is re-exported
 // here for the PMAT-673 cases that address it at this path — there is no second
 // implementation behind it any more, and nothing outside the tests reads it.
+
+
+#[cfg(test)]
+impl RoadmapService {
+    /// Upsert an item, refusing a roadmap `pmat work validate` would reject.
+    ///
+    /// PMAT-676 (#1199). `pmat work edit` saved through [`Self::upsert_item`],
+    /// which has no text check at all, so it was the second way to launder a
+    /// roadmap `validate` fails: the duplicate survived the round trip and
+    /// every field the serde model drops was silently discarded with it. The
+    /// check runs on the bytes just read, under the exclusive lock that will
+    /// do the write, so nothing can slip in between.
+    ///
+    /// # Errors
+    ///
+    /// The strict parse error, or the validator's `duplicate id X at
+    /// <path>:<line>, …`. In both cases the roadmap is untouched.
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    pub fn upsert_item_checked(&self, item: RoadmapItem) -> Result<()> {
+        let lock = self.acquire_write_lock()?;
+        // PMAT-1363: judged on the view, so a duplicate a fragment introduces is
+        // refused exactly as one in the base is.
+        let raw = self.read_view_unlocked()?.unwrap_or_default();
+        let mut roadmap = if raw.trim().is_empty() {
+            Roadmap::default()
+        } else {
+            self.parse_roadmap_yaml(&raw)?
+        };
+        crate::services::roadmap_text::check_roadmap_text(&raw, &self.roadmap_path)?;
+        roadmap.upsert_item(item);
+        self.write_roadmap_unlocked(&lock, &roadmap)
+        // Lock released automatically
+    }
+
+    /// Get the roadmap file path
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+    pub fn path(&self) -> &Path {
+        &self.roadmap_path
+    }
+}
+
 #[cfg(test)]
 pub(crate) use crate::services::roadmap_text::next_id_number;
 

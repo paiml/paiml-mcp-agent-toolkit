@@ -22,20 +22,6 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Closed OIP-aligned taxonomy for backward-compatible `OipSummary` output.
-pub const CLOSED_OIP_CATEGORIES: &[&str] = &[
-    "ConfigurationErrors",
-    "SecurityVulnerabilities",
-    "ConcurrencyBugs",
-    "TypeErrors",
-    "MemorySafety",
-    "ApiMisuse",
-    "LogicErrors",
-    "IntegrationFailures",
-    "PerformanceIssues",
-    "Other",
-];
-
 /// Single extracted commit record written to sharded JSONL.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommitRecord {

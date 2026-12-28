@@ -44,7 +44,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tracing::{debug, info, trace, warn};
+use tracing::{debug, info};
 
 /// Memory pool types for different allocation patterns
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -59,17 +59,6 @@ pub enum PoolType {
     FileContent,
     /// Graph construction (connected components, DAGs)
     GraphConstruction,
-}
-
-/// Memory allocation strategy based on size and usage patterns
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AllocationStrategy {
-    /// Use memory pool for small, frequent allocations
-    Pooled,
-    /// Direct allocation for large or infrequent allocations
-    Direct,
-    /// Memory-mapped allocation for very large data
-    MemoryMapped,
 }
 
 /// Configuration for memory management behavior
@@ -108,13 +97,6 @@ impl Default for MemoryConfig {
             enable_tracking: true,
         }
     }
-}
-
-/// Memory buffer with automatic pool return
-pub struct PooledBuffer {
-    data: Vec<u8>,
-    pool_type: PoolType,
-    manager: Option<Arc<MemoryManager>>,
 }
 
 /// String interning for memory-efficient identifier storage

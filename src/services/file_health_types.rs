@@ -1,11 +1,3 @@
-/// Thresholds for file size classification
-pub mod thresholds {
-    pub const IDEAL_MAX: usize = 200;
-    pub const ACCEPTABLE_MAX: usize = 500;
-    pub const WARNING_MAX: usize = 1000;
-    pub const PROBLEM_MAX: usize = 2000;
-    // >2000 is CRITICAL
-}
 
 /// File size classification based on line count
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -135,11 +127,6 @@ impl HealthGrade {
         }
     }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Is passing.
-    pub fn is_passing(&self) -> bool {
-        matches!(self, Self::A | Self::B | Self::C)
-    }
 }
 
 /// Health metrics for a single file

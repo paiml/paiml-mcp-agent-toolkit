@@ -600,30 +600,6 @@ fn a_hand_written_hook_that_calls_pmat_is_not_a_pmat_generated_hook() {
     );
 }
 
-/// The exclusion above is only sound while every hook pmat writes SAYS pmat
-/// wrote it. `GitHookManager::install_hooks` shipped a pre-commit and a
-/// commit-msg hook with no provenance line at all, so CB-400 could not tell
-/// them from the repository's own work and billed them to the repository.
-#[test]
-fn every_hook_pmat_installs_declares_that_pmat_wrote_it() {
-    let temp = TempDir::new().expect("tempdir");
-    fs::create_dir_all(temp.path().join(".git/hooks")).expect("hooks dir");
-    crate::quality::git_hooks::GitHookManager::new(temp.path())
-        .install_hooks()
-        .expect("install hooks");
-
-    for name in ["pre-commit", "commit-msg", "pre-push"] {
-        let body = fs::read_to_string(temp.path().join(".git/hooks").join(name))
-            .unwrap_or_else(|e| format!("<{name} was not installed or is unreadable: {e}>"));
-        assert!(
-            hook_is_pmat_generated(&body),
-            "the {name} hook pmat writes must declare its provenance, else CB-400 \
-             charges the repository for pmat's output. Header was:\n{}",
-            body.lines().take(4).collect::<Vec<_>>().join("\n")
-        );
-    }
-}
-
 /// The `pmat hooks install` template (a different generator from the one above)
 /// must carry the same provenance.
 #[test]

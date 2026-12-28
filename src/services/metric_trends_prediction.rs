@@ -53,15 +53,6 @@ impl MetricTrendStore {
         metrics
     }
 
-    /// Linear regression (Phase 3.2)
-    ///
-    /// Placeholder for a SIMD version. No SIMD version exists, so this is the scalar one.
-    // Will be used when SIMD is fully integrated
-    fn simd_linear_regression(&self, observations: &[MetricObservation]) -> (f64, f64) {
-        // Delegates to scalar version; SIMD variant deferred
-        self.compute_trend(observations)
-    }
-
     /// Predict when metric will exceed threshold (Phase 4)
     ///
     /// Uses linear regression to forecast metric values and detect threshold breaches.

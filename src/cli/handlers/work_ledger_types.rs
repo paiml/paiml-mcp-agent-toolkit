@@ -113,14 +113,6 @@ impl LedgerEntry {
     }
 }
 
-/// Integrity report from ledger verification
-#[derive(Debug, Clone)]
-pub struct IntegrityReport {
-    pub total: usize,
-    pub valid: usize,
-    pub tampered: usize,
-    pub missing: usize,
-}
 
 /// Claim ID mapping table: (claim_id, keywords) -- first match wins.
 /// Order matters: more specific patterns must precede general ones.
@@ -443,6 +435,17 @@ pub struct LedgerAgentSummary {
     pub model: String,
     pub effort: String,
     pub harness: AgentHarness,
+}
+
+
+/// Integrity report from ledger verification
+#[derive(Debug, Clone)]
+#[cfg(test)]
+pub struct IntegrityReport {
+    pub total: usize,
+    pub valid: usize,
+    pub tampered: usize,
+    pub missing: usize,
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]

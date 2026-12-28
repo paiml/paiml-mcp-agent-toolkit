@@ -176,36 +176,6 @@ pub fn roadmap_not_found(path: &Path) -> ContextError {
     }
 }
 
-/// Helper to create file not found error with Cargo.toml suggestions
-///
-/// CC=1: Simple constructor
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn cargo_toml_not_found(path: &Path) -> ContextError {
-    ContextError::FileNotFound {
-        file_path: path.to_path_buf(),
-        suggestions: vec![
-            "Ensure you're in a Rust project directory".to_string(),
-            "Run 'cargo init' to create a new Rust project".to_string(),
-            "Check if you're in the correct directory".to_string(),
-        ],
-    }
-}
-
-/// Helper to create file not found error with generic suggestions
-///
-/// CC=1: Simple constructor
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn file_not_found(path: &Path) -> ContextError {
-    ContextError::FileNotFound {
-        file_path: path.to_path_buf(),
-        suggestions: vec![
-            format!("Ensure {} exists", path.display()),
-            "Check if you're in the correct directory".to_string(),
-            "Verify the file path is correct".to_string(),
-        ],
-    }
-}
-
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tests {
@@ -222,17 +192,6 @@ mod tests {
         assert!(formatted.contains("File not found"));
         assert!(formatted.contains("Suggestions:"));
         assert!(formatted.contains("pmat maintain roadmap"));
-    }
-
-    #[test]
-    fn test_cargo_toml_not_found_error() {
-        let path = PathBuf::from("/project/Cargo.toml");
-        let error = cargo_toml_not_found(&path);
-        let formatted = error.format_detailed();
-
-        assert!(formatted.contains("Cargo.toml"));
-        assert!(formatted.contains("Rust project"));
-        assert!(formatted.contains("cargo init"));
     }
 
     #[test]

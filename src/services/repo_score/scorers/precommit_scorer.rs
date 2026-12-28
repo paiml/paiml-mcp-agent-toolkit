@@ -301,10 +301,6 @@ fn detect_hook_gates(content: &str) -> Vec<HookGate> {
 
 #[async_trait]
 impl Scorer for PrecommitScorer {
-    fn category_name(&self) -> &str {
-        "Pre-commit Hooks"
-    }
-
     fn max_score(&self) -> f64 {
         20.0
     }
@@ -572,7 +568,6 @@ cargo clippy -- -D warnings
     #[tokio::test]
     async fn test_precommit_category_name() {
         let scorer = PrecommitScorer::new();
-        assert_eq!(scorer.category_name(), "Pre-commit Hooks");
         assert_eq!(scorer.max_score(), 20.0);
     }
 }

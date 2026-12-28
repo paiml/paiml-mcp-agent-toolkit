@@ -165,7 +165,7 @@ fn test_mcp_server_creation_with_logging_disabled() {
 // RED Phase 3: Registration Tests
 // ============================================================================
 
-#[tokio::test]
+#[actix_rt::test]
 async fn test_register_defaults() {
     // RED: Should register all default tools, resources, prompts
     let registry = Arc::new(AgentRegistry::new());
@@ -190,7 +190,7 @@ async fn test_register_defaults() {
     }
 }
 
-#[tokio::test]
+#[actix_rt::test]
 async fn test_register_defaults_idempotent() {
     // RED: Calling register_defaults multiple times should be safe
     let registry = Arc::new(AgentRegistry::new());
@@ -213,32 +213,6 @@ async fn test_register_defaults_idempotent() {
 // ============================================================================
 // RED Phase 4: Shutdown Tests
 // ============================================================================
-
-#[test]
-fn test_shutdown() {
-    // RED: Shutdown should not panic
-    let registry = Arc::new(AgentRegistry::new());
-    let config = ServerConfig::default();
-    let server = McpServer::new(registry, config).unwrap();
-
-    server.shutdown();
-
-    // No panic = success
-}
-
-#[test]
-fn test_shutdown_multiple_times() {
-    // RED: Multiple shutdowns should be safe
-    let registry = Arc::new(AgentRegistry::new());
-    let config = ServerConfig::default();
-    let server = McpServer::new(registry, config).unwrap();
-
-    server.shutdown();
-    server.shutdown();
-    server.shutdown();
-
-    // No panic = success
-}
 
 // ============================================================================
 // RED Phase 5: Configuration Edge Cases

@@ -230,10 +230,6 @@ impl MakefileScorer {
 
 #[async_trait]
 impl Scorer for MakefileScorer {
-    fn category_name(&self) -> &str {
-        "Build & Test Automation"
-    }
-
     fn max_score(&self) -> f64 {
         25.0
     }
@@ -426,7 +422,6 @@ lint:
     #[tokio::test]
     async fn test_makefile_category_name() {
         let scorer = MakefileScorer::new();
-        assert_eq!(scorer.category_name(), "Build & Test Automation");
         assert_eq!(scorer.max_score(), 25.0);
     }
 }

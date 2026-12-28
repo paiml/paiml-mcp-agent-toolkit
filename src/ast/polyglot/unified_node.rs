@@ -52,28 +52,6 @@ mod tests {
         // Note: AstItem::Struct doesn't contain modifiers or documentation
         // These would need to be added to AstItem for full fidelity
     }
-
-    #[test]
-    fn test_add_reference() {
-        let ast_item = create_test_ast_item();
-        let file_path = Path::new("/path/to/TestClass.java");
-
-        let mut node = UnifiedNode::from_ast_item(&ast_item, Language::Java, file_path, None);
-        node.add_reference(
-            ReferenceKind::Inherits,
-            "BaseClass".to_string(),
-            Some("Java:class:BaseClass".to_string()),
-        );
-
-        assert_eq!(node.references.len(), 1);
-        assert_eq!(node.references[0].kind, ReferenceKind::Inherits);
-        assert_eq!(node.references[0].target_name, "BaseClass");
-        assert_eq!(node.references[0].target_id, "Java:class:BaseClass");
-
-        let inherits_refs = node.get_references_by_kind(ReferenceKind::Inherits);
-        assert_eq!(inherits_refs.len(), 1);
-        assert_eq!(inherits_refs[0].target_name, "BaseClass");
-    }
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]

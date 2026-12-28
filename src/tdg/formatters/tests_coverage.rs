@@ -2,14 +2,10 @@
 
 #[cfg(test)]
 mod coverage_instrumented_tests {
-    use super::super::helpers::{format_metric_name, grade_delta, grade_description, progress_bar};
-    use super::super::{
-        format_comparison, format_human, format_json, format_markdown, format_project,
-    };
+    use super::super::helpers::{format_metric_name, grade_description, progress_bar};
+    use super::super::{format_human, format_json, format_markdown, format_project};
     use crate::tdg::language_simple::Language;
-    use crate::tdg::{
-        Comparison, Grade, MetricCategory, PenaltyAttribution, ProjectScore, TdgScore,
-    };
+    use crate::tdg::{Grade, MetricCategory, PenaltyAttribution, ProjectScore, TdgScore};
     use std::collections::HashSet;
     use std::path::PathBuf;
 
@@ -197,101 +193,6 @@ mod coverage_instrumented_tests {
     // format_comparison
     // ====================================================================
 
-    #[test]
-    fn test_ci_format_comparison_with_file_paths() {
-        let s1 = TdgScore {
-            total: 60.0,
-            grade: Grade::C,
-            structural_complexity: 15.0,
-            semantic_complexity: 10.0,
-            duplication_ratio: 12.0,
-            coupling_score: 8.0,
-            doc_coverage: 5.0,
-            consistency_score: 5.0,
-            file_path: Some(PathBuf::from("old_version.rs")),
-            ..TdgScore::default()
-        };
-        let s2 = TdgScore {
-            total: 85.0,
-            grade: Grade::AMinus,
-            structural_complexity: 22.0,
-            semantic_complexity: 18.0,
-            duplication_ratio: 18.0,
-            coupling_score: 13.0,
-            doc_coverage: 9.0,
-            consistency_score: 9.0,
-            file_path: Some(PathBuf::from("new_version.rs")),
-            ..TdgScore::default()
-        };
-        let comparison = Comparison::new(s1, s2);
-        let output = format_comparison(&comparison);
-        assert!(output.contains("old_version.rs"));
-        assert!(output.contains("new_version.rs"));
-        assert!(output.contains("Winner:"));
-        assert!(output.contains("Key Improvements"));
-    }
-
-    #[test]
-    fn test_ci_format_comparison_equal_scores() {
-        let s1 = TdgScore {
-            total: 80.0,
-            grade: Grade::BPlus,
-            ..TdgScore::default()
-        };
-        let s2 = TdgScore {
-            total: 80.0,
-            grade: Grade::BPlus,
-            ..TdgScore::default()
-        };
-        let comparison = Comparison::new(s1, s2);
-        let output = format_comparison(&comparison);
-        assert!(output.contains("80.0"));
-        // Grade delta should be "="
-        assert!(output.contains("="));
-    }
-
-    #[test]
-    fn test_ci_format_comparison_header_truncation() {
-        // Very long filenames should trigger header truncation
-        let s1 = TdgScore {
-            total: 70.0,
-            grade: Grade::BMinus,
-            file_path: Some(PathBuf::from("very_long_filename_that_exceeds_limit.rs")),
-            ..TdgScore::default()
-        };
-        let s2 = TdgScore {
-            total: 75.0,
-            grade: Grade::B,
-            file_path: Some(PathBuf::from("another_very_long_filename_exceeding.rs")),
-            ..TdgScore::default()
-        };
-        let comparison = Comparison::new(s1, s2);
-        let output = format_comparison(&comparison);
-        // Should contain truncation marker
-        assert!(output.contains("..."));
-    }
-
-    #[test]
-    fn test_ci_format_comparison_with_regressions_list() {
-        let s1 = TdgScore {
-            total: 90.0,
-            grade: Grade::A,
-            structural_complexity: 23.0,
-            doc_coverage: 10.0,
-            ..TdgScore::default()
-        };
-        let s2 = TdgScore {
-            total: 80.0,
-            grade: Grade::BPlus,
-            structural_complexity: 18.0,
-            doc_coverage: 6.0,
-            ..TdgScore::default()
-        };
-        let comparison = Comparison::new(s1, s2);
-        let output = format_comparison(&comparison);
-        assert!(output.contains("Minor Regressions"));
-    }
-
     // ====================================================================
     // format_project
     // ====================================================================
@@ -389,12 +290,6 @@ mod coverage_instrumented_tests {
             bar,
             "\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2591}\u{2591}\u{2591}"
         );
-    }
-
-    #[test]
-    fn test_ci_grade_delta_one_step() {
-        assert_eq!(grade_delta(Grade::A, Grade::AMinus), "↓1");
-        assert_eq!(grade_delta(Grade::AMinus, Grade::A), "↑1");
     }
 
     #[test]

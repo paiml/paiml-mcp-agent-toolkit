@@ -118,22 +118,3 @@ fn correlate_dwarf_entry(
     });
 }
 
-impl CorrelationEngine {
-    /// Create mapping from DWARF entry with default values
-     // May be used in future iterations
-    fn create_dwarf_mapping(
-        &self,
-        dwarf_entry: &DwarfDebugEntry,
-        confidence: f64,
-    ) -> SourceToWasmMapping {
-        SourceToWasmMapping {
-            source_file: PathBuf::from("unknown"),
-            source_location: Location { line: 0, column: 0 },
-            wasm_function_idx: estimate_function_index(dwarf_entry.die_offset),
-            wasm_instruction_offset: 0,
-            dwarf_die: Some(dwarf_entry.clone()),
-            source_map_entry: None,
-            confidence,
-        }
-    }
-}

@@ -57,7 +57,6 @@
 
 pub mod analysis;
 pub mod cfg_detection;
-pub mod reference_graph;
 pub mod types;
 
 // Re-export all public items from submodules

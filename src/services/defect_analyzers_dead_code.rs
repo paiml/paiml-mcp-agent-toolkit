@@ -42,13 +42,6 @@ impl DefectAnalyzer for DeadCodeDefectAnalyzer {
             .collect())
     }
 
-    fn category(&self) -> DefectCategory {
-        DefectCategory::DeadCode
-    }
-
-    fn supports_incremental(&self) -> bool {
-        false // Requires full graph analysis
-    }
 }
 
 /// Less than the 30 s that the report gives each check, so that `cargo check` is stopped and not left behind.

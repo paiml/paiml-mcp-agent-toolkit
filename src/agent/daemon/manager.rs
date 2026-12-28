@@ -3,10 +3,9 @@
 
 use anyhow::Result;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 use tracing::info;
 
-use super::types::{DaemonCommand, DaemonState, DaemonStatus, QualityGateResult};
+use super::types::QualityGateResult;
 
 /// Daemon management utilities
 pub struct DaemonManager;
@@ -17,62 +16,6 @@ impl DaemonManager {
     pub async fn is_running() -> bool {
         // Check PID file or process status via platform-specific APIs
         false
-    }
-
-    /// Get daemon status
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn get_status() -> Result<DaemonState> {
-        // Return default state when daemon is not accessible
-        // IPC connection would be established here in production
-        Ok(DaemonState {
-            status: DaemonStatus::Stopped,
-            started_at: SystemTime::now(),
-            last_health_check: SystemTime::now(),
-            active_projects: 0,
-            events_processed: 0,
-            memory_usage_mb: 0,
-            restart_count: 0,
-            last_error: None,
-        })
-    }
-
-    /// Send command to running daemon
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn send_command(command: DaemonCommand) -> Result<()> {
-        // Command processing in standalone mode
-        // In production, this would send commands via IPC
-        match command {
-            DaemonCommand::GetStatus => {
-                info!("Status command received (standalone mode)");
-                Ok(())
-            }
-            DaemonCommand::StartMonitoring { project_path } => {
-                info!(
-                    "Start monitoring command received for project: {} (standalone mode)",
-                    project_path
-                );
-                Ok(())
-            }
-            DaemonCommand::StopMonitoring { project_id } => {
-                info!(
-                    "Stop monitoring command received for project: {} (standalone mode)",
-                    project_id
-                );
-                Ok(())
-            }
-            DaemonCommand::ReloadConfig => {
-                info!("Reload config command received (standalone mode)");
-                Ok(())
-            }
-            DaemonCommand::Shutdown => {
-                info!("Shutdown command received (standalone mode)");
-                Ok(())
-            }
-            DaemonCommand::HealthCheck => {
-                info!("Health check command received (standalone mode)");
-                Ok(())
-            }
-        }
     }
 
     /// Shutdown the daemon

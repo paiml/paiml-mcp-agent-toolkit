@@ -118,19 +118,6 @@ mod tests {
     }
 
     #[actix_rt::test]
-    async fn test_mcp_server_shutdown() {
-        use crate::agents::registry::AgentRegistry;
-
-        let registry = Arc::new(AgentRegistry::new());
-        let config = ServerConfig::default();
-
-        let server = McpServer::new(registry, config).unwrap();
-
-        // Call shutdown - should not panic
-        server.shutdown();
-    }
-
-    #[actix_rt::test]
     async fn test_mcp_server_registries_initialized() {
         use crate::agents::registry::AgentRegistry;
 
@@ -154,13 +141,6 @@ mod tests {
     fn test_stdio_transport_new() {
         let _transport = StdioTransport::new();
         // Just verify it constructs
-    }
-
-    #[actix_rt::test]
-    async fn test_stdio_transport_close() {
-        let transport = StdioTransport::new();
-        let result = transport.close().await;
-        assert!(result.is_ok());
     }
 
     #[test]
@@ -224,9 +204,19 @@ mod tests {
 
         let server = McpServer::new(registry, config).unwrap();
 
-        // This should not panic
         let result = server.register_defaults().await;
         assert!(result.is_ok());
+
+        // The registered tools do their work: they used to answer "actor not initialized".
+        for (name, params) in [
+            ("analyze", serde_json::json!({"code": "fn a() {}", "language": "rust"})),
+            ("transform", serde_json::json!({"code": "fn a() {}", "transformation": "refactor"})),
+            ("validate", serde_json::json!({"code": "fn a() {}"})),
+        ] {
+            let tool = server.context.tools.read().get(name).expect("registered");
+            let answer = tool.execute(params).await;
+            assert!(answer.is_ok(), "{name}: {answer:?}");
+        }
     }
 
     #[actix_rt::test]

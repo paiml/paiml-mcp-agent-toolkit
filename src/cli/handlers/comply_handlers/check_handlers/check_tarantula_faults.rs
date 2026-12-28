@@ -26,26 +26,6 @@ const CB2154_NAME: &str = "CB-2154: Feature Matrix Exhaustive & Builds Tests";
 const CB2155_NAME: &str = "CB-2155: No Machine-Local Paths in Cargo Configs or WASM";
 const CB2157_NAME: &str = "CB-2157: Executed Red/Green & Anti-Vacuity Falsifier Registry";
 
-/// Registered falsifier entry for `CB-2157` 1:1 registry coverage.
-pub(crate) const TARANTULA_FALSIFIER_REGISTRY: &[(&str, &str)] = &[
-    (
-        "cb-2150",
-        "cb2150_planted_mismatch_fails_and_restore_passes",
-    ),
-    (
-        "cb-2151",
-        "cb2151_planted_continue_on_error_fails_and_restore_passes",
-    ),
-    ("cb-2152", "cb2152_missing_workspace_lint_inheritance_fails"),
-    ("cb-2153", "cb2153_missing_parser_arithmetic_deny_fails"),
-    ("cb-2154", "cb2154_missing_feature_or_all_targets_fails"),
-    (
-        "cb-2155",
-        "cb2155_machine_local_path_in_cargo_or_wasm_fails",
-    ),
-    ("cb-2157", "cb2157_registry_covers_every_tarantula_rule"),
-];
-
 #[derive(Debug, Deserialize)]
 struct GeneratedManifest {
     #[serde(default)]
@@ -572,6 +552,27 @@ pub(crate) fn run_all_tarantula_fault_checks(project_path: &Path) -> Vec<Complia
         check_cb2157_falsifier_registry(),
     ]
 }
+
+/// Registered falsifier entry for `CB-2157` 1:1 registry coverage.
+#[cfg(test)]
+pub(crate) const TARANTULA_FALSIFIER_REGISTRY: &[(&str, &str)] = &[
+    (
+        "cb-2150",
+        "cb2150_planted_mismatch_fails_and_restore_passes",
+    ),
+    (
+        "cb-2151",
+        "cb2151_planted_continue_on_error_fails_and_restore_passes",
+    ),
+    ("cb-2152", "cb2152_missing_workspace_lint_inheritance_fails"),
+    ("cb-2153", "cb2153_missing_parser_arithmetic_deny_fails"),
+    ("cb-2154", "cb2154_missing_feature_or_all_targets_fails"),
+    (
+        "cb-2155",
+        "cb2155_machine_local_path_in_cargo_or_wasm_fails",
+    ),
+    ("cb-2157", "cb2157_registry_covers_every_tarantula_rule"),
+];
 
 #[cfg(test)]
 mod tests {

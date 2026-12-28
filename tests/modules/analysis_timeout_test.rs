@@ -105,42 +105,6 @@ mod analysis_timeout_tests {
     }
 
     #[tokio::test]
-    async fn test_satd_analysis_timeout_parameter_accepted() {
-        // RED PHASE: This test should FAIL until timeout parameter is implemented
-
-        let test_project = create_test_project_path();
-
-        let start_time = Instant::now();
-        let result = handle_analyze_satd(
-            test_project,
-            pmat::cli::enums::SatdOutputFormat::Summary,
-            None,              // severity
-            false,             // critical_only
-            false,             // include_tests
-            true,              // strict
-            false,             // evolution
-            30,                // days
-            false,             // metrics
-            None,              // output
-            5,                 // top_files
-            false,             // fail_on_violation
-            TEST_TIMEOUT_SECS, // timeout - THIS PARAMETER MUST BE ACCEPTED
-        )
-        .await;
-        let elapsed = start_time.elapsed();
-
-        assert!(elapsed <= Duration::from_secs(TEST_TIMEOUT_SECS + 1));
-
-        match result {
-            Ok(_) => println!("✅ SATD analysis completed within timeout"),
-            Err(e) if e.to_string().contains("timed out") => {
-                println!("✅ SATD analysis properly timed out as expected");
-            }
-            Err(e) => panic!("❌ Unexpected error: {}", e),
-        }
-    }
-
-    #[tokio::test]
     async fn test_timeout_error_message_quality() {
         // Test that timeout errors provide clear, actionable messages
 

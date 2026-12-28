@@ -39,16 +39,6 @@ impl PopperFinding {
         }
     }
 
-    /// Create a critical finding
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn critical(message: &str, impact: f64) -> Self {
-        Self {
-            severity: FindingSeverity::Critical,
-            message: message.to_string(),
-            location: None,
-            impact,
-        }
-    }
 }
 
 // ============================================================================

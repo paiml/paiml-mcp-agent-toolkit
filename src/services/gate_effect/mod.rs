@@ -118,11 +118,6 @@ impl RootEffect {
         matches!(self, RootEffect::Carries)
     }
 
-    /// Was this root actually *measured*? A hole is not a zero.
-    pub fn measured(&self) -> bool {
-        matches!(self, RootEffect::Carries | RootEffect::ReachesNothing)
-    }
-
     /// The cell the ledger prints, and the sentence the check message uses.
     pub fn explain(&self) -> String {
         match self {

@@ -39,12 +39,6 @@ impl LineSpan {
             self.end - self.start + 1
         }
     }
-
-    /// True when the span was actually measured.
-    #[must_use]
-    pub fn is_known(&self) -> bool {
-        self.start > 0
-    }
 }
 
 /// Index of the functions with a body in one Rust source file, in textual order.
@@ -126,12 +120,6 @@ impl FunctionSpans {
         let entry = self.by_name.get_mut(name)?.pop_front()?;
         Some(entry.span)
     }
-
-    /// Look at the first remaining span for `name` without consuming it.
-    #[must_use]
-    pub fn peek(&self, name: &str) -> Option<LineSpan> {
-        Some(self.by_name.get(name)?.front()?.span)
-    }
 }
 
 /// A `fn name`: the positions of the `fn` and behind the name.
@@ -190,6 +178,24 @@ fn body(code: &[u8], from: usize) -> Option<usize> {
 
 fn newlines(code: &[u8]) -> u32 {
     code.iter().filter(|byte| **byte == b'\n').count() as u32
+}
+
+#[cfg(test)]
+impl LineSpan {
+    /// True when the span was actually measured.
+    #[must_use]
+    pub fn is_known(&self) -> bool {
+        self.start > 0
+    }
+}
+
+#[cfg(test)]
+impl FunctionSpans {
+    /// Look at the first remaining span for `name` without consuming it.
+    #[must_use]
+    pub fn peek(&self, name: &str) -> Option<LineSpan> {
+        Some(self.by_name.get(name)?.front()?.span)
+    }
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]

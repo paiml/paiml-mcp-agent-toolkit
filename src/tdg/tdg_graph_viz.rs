@@ -57,7 +57,4 @@ impl crate::viz::terminal::Visualizable for TdgGraph {
         vis.render_terminal(config)
     }
 
-    fn node_count(&self) -> usize {
-        self.num_nodes()
-    }
 }

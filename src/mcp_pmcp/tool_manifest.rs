@@ -453,8 +453,6 @@ mod tests {
     /// where TOOLS.md can be edited and so the only tree where there is drift
     /// to catch, the file is tracked and every assertion below runs. A file
     /// that is PRESENT but unreadable still fails hard.
-    /// `src/maintenance/ticket_tests.rs:283` skips a `docs/` fixture the same
-    /// way for the same packaging reason.
     #[test]
     fn tools_doc_states_the_live_tool_count() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/mcp/TOOLS.md");

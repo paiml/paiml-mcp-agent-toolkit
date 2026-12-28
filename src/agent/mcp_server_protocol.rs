@@ -454,32 +454,6 @@ impl ClaudeCodeAgentMcpServer {
         }))
     }
 
-    /// Send server information and capabilities
-    async fn send_server_info(&self, stdout: &mut Stdout) -> Result<()> {
-        let server_info = json!({
-            "jsonrpc": "2.0",
-            "method": "initialize",
-            "params": {
-                "protocolVersion": "2024-11-05",
-                "capabilities": {
-                    "tools": self.get_tool_capabilities(),
-                    "resources": self.get_resource_capabilities(),
-                    "prompts": self.get_prompt_capabilities()
-                },
-                "serverInfo": {
-                    "name": self.config.name,
-                    "version": self.config.version
-                }
-            }
-        });
-
-        let info_json = serde_json::to_string(&server_info)?;
-        stdout.write_all(info_json.as_bytes()).await?;
-        stdout.write_all(b"\n").await?;
-        stdout.flush().await?;
-
-        Ok(())
-    }
 }
 
 /// #1090 / T7: the `analyze_complexity` tool must not answer with numbers

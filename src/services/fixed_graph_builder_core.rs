@@ -10,54 +10,6 @@ impl FixedGraphBuilder {
         }
     }
 
-    /// Sets the maximum number of nodes in the output graph
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::services::fixed_graph_builder::{FixedGraphBuilder, GraphConfig, GroupingStrategy};
-    ///
-    /// let config = GraphConfig {
-    ///     max_nodes: 100,
-    ///     max_edges: 500,
-    ///     grouping: GroupingStrategy::Module,
-    /// };
-    ///
-    /// let builder = FixedGraphBuilder::new(config)
-    ///     .with_max_nodes(50);
-    /// // Builder will now limit to 50 nodes instead of 100
-    /// ```
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn with_max_nodes(mut self, max_nodes: usize) -> Self {
-        self.max_nodes = max_nodes;
-        self
-    }
-
-    /// Sets the maximum number of edges in the output graph
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::services::fixed_graph_builder::{FixedGraphBuilder, GraphConfig, GroupingStrategy};
-    ///
-    /// let config = GraphConfig {
-    ///     max_nodes: 100,
-    ///     max_edges: 500,
-    ///     grouping: GroupingStrategy::Module,
-    /// };
-    ///
-    /// let builder = FixedGraphBuilder::new(config)
-    ///     .with_max_edges(200);
-    /// // Builder will now limit to 200 edges instead of 500
-    /// ```
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn with_max_edges(mut self, max_edges: usize) -> Self {
-        self.max_edges = max_edges;
-        self
-    }
-
     /// Build a fixed-size graph from a dependency graph
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn build(&self, graph: &DependencyGraph) -> Result<FixedGraph> {

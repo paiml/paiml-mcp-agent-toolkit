@@ -322,11 +322,6 @@ impl SemanticSearchEngine {
         Ok(search_results)
     }
 
-    /// Index a directory using local TF-IDF embeddings
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn index_directory(&self, path: &Path) -> Result<IndexStats, String> {
-        self.index_files(path, None).await
-    }
 
     /// Index the files of one language (see [`indexed_language`]), or all of them.
     pub(crate) async fn index_files(
@@ -440,24 +435,6 @@ impl SemanticSearchEngine {
         Ok(stats)
     }
 
-    /// Get total embedding count
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn embedding_count(&self) -> Result<usize, String> {
-        // Get dimension without holding lock across await
-        let dim = {
-            let embedder = self
-                .embedder
-                .read()
-                .map_err(|e| format!("Lock error: {e}"))?;
-            embedder.dimension()
-        };
-        let all = self
-            .vector_db
-            .similarity_search(&vec![0.0; dim], usize::MAX)
-            .await?;
-        Ok(all.len())
-    }
-
     /// Detect programming language from file extension
     fn detect_language(path: &Path) -> Option<Language> {
         let extension = path.extension()?.to_str()?;
@@ -482,3 +459,14 @@ impl SemanticSearchEngine {
         }
     }
 }
+
+
+#[cfg(test)]
+impl SemanticSearchEngine {
+    /// Index a directory using local TF-IDF embeddings
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+    pub async fn index_directory(&self, path: &Path) -> Result<IndexStats, String> {
+        self.index_files(path, None).await
+    }
+}
+

@@ -21,18 +21,8 @@ pub struct ScalaAstVisitor {
     case_class_count: usize,
 }
 
-/// Scala complexity analyzer for extracting Scala-specific metrics (complexity ≤10)
-#[cfg(feature = "scala-ast")]
-pub struct ScalaComplexityAnalyzer {
-    cyclomatic_complexity: u32,
-    cognitive_complexity: u32,
-}
-
 // ScalaAstVisitor implementation (extraction, parsing, declarations)
 include!("scala_visitor.rs");
-
-// ScalaComplexityAnalyzer implementation (Default, complexity analysis)
-include!("scala_complexity.rs");
 
 // Tests (unit tests for visitor and complexity analyzer)
 include!("scala_tests.rs");

@@ -7,13 +7,11 @@
 
 mod engine;
 pub(crate) mod keywords;
-mod lsh;
 mod minhash;
 mod tokenizer;
 pub mod types;
 
 pub use engine::DuplicateDetectionEngine;
-pub use lsh::LshIndex;
 pub use minhash::MinHashGenerator;
 pub use tokenizer::{IdentifierScope, UniversalFeatureExtractor};
 pub use types::{

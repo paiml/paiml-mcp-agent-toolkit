@@ -53,15 +53,6 @@ pub struct StackRescue {
     pub description: Option<String>,
 }
 
-/// Trust record for a stack manifest
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct StackTrustRecord {
-    pub sha256: String,
-    pub trusted_at: String,
-    pub trusted_by: String,
-    pub commands_reviewed: usize,
-}
-
 /// Command restriction violation
 #[derive(Debug, Clone, PartialEq)]
 pub enum CommandRestriction {
@@ -344,89 +335,3 @@ fn stack_claim_to_clause(claim: &StackClaim, kind: ClauseKind, stack_name: &str)
     }
 }
 
-/// Load trust records from .pmat-work/trusted-stacks.json
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn load_trust_records(project_path: &Path) -> HashMap<String, StackTrustRecord> {
-    let trust_path = project_path.join(".pmat-work").join("trusted-stacks.json");
-    if let Ok(content) = std::fs::read_to_string(&trust_path) {
-        serde_json::from_str(&content).unwrap_or_default()
-    } else {
-        HashMap::new()
-    }
-}
-
-/// Save trust records to .pmat-work/trusted-stacks.json
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn save_trust_records(project_path: &Path, records: &HashMap<String, StackTrustRecord>) -> Result<()> {
-    let trust_dir = project_path.join(".pmat-work");
-    std::fs::create_dir_all(&trust_dir)?;
-    let trust_path = trust_dir.join("trusted-stacks.json");
-    let json = serde_json::to_string_pretty(records)?;
-    std::fs::write(&trust_path, json)?;
-    Ok(())
-}
-
-/// Check if a manifest is trusted (content hash matches)
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn is_manifest_trusted(project_path: &Path, manifest_path: &str, content: &str) -> bool {
-    let records = load_trust_records(project_path);
-    if let Some(record) = records.get(manifest_path) {
-        record.sha256 == StackManifest::content_hash(content)
-    } else {
-        false
-    }
-}
-
-/// Execute a stack claim's check command (no sh -c, uses Command::new with arg splitting)
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn execute_stack_check(cmd: &str, project_path: &Path, timeout_secs: u64) -> Result<(bool, String)> {
-    // Split on && for sequential commands
-    let parts: Vec<&str> = cmd.split("&&").collect();
-
-    let mut combined_output = String::new();
-    for part in parts {
-        let trimmed = part.trim();
-        let args: Vec<&str> = trimmed.split_whitespace().collect();
-        if args.is_empty() {
-            continue;
-        }
-
-        let result = std::process::Command::new(args[0])
-            .args(&args[1..])
-            .current_dir(project_path)
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .output();
-
-        match result {
-            Ok(output) => {
-                let stdout = String::from_utf8_lossy(&output.stdout);
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                combined_output.push_str(&stdout);
-                combined_output.push_str(&stderr);
-                if !output.status.success() {
-                    return Ok((false, combined_output));
-                }
-            }
-            Err(e) => {
-                return Ok((false, format!("Command '{}' failed to execute: {}", args[0], e)));
-            }
-        }
-    }
-
-    let _ = timeout_secs; // Timeout handling would use tokio::time::timeout in async context
-    Ok((true, combined_output))
-}
-
-/// Extract a metric value from command output using a regex pattern
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn extract_metric(output: &str, pattern: &str) -> Result<Option<f64>> {
-    let re = regex::Regex::new(pattern).context("Invalid metric_pattern regex")?;
-    if let Some(captures) = re.captures(output) {
-        if let Some(m) = captures.get(1) {
-            let val: f64 = m.as_str().parse().context("Captured value is not a number")?;
-            return Ok(Some(val));
-        }
-    }
-    Ok(None)
-}

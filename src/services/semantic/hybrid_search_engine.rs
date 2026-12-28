@@ -419,12 +419,6 @@ impl HybridSearchEngine {
             .collect()
     }
 
-    /// Index a directory
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn index_directory(&self, path: &Path) -> Result<(), String> {
-        self.semantic_engine.index_directory(path).await?;
-        Ok(())
-    }
 
     /// Detect language from file path
     fn detect_language(path: &str) -> String {
@@ -471,6 +465,18 @@ impl HybridSearchEngine {
         } else {
             format!("{}...", s.get(..max_len).unwrap_or(s))
         }
+    }
+}
+
+
+
+#[cfg(test)]
+impl HybridSearchEngine {
+    /// Index a directory
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+    pub async fn index_directory(&self, path: &Path) -> Result<(), String> {
+        self.semantic_engine.index_directory(path).await?;
+        Ok(())
     }
 }
 

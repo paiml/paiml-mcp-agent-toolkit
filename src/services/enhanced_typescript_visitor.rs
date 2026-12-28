@@ -1,4 +1,3 @@
-#![allow(unused)]
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Enhanced TypeScript/JavaScript AST visitor that preserves real source locations and qualified names
 //!
@@ -37,26 +36,6 @@ include!("enhanced_typescript_visitor_methods.rs");
 
 // Visit trait implementation: AST node traversal handlers
 include!("enhanced_typescript_visitor_visit.rs");
-
-// Stub implementation when typescript-ast feature is disabled
-#[cfg(not(feature = "typescript-ast-swc"))]
-/// Enhanced type script visitor.
-pub struct EnhancedTypeScriptVisitor;
-
-#[cfg(not(feature = "typescript-ast-swc"))]
-impl EnhancedTypeScriptVisitor {
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    /// Create a new instance.
-    pub fn new(_file_path: &std::path::Path) -> Self {
-        Self
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Extract items.
-    pub fn extract_items(self, _module: &()) -> Vec<crate::services::context::AstItem> {
-        vec![]
-    }
-}
 
 // Tests: unit tests and property-based tests
 include!("enhanced_typescript_visitor_tests.rs");

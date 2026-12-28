@@ -134,14 +134,6 @@ pub struct MutationGateVerdict {
     pub summary: String,
 }
 
-impl MutationGateVerdict {
-    /// The invariant ids that fired, in order.
-    #[must_use]
-    pub fn fired(&self) -> Vec<&'static str> {
-        self.findings.iter().map(|f| f.invariant).collect()
-    }
-}
-
 // ── diff classification ────────────────────────────────────────────────────
 
 /// Does `path` match one of cargo-mutants' `exclude_globs`?
@@ -715,6 +707,15 @@ pub fn diff_path_from_env() -> Option<PathBuf> {
     match std::env::var_os("PMAT_MUTATION_DIFF") {
         Some(v) if !v.is_empty() => Some(PathBuf::from(v)),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+impl MutationGateVerdict {
+    /// The invariant ids that fired, in order.
+    #[must_use]
+    pub fn fired(&self) -> Vec<&'static str> {
+        self.findings.iter().map(|f| f.invariant).collect()
     }
 }
 

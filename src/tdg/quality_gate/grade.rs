@@ -52,12 +52,6 @@ impl MinimumGradeGate {
         Self { config }
     }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// With defaults.
-    pub fn with_defaults() -> Self {
-        Self::new(GateConfig::default())
-    }
-
     /// Get minimum grade for a file based on its language
     fn get_min_grade_for_file(&self, path: &PathBuf) -> Grade {
         grade_for(&self.config.min_grades, path).unwrap_or(self.config.default_min_grade)
@@ -110,6 +104,15 @@ impl QualityGate for MinimumGradeGate {
             violations,
             message,
         })
+    }
+}
+
+#[cfg(test)]
+impl MinimumGradeGate {
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    /// With defaults.
+    pub fn with_defaults() -> Self {
+        Self::new(GateConfig::default())
     }
 }
 

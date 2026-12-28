@@ -304,88 +304,6 @@ mod coverage_tests {
     }
 
     #[test]
-    fn test_entropy_report_format_report_header() {
-        let report = create_test_report(vec![], 1000);
-        let formatted = report.format_report();
-
-        assert!(formatted.contains("Entropy Analysis Results"));
-        assert!(formatted.contains("========================"));
-        assert!(formatted.contains("Files Analyzed: 10"));
-    }
-
-    #[test]
-    fn test_entropy_report_format_report_with_high_severity() {
-        let violations = vec![create_test_violation(Severity::High, 100)];
-        let report = create_test_report(violations, 1000);
-        let formatted = report.format_report();
-
-        assert!(formatted.contains("HIGH SEVERITY (1)"));
-        assert!(formatted.contains("Test violation message"));
-        assert!(formatted.contains("Fix suggestion"));
-        assert!(formatted.contains("saves 100 lines"));
-    }
-
-    #[test]
-    fn test_entropy_report_format_report_with_medium_severity() {
-        let violations = vec![create_test_violation(Severity::Medium, 50)];
-        let report = create_test_report(violations, 1000);
-        let formatted = report.format_report();
-
-        assert!(formatted.contains("MEDIUM SEVERITY (1)"));
-    }
-
-    /// UPDATED (round 3): this asserted `!formatted.contains("LOW SEVERITY")`,
-    /// pinning a count that disagreed with the list it heads — with
-    /// `--min-severity low` the report printed "Actionable Violations: 1" and
-    /// then listed nothing.
-    #[test]
-    fn test_entropy_report_format_report_lists_low_severity() {
-        let violations = vec![create_test_violation(Severity::Low, 25)];
-        let report = create_test_report(violations, 1000);
-        let formatted = report.format_report();
-
-        assert!(formatted.contains("Actionable Violations: 1"));
-        assert!(
-            formatted.contains("LOW SEVERITY (1)"),
-            "a counted violation must appear in the list, got:\n{formatted}"
-        );
-    }
-
-    /// A violation whose saving was never estimated renders as "not estimated",
-    /// not as "saves 0 lines" — a plausible default is still a fabrication.
-    #[test]
-    fn test_unestimated_saving_is_not_rendered_as_zero() {
-        let mut violation = create_test_violation(Severity::Medium, 25);
-        violation.estimated_loc_reduction = None;
-        let report = create_test_report(vec![violation], 1000);
-        let formatted = report.format_report();
-
-        assert!(
-            formatted.contains("saves not estimated"),
-            "got:\n{formatted}"
-        );
-        assert!(!formatted.contains("saves 0 lines"));
-        assert_eq!(report.total_loc_reduction(), 0);
-    }
-
-    #[test]
-    fn test_entropy_report_format_report_mixed_severity() {
-        let violations = vec![
-            create_test_violation(Severity::High, 100),
-            create_test_violation(Severity::High, 75),
-            create_test_violation(Severity::Medium, 50),
-            create_test_violation(Severity::Medium, 30),
-            create_test_violation(Severity::Low, 10),
-        ];
-        let report = create_test_report(violations, 1000);
-        let formatted = report.format_report();
-
-        assert!(formatted.contains("HIGH SEVERITY (2)"));
-        assert!(formatted.contains("MEDIUM SEVERITY (2)"));
-        assert!(formatted.contains("Total Potential Reduction: 265 lines"));
-    }
-
-    #[test]
     fn test_entropy_report_serialization() {
         let report = create_test_report(vec![], 1000);
         let json = serde_json::to_string(&report).unwrap();
@@ -880,15 +798,6 @@ mod coverage_tests {
         let metrics = calculator.calculate(&patterns).unwrap();
         assert_eq!(metrics.total_patterns, 100);
         assert!(metrics.pattern_diversity.expect("measured") > 0.0);
-    }
-
-    #[test]
-    fn test_entropy_report_format_empty_violations() {
-        let report = create_test_report(vec![], 1000);
-        let formatted = report.format_report();
-
-        assert!(formatted.contains("Actionable Violations: 0"));
-        assert!(formatted.contains("Total Potential Reduction: 0 lines"));
     }
 
     #[test]

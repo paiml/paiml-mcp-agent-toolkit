@@ -3,11 +3,8 @@
 //!
 //! This module provides efficient symbol resolution for proof annotation location mapping.
 
-use crate::models::unified_ast::{BytePos, Location, QualifiedName, RelativeLocation, Span};
+use crate::models::unified_ast::{BytePos, Location, QualifiedName};
 use dashmap::DashMap;
-use std::path::Path;
-use std::sync::Arc;
-use tracing::debug;
 
 /// Symbol table for mapping qualified names to locations
 #[derive(Debug)]
@@ -20,41 +17,6 @@ pub struct SymbolTable {
 }
 
 impl Default for SymbolTable {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// Builder for constructing symbol tables from AST analysis
-pub struct SymbolTableBuilder {
-    table: Arc<SymbolTable>,
-}
-
-impl SymbolTableBuilder {
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Create a new instance.
-    pub fn new() -> Self {
-        Self {
-            table: Arc::new(SymbolTable::new()),
-        }
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Add symbol.
-    pub fn add_symbol(&self, qualified_name: QualifiedName, location: Location) {
-        self.table.insert(qualified_name, location);
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Build and return the final result.
-    pub fn build(self) -> Arc<SymbolTable> {
-        self.table
-    }
-}
-
-impl Default for SymbolTableBuilder {
     fn default() -> Self {
         Self::new()
     }

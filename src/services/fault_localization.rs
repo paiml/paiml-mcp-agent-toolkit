@@ -35,13 +35,6 @@ impl StatementId {
             column: None,
         }
     }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// With column.
-    pub fn with_column(mut self, column: usize) -> Self {
-        self.column = Some(column);
-        self
-    }
 }
 
 impl std::fmt::Display for StatementId {

@@ -7,37 +7,10 @@
 use anyhow::Result;
 use std::path::Path;
 
-use crate::cli::language_analyzer::{analyze_with_heuristics, Language};
 use crate::models::error::TemplateError;
-use crate::services::complexity::FileComplexityMetrics;
 use crate::services::context::FileContext;
 use crate::services::file_classifier::FileClassifier;
 use crate::services::unified_python_analyzer::{AnalysisError, UnifiedPythonAnalyzer};
-
-/// Analyze a Python file and return complexity metrics (compatibility function)
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn analyze_python_file_with_complexity(
-    path: &Path,
-    classifier: Option<&FileClassifier>,
-) -> Result<FileComplexityMetrics, TemplateError> {
-    // Delegate to the version with classifier
-    analyze_python_file_with_complexity_and_classifier(path, classifier).await
-}
-
-/// Analyze a Python file with optional classifier (compatibility function)
-async fn analyze_python_file_with_complexity_and_classifier(
-    path: &Path,
-    _classifier: Option<&FileClassifier>,
-) -> Result<FileComplexityMetrics, TemplateError> {
-    // Read the file content
-    let content = tokio::fs::read_to_string(path)
-        .await
-        .map_err(TemplateError::Io)?;
-
-    // The counter behind `pmat analyze complexity`
-    analyze_with_heuristics(path, &content, Language::Python)
-        .map_err(|e| TemplateError::InvalidUtf8(e.to_string()))
-}
 
 /// Analyze a Python file and return context (compatibility function)
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
@@ -95,15 +68,6 @@ def another():
     return 2
 "#;
 
-    #[tokio::test]
-    async fn test_analyze_python_file_with_complexity_returns_metrics() {
-        let tmp = tempfile::tempdir().unwrap();
-        let p = write_py(&tmp, "a.py", SAMPLE);
-        let metrics = analyze_python_file_with_complexity(&p, None).await.unwrap();
-        // Path roundtrip + non-panic execution.
-        assert_eq!(metrics.path, p.to_string_lossy());
-    }
-
     /// GH-2717: the graph showed `class_0` and `function_0`, and no edge.
     #[tokio::test]
     async fn the_graph_has_the_names_and_the_imports_of_the_files() {
@@ -155,30 +119,6 @@ def another():
         assert_eq!(edges, [("shop", "helper")], "one edge, and none to itself");
     }
 
-    /// GH-2717: each function had complexity 1 and 10 lines.
-    #[tokio::test]
-    async fn the_complexity_is_that_of_the_function() {
-        let tmp = tempfile::tempdir().expect("test");
-        let path = write_py(&tmp, "a.py", SAMPLE);
-        let file = analyze_python_file_with_complexity(&path, None)
-            .await
-            .expect("test");
-        let measured: Vec<_> = (file.functions.iter())
-            .map(|f| (&*f.name, f.line_start, f.metrics.cyclomatic))
-            .collect();
-        assert_eq!(measured, [("hello", 8, 1), ("another", 11, 2)]);
-    }
-
-    #[tokio::test]
-    async fn test_analyze_python_file_with_complexity_with_classifier() {
-        let tmp = tempfile::tempdir().unwrap();
-        let p = write_py(&tmp, "b.py", SAMPLE);
-        let classifier = FileClassifier::default();
-        let _metrics = analyze_python_file_with_complexity(&p, Some(&classifier))
-            .await
-            .unwrap();
-    }
-
     #[tokio::test]
     async fn test_analyze_python_file_returns_context() {
         let tmp = tempfile::tempdir().unwrap();
@@ -212,12 +152,5 @@ def another():
         let p = std::path::Path::new("/tmp/pmat_missing_python_xyz.py");
         let result = analyze_python_file(p).await;
         assert!(result.is_err(), "missing file must propagate as error");
-    }
-
-    #[tokio::test]
-    async fn test_analyze_python_file_with_complexity_missing_file_returns_err() {
-        let p = std::path::Path::new("/tmp/pmat_missing_complexity_xyz.py");
-        let result = analyze_python_file_with_complexity(p, None).await;
-        assert!(result.is_err());
     }
 }

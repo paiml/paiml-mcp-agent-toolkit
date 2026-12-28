@@ -159,12 +159,6 @@ impl BytecodeAnalyzer {
             deep_analysis: true,
         }
     }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// With deep analysis.
-    pub fn with_deep_analysis(deep_analysis: bool) -> Self {
-        Self { deep_analysis }
-    }
 }
 
 impl Default for BytecodeAnalyzer {

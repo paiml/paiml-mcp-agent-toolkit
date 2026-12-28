@@ -73,7 +73,6 @@ actix-rt = { version = "2.10", optional = true }
 
 # Message passing (only used by mcp-integration feature: agents/messaging)
 # bytes = "1.10" # Already defined below
-crossbeam = { version = "0.8", optional = true }
 
 # Resource management (only used by mcp-integration feature: resources/)
 # libc moved to [target.'cfg(unix)'.dependencies] below: it is a POSIX binding,
@@ -97,28 +96,17 @@ aprender = { version = "0.82", default-features = false }  # Aprender monorepo: 
 # High-Performance Compute (SIMD/GPU)
 #
 # #1075: the whole aprender family moves as ONE unit, 0.61 -> 0.64. Not style —
-# aprender-db 0.64 requires aprender-compute ^0.64 and aprender-graph/-rag/-viz
-# 0.61 require ^0.61, so bumping aprender-db alone resolves to two
-# semver-incompatible copies of the stack rather than to a version conflict.
+# its crates require each other at the same version, so bumping one alone resolves
+# to two semver-incompatible copies of the stack rather than to a version conflict.
 # pmat passes types across those boundaries, and the resulting error reads
 # "expected `X`, found `X`". `dependency_policy_sovereign_stack_is_linked_at_one_version`
 # in `src/dependency_policy_tests.rs` fails if they ever drift apart again.
-#
-# What 0.64 buys: aprender-db 0.64 requires arrow/parquet ^59, and parquet 59
-# removed its `thrift` dependency — which is the only route thrift 0.17.0
-# (GHSA-2f9f-gq7v-9h6m) had into this tree.
 aprender-compute = { version = "0.82", optional = true }
-aprender-db = { version = "0.82", optional = true, default-features = false }
 
 # Semantic Search Stack (Pure Rust - Zero API Keys)
 # See: docs/specifications/semantic-search-feature.md
 aprender-graph = { version = "0.82", default-features = false }  # CSR graph, PageRank, Louvain
 aprender-rag = { version = "0.82", optional = true }  # RAG pipeline
-
-# Analytics GPU dependencies (optional, gated by analytics-gpu feature)
-# Issue #79: Feature-gated architecture to prevent +3.8 MB binary bloat
-arrow = { version = "60", optional = true }  # Arrow columnar format. MUST match aprender-db's arrow (60) — pmat passes RecordBatch/arrays across the aprender-db (lib `trueno_db`) boundary, so arrow type identity is required.
-# Note: parquet is managed by trueno-db dependency
 
 # Document indexing (PDF text extraction for `pmat query --docs`)
 
@@ -185,7 +173,6 @@ chrono = { version = "0.4.38", features = ["serde"] }  # Arrow-compatible (>=0.4
 globset = { version = "0.4", optional = true }
 uuid = { version = "1.17", features = ["v4", "v7", "serde"], optional = true }
 parking_lot = { version = "0.12", optional = true }
-rand = { version = "0.10", optional = true }
 # Portable OS entropy. ALREADY in the tree three times as a transitive dep, so
 # this adds no supply-chain surface and no build time — it just names what was
 # already being compiled. Direct because `mcp-http` generates a bearer token and
@@ -200,14 +187,12 @@ git2 = { version = "0.22", default-features = false, features = ["https"], optio
 # dialoguer = "0.12"  # REMOVED: Replaced with simple stdin (saves 14 transitive deps)
 # console = "0.16"  # REMOVED: Replaced with plain text (saves 3 transitive deps)
 # indicatif = "0.18"  # REMOVED: Replaced with simple println (saves 6 transitive deps)
-url = { version = "2.5", optional = true }
 
 # Syntax highlighting for --code output (feature-gated: syntax-highlighting)
 
 # Storage
 # libsql = "0.9.24"  # REMOVED: Not used directly (migration to rusqlite complete)
 lz4_flex = { version = "0.14", optional = true }  # Legacy index format
-aprender-zram-core = { version = "0.82", optional = true }
 rusqlite = { version = "0.41", features = ["bundled"], optional = true }  # SQLite with bundled library
 # sled = REMOVED (unmaintained, migrated to libsql/trueno-db)
 # rocksdb = { version = "0.22", default-features = false, features = ["zstd"] }
@@ -251,7 +236,6 @@ tree-sitter-javascript = { version = "0.25", optional = true }
 tree-sitter-typescript = { version = "0.23", optional = true }
 tree-sitter-python = { version = "0.25", optional = true }
 tree-sitter-lua = { version = "0.5", optional = true }
-tree-sitter-kotlin-ng = { version = "1.1", optional = true }
 tree-sitter-rust = { version = "0.24", optional = true }
 # Sprint 46 Phase 6: Removed unused tree-sitter parsers (0 references - cargo-machete verified)
 # tree-sitter-c-sharp = { version = "0.23", optional = true }  # 0 references
@@ -274,14 +258,13 @@ blake3 = { version = "1.8", features = ["serde"], optional = true }
 
 # Demo/reporting mode dependencies (included by default)
 # webbrowser = "1.0"  # REMOVED: Replaced with platform-specific shell commands (saves 77 transitive deps)
-bytes = { version = "1.10", optional = true }
-http = { version = "1.3", optional = true }
 # httparse = "1.10"  # REMOVED: cargo-machete verified unused (hyper handles HTTP parsing)
 dashmap = { version = "6.1", optional = true }
 flate2 = { version = "1.1", optional = true }
 # smallvec = "1.15.0"  # REMOVED: cargo-machete verified unused
 
 # Unified protocol support (feature-gated: http-server)
+url = { version = "2.5", optional = true }
 axum = { version = "0.8", default-features = false, features = ["json", "tokio", "http1", "query"], optional = true }
 # capnp = "0.20" # REMOVED: Unused Cap'n Proto serialization (0 references)
 # capnpc = "0.20" # REMOVED: Unused Cap'n Proto compiler (0 references)
@@ -289,9 +272,6 @@ tower = { version = "0.5", default-features = false, features = ["util", "timeou
 # Sprint 46 Phase 4: Removed "fs" feature (no ServeDir/ServeFile usage, saves 40-70 KB)
 tower-http = { version = "0.7", default-features = false, features = ["trace", "compression-gzip", "timeout", "cors"], optional = true }
 # Sprint 46 Phase 4: Removed "client" feature (reqwest provides HTTP client, saves 80-120 KB)
-hyper = { version = "1.6", default-features = false, features = ["http1", "server"], optional = true }
-hyper-util = { version = "0.1", default-features = false, features = ["tokio", "server", "client"], optional = true }
-http-body-util = { version = "0.1", optional = true }
 
 # Graph analysis (trueno-graph replaces petgraph)
 # nalgebra-sparse removed - using simple Vec-based sparse matrices (Sovereign AI Stack)
@@ -344,14 +324,12 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "rus
 # presentar-terminal provides: TuiApp, DiffRenderer, BrailleGraph, Meter, Table
 # Benefits: Jidoka verification gates, zero-allocation rendering, 95% coverage
 # presentar-terminal = { version = "0.3.0", path = "../../presentar/crates/presentar-terminal", optional = true }  # Not yet on crates.io
-aprender-present-core = { version = "0.82", optional = true }
 aprender-present-scene3d = "=0.82.0"
 # crossterm 0.28 matches presentar-terminal's version (ratatui REMOVED)
 # sys-info removed (#2434, Pillar E1): diagnostics now uses sysinfo
 
 # Storage backends (sled/rocksdb REMOVED - migrated to libsql/trueno-db)
 wasmparser = { version = "0.264", optional = true }
-crc32fast = { version = "1.5.0", optional = true }
 # pest = "2.8.2"  # REMOVED: WorkflowParser never instantiated, DslCompiler uses serde
 # pest_derive = "2.8.2"  # REMOVED: Dead code (pest grammar unused)
 
@@ -434,7 +412,7 @@ mcp-http = ["pmcp/streamable-http", "axum", "tokio/signal"]
 # Phase 2 Build Performance (Issue #89): Minimal defaults for fast builds
 # Default: Rust + TypeScript/JavaScript (most common use case)
 # - Opt-in for other languages: --features extended-languages or all-languages
-# - Opt-in for advanced analysis: --features analytics-simd, demo
+# - Opt-in for advanced analysis: --features demo
 # - Full suite: --features full (equivalent to old defaults)
 # All THREE transports in the default build: CLI, MCP over stdio, HTTP.
 #
@@ -453,9 +431,9 @@ default = ["core-languages", "viz", "http-client", "standard-deps", "mcp-http", 
 # Standard deps bundle — feature-gated for dep count reduction but enabled by default
 standard-deps = [
     "minijinja", "tracing-subscriber", "semver", "globset",
-    "rand", "url", "lz4_flex", "rmp-serde",
+    "url", "lz4_flex", "rmp-serde",
     "lru", "ignore",
-    "flate2", "crc32fast", "pulldown-cmark", "aprender-rag",
+    "flate2", "pulldown-cmark", "aprender-rag",
     "sha2", "uuid", "futures", "serde-saphyr", "blake3", "dashmap",
     "rayon", "rusqlite", "glob", "toml", "rustc-hash", "walkdir",
     "tempfile", "parking_lot", "async-trait",
@@ -473,7 +451,7 @@ standard-deps = [
 # or wait for a dedicated `minimal` feature with proper cfg gating.
 core-languages = ["standard-deps", "rust-ast", "typescript-ast", "javascript-ast", "python-ast", "lua-ast", "lean-ast", "c-ast", "cpp-ast", "go-ast"]  # Most common: Rust + JS/TS + Python + Lua + Lean + C/C++ + Go
 extended-languages = ["go-ast", "c-ast", "cpp-ast", "shell-ast", "php-ast", "swift-ast", "lean-ast"]  # Additional languages
-advanced-analysis = ["analytics-simd", "tdg-explain", "demo", "typescript-ast-swc"]  # Heavy features
+advanced-analysis = ["tdg-explain", "demo", "typescript-ast-swc"]  # Heavy features
 full = ["all-languages", "polyglot-ast", "advanced-analysis", "doc-indexing"]  # Equivalent to old defaults
 doc-indexing = []  # PDF text extraction via pdftotext (zero-dep fallback, #2663)
 
@@ -496,7 +474,7 @@ rust-only = ["rust-ast"]
 # Polyglot AST meta-feature for cross-language analysis
 polyglot-ast = []
 go-ast = ["tree-sitter", "tree-sitter-go"]
-kotlin-ast = ["tree-sitter", "tree-sitter-kotlin-ng", "polyglot-kotlin"]
+kotlin-ast = ["tree-sitter", "polyglot-kotlin"]
 # Sprint 46 Phase 6/7: Empty feature declarations for backward compat (cfg checks)
 # Dependencies removed but feature flags kept to satisfy #[cfg(feature = "...")] guards
 java-ast = []
@@ -525,7 +503,6 @@ php-ast = []
 swift-ast = []
 lean-ast = []
 skip-slow-tests = []
-internal_tests = []
 # Feature flag for red-phase TDD tests (expected failures, not yet passing)
 # Empty feature: exists only so cfg(feature = "red-phase-tests") compiles without warnings
 # NEVER add to any feature bundle (default, full, all-languages, etc.)
@@ -533,21 +510,7 @@ red-phase-tests = []
 # Feature flag for slow CLI integration tests (assert_cmd spawns binaries)
 # Disabled by default for fast coverage - enable with --features cli-integration
 cli-integration = []
-# Experimental modules (not production-ready, 0% test coverage)
-# These are feature-gated to exclude from default coverage measurement
-# `dep:notify`: the AGENTS.md watcher imports `notify`, which is declared
-# `optional = true` and was enabled by NO feature, so `--features agents-md` had
-# never compiled (E0432: unresolved import `notify`).
-agents-md = ["dep:notify"]  # AGENTS.md integration for AI agent guidance
-mcp-integration = ["actix", "actix-rt", "crossbeam", "dep:bytes"]  # MCP protocol integration experiments
-# `libc` left this list when it stopped being optional. Nothing changed for
-# `resources/`: every one of its 15 `libc::` uses is already inside a
-# `#[cfg(unix)]` or `#[cfg(target_os = "linux")]` block, so a Windows build of
-# this feature never referred to the crate in the first place.
-# `dep:bytes`/`dep:http`: same defect as `agents-md` — both are declared
-# `optional = true` and enabled by no feature, while the protocol adapters import
-# them unconditionally under this gate.
-unified-protocol = ["http-server", "dep:bytes", "dep:http"]  # Unified protocol layer experiments
+mcp-integration = ["actix", "actix-rt"]  # MCP protocol integration experiments
 agent-daemon = ["dep:notify"]  # Claude Code Agent Mode (daemon, MCP server, quality monitor)
 rust-ast = ["quote", "proc-macro2", "tree-sitter", "tree-sitter-rust"]
 typescript-ast = ["rust-ast", "tree-sitter", "tree-sitter-typescript", "tree-sitter-javascript", "polyglot-typescript"]
@@ -564,10 +527,7 @@ demo = ["http-server"]
 http-client = ["dep:reqwest"]
 
 # HTTP server stack (axum, tower, hyper) - for web dashboards and HTTP APIs
-http-server = ["axum", "tower", "tower-http", "hyper", "hyper-util", "http-body-util"]
-
-# Syntax highlighting for pmat query --code output
-syntax-highlighting = []
+http-server = ["axum", "tower", "tower-http"]
 
 # CSV reporting (defect reports).
 # Issue #672: kept as a no-op alias so existing `--features reporting`
@@ -578,12 +538,6 @@ reporting = []
 # File watching (complexity --watch, TDG dashboard, config hot-reload)
 watch = ["dep:notify"]
 
-# System diagnostics (pmat diagnose)
-diagnostics = []
-
-# DAP (Debug Adapter Protocol) for time-travel debugging
-# Requires rmp-serde for MessagePack serialization (13 transitive deps)
-dap = ["rmp-serde"]
 # Enables nothing since octocrab was removed in v3.73.0; kept so existing
 # `--features github-api` installs still resolve. GitHub access uses the `gh` CLI.
 github-api = []
@@ -592,9 +546,6 @@ github-api = []
 git-lib = ["git2"]
 # JavaScript AST support
 javascript-ast = ["typescript-ast", "polyglot-javascript"]
-# TUI mode support (presentar-terminal Brick architecture, ratatui-free)
-# Note: presentar-terminal disabled until published to crates.io
-tui = ["aprender-present-core"]
 # Terminal graph visualization (aprender-viz integration)
 # See: docs/specifications/integrating-graph-visualizations-spec.md
 viz = []
@@ -608,30 +559,10 @@ perf-tests = []
 # rocksdb-backend and sled-backend features have been removed
 # High-performance compute features
 simd = ["aprender-compute"]
-gpu = ["aprender-compute"]
-
-# Sovereign Stack compression (SIMD LZ4/ZSTD)
-sovereign-compression = ["aprender-zram-core"]
-
-# Analytics features (Issue #79: Feature-gated architecture)
-# Default: SIMD-only (7.8 MB, 18s compile, ≤30 transitive deps)
-analytics-simd = ["aprender-compute", "aprender-db", "aprender-db/simd", "aprender-db/parquet-io", "arrow"]
-# GPU-enabled: +wgpu (11.6 MB, 63s compile, ≤95 transitive deps)
-analytics-gpu = ["analytics-simd"]
 
 # TDG explain mode with function-level analysis (Issue #78)
 # Uses tree-sitter-rust for custom function-level complexity analysis
 tdg-explain = ["rust-ast"]
-
-# Raft consensus (Optional - currently disabled)
-# Enables distributed consensus using async-raft
-# Note: raft_consensus module currently commented out due to API compatibility
-raft-consensus = []
-
-# Prometheus metrics (Optional - rarely used)
-# Enables Prometheus metrics export via warp HTTP server
-# Note: prometheus_exporter module in unified_quality
-prometheus-metrics = []
 
 
 [[bin]]
@@ -665,14 +596,6 @@ harness = false
 
 [[bench]]
 name = "storage_backend_bench"
-harness = false
-
-[[bench]]
-name = "topk_selection"
-harness = false
-
-[[bench]]
-name = "context_graph_bench"
 harness = false
 
 # PERF: Unified test binary - 192 tests in 1 binary instead of 192 binaries
@@ -848,11 +771,8 @@ http = { e2e = "e2e_http_serve_t", features = ["mcp-http"] }
 ignored = [
     "aprender-compute",           # [lib] name = "trueno"
     "aprender-contracts-macros",  # [lib] name = "provable_contracts_macros"
-    "aprender-db",                # [lib] name = "trueno_db"
     "aprender-graph",             # [lib] name = "trueno_graph"
-    "aprender-present-core",      # [lib] name = "presentar_core"
     "aprender-present-scene3d",   # [lib] name = "presentar_scene3d"
-    "aprender-zram-core",         # [lib] name = "trueno_zram_core"
 ]
 
 [package.metadata.docs.rs]
@@ -885,13 +805,8 @@ rustdoc-args = ["--cfg", "docsrs"]
 # and cost the entire API documentation. `rustdoc-args` keeps `--cfg docsrs` for
 # rustdoc, which is where `doc_cfg` is read and which never reaches deps.
 #
-# The reach shrank in 3.32.0 (#1075) and the path above is the OLD one: under
-# aprender 0.61 `arrow` was pulled non-optionally by `aprender-graph ->
-# aprender-db`, so lexical-util sat in the docs.rs feature set itself.
-# aprender-graph 0.64 dropped its aprender-db edge, and `cargo tree -i
-# lexical-util` now resolves only under `--features analytics-simd`. The ban
-# stays regardless: the flag buys this crate nothing, and its blast radius is
-# every dependency, not just this one.
+# 3.77.0 dropped arrow, and lexical-util with it. The ban stays regardless: the
+# flag buys this crate nothing, and its blast radius is every dependency.
 
 [package.metadata.release]
 pre-release-replacements = [

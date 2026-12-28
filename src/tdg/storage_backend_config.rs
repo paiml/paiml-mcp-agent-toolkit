@@ -6,11 +6,6 @@
 pub struct StorageBackendFactory;
 
 impl StorageBackendFactory {
-    /// Create default backend (libsql)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn create_default(path: &Path) -> Result<Box<dyn StorageBackend>> {
-        Ok(Box::new(LibsqlBackend::new(path)?))
-    }
 
     /// Create in-memory backend for testing
     #[must_use]

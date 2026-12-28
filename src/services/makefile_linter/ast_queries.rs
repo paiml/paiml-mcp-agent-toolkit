@@ -68,13 +68,6 @@ impl MakefileAst {
 
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Count phony targets.
-    pub fn count_phony_targets(&self) -> usize {
-        self.get_phony_targets().len()
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Has pattern rules.
     pub fn has_pattern_rules(&self) -> bool {
         self.nodes.iter().any(|n| {

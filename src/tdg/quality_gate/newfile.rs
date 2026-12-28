@@ -12,20 +12,9 @@ pub struct NewFileGate {
 }
 
 impl NewFileGate {
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Create a new instance.
-    pub fn new(config: GateConfig) -> Self {
-        Self::with_languages(config, LanguageGrades::new())
-    }
-
     /// `languages` instead of `new_file_min_grade` for files in those languages
     pub(crate) fn with_languages(config: GateConfig, languages: LanguageGrades) -> Self {
         Self { config, languages }
-    }
-
-    /// With defaults.
-    pub fn with_defaults() -> Self {
-        Self::new(GateConfig::default())
     }
 }
 
@@ -146,7 +135,7 @@ mod tests {
             (PathBuf::from("src/new_bad.rs"), 65.0, Grade::D),
         ]);
 
-        let gate = NewFileGate::with_defaults();
+        let gate = NewFileGate::with_languages(GateConfig::default(), LanguageGrades::default());
         let result = gate.check(&baseline, &current).unwrap();
 
         assert!(!result.passed);
@@ -167,7 +156,7 @@ mod tests {
             (PathBuf::from("src/new_good.rs"), 85.0, Grade::BPlus),
         ]);
 
-        let gate = NewFileGate::with_defaults();
+        let gate = NewFileGate::with_languages(GateConfig::default(), LanguageGrades::default());
         let result = gate.check(&baseline, &current).unwrap();
 
         assert!(result.passed);
@@ -175,14 +164,14 @@ mod tests {
 
     #[test]
     fn test_new_file_gate_name() {
-        let gate = NewFileGate::with_defaults();
+        let gate = NewFileGate::with_languages(GateConfig::default(), LanguageGrades::default());
         assert_eq!(gate.name(), "NewFileGate");
     }
 
     #[test]
     fn test_new_file_gate_new() {
         let config = GateConfig::default();
-        let gate = NewFileGate::new(config);
+        let gate = NewFileGate::with_languages(config, LanguageGrades::default());
         assert_eq!(gate.name(), "NewFileGate");
     }
 
@@ -193,7 +182,7 @@ mod tests {
             ..Default::default()
         };
 
-        let gate = NewFileGate::new(config);
+        let gate = NewFileGate::with_languages(config, LanguageGrades::default());
         let baseline = TdgBaseline::new(None);
         let current = create_test_baseline(vec![(PathBuf::from("src/new_bad.rs"), 50.0, Grade::D)]);
 
@@ -209,7 +198,7 @@ mod tests {
         let current =
             create_test_baseline(vec![(PathBuf::from("src/existing.rs"), 90.0, Grade::A)]);
 
-        let gate = NewFileGate::with_defaults();
+        let gate = NewFileGate::with_languages(GateConfig::default(), LanguageGrades::default());
         let result = gate.check(&baseline, &current).unwrap();
 
         assert!(result.passed);
@@ -219,7 +208,7 @@ mod tests {
     #[test]
     fn test_new_file_gate_config_access() {
         let config = GateConfig::default();
-        let gate = NewFileGate::new(config);
+        let gate = NewFileGate::with_languages(config, LanguageGrades::default());
         assert_eq!(gate.name(), "NewFileGate");
     }
 
@@ -235,7 +224,7 @@ mod tests {
             (PathBuf::from("new.rs"), 73.0, Grade::C), // At threshold
         ]);
 
-        let gate = NewFileGate::new(config);
+        let gate = NewFileGate::with_languages(config, LanguageGrades::default());
         let result = gate.check(&baseline, &current).unwrap();
         assert!(result.passed);
     }
@@ -252,7 +241,7 @@ mod tests {
             (PathBuf::from("new.rs"), 69.0, Grade::CMinus), // Below threshold
         ]);
 
-        let gate = NewFileGate::new(config);
+        let gate = NewFileGate::with_languages(config, LanguageGrades::default());
         let result = gate.check(&baseline, &current).unwrap();
         assert!(!result.passed);
     }
@@ -268,7 +257,7 @@ mod tests {
             (PathBuf::from("new2.rs"), 88.0, Grade::BPlus),
         ]);
 
-        let gate = NewFileGate::new(config);
+        let gate = NewFileGate::with_languages(config, LanguageGrades::default());
         let result = gate.check(&baseline, &current).unwrap();
         assert!(result.passed);
     }
@@ -282,7 +271,7 @@ mod tests {
             (PathBuf::from("src/new_bad.rs"), 55.0, Grade::D),
         ]);
 
-        let gate = NewFileGate::with_defaults();
+        let gate = NewFileGate::with_languages(GateConfig::default(), LanguageGrades::default());
         let result = gate.check(&baseline, &current).unwrap();
 
         assert!(!result.passed);

@@ -108,14 +108,6 @@ pub enum TestDiscoveryCommands {
     },
 }
 
-/// Test discovery output formats
-#[derive(Debug, Clone, clap::ValueEnum, PartialEq)]
-pub enum TestDiscoveryFormat {
-    Json,
-    Markdown,
-    Text,
-}
-
 #[cfg(test)]
 mod use_nextest_flag_tests {
     //! `--use-nextest` must be a real switch: it used to derive

@@ -20,33 +20,6 @@ fn test_tdg_hooks_config_load_nonexistent() {
 }
 
 #[test]
-fn test_tdg_hooks_config_create_default() {
-    let temp_dir = tempdir().unwrap();
-
-    // Create default config
-    TdgHooksConfig::create_default(temp_dir.path()).unwrap();
-
-    // Verify file was created
-    let config_path = temp_dir.path().join(".pmat").join("tdg-rules.toml");
-    assert!(config_path.exists());
-
-    // Verify config can be loaded
-    let loaded = TdgHooksConfig::load(temp_dir.path()).unwrap();
-    assert_eq!(loaded.quality_gates.max_score_drop, 5.0);
-}
-
-#[test]
-fn test_tdg_hooks_config_create_default_idempotent() {
-    let temp_dir = tempdir().unwrap();
-
-    // Create once
-    TdgHooksConfig::create_default(temp_dir.path()).unwrap();
-
-    // Create again - should not error
-    TdgHooksConfig::create_default(temp_dir.path()).unwrap();
-}
-
-#[test]
 fn test_quality_gates_config_default() {
     let config = QualityGatesConfig::default();
 

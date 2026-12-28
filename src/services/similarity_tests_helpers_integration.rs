@@ -368,24 +368,6 @@ fn calculate_sum(x: i32, y: i32) -> i32 {
 }
 
 #[test]
-fn test_winnowing_integration() {
-    let winnow = Winnowing::new(10, 5);
-
-    let doc1 = "This is a test document with some shared content that should be detected.";
-    let doc2 = "This is another document with some shared content but also unique parts.";
-
-    let fp1 = winnow.fingerprint(doc1);
-    let fp2 = winnow.fingerprint(doc2);
-
-    let similarity = winnow.similarity(&fp1, &fp2);
-
-    // Documents share some content, so similarity should be > 0
-    assert!(similarity > 0.0);
-    // But they're not identical, so similarity should be < 1
-    assert!(similarity < 1.0);
-}
-
-#[test]
 fn test_multiple_files_detection() {
     let config = SimilarityConfig {
         min_lines: 2,

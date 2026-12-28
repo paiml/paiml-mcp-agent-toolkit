@@ -101,12 +101,6 @@ impl RichReporter {
         self.report.findings.push(finding);
     }
 
-    /// Add multiple findings
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn add_findings(&mut self, findings: impl IntoIterator<Item = Finding>) {
-        self.report.findings.extend(findings);
-    }
-
     /// Add file dependencies for PageRank/Louvain analysis
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn add_dependency(&mut self, from: impl Into<String>, to: impl Into<String>) {
@@ -129,12 +123,6 @@ impl RichReporter {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn add_summary(&mut self, key: impl Into<String>, value: impl Into<String>) {
         self.report.summary.insert(key.into(), value.into());
-    }
-
-    /// Add a recommendation
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn add_recommendation(&mut self, recommendation: impl Into<String>) {
-        self.report.recommendations.push(recommendation.into());
     }
 }
 

@@ -3,8 +3,7 @@
 // Toyota Way: Poka-Yoke - Error-proof schema constraints
 // Spec: docs/specifications/git-history-rag-integration.md
 
-use rusqlite::{params, Connection, OptionalExtension};
-use std::path::Path;
+use rusqlite::{params, Connection};
 
 // Type definitions: ChangeType, FileChange, CommitInfo, SyncResult, GitHistoryError, GitHistoryIndex
 include!("git_history_types.rs");
@@ -17,6 +16,9 @@ include!("git_history_mutations.rs");
 
 // Read operations: queries, metadata, checksum
 include!("git_history_queries.rs");
+
+#[cfg(test)]
+use rusqlite::OptionalExtension;
 
 // Tests
 include!("git_history_tests.rs");

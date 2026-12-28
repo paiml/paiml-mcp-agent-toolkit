@@ -276,22 +276,6 @@ fn test_factory_create_default() {
     let _ = format!("{:?}", manager.config);
 }
 
-#[test]
-fn test_factory_create_dev_optimized() {
-    let manager = AdaptiveThresholdFactory::create_dev_optimized();
-    assert_eq!(manager.config.target_analysis_time_ms, 50);
-    assert_eq!(manager.config.sample_window_size, 20);
-    assert_eq!(manager.config.adjustment_sensitivity, 0.2);
-}
-
-#[test]
-fn test_factory_create_prod_optimized() {
-    let manager = AdaptiveThresholdFactory::create_prod_optimized();
-    assert_eq!(manager.config.target_analysis_time_ms, 200);
-    assert_eq!(manager.config.sample_window_size, 100);
-    assert_eq!(manager.config.adjustment_sensitivity, 0.05);
-}
-
 // =============================================================================
 // EDGE CASE TESTS
 // =============================================================================

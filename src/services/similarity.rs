@@ -1,4 +1,3 @@
-#![allow(unused)]
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Advanced code similarity detection with entropy analysis
 //!
@@ -9,7 +8,7 @@
 //! - Shannon entropy analysis
 
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 /// Configuration for similarity detection

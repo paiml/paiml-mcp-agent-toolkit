@@ -9,14 +9,6 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 
-/// Extract test module paths from the Rust files with uncommitted changes
-///
-/// Converts file paths like "src/services/progress.rs"
-/// into test filter patterns like "services::progress"
-pub fn extract_test_modules_from_changed_files(project_root: &Path) -> Result<Vec<String>> {
-    Ok(changed_modules(project_root, "HEAD")?.modules)
-}
-
 /// The changed Rust code, as `cargo test` needs to know it.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct ChangedModules {

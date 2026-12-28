@@ -28,28 +28,6 @@ impl TdgHooksConfig {
         Ok(config)
     }
 
-    /// Create default configuration file at .pmat/tdg-rules.toml
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn create_default(project_root: &Path) -> Result<()> {
-        // Create .pmat directory if it doesn't exist, with its own ignore rule
-        // (#1070); the config write below reports if it could not be made.
-        let pmat_dir = crate::utils::pmat_cache_dir::ensure_cache_dir(project_root);
-        let config_path = pmat_dir.join("tdg-rules.toml");
-
-        // Don't overwrite existing config
-        if config_path.exists() {
-            return Ok(());
-        }
-
-        let default_config = Self::default();
-        let toml_string = toml::to_string_pretty(&default_config)
-            .context("Failed to serialize default config")?;
-
-        fs::write(&config_path, toml_string)
-            .context(format!("Failed to write config file: {:?}", config_path))?;
-
-        Ok(())
-    }
 }
 
 /// The sections of the file with the settings that have an effect

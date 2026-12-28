@@ -16,8 +16,7 @@
 //! variant to `AnalyzeCommands` is therefore a COMPILE ERROR here until somebody
 //! writes down what happens to it on MCP. That is the whole mechanism: not a
 //! list to remember to update, but a build that will not proceed. Do not add a
-//! `_` arm to make the error go away — name the variant, the way
-//! [`crate::cli::command_wire_names`] next door already requires for wire names.
+//! `_` arm to make the error go away — name the variant.
 //!
 //! The match and the enumerable table are generated from ONE source by
 //! `analyze_mcp_registry!`. Two lists were the root cause the issue named; a
@@ -215,39 +214,6 @@ analyze_mcp_registry! {
     WebAssembly => "web-assembly", McpExposure::Backlog("#1029"),
 }
 
-/// How many rows may still be undecided.
-///
-/// A ceiling, not a target: it may only go down. It is deliberately not an
-/// equality, because a row moving from `Backlog` to `Tool` or `CliOnly` is
-/// progress and must not fail the build. Adding a NEW analyzer and declaring it
-/// `Backlog` pushes the count over the ceiling and fails — which is the
-/// behaviour #1029 asks for: a new subcommand cannot be CLI-only in silence.
-///
-/// 25 when #1029 was filed; 22 after the three analyzers it names were exposed.
-pub const BACKLOG_CEILING: usize = 22;
-
-/// Tool names the MCP surface is required to advertise, sorted.
-///
-/// The projection `tool_manifest.rs` is checked against: the registry decides
-/// which `analyze_*` tools exist, the server must serve exactly those.
-#[must_use]
-pub fn required_analyze_tools() -> Vec<&'static str> {
-    let mut tools: Vec<&'static str> = ANALYZE_MCP_REGISTRY
-        .iter()
-        .filter_map(AnalyzeMcpDecl::mcp_tool)
-        .collect();
-    tools.sort_unstable();
-    tools
-}
-
-/// The registry row for a subcommand name, if it has one.
-#[must_use]
-pub fn declaration_for(cli_name: &str) -> Option<&'static AnalyzeMcpDecl> {
-    ANALYZE_MCP_REGISTRY
-        .iter()
-        .find(|decl| decl.cli_name == cli_name)
-}
-
 /// One line stating how much of `pmat analyze` an agent can actually reach.
 ///
 /// Printed by `pmat mcp manifest` so the gap has a number a reader can see
@@ -274,6 +240,42 @@ pub fn parity_summary() -> String {
          {deliberate} are deliberately CLI-only and {backlog} are on the #1029 backlog",
         ANALYZE_MCP_REGISTRY.len()
     )
+}
+
+/// How many rows may still be undecided.
+///
+/// A ceiling, not a target: it may only go down. It is deliberately not an
+/// equality, because a row moving from `Backlog` to `Tool` or `CliOnly` is
+/// progress and must not fail the build. Adding a NEW analyzer and declaring it
+/// `Backlog` pushes the count over the ceiling and fails — which is the
+/// behaviour #1029 asks for: a new subcommand cannot be CLI-only in silence.
+///
+/// 25 when #1029 was filed; 22 after the three analyzers it names were exposed.
+#[cfg(test)]
+pub const BACKLOG_CEILING: usize = 22;
+
+/// Tool names the MCP surface is required to advertise, sorted.
+///
+/// The projection `tool_manifest.rs` is checked against: the registry decides
+/// which `analyze_*` tools exist, the server must serve exactly those.
+#[must_use]
+#[cfg(test)]
+pub fn required_analyze_tools() -> Vec<&'static str> {
+    let mut tools: Vec<&'static str> = ANALYZE_MCP_REGISTRY
+        .iter()
+        .filter_map(AnalyzeMcpDecl::mcp_tool)
+        .collect();
+    tools.sort_unstable();
+    tools
+}
+
+/// The registry row for a subcommand name, if it has one.
+#[must_use]
+#[cfg(test)]
+pub fn declaration_for(cli_name: &str) -> Option<&'static AnalyzeMcpDecl> {
+    ANALYZE_MCP_REGISTRY
+        .iter()
+        .find(|decl| decl.cli_name == cli_name)
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
