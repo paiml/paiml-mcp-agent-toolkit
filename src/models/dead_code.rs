@@ -684,6 +684,11 @@ pub struct DeadCodeResult {
     /// together (CRUX-04, #1153). `None` for engines that have no cache.
     #[serde(default)]
     pub cache: Option<DeadCodeCacheReport>,
+    /// `file:line name: reason` of each item that looks dead, but that something may use which
+    /// the analysis cannot see. It is in no count. The cargo engine lists its own under
+    /// `compiler_scan`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uncertain: Vec<String>,
 }
 
 /// The dead-code cache's part in a report.

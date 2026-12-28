@@ -358,6 +358,10 @@ fn write_dead_code_header(
 
     write_library_target_line(output, result)?;
     write_compiler_scan_line(output, result)?;
+    if !result.uncertain.is_empty() {
+        let text = uncertain_without_compiler(result);
+        writeln!(output, "  {} {text}\n", c::label("Uncertain:"))?;
+    }
 
     Ok(())
 }
@@ -592,7 +596,10 @@ fn format_dead_code_summary_section(result: &crate::models::dead_code::DeadCodeR
     };
 
     let library_row = markdown_library_row(result);
-    let compiler_row = markdown_compiler_scan_row(result);
+    let compiler_row = match result.uncertain.is_empty() {
+        true => markdown_compiler_scan_row(result),
+        false => format!("| Uncertain | {} |\n", uncertain_without_compiler(result)),
+    };
     let cache_row = markdown_cache_row(result);
 
     format!(
@@ -656,6 +663,15 @@ fn markdown_compiler_scan_row(result: &crate::models::dead_code::DeadCodeResult)
         },
         None => String::new(),
     }
+}
+
+/// The same for an analyzer that reads the source without a compiler.
+fn uncertain_without_compiler(result: &crate::models::dead_code::DeadCodeResult) -> String {
+    format!(
+        "{} more items look dead, but something this analysis cannot see may use them \
+         (`--format json` lists them with the reason)",
+        result.uncertain.len()
+    )
 }
 
 /// The items that are not in the list of dead ones, although they look dead here.

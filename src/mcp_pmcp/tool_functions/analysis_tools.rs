@@ -629,6 +629,8 @@ impl DeadCodeAccumulation {
             // pass says `hit: false` (CRUX-04, #1153). `null` for engines that
             // have no cache.
             "cache": run.report.cache,
+            // What looks dead, but may have a user that the analysis cannot see. It is in no count.
+            "uncertain": run.report.uncertain,
             // null for a directory (nothing was restricted away), a full
             // per-kind count for a file.
             "findings_outside_requested_path": requested_file

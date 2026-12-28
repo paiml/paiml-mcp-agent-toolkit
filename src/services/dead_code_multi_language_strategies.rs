@@ -30,6 +30,7 @@ impl DeadCodeStrategy for RustDeadCodeStrategy {
             dead_code_percentage: dead_percentage,
             library_target,
             exported_roots,
+            uncertain: Vec::new(),
         })
     }
 }
@@ -74,6 +75,7 @@ impl DeadCodeStrategy for CDeadCodeStrategy {
             dead_code_percentage: dead_percentage,
             library_target,
             exported_roots,
+            uncertain: Vec::new(),
         })
     }
 }
@@ -124,6 +126,7 @@ impl DeadCodeStrategy for CppDeadCodeStrategy {
             dead_code_percentage: dead_percentage,
             library_target,
             exported_roots,
+            uncertain: Vec::new(),
         })
     }
 }
@@ -135,40 +138,48 @@ impl DeadCodeStrategy for CppDeadCodeStrategy {
 struct PythonDeadCodeStrategy;
 
 impl DeadCodeStrategy for PythonDeadCodeStrategy {
+    #[cfg(not(feature = "python-ast"))]
+    fn analyze(&self, _path: &Path) -> Result<DeadCodeResult> {
+        anyhow::bail!("Python was not measured: this pmat is built without the feature python-ast")
+    }
 
+    #[cfg(feature = "python-ast")]
     fn analyze(&self, path: &Path) -> Result<DeadCodeResult> {
-        debug!("Running Python dead code analysis (AST-based)");
+        use crate::services::reference_graph::python_project::{analyze, Finding};
+        use crate::services::reference_graph::Kind;
 
-        // Find all Python files
-        let py_files = find_files_by_extension(path, &["py"]);
-
-        // What the tree DECLARES as its public API, read before the definitions
-        // so each one can be marked exported as it is found.
-        let declared_exports = python_declared_exports(&py_files);
-        let library_target = detect_python_library_target(path, &declared_exports);
-
-        // Extract function definitions and calls
-        let (defined_functions, mut called_functions) =
-            analyze_python_files(&py_files, &declared_exports)?;
-        let exported_roots =
-            seed_exported_roots(&library_target, &defined_functions, &mut called_functions);
-
-        // Find dead functions
-        let dead_functions = find_uncalled_functions(&defined_functions, &called_functions);
-
-        let total_functions = defined_functions.len();
-        let dead_percentage = dead_percentage_of(dead_functions.len(), total_functions);
-
+        let report = analyze(path);
+        let mut uncertain: Vec<String> = report
+            .uncertain
+            .iter()
+            .map(|item: &Finding| {
+                let (file, line) = (item.path.display(), item.line);
+                format!("{file}:{line} {}: {}", item.name, item.reason)
+            })
+            .collect();
+        uncertain.sort();
+        let dead = report.dead.iter();
+        let dead_functions: Vec<DeadFunction> = dead
+            .map(|item| DeadFunction {
+                name: item.name.clone(),
+                file: item.path.display().to_string(),
+                line: item.line,
+                reason: item.reason.clone(),
+                is_class: item.kind == Kind::Class,
+                in_test: Some(item.in_test),
+                lines: Some(item.lines),
+            })
+            .collect();
+        let dead_count = dead_functions.iter().filter(|item| !item.is_class).count();
         Ok(DeadCodeResult {
             language: "python".to_string(),
+            total_functions: report.functions,
+            total_files: report.files,
+            dead_code_percentage: dead_percentage_of(dead_count, report.functions),
+            library_target: python_library_target(&report),
+            exported_roots: report.exported,
             dead_functions,
-            total_functions,
-            // Every .py file walked (#720): a 2-file fixture with 4 functions
-            // used to report 4 files analyzed.
-            total_files: py_files.len(),
-            dead_code_percentage: dead_percentage,
-            library_target,
-            exported_roots,
+            uncertain,
         })
     }
 }
@@ -209,6 +220,7 @@ impl DeadCodeStrategy for LuaDeadCodeStrategy {
             dead_code_percentage: dead_percentage,
             library_target,
             exported_roots,
+            uncertain: Vec::new(),
         })
     }
 }

@@ -470,6 +470,7 @@ mod output_tests {
             // is no compiler-scan verdict for it to state.
             compiler_scan: None,
             cache: None,
+            uncertain: Vec::new(),
         }
     }
 
@@ -486,6 +487,7 @@ mod output_tests {
             // is no compiler-scan verdict for it to state.
             compiler_scan: None,
             cache: None,
+            uncertain: Vec::new(),
         }
     }
 

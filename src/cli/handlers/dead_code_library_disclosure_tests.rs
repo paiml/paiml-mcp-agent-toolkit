@@ -63,8 +63,8 @@ fn a_determined_library_publishes_its_verdict_and_root_count() {
         "an `__all__` naming an `__init__.py` re-export is a declared API: {json}"
     );
     assert!(
-        json.contains("\"exported_roots\": 1"),
-        "one export was seeded as a root and the payload must count it: {json}"
+        json.contains("\"exported_roots\": 2"),
+        "a library offers both public functions and the payload must count them: {json}"
     );
 }
 
