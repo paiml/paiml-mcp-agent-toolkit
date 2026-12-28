@@ -652,3 +652,34 @@ fn the_command_finds_planted_python_and_lists_look_alikes_as_uncertain() {
     let uncertain = report["uncertain"].to_string();
     assert!(uncertain.contains("app.py:8 _visit_leaf"), "{uncertain}");
 }
+
+/// CB-304 on a real binary: old dead code is accepted once, new dead code fails, and the list never
+/// grows.
+#[test]
+fn comply_fails_only_on_new_dead_code() {
+    let project = tempfile::tempdir().expect("a folder");
+    let main = project.path().join("main.py");
+    let old = "def used():\n    pass\n\ndef old():\n    pass\n\nused()\n";
+    std::fs::write(&main, old).expect("write");
+    let run = |args: &[&str]| {
+        let mut command = super::pmat_cmd::pmat();
+        let output = command.args(args).current_dir(project.path()).output();
+        let output = output.expect("pmat runs");
+        let text = String::from_utf8_lossy(&output.stdout).to_string();
+        (
+            output.status.success(),
+            text + &String::from_utf8_lossy(&output.stderr),
+        )
+    };
+    let check = ["comply", "check", "--checks", "CB-304"];
+    let accept = ["analyze", "dead-code", "--write-baseline"];
+    assert!(run(&accept).0);
+    let (passed, text) = run(&check);
+    assert!(passed && text.contains("no new dead code"), "{text}");
+
+    std::fs::write(&main, format!("{old}\ndef new():\n    pass\n")).expect("write");
+    let (passed, text) = run(&check);
+    assert!(!passed && text.contains("new in main.py"), "{text}");
+    let (accepted, text) = run(&accept);
+    assert!(!accepted && text.contains("does not grow"), "{text}");
+}

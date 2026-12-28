@@ -27,6 +27,7 @@ async fn test_handle_dead_code_delegates_to_router() {
         exclude: vec![],
         max_depth: 8,
         no_cache: false,
+        write_baseline: false,
     };
 
     // The handler should delegate to route_analyze_command
@@ -54,6 +55,7 @@ async fn test_handle_dead_code_with_json_format() {
         exclude: vec!["target/**".to_string()],
         max_depth: 4,
         no_cache: false,
+        write_baseline: false,
     };
 
     let result = route_analyze_command(cmd).await;

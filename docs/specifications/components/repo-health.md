@@ -196,7 +196,7 @@ bindings:
 | CB-141 | Memory profiling infrastructure |
 | CB-142 | SWE-CI EvoScore |
 | CB-200 | TDG grade gate |
-| CB-300 - CB-304 | Muda waste, reproducibility, golden trace |
+| CB-300 - CB-305 | Muda waste, reproducibility, golden trace, dead code, commented-out code |
 | CB-400 | Shell/Makefile quality (bashrs) |
 | CB-500+ | Language-specific checks |
 | CB-1000+ | Model quality, Lean, provable contracts |

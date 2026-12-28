@@ -30,11 +30,12 @@ use super::check_best_practices::{
     check_sql_best_practices_with_config, check_tdg_grade_gate,
     check_yaml_best_practices_with_config,
 };
+use super::check_commented_code::check_commented_out_code;
+use super::check_dead_code::check_dead_code;
 use super::check_extended::{
-    check_dead_code_percentage, check_dependency_count, check_edd_compliance, check_file_health,
-    check_golden_trace_drift, check_muda_waste_score, check_paiml_deps_workspace,
-    check_reproducibility_level, check_sovereign_stack_patterns,
-    check_workspace_member_registry_deps,
+    check_dependency_count, check_edd_compliance, check_file_health, check_golden_trace_drift,
+    check_muda_waste_score, check_paiml_deps_workspace, check_reproducibility_level,
+    check_sovereign_stack_patterns, check_workspace_member_registry_deps,
 };
 use super::check_mono_spec::{
     check_memory_profiling, check_mono_spec_structure, check_swe_ci_evoscore,
@@ -401,7 +402,6 @@ const GROUP_IDS_FOUNDATION: &[RuleDecl] = &[
     ("cb-301", "Reproducibility Level"),
     ("cb-302", "Golden Trace Drift"),
     ("cb-303", "EDD Compliance"),
-    ("cb-304", "Code Marked as Unused"),
     ("cb-081", "Dependency Health"),
     ("cb-081-f", "Workspace Member From Registry"),
     ("cb-400", "Shell & Makefile Quality"),
@@ -601,6 +601,8 @@ const GROUP_IDS_EVIDENCE: &[RuleDecl] = &[
 ];
 const GROUP_IDS_GATE_EFFECT: &[RuleDecl] = &[("cb-2100", "Comply Gate Effect")];
 const GROUP_IDS_RATCHET: &[RuleDecl] = &[("cb-2102", "Ratchet Baselines")];
+const GROUP_IDS_DEAD_CODE: &[RuleDecl] = &[("cb-304", "Dead Code")];
+const GROUP_IDS_COMMENTED_CODE: &[RuleDecl] = &[("cb-305", "Commented-Out Code")];
 const GROUP_IDS_DERIVED_FRESH: &[RuleDecl] = &[("cb-2120", "Derived Artifacts Fresh")];
 const GROUP_IDS_GATE_SMELLS: &[RuleDecl] = &[
     ("GS-01", "Network Fetch In PR Gate"),
@@ -856,6 +858,21 @@ fn compliance_check_groups<'a>(
             "ratchet",
             GROUP_IDS_RATCHET,
             Box::new(move || build_ratchet_checks(project_path, comply_config)),
+        ),
+        (
+            "dead-code",
+            GROUP_IDS_DEAD_CODE,
+            Box::new(move || {
+                build_dead_code_checks(project_path, comply_config, &overrides.selected)
+            }),
+        ),
+        (
+            "commented-code",
+            GROUP_IDS_COMMENTED_CODE,
+            Box::new(move || {
+                let check = check_commented_out_code(project_path);
+                vec![filter_check_by_config(check, "cb-305", comply_config)]
+            }),
         ),
         (
             "derived-fresh",
@@ -2124,6 +2141,7 @@ include!("check_metrics_ratchet.rs");
 include!("check_builders_ratchet.rs");
 include!("check_derived_fresh.rs");
 include!("check_builders_derived_fresh.rs");
+include!("check_builders_dead_code.rs");
 include!("check_gate_smells.rs");
 include!("check_gate_smells_wave2.rs");
 include!("check_builders_gate_smells.rs");

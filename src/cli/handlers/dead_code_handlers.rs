@@ -153,6 +153,45 @@ pub(crate) async fn run_dead_code_suite_within(
     })
 }
 
+/// The file and the full name of every dead item. An answer without the compiler is no answer.
+pub(crate) async fn measure_dead_code(
+    path: &Path,
+    budget: std::time::Duration,
+) -> Result<Vec<crate::services::dead_code_baseline::Entry>> {
+    let run = run_dead_code_suite_within(path, false, budget).await?;
+    if let Some(scan) = &run.report.compiler_scan {
+        if scan.verdict != crate::models::dead_code::COMPILER_SCAN_FULL {
+            anyhow::bail!("{}", scan.detail);
+        }
+    }
+    let files = &run.report.files;
+    Ok(crate::services::dead_code_baseline::entries(path, files))
+}
+
+/// `--write-baseline`: accept today's dead code once. After that the list only gets shorter.
+pub(crate) async fn write_dead_code_baseline(path: &Path, timeout: u64) -> Result<()> {
+    use crate::services::dead_code_baseline::{
+        missing_in, read_baseline, write_baseline, BASELINE_FILE,
+    };
+
+    let known = read_baseline(path)?;
+    let found = measure_dead_code(path, std::time::Duration::from_secs(timeout)).await?;
+    let new = known.map_or_else(Vec::new, |known| missing_in(&found, &known));
+    if let Some(first) = new.first() {
+        anyhow::bail!(
+            "{} dead item(s) are new, such as {} in {}. {BASELINE_FILE} does not grow: delete \
+             them. To accept them, delete the file first",
+            new.len(),
+            first.name,
+            first.file
+        );
+    }
+    let count = found.len();
+    write_baseline(path, found)?;
+    println!("wrote {BASELINE_FILE} with {count} dead item(s)");
+    Ok(())
+}
+
 /// Handle dead code analysis command - REFACTORED
 /// Cognitive complexity reduced from 244 to ~10
 #[allow(clippy::too_many_arguments)]

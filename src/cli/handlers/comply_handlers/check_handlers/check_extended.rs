@@ -186,75 +186,6 @@ pub(crate) fn check_edd_compliance(project_path: &Path) -> ComplianceCheck {
     }
 }
 
-/// CB-304: how much Rust code is marked as unused or commented out. Code that nobody calls does not
-/// count: `pmat analyze dead-code` looks for that.
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub(crate) fn check_dead_code_percentage(project_path: &Path) -> ComplianceCheck {
-    let config = crate::models::deep_context_config::DeepContextConfig::default();
-    let threshold_pct = config.dead_code_threshold * 100.0;
-    let source_dirs: Vec<std::path::PathBuf> = ["src", "crates", "lean", "lib"]
-        .iter()
-        .map(|d| project_path.join(d))
-        .filter(|d| d.exists() && d.is_dir())
-        .collect();
-    if source_dirs.is_empty() {
-        return ComplianceCheck {
-            name: "CB-304: Code Marked as Unused".into(),
-            status: CheckStatus::Skip,
-            message: "No source directory found (checked src/, crates/, lean/, lib/)".into(),
-            severity: Severity::Info,
-        };
-    }
-    let (mut total_items, mut dead_items, mut total_lines, mut dead_lines) = (0, 0, 0, 0);
-    for src_dir in &source_dirs {
-        let (ti, di, tl, dl) = super::check_dead_code::scan_dead_code_indicators(src_dir);
-        total_items += ti;
-        dead_items += di;
-        total_lines += tl;
-        dead_lines += dl;
-    }
-    if total_items == 0 {
-        return ComplianceCheck {
-            name: "CB-304: Code Marked as Unused".into(),
-            status: CheckStatus::Skip,
-            message: "No Rust items found: only Rust code is checked".into(),
-            severity: Severity::Info,
-        };
-    }
-    let dead_pct = if total_lines > 0 && dead_lines > 0 {
-        (dead_lines as f64 / total_lines as f64) * 100.0
-    } else {
-        (dead_items as f64 / total_items as f64) * 100.0
-    };
-    let message = format!(
-        "{:.1}% marked as unused or commented out ({}/{} items with `allow(dead_code)` or \
-         `allow(unused…)`, ~{}/{} lines) [threshold: {:.0}%]",
-        dead_pct, dead_items, total_items, dead_lines, total_lines, threshold_pct
-    );
-    if dead_pct <= threshold_pct {
-        ComplianceCheck {
-            name: "CB-304: Code Marked as Unused".into(),
-            status: CheckStatus::Pass,
-            message,
-            severity: Severity::Info,
-        }
-    } else if dead_pct <= threshold_pct * 2.0 {
-        ComplianceCheck {
-            name: "CB-304: Code Marked as Unused".into(),
-            status: CheckStatus::Warn,
-            message: format!("{message} - exceeds threshold"),
-            severity: Severity::Warning,
-        }
-    } else {
-        ComplianceCheck {
-            name: "CB-304: Code Marked as Unused".into(),
-            status: CheckStatus::Fail,
-            message: format!("{message} - significantly exceeds threshold"),
-            severity: Severity::Error,
-        }
-    }
-}
-
 fn format_dependency_message(report: &DependencyCountReport) -> String {
     let transitive_display = if let Some(prod) = report.prod_transitive_count {
         format!(
@@ -824,7 +755,7 @@ pub(crate) use super::check_sovereign::*;
 mod check_extended_tests {
     //! Covers pure-compute helpers in check_extended.rs (207 uncov on broad,
     //! 0% cov). Skips fs-walking check_muda_waste / check_reproducibility /
-    //! check_dead_code_percentage / check_dependency_count happy paths.
+    //! check_dependency_count happy paths.
     use super::*;
     use crate::cli::handlers::comply_cb_detect::{
         CbPatternViolation, DependencyCountReport, Severity as CbSev,
@@ -844,27 +775,6 @@ mod check_extended_tests {
             trend: None,
             violations: vec![],
         }
-    }
-
-    /// A project without Rust code passed as if it had no dead code.
-    #[test]
-    fn dead_code_of_other_languages_is_not_checked() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::create_dir(dir.path().join("src")).expect("src");
-        std::fs::write(dir.path().join("src/a.py"), "def unused():\n    return 1\n").expect("a.py");
-        let check = check_dead_code_percentage(dir.path());
-        assert!(
-            matches!(check.status, CheckStatus::Skip),
-            "{}",
-            check.message
-        );
-        std::fs::write(dir.path().join("src/a.rs"), "pub fn a() {}\n").expect("a.rs");
-        let check = check_dead_code_percentage(dir.path());
-        assert!(
-            matches!(check.status, CheckStatus::Pass),
-            "{}",
-            check.message
-        );
     }
 
     /// The categories came in another order in every run.
