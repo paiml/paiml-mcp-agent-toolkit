@@ -93,23 +93,11 @@ impl Default for AgentConfig {
 /// Information about a monitored project
 #[derive(Debug, Clone)]
 pub struct MonitoredProject {
-    /// Project root path
-    pub path: PathBuf,
-
     /// Project name
     pub name: String,
 
-    /// Watch patterns for this project
-    pub watch_patterns: Vec<String>,
-
-    /// Complexity threshold
-    pub complexity_threshold: u32,
-
     /// Last analysis results
     pub last_analysis: Option<ProjectAnalysisResult>,
-
-    /// Monitoring start time
-    pub started_at: std::time::SystemTime,
 }
 
 /// Result of project analysis
@@ -157,7 +145,6 @@ pub enum QualityMonitorCommand {
         project_id: String,
         response_tx: Box<oneshot::Sender<Option<ProjectAnalysisResult>>>,
     },
-    Shutdown,
 }
 
 // --- Protocol: constructor, stdio transport, MCP protocol, request dispatch, tool handlers ---

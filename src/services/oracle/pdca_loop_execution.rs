@@ -69,8 +69,6 @@ impl PdcaLoop {
                 defects_found: defects.len(),
                 defects_fixed,
                 defects_skipped: defects.len() - auto_apply_defects.len(),
-                metrics_before,
-                metrics_after,
                 converged,
             };
 

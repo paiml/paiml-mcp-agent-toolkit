@@ -4,66 +4,7 @@
 //! Provides spinners and progress feedback for operations >5s.
 //! Automatically detects TTY and disables in CI environments.
 //!
-//! # Usage
-//!
-//! ## Simple Progress Spinner
-//!
-//! ```rust
-//! use pmat::cli::progress::ProgressIndicator;
-//!
-//! let progress = ProgressIndicator::new("Analyzing files...");
-//! // Perform long-running operation
-//! progress.set_message("Processing results...");
-//! progress.finish_with_message("Complete");
-//! ```
-//!
-//! ## Multi-Stage Progress
-//!
-//! ```rust
-//! use pmat::cli::progress::MultiStageProgress;
-//!
-//! let stages = vec![
-//!     "Extracting data".to_string(),
-//!     "Processing".to_string(),
-//!     "Finalizing".to_string(),
-//! ];
-//! let mut progress = MultiStageProgress::new(stages);
-//!
-//! progress.next_stage("Extracting data");
-//! progress.set_progress(10, 100);  // 10% complete
-//! // ... work ...
-//!
-//! progress.next_stage("Processing");
-//! progress.set_progress(50, 100);  // 50% complete
-//! // ... work ...
-//!
-//! let eta = progress.get_eta();
-//! println!("ETA: {:?}", eta);
-//!
-//! progress.finish("Done");
-//! ```
-//!
-//! ## Category-Based Progress
-//!
-//! ```rust
-//! use pmat::cli::progress::CategoryProgress;
-//!
-//! let categories = vec![
-//!     "Code Quality".to_string(),
-//!     "Testing".to_string(),
-//!     "Documentation".to_string(),
-//! ];
-//! let mut progress = CategoryProgress::new(categories);
-//!
-//! progress.next_category("Code Quality");
-//! progress.set_file_progress(50, 100);  // 50 of 100 files
-//! println!("Category: {:.1}%", progress.category_percent());
-//! println!("Overall: {:.1}%", progress.overall_percent());
-//!
-//! progress.finish();
-//! ```
-//!
-//! ## Environment Detection
+//! # Environment Detection
 //!
 //! Progress indicators automatically respect:
 //! - **TTY Detection**: Only shows in interactive terminals
@@ -75,7 +16,7 @@
 // Using local SimpleProgressBar implementation from services::progress
 use crate::services::progress::{ProgressBar, ProgressStyle};
 use std::io::IsTerminal;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// The name of the process-wide quiet-mode channel.
 ///
@@ -238,9 +179,6 @@ pub struct MultiStageProgress {
     stages: Vec<String>,
     current_stage_index: usize,
     progress_bar: Option<ProgressBar>,
-    start_time: Instant,
-    completed_items: u64,
-    total_items: u64,
 }
 
 impl MultiStageProgress {
@@ -251,9 +189,6 @@ impl MultiStageProgress {
             stages,
             current_stage_index: 0,
             progress_bar: None,
-            start_time: Instant::now(),
-            completed_items: 0,
-            total_items: 0,
         }
     }
 

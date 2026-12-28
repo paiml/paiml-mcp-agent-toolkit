@@ -62,39 +62,33 @@ mod tests {
 
     #[actix_rt::test]
     async fn test_mcp_server_creation() {
-        use crate::agents::registry::AgentRegistry;
 
-        let registry = Arc::new(AgentRegistry::new());
         let config = ServerConfig::default();
 
-        let server = McpServer::new(registry, config).unwrap();
+        let server = McpServer::new(config).unwrap();
         assert_eq!(server.context.server_info.protocol_version, MCP_VERSION);
     }
 
     #[actix_rt::test]
     async fn test_mcp_server_info() {
-        use crate::agents::registry::AgentRegistry;
 
-        let registry = Arc::new(AgentRegistry::new());
         let config = ServerConfig {
             name: "Test Server".to_string(),
             version: "2.0.0".to_string(),
             ..ServerConfig::default()
         };
 
-        let server = McpServer::new(registry, config).unwrap();
+        let server = McpServer::new(config).unwrap();
         assert_eq!(server.context.server_info.name, "Test Server");
         assert_eq!(server.context.server_info.version, "2.0.0");
     }
 
     #[actix_rt::test]
     async fn test_mcp_server_capabilities() {
-        use crate::agents::registry::AgentRegistry;
 
-        let registry = Arc::new(AgentRegistry::new());
         let config = ServerConfig::default();
 
-        let server = McpServer::new(registry, config).unwrap();
+        let server = McpServer::new(config).unwrap();
 
         // Check capabilities are set
         assert!(server.context.capabilities.tools.is_some());
@@ -105,26 +99,22 @@ mod tests {
 
     #[actix_rt::test]
     async fn test_mcp_server_no_logging() {
-        use crate::agents::registry::AgentRegistry;
 
-        let registry = Arc::new(AgentRegistry::new());
         let config = ServerConfig {
             enable_logging: false,
             ..ServerConfig::default()
         };
 
-        let server = McpServer::new(registry, config).unwrap();
+        let server = McpServer::new(config).unwrap();
         assert!(server.context.capabilities.logging.is_none());
     }
 
     #[actix_rt::test]
     async fn test_mcp_server_registries_initialized() {
-        use crate::agents::registry::AgentRegistry;
 
-        let registry = Arc::new(AgentRegistry::new());
         let config = ServerConfig::default();
 
-        let server = McpServer::new(registry, config).unwrap();
+        let server = McpServer::new(config).unwrap();
 
         // Access registries - should not panic
         let tools = server.context.tools.read();
@@ -194,15 +184,13 @@ mod tests {
 
     #[actix_rt::test]
     async fn test_register_defaults_no_panic() {
-        use crate::agents::registry::AgentRegistry;
 
-        let registry = Arc::new(AgentRegistry::new());
         let config = ServerConfig {
             semantic_enabled: false, // Disable semantic to avoid API key requirement
             ..ServerConfig::default()
         };
 
-        let server = McpServer::new(registry, config).unwrap();
+        let server = McpServer::new(config).unwrap();
 
         let result = server.register_defaults().await;
         assert!(result.is_ok());
@@ -221,12 +209,10 @@ mod tests {
 
     #[actix_rt::test]
     async fn test_register_agent_tools() {
-        use crate::agents::registry::AgentRegistry;
 
-        let registry = Arc::new(AgentRegistry::new());
         let config = ServerConfig::default();
 
-        let server = McpServer::new(registry, config).unwrap();
+        let server = McpServer::new(config).unwrap();
 
         // Register agent tools
         let result = server.register_agent_tools().await;
@@ -239,12 +225,10 @@ mod tests {
 
     #[actix_rt::test]
     async fn test_register_agent_resources() {
-        use crate::agents::registry::AgentRegistry;
 
-        let registry = Arc::new(AgentRegistry::new());
         let config = ServerConfig::default();
 
-        let server = McpServer::new(registry, config).unwrap();
+        let server = McpServer::new(config).unwrap();
 
         // Register resources
         let result = server.register_agent_resources().await;
@@ -257,12 +241,10 @@ mod tests {
 
     #[actix_rt::test]
     async fn test_register_agent_prompts() {
-        use crate::agents::registry::AgentRegistry;
 
-        let registry = Arc::new(AgentRegistry::new());
         let config = ServerConfig::default();
 
-        let server = McpServer::new(registry, config).unwrap();
+        let server = McpServer::new(config).unwrap();
 
         // Register prompts
         let result = server.register_agent_prompts().await;
@@ -275,12 +257,10 @@ mod tests {
 
     #[actix_rt::test]
     async fn test_register_tdg_tools() {
-        use crate::agents::registry::AgentRegistry;
 
-        let registry = Arc::new(AgentRegistry::new());
         let config = ServerConfig::default();
 
-        let server = McpServer::new(registry, config).unwrap();
+        let server = McpServer::new(config).unwrap();
 
         // Register TDG tools
         let result = server.register_tdg_tools().await;
@@ -289,12 +269,10 @@ mod tests {
 
     #[actix_rt::test]
     async fn test_register_polyglot_tools() {
-        use crate::agents::registry::AgentRegistry;
 
-        let registry = Arc::new(AgentRegistry::new());
         let config = ServerConfig::default();
 
-        let server = McpServer::new(registry, config).unwrap();
+        let server = McpServer::new(config).unwrap();
 
         // Register polyglot tools
         let result = server.register_polyglot_tools().await;
@@ -303,12 +281,10 @@ mod tests {
 
     #[actix_rt::test]
     async fn test_register_hallucination_detection_tools() {
-        use crate::agents::registry::AgentRegistry;
 
-        let registry = Arc::new(AgentRegistry::new());
         let config = ServerConfig::default();
 
-        let server = McpServer::new(registry, config).unwrap();
+        let server = McpServer::new(config).unwrap();
 
         // Register hallucination detection tools
         let result = server.register_hallucination_detection_tools().await;
@@ -317,12 +293,10 @@ mod tests {
 
     #[actix_rt::test]
     async fn test_register_jvm_tools() {
-        use crate::agents::registry::AgentRegistry;
 
-        let registry = Arc::new(AgentRegistry::new());
         let config = ServerConfig::default();
 
-        let server = McpServer::new(registry, config).unwrap();
+        let server = McpServer::new(config).unwrap();
 
         // Register JVM tools (may be empty if features not enabled)
         let result = server.register_jvm_tools().await;
@@ -331,15 +305,13 @@ mod tests {
 
     #[actix_rt::test]
     async fn test_register_semantic_tools_disabled() {
-        use crate::agents::registry::AgentRegistry;
 
-        let registry = Arc::new(AgentRegistry::new());
         let config = ServerConfig {
             semantic_enabled: false,
             ..ServerConfig::default()
         };
 
-        let server = McpServer::new(registry, config).unwrap();
+        let server = McpServer::new(config).unwrap();
 
         // Should complete without error when disabled
         let result = server.register_semantic_tools().await;

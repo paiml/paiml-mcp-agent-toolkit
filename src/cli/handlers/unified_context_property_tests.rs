@@ -19,10 +19,8 @@ mod extreme_tdd_tests {
         let analyzer = SimpleDeepContext::new();
         let config = SimpleAnalysisConfig {
             project_path: temp_dir.path().to_path_buf(),
-            include_features: vec![],
             include_patterns: vec![], // Empty patterns to include all files with valid extensions
             exclude_patterns: vec![],
-            enable_verbose: false,
         };
 
         let analysis_result = analyzer.analyze(config).await.unwrap();
@@ -55,7 +53,6 @@ mod extreme_tdd_tests {
         let analyzer = SimpleDeepContext::new();
         let config = SimpleAnalysisConfig {
             project_path: temp_dir.path().to_path_buf(),
-            include_features: vec![],
             include_patterns: vec![
                 "**/*.rs".to_string(),
                 "**/*.ts".to_string(),
@@ -63,7 +60,6 @@ mod extreme_tdd_tests {
                 "**/*.py".to_string(),
             ],
             exclude_patterns: vec![],
-            enable_verbose: false,
         };
 
         let analysis_result = analyzer.analyze(config).await.unwrap();
@@ -91,10 +87,8 @@ mod extreme_tdd_tests {
         let analyzer = SimpleDeepContext::new();
         let config = SimpleAnalysisConfig {
             project_path: temp_dir.path().to_path_buf(),
-            include_features: vec![],
             include_patterns: vec!["**/*.ts".to_string()],
             exclude_patterns: vec![],
-            enable_verbose: false,
         };
 
         // Run analysis twice
@@ -132,10 +126,8 @@ mod extreme_tdd_tests {
         let analyzer = SimpleDeepContext::new();
         let config = SimpleAnalysisConfig {
             project_path: temp_dir.path().to_path_buf(),
-            include_features: vec![],
             include_patterns: vec!["**/*.wat".to_string()],
             exclude_patterns: vec![],
-            enable_verbose: false,
         };
 
         let analysis_result = analyzer.analyze(config).await.unwrap();
@@ -184,10 +176,8 @@ const utils = {
         let analyzer = SimpleDeepContext::new();
         let config = SimpleAnalysisConfig {
             project_path: temp_dir.path().to_path_buf(),
-            include_features: vec![],
             include_patterns: vec!["**/*.js".to_string()],
             exclude_patterns: vec![],
-            enable_verbose: false,
         };
 
         let analysis_result = analyzer.analyze(config).await.unwrap();
@@ -232,10 +222,8 @@ class UserManager {
         let analyzer = SimpleDeepContext::new();
         let config = SimpleAnalysisConfig {
             project_path: temp_dir.path().to_path_buf(),
-            include_features: vec![],
             include_patterns: vec!["**/*.ts".to_string()],
             exclude_patterns: vec![],
-            enable_verbose: false,
         };
 
         let analysis_result = analyzer.analyze(config).await.unwrap();
@@ -268,10 +256,8 @@ mod property_tests {
                 let analyzer = SimpleDeepContext::new();
                 let config = SimpleAnalysisConfig {
                     project_path: temp_dir.path().to_path_buf(),
-                    include_features: vec![],
                     include_patterns: vec!["**/*.ts".to_string()],
                     exclude_patterns: vec![],
-                    enable_verbose: false,
                 };
 
                 // Property: function count should always be non-negative (usize is always >= 0)
@@ -296,10 +282,8 @@ mod property_tests {
                 let analyzer = SimpleDeepContext::new();
                 let config = SimpleAnalysisConfig {
                     project_path: temp_dir.path().to_path_buf(),
-                    include_features: vec![],
                     include_patterns: vec!["**/*.ts".to_string()],
                     exclude_patterns: vec![],
-                    enable_verbose: false,
                 };
 
                 if let (Ok(result1), Ok(result2)) = (

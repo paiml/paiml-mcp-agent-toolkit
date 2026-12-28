@@ -15,7 +15,6 @@ impl MermaidGenerator {
         let config = GraphConfig {
             max_nodes: 50,  // Default reasonable limit
             max_edges: 400, // Below Mermaid's 500 edge limit
-            grouping: crate::services::fixed_graph_builder::GroupingStrategy::Module,
         };
         self.generate_with_config(graph, &config)
     }

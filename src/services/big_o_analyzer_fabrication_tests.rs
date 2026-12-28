@@ -51,7 +51,6 @@ mod fabrication_tests {
             include_patterns: vec!["*.rs".to_string()],
             exclude_patterns: vec![],
             confidence_threshold: threshold,
-            analyze_space_complexity: false,
         }
     }
 

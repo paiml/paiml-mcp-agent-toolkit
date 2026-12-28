@@ -1,11 +1,9 @@
-use crate::services::service_registry::ServiceRegistry;
 use std::fs;
 use tempfile::TempDir;
 
 /// Helper to create a test facade with a fresh registry
 fn create_test_facade() -> IncrementalCoverageFacade {
-    let registry = Arc::new(ServiceRegistry::new());
-    IncrementalCoverageFacade::new(registry)
+    IncrementalCoverageFacade::new()
 }
 
 /// Helper to create a temporary git repo for testing
@@ -56,14 +54,6 @@ fn create_test_git_repo() -> TempDir {
         .expect("Failed to rename branch to main");
 
     temp_dir
-}
-
-#[tokio::test]
-async fn test_incremental_coverage_facade_creation() {
-    let registry = Arc::new(ServiceRegistry::new());
-    let facade = IncrementalCoverageFacade::new(registry);
-    // Verify facade is properly created (no panic)
-    let _ = facade;
 }
 
 #[tokio::test]
@@ -131,7 +121,6 @@ fn test_incremental_coverage_request_creation() {
         target_branch: Some("feature".to_string()),
         coverage_threshold: 80.0,
         changed_files_only: true,
-        detailed: false,
         cache_dir: Some(PathBuf::from("/cache")),
         force_refresh: false,
         top_files: 10,
@@ -143,7 +132,6 @@ fn test_incremental_coverage_request_creation() {
     // Percentage, matching `--coverage-threshold`'s documented units (#658).
     assert!((request.coverage_threshold - 80.0).abs() < f64::EPSILON);
     assert!(request.changed_files_only);
-    assert!(!request.detailed);
     assert!(request.cache_dir.is_some());
     assert!(!request.force_refresh);
     assert_eq!(request.top_files, 10);
@@ -157,7 +145,6 @@ fn test_incremental_coverage_request_clone() {
         target_branch: None,
         coverage_threshold: 80.0,
         changed_files_only: true,
-        detailed: false,
         cache_dir: None,
         force_refresh: false,
         top_files: 10,
@@ -263,7 +250,6 @@ fn test_build_coverage_result_empty_data() {
         target_branch: None,
         coverage_threshold: 80.0,
         changed_files_only: true,
-        detailed: false,
         cache_dir: None,
         force_refresh: false,
         top_files: 10,
@@ -290,7 +276,6 @@ fn test_build_coverage_result_with_data() {
         target_branch: None,
         coverage_threshold: 80.0,
         changed_files_only: true,
-        detailed: false,
         cache_dir: None,
         force_refresh: false,
         top_files: 10,
@@ -342,7 +327,6 @@ fn test_build_coverage_result_all_above_threshold() {
         target_branch: None,
         coverage_threshold: 50.0,
         changed_files_only: true,
-        detailed: false,
         cache_dir: None,
         force_refresh: false,
         top_files: 10,
@@ -389,7 +373,6 @@ fn test_build_coverage_result_all_below_threshold() {
         target_branch: None,
         coverage_threshold: 95.0,
         changed_files_only: true,
-        detailed: false,
         cache_dir: None,
         force_refresh: false,
         top_files: 10,
@@ -439,7 +422,6 @@ fn documented_default_threshold_is_applied_as_eighty_percent() {
         target_branch: None,
         coverage_threshold: 80.0, // the documented default, verbatim
         changed_files_only: true,
-        detailed: false,
         cache_dir: None,
         force_refresh: false,
         top_files: 10,
@@ -500,7 +482,6 @@ fn unmeasured_files_are_counted_separately_not_scored_as_zero() {
         target_branch: None,
         coverage_threshold: 80.0,
         changed_files_only: true,
-        detailed: false,
         cache_dir: None,
         force_refresh: false,
         top_files: 10,

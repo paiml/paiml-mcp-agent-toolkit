@@ -16,7 +16,6 @@ use crate::models::unified_ast::{
 use crate::services::proof_annotator::{
     CollectionMetrics, ProofCache, ProofCollectionError, ProofCollectionResult, ProofSource,
 };
-use crate::services::symbol_table::SymbolTable;
 use parking_lot::RwLock;
 use std::future::Future;
 use std::path::Path;

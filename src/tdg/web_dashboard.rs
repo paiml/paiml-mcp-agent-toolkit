@@ -11,9 +11,7 @@
 //! - Performance metrics visualization
 //! - Interactive TDG analysis
 //! - System health monitoring
-use super::{
-    AdaptiveThresholdFactory, SchedulerFactory, TdgAnalyzer, TieredStorageFactory, TieredStore,
-};
+use super::{TdgAnalyzer, TieredStorageFactory, TieredStore};
 use axum::{
     extract::{Query, State},
     http::StatusCode,
@@ -55,7 +53,6 @@ pub struct DashboardState {
 pub struct SystemMetrics {
     pub timestamp: SystemTime,
     pub storage_stats: StorageMetrics,
-    pub performance_stats: PerformanceMetrics,
     pub health_status: HealthStatus,
 }
 
@@ -74,16 +71,6 @@ pub struct StorageMetrics {
     pub compression_ratio: f64,
     pub backend_type: String,
     pub storage_size_mb: f64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-/// Performance metrics.
-pub struct PerformanceMetrics {
-    pub avg_analysis_time_ms: f64,
-    pub active_operations: u32,
-    pub queue_depth: u32,
-    pub cpu_usage_percent: f64,
-    pub memory_usage_mb: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -128,13 +115,6 @@ impl DashboardState {
                 backend_type: "sled".to_string(),
                 storage_size_mb: 0.0,
             },
-            performance_stats: PerformanceMetrics {
-                avg_analysis_time_ms: 0.0,
-                active_operations: 0,
-                queue_depth: 0,
-                cpu_usage_percent: 0.0,
-                memory_usage_mb: 0.0,
-            },
             health_status: HealthStatus {
                 overall: "healthy".to_string(),
                 issues: Vec::new(),
@@ -155,10 +135,6 @@ impl DashboardState {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn update_metrics(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let storage_stats = self.storage.get_statistics();
-        let adaptive = AdaptiveThresholdFactory::create_default();
-        let performance = adaptive.get_performance_stats().await;
-        let scheduler = SchedulerFactory::create_balanced();
-        let scheduler_stats = scheduler.get_statistics().await;
 
         let mut metrics = self.metrics_cache.write().await;
 
@@ -172,23 +148,9 @@ impl DashboardState {
             storage_size_mb: storage_stats.hot_memory_kb as f64 / 1024.0, // Convert KB to MB
         };
 
-        metrics.performance_stats = PerformanceMetrics {
-            avg_analysis_time_ms: f64::from(performance.avg_analysis_duration_ms),
-            active_operations: scheduler_stats.total_active_operations as u32,
-            queue_depth: scheduler_stats.avg_wait_time_ms as u32 / 10, // Approximation
-            cpu_usage_percent: f64::from(performance.avg_cpu_utilization * 100.0),
-            memory_usage_mb: f64::from(performance.avg_memory_usage_mb),
-        };
-
         // Basic health assessment
         let mut issues = Vec::new();
         let mut recommendations = Vec::new();
-
-        if metrics.performance_stats.avg_analysis_time_ms > 1000.0 {
-            issues.push("High analysis times detected".to_string());
-            recommendations
-                .push("Consider increasing cache size or optimizing queries".to_string());
-        }
 
         // Only a measured ratio can fail this check. It used to be applied to
         // the hardcoded 0.85 above, so "Low cache hit ratio" was unreachable.
@@ -454,18 +416,14 @@ async fn get_diagnostics(State(state): State<DashboardState>) -> impl IntoRespon
                 "metrics": storage_stats,
                 "backend": storage_stats.warm_backend
             },
-            "performance": {
-                "status": if metrics.performance_stats.avg_analysis_time_ms < 500.0 { "healthy" } else { "warning" },
-                "avg_analysis_time_ms": metrics.performance_stats.avg_analysis_time_ms,
-                "active_operations": metrics.performance_stats.active_operations
-            },
             "health": {
                 "overall": metrics.health_status.overall,
                 "issues": metrics.health_status.issues,
                 "recommendations": metrics.health_status.recommendations
             }
         }
-    })).into_response()
+    }))
+    .into_response()
 }
 
 /// Real-time metrics stream (simplified to avoid axum version conflicts)

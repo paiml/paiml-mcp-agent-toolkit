@@ -184,7 +184,6 @@ pub struct CopyPair {
 
 #[derive(Debug, Clone)]
 pub struct HarnessContract {
-    pub name: String,
     pub total_byte_budget: usize,
     pub instructions: Vec<InstructionBudget>,
     pub copy_pairs: Vec<CopyPair>,
@@ -293,8 +292,9 @@ pub fn load_harness_contract(dir: &Path) -> Result<HarnessContract, String> {
     let tbl = val
         .as_table()
         .ok_or_else(|| "harness.toml root must be a table".to_string())?;
+    // Nothing reads the name. A contract without it is refused all the same.
+    req_str(tbl, "name")?;
     Ok(HarnessContract {
-        name: req_str(tbl, "name")?,
         total_byte_budget: req_usize(tbl, "total_byte_budget")?,
         instructions: parse_instructions(tbl)?,
         copy_pairs: parse_copy_pairs(tbl),
@@ -795,8 +795,6 @@ mod tests {
         fn run(&self, _p: &str, _a: &[&str], _cwd: &Path) -> Result<CommandResult, String> {
             Ok(CommandResult {
                 exit_code: self.code,
-                stdout: "1.0.0".into(),
-                stderr: String::new(),
             })
         }
     }

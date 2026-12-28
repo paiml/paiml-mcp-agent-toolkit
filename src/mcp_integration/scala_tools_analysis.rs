@@ -1,14 +1,13 @@
 /// Analyzes Scala source code for complexity and structure
 pub struct ScalaAnalysisTool {
     
-    agent_registry: Arc<crate::agents::registry::AgentRegistry>,
 }
 
 impl ScalaAnalysisTool {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
-    pub fn new(agent_registry: Arc<crate::agents::registry::AgentRegistry>) -> Self {
-        Self { agent_registry }
+    pub fn new() -> Self {
+        Self {  }
     }
 }
 

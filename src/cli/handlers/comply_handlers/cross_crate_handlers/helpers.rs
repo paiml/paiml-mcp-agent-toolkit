@@ -152,10 +152,8 @@ fn sign_candidates(candidates: &[(String, FunctionEntry)]) -> Vec<SignedFunction
         signed.push(SignedFunction {
             crate_name: crate_name.clone(),
             function_name: func.function_name.clone(),
-            signature: func.signature.clone(),
             file_path: func.file_path.clone(),
             minhash,
-            language: lang,
         });
     }
     signed

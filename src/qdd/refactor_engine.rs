@@ -5,11 +5,8 @@ impl QualityRefactoringEngine {
     /// Create refactoring engine with quality profile
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn new(profile: QualityProfile) -> Self {
-        Self {
-            analyzer: CodeAnalyzer::new(profile.clone()),
-            profile,
-        }
+    pub fn new() -> Self {
+        Self {}
     }
 
     /// Not implemented: always an error, and the file is not touched.

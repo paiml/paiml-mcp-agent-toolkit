@@ -18,7 +18,6 @@ use std::io::{self, Write};
 /// HTTP response codes mapping - demonstrating various lint issues
 pub struct ResponseCodeMapper {
     codes: HashMap<u16, String>,
-    deprecated_field: String, // Intentional dead code
 }
 
 impl ResponseCodeMapper {
@@ -29,10 +28,7 @@ impl ResponseCodeMapper {
         // Intentional clippy::use_self violation
         ResponseCodeMapper::add_standard_codes(&mut codes);
 
-        Self {
-            codes,
-            deprecated_field: String::new(),
-        }
+        Self { codes }
     }
 
     /// Adds standard HTTP response codes to the map
@@ -149,24 +145,19 @@ impl ConfigManager {
 /// Logger implementation with intentional issues
 pub struct Logger {
     level: LogLevel,
-    unused_buffer: Vec<String>, // Intentional dead code
 }
 
 #[derive(Clone, Copy)]
 pub enum LogLevel {
     Debug,
     Info,
-    Warn,
     Error,
 }
 
 impl Logger {
     /// Creates a new logger
     pub fn new(level: LogLevel) -> Self {
-        Self {
-            level,
-            unused_buffer: Vec::new(),
-        }
+        Self { level }
     }
 
     /// Logs a message - demonstrates match issues
@@ -189,19 +180,12 @@ impl Logger {
         match (self.level, level) {
             (LogLevel::Debug, LogLevel::Debug) => true,
             (LogLevel::Debug, LogLevel::Info) => true,
-            (LogLevel::Debug, LogLevel::Warn) => true,
             (LogLevel::Debug, LogLevel::Error) => true,
             (LogLevel::Info, LogLevel::Debug) => false,
             (LogLevel::Info, LogLevel::Info) => true,
-            (LogLevel::Info, LogLevel::Warn) => true,
             (LogLevel::Info, LogLevel::Error) => true,
-            (LogLevel::Warn, LogLevel::Debug) => false,
-            (LogLevel::Warn, LogLevel::Info) => false,
-            (LogLevel::Warn, LogLevel::Warn) => true,
-            (LogLevel::Warn, LogLevel::Error) => true,
             (LogLevel::Error, LogLevel::Debug) => false,
             (LogLevel::Error, LogLevel::Info) => false,
-            (LogLevel::Error, LogLevel::Warn) => false,
             (LogLevel::Error, LogLevel::Error) => true,
         }
     }
@@ -277,7 +261,6 @@ impl std::fmt::Debug for LogLevel {
         match self {
             LogLevel::Debug => write!(f, "DEBUG"),
             LogLevel::Info => write!(f, "INFO"),
-            LogLevel::Warn => write!(f, "WARN"),
             LogLevel::Error => write!(f, "ERROR"),
         }
     }

@@ -410,5 +410,4 @@ pub struct CustomScoreDefinition {
 pub enum ConfigError {
     IoError(String),
     ParseError(String),
-    SerializeError(String),
 }

@@ -18,8 +18,6 @@ use walkdir::WalkDir;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SearchMode {
     SemanticOnly,
-    KeywordOnly,
-    Hybrid,
 }
 
 /// Search query

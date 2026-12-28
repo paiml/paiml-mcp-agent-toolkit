@@ -99,36 +99,6 @@ mod property_tests {
     }
 
     // =========================================================================
-    // Property-Based Tests for GitStats
-    // =========================================================================
-
-    proptest! {
-        #[test]
-        fn git_stats_clone_preserves_data(
-            commits in 0usize..10000,
-            author_count in 0usize..100
-        ) {
-            let authors: Vec<String> = (0..author_count)
-                .map(|i| format!("author_{}", i))
-                .collect();
-
-            let stats = GitStats {
-                total_commits: commits,
-                authors: authors.clone(),
-                branch: "main".to_string(),
-                head_commit: "abc123".to_string(),
-            };
-
-            let cloned = stats.clone();
-
-            prop_assert_eq!(cloned.total_commits, commits);
-            prop_assert_eq!(cloned.authors.len(), author_count);
-            prop_assert_eq!(cloned.branch, "main");
-            prop_assert_eq!(cloned.head_commit, "abc123");
-        }
-    }
-
-    // =========================================================================
     // Property-Based Tests for Strategy TTLs
     // =========================================================================
 

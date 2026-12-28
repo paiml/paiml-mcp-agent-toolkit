@@ -7,16 +7,6 @@ mod coverage_tests {
     use super::*;
     use wasmparser::Parser;
 
-    // Helper to create a code section payload from wasm bytes
-    fn get_code_payload(wasm: &[u8]) -> Option<Payload<'_>> {
-        for payload in Parser::new(0).parse_all(wasm) {
-            if let Ok(p @ Payload::CodeSectionEntry(_)) = payload {
-                return Some(p);
-            }
-        }
-        None
-    }
-
     // Minimal valid WASM module (empty module with proper header)
     fn minimal_wasm_module() -> Vec<u8> {
         vec![
@@ -169,12 +159,12 @@ mod coverage_tests {
             name: "test-pattern",
             opcodes: vec![OpcodePattern::Sequence(vec![
                 OperatorMatcher::I32Add,
-                OperatorMatcher::I32Sub,
+                OperatorMatcher::I32And,
             ])],
             severity: Severity::Medium,
         };
 
-        let operators = vec![Operator::I32Add, Operator::I32Sub];
+        let operators = vec![Operator::I32Add, Operator::I32And];
         let result = pattern.matches(&operators);
         assert!(result.is_some());
         assert_eq!(result.unwrap(), 0);
@@ -185,13 +175,13 @@ mod coverage_tests {
         let pattern = VulnerabilityPattern {
             name: "test-pattern",
             opcodes: vec![OpcodePattern::Sequence(vec![
-                OperatorMatcher::I32Mul,
-                OperatorMatcher::I32DivS,
+                OperatorMatcher::I32RemU,
+                OperatorMatcher::I32LtU,
             ])],
             severity: Severity::High,
         };
 
-        let operators = vec![Operator::I32Add, Operator::I32Sub];
+        let operators = vec![Operator::I32Add, Operator::I32And];
         let result = pattern.matches(&operators);
         assert!(result.is_none());
     }
@@ -201,8 +191,8 @@ mod coverage_tests {
     #[test]
     fn test_opcode_pattern_sequence_exact_match() {
         let pattern =
-            OpcodePattern::Sequence(vec![OperatorMatcher::I32Const, OperatorMatcher::I32Add]);
-        let operators = vec![Operator::I32Const { value: 1 }, Operator::I32Add];
+            OpcodePattern::Sequence(vec![OperatorMatcher::I32LtU, OperatorMatcher::I32Add]);
+        let operators = vec![Operator::I32LtU, Operator::I32Add];
         let result = pattern.find_in(&operators);
         assert!(result.is_some());
         assert_eq!(result.unwrap(), 0);
@@ -211,8 +201,8 @@ mod coverage_tests {
     #[test]
     fn test_opcode_pattern_sequence_at_offset() {
         let pattern =
-            OpcodePattern::Sequence(vec![OperatorMatcher::I32Add, OperatorMatcher::I32Sub]);
-        let operators = vec![Operator::Nop, Operator::I32Add, Operator::I32Sub];
+            OpcodePattern::Sequence(vec![OperatorMatcher::I32Add, OperatorMatcher::I32And]);
+        let operators = vec![Operator::Nop, Operator::I32Add, Operator::I32And];
         let result = pattern.find_in(&operators);
         assert!(result.is_some());
         assert_eq!(result.unwrap(), 1);
@@ -220,8 +210,8 @@ mod coverage_tests {
 
     #[test]
     fn test_opcode_pattern_sequence_no_match() {
-        let pattern = OpcodePattern::Sequence(vec![OperatorMatcher::I32Mul]);
-        let operators = vec![Operator::I32Add, Operator::I32Sub];
+        let pattern = OpcodePattern::Sequence(vec![OperatorMatcher::I32RemU]);
+        let operators = vec![Operator::I32Add, Operator::I32And];
         let result = pattern.find_in(&operators);
         assert!(result.is_none());
     }

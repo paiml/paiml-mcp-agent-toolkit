@@ -37,9 +37,6 @@ pub struct UnifiedAnalysis {
 
     /// File-level complexity metrics
     pub file_metrics: FileComplexityMetrics,
-
-    /// Parse timestamp (for cache validation)
-    pub parsed_at: std::time::Instant,
 }
 
 /// Error type for unified analysis
@@ -50,9 +47,6 @@ pub enum AnalysisError {
 
     #[error("Failed to parse shell script: {0}")]
     Parse(String),
-
-    #[error("Analysis error: {0}")]
-    Analysis(String),
 }
 
 impl UnifiedBashAnalyzer {
@@ -94,7 +88,6 @@ impl UnifiedBashAnalyzer {
         Ok(UnifiedAnalysis {
             ast_items,
             file_metrics,
-            parsed_at: std::time::Instant::now(),
         })
     }
 
@@ -463,7 +456,6 @@ function check_file() {
                 functions: vec![],
                 classes: vec![],
             },
-            parsed_at: std::time::Instant::now(),
         };
 
         assert!(analysis.ast_items.is_empty());
@@ -480,8 +472,5 @@ function check_file() {
 
         let parse_err = AnalysisError::Parse("syntax error".to_string());
         assert!(format!("{}", parse_err).contains("Failed to parse"));
-
-        let analysis_err = AnalysisError::Analysis("analysis failed".to_string());
-        assert!(format!("{}", analysis_err).contains("Analysis error"));
     }
 }

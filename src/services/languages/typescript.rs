@@ -6,23 +6,18 @@
 
 use crate::services::context::AstItem;
 use anyhow::Result;
-use std::path::Path;
 
 #[cfg(feature = "typescript-ast")]
 use crate::services::ast_typescript::analyze_typescript_file;
 
 /// Visitor for TypeScript AST analysis
-pub struct TypeScriptAstVisitor {
-    path: std::path::PathBuf,
-}
+pub struct TypeScriptAstVisitor {}
 
 impl TypeScriptAstVisitor {
     /// Create a new TypeScript AST visitor
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn new(path: &Path) -> Self {
-        Self {
-            path: path.to_path_buf(),
-        }
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    pub fn new() -> Self {
+        Self {}
     }
 
     /// Analyze TypeScript source code
@@ -67,34 +62,10 @@ impl TypeScriptAstVisitor {
 #[cfg(test)]
 mod coverage_tests {
     use super::*;
-    use std::path::Path;
-
-    #[test]
-    fn test_typescript_ast_visitor_new() {
-        let path = Path::new("test.ts");
-        let visitor = TypeScriptAstVisitor::new(path);
-        // Verify the visitor is created without panicking
-        let _ = visitor;
-    }
-
-    #[test]
-    fn test_typescript_ast_visitor_new_with_complex_path() {
-        let path = Path::new("/src/components/App.tsx");
-        let visitor = TypeScriptAstVisitor::new(path);
-        let _ = visitor;
-    }
-
-    #[test]
-    fn test_typescript_ast_visitor_new_with_relative_path() {
-        let path = Path::new("./src/index.ts");
-        let visitor = TypeScriptAstVisitor::new(path);
-        let _ = visitor;
-    }
 
     #[test]
     fn test_analyze_typescript_empty_source() {
-        let path = Path::new("test.ts");
-        let visitor = TypeScriptAstVisitor::new(path);
+        let visitor = TypeScriptAstVisitor::new();
 
         let result = visitor.analyze_typescript_source("");
         assert!(result.is_ok());
@@ -107,8 +78,7 @@ mod coverage_tests {
 
     #[test]
     fn test_analyze_typescript_simple_function() {
-        let path = Path::new("test.ts");
-        let visitor = TypeScriptAstVisitor::new(path);
+        let visitor = TypeScriptAstVisitor::new();
 
         let source = "function hello(): string { return 'world'; }";
         let result = visitor.analyze_typescript_source(source);
@@ -117,8 +87,7 @@ mod coverage_tests {
 
     #[test]
     fn test_analyze_typescript_interface() {
-        let path = Path::new("test.ts");
-        let visitor = TypeScriptAstVisitor::new(path);
+        let visitor = TypeScriptAstVisitor::new();
 
         let source = r#"
             interface User {
@@ -133,8 +102,7 @@ mod coverage_tests {
 
     #[test]
     fn test_analyze_typescript_class_with_types() {
-        let path = Path::new("test.ts");
-        let visitor = TypeScriptAstVisitor::new(path);
+        let visitor = TypeScriptAstVisitor::new();
 
         let source = r#"
             class Calculator {
@@ -152,8 +120,7 @@ mod coverage_tests {
 
     #[test]
     fn test_analyze_typescript_generics() {
-        let path = Path::new("test.ts");
-        let visitor = TypeScriptAstVisitor::new(path);
+        let visitor = TypeScriptAstVisitor::new();
 
         let source = r#"
             function identity<T>(arg: T): T {
@@ -171,8 +138,7 @@ mod coverage_tests {
 
     #[test]
     fn test_analyze_typescript_with_imports() {
-        let path = Path::new("test.ts");
-        let visitor = TypeScriptAstVisitor::new(path);
+        let visitor = TypeScriptAstVisitor::new();
 
         // Use plain TypeScript without JSX
         let source = r#"
@@ -197,8 +163,7 @@ mod coverage_tests {
 
     #[test]
     fn test_analyze_typescript_type_alias() {
-        let path = Path::new("test.ts");
-        let visitor = TypeScriptAstVisitor::new(path);
+        let visitor = TypeScriptAstVisitor::new();
 
         let source = r#"
             type StringOrNumber = string | number;
@@ -211,8 +176,7 @@ mod coverage_tests {
 
     #[test]
     fn test_analyze_typescript_enum() {
-        let path = Path::new("test.ts");
-        let visitor = TypeScriptAstVisitor::new(path);
+        let visitor = TypeScriptAstVisitor::new();
 
         let source = r#"
             enum Direction {
@@ -224,12 +188,5 @@ mod coverage_tests {
         "#;
         let result = visitor.analyze_typescript_source(source);
         assert!(result.is_ok());
-    }
-
-    #[test]
-    fn test_typescript_ast_visitor_preserves_path() {
-        let path = Path::new("/absolute/path/to/file.ts");
-        let _visitor = TypeScriptAstVisitor::new(path);
-        // The path is stored internally, this just verifies no panic
     }
 }

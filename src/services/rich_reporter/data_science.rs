@@ -19,10 +19,6 @@ use std::path::PathBuf;
 pub struct DataScienceAnalyzer {
     /// Number of clusters for K-means
     k_clusters: usize,
-    /// PageRank damping factor (reserved for future PageRank tuning)
-    pagerank_damping: f64,
-    /// Louvain resolution (reserved for future Louvain tuning)
-    louvain_resolution: f64,
     /// Anomaly threshold
     anomaly_threshold: f64,
 }
@@ -31,8 +27,6 @@ impl Default for DataScienceAnalyzer {
     fn default() -> Self {
         DataScienceAnalyzer {
             k_clusters: 4,
-            pagerank_damping: 0.85,
-            louvain_resolution: 1.0,
             anomaly_threshold: 0.7,
         }
     }
@@ -41,16 +35,9 @@ impl Default for DataScienceAnalyzer {
 impl DataScienceAnalyzer {
     /// Create a new analyzer with custom parameters
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn new(
-        k_clusters: usize,
-        pagerank_damping: f64,
-        louvain_resolution: f64,
-        anomaly_threshold: f64,
-    ) -> Self {
+    pub fn new(k_clusters: usize, anomaly_threshold: f64) -> Self {
         DataScienceAnalyzer {
             k_clusters,
-            pagerank_damping,
-            louvain_resolution,
             anomaly_threshold,
         }
     }

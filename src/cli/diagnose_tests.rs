@@ -32,12 +32,10 @@ fn test_build_info_creation() {
 fn test_feature_status_variants() {
     // Test FeatureStatus enum
     let ok = FeatureStatus::Ok;
-    let degraded = FeatureStatus::Degraded("test".to_string());
     let failed = FeatureStatus::Failed;
     let skipped = FeatureStatus::Skipped("reason".to_string());
 
     assert!(matches!(ok, FeatureStatus::Ok));
-    assert!(matches!(degraded, FeatureStatus::Degraded(_)));
     assert!(matches!(failed, FeatureStatus::Failed));
     assert!(matches!(skipped, FeatureStatus::Skipped(_)));
 }
@@ -199,29 +197,6 @@ fn test_compute_summary_with_failures() {
 }
 
 #[test]
-fn test_compute_summary_with_degraded() {
-    let diagnostic = SelfDiagnostic::new();
-    let mut features = BTreeMap::new();
-
-    features.insert(
-        "test1".to_string(),
-        FeatureResult {
-            status: FeatureStatus::Degraded("Slow response".to_string()),
-            duration_us: 5000000,
-            error: None,
-            metrics: None,
-        },
-    );
-
-    let summary = diagnostic.compute_summary(&features);
-
-    assert_eq!(summary.total, 1);
-    assert_eq!(summary.passed, 0);
-    assert_eq!(summary.degraded, 1);
-    assert!(!summary.all_passed);
-}
-
-#[test]
 fn test_compute_summary_with_skipped() {
     let diagnostic = SelfDiagnostic::new();
     let mut features = BTreeMap::new();
@@ -282,15 +257,6 @@ fn test_compute_summary_mixed() {
         },
     );
     features.insert(
-        "test3".to_string(),
-        FeatureResult {
-            status: FeatureStatus::Degraded("slow".to_string()),
-            duration_us: 300,
-            error: None,
-            metrics: None,
-        },
-    );
-    features.insert(
         "test4".to_string(),
         FeatureResult {
             status: FeatureStatus::Skipped("skip".to_string()),
@@ -302,15 +268,14 @@ fn test_compute_summary_mixed() {
 
     let summary = diagnostic.compute_summary(&features);
 
-    assert_eq!(summary.total, 4);
+    assert_eq!(summary.total, 3);
     assert_eq!(summary.passed, 1);
     assert_eq!(summary.failed, 1);
-    assert_eq!(summary.degraded, 1);
     assert_eq!(summary.skipped, 1);
     assert!(!summary.all_passed);
-    // 1 passed of the 3 that RAN. This used to assert 25.0 (1 of 4), counting
+    // 1 passed of the 2 that RAN. This used to count 1 of 3, counting
     // the skipped check in the denominator as though it had failed.
-    assert!((summary.success_rate.expect("three checks ran") - 100.0 / 3.0).abs() < 1e-9);
+    assert!((summary.success_rate.expect("two checks ran") - 50.0).abs() < 1e-9);
 }
 
 // ============================================================================
@@ -1001,20 +966,6 @@ fn test_feature_status_ok_serialization() {
 }
 
 #[test]
-fn test_feature_status_degraded_serialization() {
-    let result = FeatureResult {
-        status: FeatureStatus::Degraded("slow performance".to_string()),
-        duration_us: 100,
-        error: None,
-        metrics: None,
-    };
-
-    let json = serde_json::to_string(&result).unwrap();
-    assert!(json.contains("degraded"));
-    assert!(json.contains("slow performance"));
-}
-
-#[test]
 fn test_feature_status_failed_serialization() {
     let result = FeatureResult {
         status: FeatureStatus::Failed,
@@ -1286,15 +1237,6 @@ fn pretty_report_emits_no_escapes_when_colour_is_disabled() {
             status: FeatureStatus::Failed,
             duration_us: 8533,
             error: Some("boom".to_string()),
-            metrics: None,
-        },
-    );
-    features.insert(
-        "ast.rust".to_string(),
-        FeatureResult {
-            status: FeatureStatus::Degraded("slow".to_string()),
-            duration_us: 12,
-            error: None,
             metrics: None,
         },
     );

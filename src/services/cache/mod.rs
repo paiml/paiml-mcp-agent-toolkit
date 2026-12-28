@@ -16,9 +16,7 @@ pub use config::CacheConfig;
 pub use content_cache::ContentCache;
 pub use diagnostics::{CacheDiagnostics, CacheEffectiveness};
 pub use manager::SessionCacheManager;
-pub use orchestrator::{
-    CacheOrchestrator, OrchestratorConfig, OrchestratorStats, PerformanceMetrics, WorkloadProfile,
-};
+pub use orchestrator::{CacheOrchestrator, OrchestratorStats, PerformanceMetrics};
 pub use strategies::{
     AstCacheStrategy, ChurnCacheStrategy, DagCacheStrategy, GitStats, GitStatsCacheStrategy,
     TemplateCacheStrategy,

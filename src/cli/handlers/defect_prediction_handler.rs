@@ -6,10 +6,8 @@ use crate::cli::DefectPredictionOutputFormat;
 use crate::services::facades::defect_prediction_facade::{
     DefectPredictionFacade, DefectPredictionRequest, DefectPredictionResult,
 };
-use crate::services::service_registry::ServiceRegistry;
 use anyhow::Result;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 /// Configuration for defect prediction analysis
 #[derive(Debug, Clone)]
@@ -24,7 +22,6 @@ pub struct DefectPredictionConfig {
     pub include: Option<String>,
     pub exclude: Option<String>,
     pub output: Option<PathBuf>,
-    pub perf: bool,
     pub top_files: usize,
 }
 
@@ -46,8 +43,7 @@ pub async fn handle_analyze_defect_prediction(config: DefectPredictionConfig) ->
     );
 
     // Create service registry and facade
-    let registry = Arc::new(ServiceRegistry::new());
-    let facade = DefectPredictionFacade::new(registry);
+    let facade = DefectPredictionFacade::new();
 
     // Build analysis request
     let request = DefectPredictionRequest {
@@ -626,7 +622,6 @@ mod empty_population_tests {
             include: None,
             exclude: None,
             output: None,
-            perf: false,
             top_files: 10,
         }
     }

@@ -1,7 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 
 use crate::services::agent_context::FunctionEntry;
-use crate::services::duplicate_detector::{Language, MinHashSignature};
+use crate::services::duplicate_detector::MinHashSignature;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -74,11 +74,8 @@ pub(super) struct SignedFunction {
     pub(super) crate_name: String,
     pub(super) function_name: String,
 
-    pub(super) signature: String,
     pub(super) file_path: String,
     pub(super) minhash: MinHashSignature,
-
-    pub(super) language: Language,
 }
 
 /// Ratchet baseline — persisted to `.pmat/cross-crate-baseline.json`.

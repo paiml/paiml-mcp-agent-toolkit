@@ -4,42 +4,11 @@
 
 #[cfg(test)]
 mod universal_demo_unit_tests {
-    use pmat::services::context::AstItem;
     use pmat::services::deep_context::{
         ComplexityMetricsForQA, DeadCodeAnalysis, DeadCodeSummary, FileComplexityMetricsForQA,
     };
     use pmat::services::quality_gates::{QAVerification, VerificationStatus};
     use std::path::PathBuf;
-
-    #[test]
-    fn test_import_ast_item_creation() {
-        // Test Python-style imports
-        let import1 = AstItem::Import {
-            module: "numpy".to_string(),
-            items: vec![],
-            alias: Some("np".to_string()),
-            line: 1,
-        };
-        assert_eq!(import1.display_name(), "numpy");
-
-        // Test from...import style
-        let import2 = AstItem::Import {
-            module: "typing".to_string(),
-            items: vec!["List".to_string(), "Dict".to_string()],
-            alias: None,
-            line: 2,
-        };
-        assert_eq!(import2.display_name(), "typing");
-
-        // Test JavaScript-style imports
-        let import3 = AstItem::Import {
-            module: "react".to_string(),
-            items: vec!["useState".to_string(), "useEffect".to_string()],
-            alias: None,
-            line: 3,
-        };
-        assert_eq!(import3.display_name(), "react");
-    }
 
     #[test]
     fn test_quality_gate_with_no_complexity_metrics() {
@@ -173,122 +142,5 @@ mod universal_demo_unit_tests {
         assert_ne!(Pass, Fail);
         assert_ne!(Pass, Partial);
         assert_ne!(Fail, Partial);
-    }
-
-    #[test]
-    fn test_python_import_variations() {
-        let test_cases = vec![
-            (
-                AstItem::Import {
-                    module: "os".to_string(),
-                    items: vec![],
-                    alias: None,
-                    line: 1,
-                },
-                "os",
-            ),
-            (
-                AstItem::Import {
-                    module: "os.path".to_string(),
-                    items: vec![],
-                    alias: None,
-                    line: 2,
-                },
-                "os.path",
-            ),
-            (
-                AstItem::Import {
-                    module: "numpy".to_string(),
-                    items: vec![],
-                    alias: Some("np".to_string()),
-                    line: 3,
-                },
-                "numpy",
-            ),
-            (
-                AstItem::Import {
-                    module: "matplotlib.pyplot".to_string(),
-                    items: vec![],
-                    alias: Some("plt".to_string()),
-                    line: 4,
-                },
-                "matplotlib.pyplot",
-            ),
-            (
-                AstItem::Import {
-                    module: "typing".to_string(),
-                    items: vec![
-                        "List".to_string(),
-                        "Dict".to_string(),
-                        "Optional".to_string(),
-                    ],
-                    alias: None,
-                    line: 5,
-                },
-                "typing",
-            ),
-        ];
-
-        for (import, expected_name) in test_cases {
-            assert_eq!(
-                import.display_name(),
-                expected_name,
-                "Import {:?} should display as {}",
-                import,
-                expected_name
-            );
-        }
-    }
-
-    #[test]
-    fn test_javascript_import_variations() {
-        let test_cases = vec![
-            (
-                AstItem::Import {
-                    module: "react".to_string(),
-                    items: vec![],
-                    alias: None,
-                    line: 1,
-                },
-                "react",
-            ),
-            (
-                AstItem::Import {
-                    module: "react".to_string(),
-                    items: vec!["useState".to_string()],
-                    alias: None,
-                    line: 2,
-                },
-                "react",
-            ),
-            (
-                AstItem::Import {
-                    module: "./utils".to_string(),
-                    items: vec![],
-                    alias: None,
-                    line: 3,
-                },
-                "./utils",
-            ),
-            (
-                AstItem::Import {
-                    module: "@mui/material".to_string(),
-                    items: vec!["Button".to_string(), "TextField".to_string()],
-                    alias: None,
-                    line: 4,
-                },
-                "@mui/material",
-            ),
-        ];
-
-        for (import, expected_name) in test_cases {
-            assert_eq!(
-                import.display_name(),
-                expected_name,
-                "Import {:?} should display as {}",
-                import,
-                expected_name
-            );
-        }
     }
 }

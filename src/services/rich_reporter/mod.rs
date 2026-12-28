@@ -65,12 +65,7 @@ pub struct RichReporter {
 impl RichReporter {
     /// Create a new rich reporter
     pub fn new(config: ReportConfig) -> Self {
-        let analyzer = DataScienceAnalyzer::new(
-            config.k_clusters,
-            config.pagerank_damping,
-            config.louvain_resolution,
-            config.anomaly_threshold,
-        );
+        let analyzer = DataScienceAnalyzer::new(config.k_clusters, config.anomaly_threshold);
 
         RichReporter {
             config,

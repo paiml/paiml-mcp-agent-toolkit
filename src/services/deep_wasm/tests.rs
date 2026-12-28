@@ -20,7 +20,6 @@ mod integration_tests {
             dwarf_path: None,
             source_map_path: None,
             language: SourceLanguage::Rust,
-            analysis_focus: AnalysisFocus::Full,
         };
 
         let result = service.analyze(request).await;

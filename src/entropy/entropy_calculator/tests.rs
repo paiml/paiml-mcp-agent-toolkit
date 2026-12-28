@@ -138,7 +138,7 @@ mod coverage_tests {
     use crate::entropy::entropy_calculator::*;
     use crate::entropy::pattern_extractor::{AstPattern, Location, PatternCollection};
     use crate::entropy::violation_detector::{ActionableViolation, PatternSummary};
-    use crate::entropy::{EntropyConfig, PatternType, Severity};
+    use crate::entropy::{PatternType, Severity};
     use proptest::prelude::*;
     use std::collections::BTreeMap;
     use std::path::PathBuf;
@@ -332,21 +332,9 @@ mod coverage_tests {
         );
     }
 
-    // ============================================
-    // EntropyCalculator tests
-    // ============================================
-
-    #[test]
-    fn test_entropy_calculator_new() {
-        let config = EntropyConfig::default();
-        let calculator = EntropyCalculator::new(config);
-        let _ = calculator; // Ensure it can be created
-    }
-
     #[test]
     fn test_entropy_calculator_calculate_empty_patterns() {
-        let config = EntropyConfig::default();
-        let calculator = EntropyCalculator::new(config);
+        let calculator = EntropyCalculator::new();
         let patterns = PatternCollection::new();
 
         let metrics = calculator.calculate(&patterns).unwrap();
@@ -365,8 +353,7 @@ mod coverage_tests {
 
     #[test]
     fn test_entropy_calculator_calculate_single_pattern() {
-        let config = EntropyConfig::default();
-        let calculator = EntropyCalculator::new(config);
+        let calculator = EntropyCalculator::new();
         let mut patterns = PatternCollection::new();
 
         patterns.add_pattern(AstPattern {
@@ -395,8 +382,7 @@ mod coverage_tests {
 
     #[test]
     fn test_entropy_calculator_calculate_multiple_patterns() {
-        let config = EntropyConfig::default();
-        let calculator = EntropyCalculator::new(config);
+        let calculator = EntropyCalculator::new();
         let mut patterns = PatternCollection::new();
 
         patterns.add_pattern(AstPattern {
@@ -438,8 +424,7 @@ mod coverage_tests {
 
     #[test]
     fn test_entropy_calculator_patterns_by_type() {
-        let config = EntropyConfig::default();
-        let calculator = EntropyCalculator::new(config);
+        let calculator = EntropyCalculator::new();
         let mut patterns = PatternCollection::new();
 
         patterns.add_pattern(AstPattern {
@@ -486,8 +471,7 @@ mod coverage_tests {
 
     #[test]
     fn test_calculate_pattern_diversity_empty() {
-        let config = EntropyConfig::default();
-        let calculator = EntropyCalculator::new(config);
+        let calculator = EntropyCalculator::new();
         let patterns = PatternCollection::new();
 
         let diversity = calculator.calculate_pattern_diversity(&patterns);
@@ -496,8 +480,7 @@ mod coverage_tests {
 
     #[test]
     fn test_calculate_pattern_diversity_single_pattern() {
-        let config = EntropyConfig::default();
-        let calculator = EntropyCalculator::new(config);
+        let calculator = EntropyCalculator::new();
         let mut patterns = PatternCollection::new();
 
         patterns.add_pattern(AstPattern {
@@ -517,8 +500,7 @@ mod coverage_tests {
 
     #[test]
     fn test_calculate_pattern_diversity_multiple_patterns() {
-        let config = EntropyConfig::default();
-        let calculator = EntropyCalculator::new(config);
+        let calculator = EntropyCalculator::new();
         let mut patterns = PatternCollection::new();
 
         // Add multiple patterns with equal frequency for maximum diversity
@@ -541,8 +523,7 @@ mod coverage_tests {
 
     #[test]
     fn test_calculate_file_level_entropy_empty() {
-        let config = EntropyConfig::default();
-        let calculator = EntropyCalculator::new(config);
+        let calculator = EntropyCalculator::new();
         let patterns = PatternCollection::new();
 
         let entropy = calculator.calculate_file_level_entropy(&patterns);
@@ -551,8 +532,7 @@ mod coverage_tests {
 
     #[test]
     fn test_calculate_module_level_entropy_empty() {
-        let config = EntropyConfig::default();
-        let calculator = EntropyCalculator::new(config);
+        let calculator = EntropyCalculator::new();
         let patterns = PatternCollection::new();
 
         let entropy = calculator.calculate_module_level_entropy(&patterns);
@@ -561,8 +541,7 @@ mod coverage_tests {
 
     #[test]
     fn test_calculate_module_level_entropy_with_patterns() {
-        let config = EntropyConfig::default();
-        let calculator = EntropyCalculator::new(config);
+        let calculator = EntropyCalculator::new();
         let mut patterns = PatternCollection::new();
 
         // Add patterns with locations in different modules
@@ -608,8 +587,7 @@ mod coverage_tests {
 
     #[test]
     fn test_calculate_project_level_entropy() {
-        let config = EntropyConfig::default();
-        let calculator = EntropyCalculator::new(config);
+        let calculator = EntropyCalculator::new();
         let mut patterns = PatternCollection::new();
 
         for i in 0..3 {
@@ -632,8 +610,7 @@ mod coverage_tests {
 
     #[test]
     fn test_calculate_file_level_entropy_with_file_patterns() {
-        let config = EntropyConfig::default();
-        let calculator = EntropyCalculator::new(config);
+        let calculator = EntropyCalculator::new();
         let mut patterns = PatternCollection::new();
 
         // Add pattern
@@ -725,8 +702,7 @@ mod coverage_tests {
             num_patterns in 1usize..20,
             frequency in 1usize..100,
         ) {
-            let config = EntropyConfig::default();
-            let calculator = EntropyCalculator::new(config);
+            let calculator = EntropyCalculator::new();
             let mut patterns = PatternCollection::new();
 
             for i in 0..num_patterns {
@@ -753,8 +729,7 @@ mod coverage_tests {
 
     #[test]
     fn test_entropy_calculator_zero_frequency_patterns() {
-        let config = EntropyConfig::default();
-        let calculator = EntropyCalculator::new(config);
+        let calculator = EntropyCalculator::new();
         let mut patterns = PatternCollection::new();
 
         patterns.add_pattern(AstPattern {
@@ -774,8 +749,7 @@ mod coverage_tests {
 
     #[test]
     fn test_entropy_calculator_large_pattern_collection() {
-        let config = EntropyConfig::default();
-        let calculator = EntropyCalculator::new(config);
+        let calculator = EntropyCalculator::new();
         let mut patterns = PatternCollection::new();
 
         // Add many patterns
@@ -816,8 +790,7 @@ mod coverage_tests {
 
     #[test]
     fn test_all_pattern_types_in_metrics() {
-        let config = EntropyConfig::default();
-        let calculator = EntropyCalculator::new(config);
+        let calculator = EntropyCalculator::new();
         let mut patterns = PatternCollection::new();
 
         let all_types = [

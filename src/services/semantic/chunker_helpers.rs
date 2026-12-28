@@ -107,7 +107,6 @@ fn push_chunk(
 ) {
     let checksum = compute_checksum(&content);
     chunks.push(CodeChunk {
-        file_path: String::new(),
         chunk_type,
         chunk_name: name,
         language: language.to_string(),

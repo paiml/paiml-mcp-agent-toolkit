@@ -410,7 +410,6 @@ mod tests {
         let edits = names.map(|name| TestEdit {
             file: file.clone(),
             test_name: name.to_string(),
-            line: None,
             reason: "a \"slow\" test".to_string(),
         });
         let result = mark_tests_in_file(&file, &edits, true).expect("marked");

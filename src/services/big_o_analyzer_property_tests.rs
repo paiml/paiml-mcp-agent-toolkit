@@ -119,7 +119,6 @@ mod tests {
                 include_patterns in prop::collection::vec("[a-zA-Z0-9*?_/\\.-]+", 0..5),
                 exclude_patterns in prop::collection::vec("[a-zA-Z0-9*?_/\\.-]+", 0..5),
                 confidence_threshold in 0u8..101,
-                analyze_space_complexity in any::<bool>(),
             )
             -> BigOAnalysisConfig
         {
@@ -128,7 +127,6 @@ mod tests {
                 include_patterns,
                 exclude_patterns,
                 confidence_threshold,
-                analyze_space_complexity,
             }
         }
     }

@@ -44,10 +44,8 @@ fn complex() {
         let analyzer = SimpleDeepContext::new();
         let config = SimpleAnalysisConfig {
             project_path: temp_dir.path().to_path_buf(),
-            include_features: vec!["all".to_string()],
             include_patterns: vec![],
             exclude_patterns: vec![],
-            enable_verbose: false,
         };
 
         let report = analyzer.analyze(config).await.unwrap();
@@ -181,27 +179,21 @@ if (x > 0 && y < 10) {
     fn test_simple_analysis_config_clone() {
         let config = SimpleAnalysisConfig {
             project_path: std::path::PathBuf::from("/test/path"),
-            include_features: vec!["feature1".to_string()],
             include_patterns: vec!["**/*.rs".to_string()],
             exclude_patterns: vec!["test".to_string()],
-            enable_verbose: true,
         };
         let cloned = config.clone();
         assert_eq!(cloned.project_path, config.project_path);
-        assert_eq!(cloned.include_features, config.include_features);
         assert_eq!(cloned.include_patterns, config.include_patterns);
         assert_eq!(cloned.exclude_patterns, config.exclude_patterns);
-        assert_eq!(cloned.enable_verbose, config.enable_verbose);
     }
 
     #[test]
     fn test_simple_analysis_config_debug() {
         let config = SimpleAnalysisConfig {
             project_path: std::path::PathBuf::from("/test"),
-            include_features: vec![],
             include_patterns: vec![],
             exclude_patterns: vec![],
-            enable_verbose: false,
         };
         let debug_str = format!("{:?}", config);
         assert!(debug_str.contains("project_path"));
@@ -227,12 +219,10 @@ if (x > 0 && y < 10) {
             high_complexity_functions: 1,
             avg_complexity: 2.0,
             complexity_score: 4.5,
-            function_names: vec!["main".to_string(), "helper".to_string()],
         };
         let cloned = detail.clone();
         assert_eq!(cloned.file_path, detail.file_path);
         assert_eq!(cloned.function_count, detail.function_count);
-        assert_eq!(cloned.function_names.len(), 2);
     }
 
     #[test]
@@ -243,7 +233,6 @@ if (x > 0 && y < 10) {
             high_complexity_functions: 0,
             avg_complexity: 1.0,
             complexity_score: 1.5,
-            function_names: vec![],
         };
         let debug_str = format!("{:?}", detail);
         assert!(debug_str.contains("debug.rs"));
@@ -262,10 +251,8 @@ if (x > 0 && y < 10) {
         let analyzer = SimpleDeepContext::new();
         let config = SimpleAnalysisConfig {
             project_path: temp_dir.path().to_path_buf(),
-            include_features: vec![],
             include_patterns: vec![],
             exclude_patterns: vec![],
-            enable_verbose: false,
         };
 
         let report = analyzer.analyze(config).await.unwrap();
@@ -287,10 +274,8 @@ if (x > 0 && y < 10) {
         let analyzer = SimpleDeepContext::new();
         let config = SimpleAnalysisConfig {
             project_path: temp_dir.path().to_path_buf(),
-            include_features: vec![],
             include_patterns: vec!["**/*.rs".to_string()],
             exclude_patterns: vec![],
-            enable_verbose: false,
         };
 
         let report = analyzer.analyze(config).await.unwrap();
@@ -693,7 +678,6 @@ const other = () => {"#;
                     high_complexity_functions: 2,
                     avg_complexity: 6.0,
                     complexity_score: 8.0,
-                    function_names: vec!["main".to_string(), "helper".to_string()],
                 },
                 FileComplexityDetail {
                     file_path: std::path::PathBuf::from("src/lib.rs"),
@@ -701,7 +685,6 @@ const other = () => {"#;
                     high_complexity_functions: 1,
                     avg_complexity: 4.5,
                     complexity_score: 5.0,
-                    function_names: vec!["process".to_string()],
                 },
             ],
         };
@@ -758,7 +741,6 @@ const other = () => {"#;
                     high_complexity_functions: 3,
                     avg_complexity: 8.0,
                     complexity_score: 12.0,
-                    function_names: vec![],
                 },
                 FileComplexityDetail {
                     file_path: std::path::PathBuf::from("medium.rs"),
@@ -766,7 +748,6 @@ const other = () => {"#;
                     high_complexity_functions: 2,
                     avg_complexity: 5.0,
                     complexity_score: 7.0,
-                    function_names: vec![],
                 },
             ],
         };
@@ -803,7 +784,6 @@ const other = () => {"#;
                 high_complexity_functions: 1,
                 avg_complexity: 3.0,
                 complexity_score: 5.0,
-                function_names: vec![],
             }],
         };
 
@@ -1032,13 +1012,11 @@ fn complex(x: i32) -> i32 {
             function_count: 10,
             high_complexity_functions: 2,
             avg_complexity: 5.5,
-            function_names: vec!["func1".to_string(), "func2".to_string()],
         };
 
         let debug = format!("{:?}", metrics);
         assert!(debug.contains("function_count"));
         assert!(debug.contains("10"));
-        assert!(debug.contains("function_names"));
     }
 
     // ============ estimate_complexity Edge Cases ============
@@ -1074,7 +1052,6 @@ fn complex(x: i32) -> i32 {
         assert_eq!(metrics.function_count, 2);
         assert_eq!(metrics.high_complexity_functions, 0);
         assert!(metrics.avg_complexity >= 1.0);
-        assert!(!metrics.function_names.is_empty());
     }
 
     #[tokio::test]
@@ -1110,8 +1087,6 @@ fn complex(x: i32) -> i32 {
         let metrics = analyzer.analyze_file_complexity(&test_file).await.unwrap();
         assert_eq!(metrics.function_count, 2);
         assert!(metrics.avg_complexity > 1.0);
-        assert!(metrics.function_names.contains(&"very_complex".to_string()));
-        assert!(metrics.function_names.contains(&"simple".to_string()));
     }
 
     #[tokio::test]
@@ -1362,10 +1337,8 @@ fn complex(x: i32) -> i32 {
         let analyzer = SimpleDeepContext::new();
         let config = SimpleAnalysisConfig {
             project_path: temp_dir.path().to_path_buf(),
-            include_features: vec![],
             include_patterns: vec![],
             exclude_patterns: vec![],
-            enable_verbose: false,
         };
 
         let report = analyzer.analyze(config).await.unwrap();
@@ -1457,10 +1430,8 @@ fn func_{i}() {{
                 let analyzer = crate::services::simple_deep_context::SimpleDeepContext::new();
                 let config = crate::services::simple_deep_context::SimpleAnalysisConfig {
                     project_path: temp_dir.path().to_path_buf(),
-                    include_features: vec![],
                     include_patterns: vec![],
                     exclude_patterns: vec![],
-                    enable_verbose: false,
                 };
 
                 let report = analyzer.analyze(config).await.unwrap();

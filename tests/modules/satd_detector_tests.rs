@@ -41,30 +41,6 @@ fn test_severity_escalate_from_critical() {
 }
 
 #[test]
-fn test_severity_reduce_from_critical() {
-    // RED: Should reduce Critical -> High
-    assert_eq!(Severity::Critical.reduce(), Severity::High);
-}
-
-#[test]
-fn test_severity_reduce_from_high() {
-    // RED: Should reduce High -> Medium
-    assert_eq!(Severity::High.reduce(), Severity::Medium);
-}
-
-#[test]
-fn test_severity_reduce_from_medium() {
-    // RED: Should reduce Medium -> Low
-    assert_eq!(Severity::Medium.reduce(), Severity::Low);
-}
-
-#[test]
-fn test_severity_reduce_from_low() {
-    // RED: Should stay at Low (min)
-    assert_eq!(Severity::Low.reduce(), Severity::Low);
-}
-
-#[test]
 fn test_severity_ordering() {
     // RED: Should have correct ordering
     assert!(Severity::Low < Severity::Medium);
@@ -212,46 +188,6 @@ fn test_strict_classifier_todo_format() {
     assert!(result.is_some());
 }
 
-// ============================================================================
-// RED Phase 5: Severity Adjustment Tests
-// ============================================================================
-
-#[test]
-fn test_adjust_severity_security_function_escalates() {
-    // RED: Security functions should escalate severity
-    let classifier = DebtClassifier::new();
-
-    let context = AstContext {
-        node_type: AstNodeType::SecurityFunction,
-        parent_function: "validate_auth".to_string(),
-        complexity: 5,
-        siblings_count: 3,
-        nesting_depth: 2,
-        surrounding_statements: vec![],
-    };
-
-    let adjusted = classifier.adjust_severity(Severity::Medium, &context);
-    assert_eq!(adjusted, Severity::High);
-}
-
-#[test]
-fn test_adjust_severity_test_function_reduces() {
-    // RED: Test functions should reduce severity
-    let classifier = DebtClassifier::new();
-
-    let context = AstContext {
-        node_type: AstNodeType::TestFunction,
-        parent_function: "test_something".to_string(),
-        complexity: 5,
-        siblings_count: 3,
-        nesting_depth: 2,
-        surrounding_statements: vec![],
-    };
-
-    let adjusted = classifier.adjust_severity(Severity::High, &context);
-    assert_eq!(adjusted, Severity::Medium);
-}
-
 #[test]
 fn test_adjust_severity_high_complexity_escalates() {
     // RED: High complexity (>20) should escalate severity
@@ -259,11 +195,7 @@ fn test_adjust_severity_high_complexity_escalates() {
 
     let context = AstContext {
         node_type: AstNodeType::Regular,
-        parent_function: "process_data".to_string(),
         complexity: 25, // High complexity
-        siblings_count: 10,
-        nesting_depth: 5,
-        surrounding_statements: vec![],
     };
 
     let adjusted = classifier.adjust_severity(Severity::Low, &context);
@@ -277,11 +209,7 @@ fn test_adjust_severity_regular_unchanged() {
 
     let context = AstContext {
         node_type: AstNodeType::Regular,
-        parent_function: "helper".to_string(),
         complexity: 5,
-        siblings_count: 3,
-        nesting_depth: 1,
-        surrounding_statements: vec![],
     };
 
     let adjusted = classifier.adjust_severity(Severity::Medium, &context);

@@ -6,23 +6,18 @@
 
 use crate::services::context::AstItem;
 use anyhow::Result;
-use std::path::Path;
 
 #[cfg(feature = "typescript-ast")]
 use crate::services::ast_typescript::analyze_typescript_file;
 
 /// Visitor for JavaScript AST analysis
-pub struct JavaScriptAstVisitor {
-    path: std::path::PathBuf,
-}
+pub struct JavaScriptAstVisitor {}
 
 impl JavaScriptAstVisitor {
     /// Create a new JavaScript AST visitor
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn new(path: &Path) -> Self {
-        Self {
-            path: path.to_path_buf(),
-        }
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    pub fn new() -> Self {
+        Self {}
     }
 
     /// Analyze JavaScript source code
@@ -68,34 +63,10 @@ impl JavaScriptAstVisitor {
 #[cfg(test)]
 mod coverage_tests {
     use super::*;
-    use std::path::Path;
-
-    #[test]
-    fn test_javascript_ast_visitor_new() {
-        let path = Path::new("test.js");
-        let visitor = JavaScriptAstVisitor::new(path);
-        // Verify the visitor is created without panicking
-        let _ = visitor;
-    }
-
-    #[test]
-    fn test_javascript_ast_visitor_new_with_complex_path() {
-        let path = Path::new("/src/components/App.js");
-        let visitor = JavaScriptAstVisitor::new(path);
-        let _ = visitor;
-    }
-
-    #[test]
-    fn test_javascript_ast_visitor_new_with_relative_path() {
-        let path = Path::new("./src/index.js");
-        let visitor = JavaScriptAstVisitor::new(path);
-        let _ = visitor;
-    }
 
     #[test]
     fn test_analyze_javascript_empty_source() {
-        let path = Path::new("test.js");
-        let visitor = JavaScriptAstVisitor::new(path);
+        let visitor = JavaScriptAstVisitor::new();
 
         let result = visitor.analyze_javascript_source("");
         assert!(result.is_ok());
@@ -108,8 +79,7 @@ mod coverage_tests {
 
     #[test]
     fn test_analyze_javascript_simple_function() {
-        let path = Path::new("test.js");
-        let visitor = JavaScriptAstVisitor::new(path);
+        let visitor = JavaScriptAstVisitor::new();
 
         let source = "function hello() { return 'world'; }";
         let result = visitor.analyze_javascript_source(source);
@@ -118,8 +88,7 @@ mod coverage_tests {
 
     #[test]
     fn test_analyze_javascript_arrow_function() {
-        let path = Path::new("test.js");
-        let visitor = JavaScriptAstVisitor::new(path);
+        let visitor = JavaScriptAstVisitor::new();
 
         let source = "const greet = (name) => `Hello, ${name}!`;";
         let result = visitor.analyze_javascript_source(source);
@@ -128,8 +97,7 @@ mod coverage_tests {
 
     #[test]
     fn test_analyze_javascript_class() {
-        let path = Path::new("test.js");
-        let visitor = JavaScriptAstVisitor::new(path);
+        let visitor = JavaScriptAstVisitor::new();
 
         let source = r#"
             class Calculator {
@@ -147,8 +115,7 @@ mod coverage_tests {
 
     #[test]
     fn test_analyze_javascript_with_imports() {
-        let path = Path::new("test.js");
-        let visitor = JavaScriptAstVisitor::new(path);
+        let visitor = JavaScriptAstVisitor::new();
 
         // Use plain JavaScript without JSX
         let source = r#"
@@ -168,8 +135,7 @@ mod coverage_tests {
 
     #[test]
     fn test_analyze_javascript_module_exports() {
-        let path = Path::new("test.js");
-        let visitor = JavaScriptAstVisitor::new(path);
+        let visitor = JavaScriptAstVisitor::new();
 
         let source = r#"
             module.exports = {
@@ -179,12 +145,5 @@ mod coverage_tests {
         "#;
         let result = visitor.analyze_javascript_source(source);
         assert!(result.is_ok());
-    }
-
-    #[test]
-    fn test_javascript_ast_visitor_preserves_path() {
-        let path = Path::new("/absolute/path/to/file.js");
-        let _visitor = JavaScriptAstVisitor::new(path);
-        // The path is stored internally, this just verifies no panic
     }
 }

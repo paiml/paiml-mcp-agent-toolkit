@@ -21,8 +21,6 @@
 pub struct FileCache {
     /// Map of file path → file contents
     files: FxHashMap<PathBuf, String>,
-    /// Timestamp when cache was created
-    created_at: std::time::Instant,
 }
 
 impl FileCache {
@@ -31,10 +29,8 @@ impl FileCache {
     pub fn new() -> Self {
         Self {
             files: FxHashMap::default(),
-            created_at: std::time::Instant::now(),
         }
     }
-
 
     /// Populate cache by walking project directory once
     ///
@@ -221,7 +217,6 @@ impl Default for FileCache {
         Self::new()
     }
 }
-
 
 #[cfg(test)]
 impl FileCache {

@@ -67,9 +67,7 @@ impl ValidateReadmeCmd {
                 match result.status {
                     ValidationStatus::Verified => verified_count += 1,
                     ValidationStatus::Contradiction => contradiction_count += 1,
-                    ValidationStatus::Unverified
-                    | ValidationStatus::NotFound
-                    | ValidationStatus::Outdated => unverified_count += 1,
+                    ValidationStatus::Unverified => unverified_count += 1,
                     ValidationStatus::Inconclusive => {}
                 }
             }

@@ -13,7 +13,6 @@ fn test_cleanup_result_with_candidates() {
         size_bytes: 1024,
         category: "rust".to_string(),
         description: "test".to_string(),
-        age_days: 0,
     });
     result.total_size_bytes = 1024;
     result.items_found = 1;
@@ -43,7 +42,6 @@ fn test_cleanup_result_accumulation() {
             size_bytes: 100 * (i as u64 + 1),
             category: "rust".to_string(),
             description: format!("test {}", i),
-            age_days: i,
         });
         result.total_size_bytes += 100 * (i as u64 + 1);
         result.items_found += 1;
@@ -114,11 +112,9 @@ fn test_cleanup_candidate_all_fields() {
         size_bytes: 1_000_000_000, // 1GB
         category: "rust".to_string(),
         description: "Large Rust build artifacts".to_string(),
-        age_days: 365,
     };
 
     assert_eq!(candidate.size_bytes, 1_000_000_000);
-    assert_eq!(candidate.age_days, 365);
     assert_eq!(candidate.category, "rust");
     assert!(candidate.description.contains("Large"));
 }
@@ -130,11 +126,9 @@ fn test_cleanup_candidate_zero_values() {
         size_bytes: 0,
         category: "".to_string(),
         description: "".to_string(),
-        age_days: 0,
     };
 
     assert_eq!(candidate.size_bytes, 0);
-    assert_eq!(candidate.age_days, 0);
     assert!(candidate.category.is_empty());
 }
 
@@ -150,7 +144,6 @@ fn test_print_results_json_format() {
         size_bytes: 1024 * 1024, // 1 MB
         category: "rust".to_string(),
         description: "test".to_string(),
-        age_days: 0,
     });
     result.total_size_bytes = 1024 * 1024;
     result.items_found = 1;
@@ -168,7 +161,6 @@ fn test_print_results_table_format() {
         size_bytes: 1024,
         category: "node".to_string(),
         description: "test".to_string(),
-        age_days: 0,
     });
     result.items_found = 1;
 
@@ -203,7 +195,6 @@ fn test_print_results_many_candidates() {
             size_bytes: 1024,
             category: "rust".to_string(),
             description: format!("candidate {}", i),
-            age_days: 0,
         });
         result.items_found += 1;
     }
@@ -436,7 +427,6 @@ async fn an_unknown_target_and_a_failed_cleanup_are_errors() {
         size_bytes: 0,
         category: "git".to_string(),
         description: String::new(),
-        age_days: 0,
     });
     assert!(finalize_cleanup(true, &mut result).is_err());
 }

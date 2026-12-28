@@ -88,7 +88,6 @@ pub struct FeatureResult {
 /// Status of feature operation.
 pub enum FeatureStatus {
     Ok,
-    Degraded(String),
     Failed,
     Skipped(String),
 }

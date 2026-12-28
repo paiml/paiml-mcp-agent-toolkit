@@ -8,8 +8,7 @@ mod tests {
 
     #[test]
     fn test_scala_analysis_tool_metadata() {
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = ScalaAnalysisTool::new(registry);
+        let tool = ScalaAnalysisTool::new();
         let metadata = tool.metadata();
 
         assert_eq!(metadata.name, "analyze_scala");
@@ -19,8 +18,7 @@ mod tests {
 
     #[test]
     fn test_scala_analysis_tool_input_schema() {
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = ScalaAnalysisTool::new(registry);
+        let tool = ScalaAnalysisTool::new();
         let metadata = tool.metadata();
 
         let schema = metadata.input_schema;
@@ -189,8 +187,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_scala_analysis_tool_missing_path() {
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = ScalaAnalysisTool::new(registry);
+        let tool = ScalaAnalysisTool::new();
 
         let params = json!({});
         let result = tool.execute(params).await;
@@ -202,8 +199,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_scala_analysis_tool_nonexistent_path() {
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = ScalaAnalysisTool::new(registry);
+        let tool = ScalaAnalysisTool::new();
 
         let params = json!({
             "path": "/nonexistent/path/to/scala"
@@ -223,8 +219,7 @@ mod tests {
         let mut file = NamedTempFile::with_suffix(".rs").unwrap();
         writeln!(file, "fn main() {{}}").unwrap();
 
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = ScalaAnalysisTool::new(registry);
+        let tool = ScalaAnalysisTool::new();
 
         let params = json!({
             "path": file.path().to_str().unwrap()

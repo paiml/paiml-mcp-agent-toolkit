@@ -95,7 +95,6 @@ fn generate_test_mermaid() {
 
     let generator = MermaidGenerator::new(MermaidOptions {
         show_complexity: true,
-        ..Default::default()
     });
 
     let output = generator.generate(&graph);

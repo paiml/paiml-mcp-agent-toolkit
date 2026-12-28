@@ -34,14 +34,11 @@ impl QualityCodeGenerator {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "score_range")]
     pub(crate) fn calculate_quality_score(&self, code: &str) -> Result<QualityScore> {
         let complexity = self.estimate_complexity(code);
-        let coverage = 100.0; // NOT a measurement — see the note above
-        let tdg = if complexity <= 5 { 1 } else { complexity / 2 };
+        // NOT a measurement — see the note above
 
         Ok(QualityScore {
             overall: 100.0 - (f64::from(complexity) * 2.0),
             complexity,
-            coverage,
-            tdg,
         })
     }
 
@@ -50,16 +47,14 @@ impl QualityCodeGenerator {
     /// `coverage`/`tdg`/`dead_code_percentage` are constants feeding the threshold
     /// check, not measurements; they must never be surfaced as a measured result.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "score_range")]
-    pub(crate) fn calculate_metrics(&self, code: &str, tests: &str) -> Result<QualityMetrics> {
+    pub(crate) fn calculate_metrics(&self, code: &str) -> Result<QualityMetrics> {
         Ok(QualityMetrics {
             complexity: self.estimate_complexity(code),
             cognitive_complexity: self.estimate_complexity(code), // Same for now
             coverage: 100, // NOT a measurement — no test run produced this
             tdg: 1,        // Generated code has minimal technical debt
             satd_count: code.matches("TODO").count() as u32,
-            dead_code_percentage: 0, // Generated code has no dead code
-            has_doctests: code.contains("```") && code.contains("assert"),
-            has_property_tests: tests.contains("proptest!"),
+            // Generated code has no dead code
         })
     }
 

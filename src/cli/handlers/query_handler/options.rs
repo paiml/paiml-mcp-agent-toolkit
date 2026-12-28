@@ -141,19 +141,13 @@ pub(super) struct WorkTicketInfo {
     pub(super) ticket_id: String,
     pub(super) claims_passed: usize,
     pub(super) claims_total: usize,
-
-    pub(super) baseline_tdg: f64,
 }
 
 /// Quality metadata from .pmat-metrics/commit-*-meta.json
 #[derive(serde::Deserialize)]
 pub(super) struct CommitQualityMeta {
     #[serde(default)]
-    pub(super) work_item_id: String,
-    #[serde(default)]
     pub(super) tdg_score: Option<f64>,
-    #[serde(default)]
-    pub(super) repo_score: Option<f64>,
     #[serde(default)]
     pub(super) rust_project_score: Option<f64>,
 }
@@ -191,10 +185,6 @@ pub(super) struct BugHunterCache {
 pub(super) struct BugHunterFinding {
     #[serde(default)]
     pub(super) file: String,
-    #[serde(default)]
-    pub(super) severity: String,
-    #[serde(default)]
-    pub(super) suspiciousness: f32,
 }
 
 /// Context for raw+indexed merge operations.

@@ -179,9 +179,6 @@ pub struct QualityMetrics {
     pub coverage: u32,
     pub tdg: u32,
     pub satd_count: u32,
-    pub dead_code_percentage: u32,
-    pub has_doctests: bool,
-    pub has_property_tests: bool,
 }
 
 impl QualityMetrics {
@@ -236,7 +233,6 @@ mod tests {
         assert_eq!(metrics.complexity, 0);
         assert_eq!(metrics.coverage, 0);
         assert_eq!(metrics.tdg, 0);
-        assert!(!metrics.has_doctests);
     }
 
     #[test]
@@ -247,9 +243,6 @@ mod tests {
             coverage: 100,
             tdg: 1,
             satd_count: 0,
-            dead_code_percentage: 0,
-            has_doctests: true,
-            has_property_tests: true,
         };
 
         let score = metrics.calculate_score();
@@ -264,9 +257,6 @@ mod tests {
             coverage: 10,
             tdg: 15,
             satd_count: 5,
-            dead_code_percentage: 50,
-            has_doctests: false,
-            has_property_tests: false,
         };
 
         let score = metrics.calculate_score();
@@ -282,9 +272,6 @@ mod tests {
             coverage: 85,
             tdg: 4,
             satd_count: 0,
-            dead_code_percentage: 0,
-            has_doctests: true,
-            has_property_tests: false,
         };
 
         assert!(profile.meets_thresholds(&metrics));
@@ -299,9 +286,6 @@ mod tests {
             coverage: 95,
             tdg: 2,
             satd_count: 0,
-            dead_code_percentage: 0,
-            has_doctests: true,
-            has_property_tests: true,
         };
 
         assert!(!profile.meets_thresholds(&metrics));

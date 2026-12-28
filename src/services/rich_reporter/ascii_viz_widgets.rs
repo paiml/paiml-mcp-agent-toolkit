@@ -6,8 +6,6 @@ pub struct ProgressBar {
     fill_char: char,
     /// Empty character
     empty_char: char,
-    /// Use color
-    use_color: bool,
 }
 
 impl Default for ProgressBar {
@@ -16,7 +14,6 @@ impl Default for ProgressBar {
             width: 20,
             fill_char: '█',
             empty_char: '░',
-            use_color: false,
         }
     }
 }

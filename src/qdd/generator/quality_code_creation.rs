@@ -12,27 +12,12 @@ impl QualityCodeGenerator {
 
     /// Create a function with quality guarantees
     async fn create_function(&self, spec: &CreateSpec) -> Result<QddResult> {
-        let mut rollback_plan = RollbackPlan {
-            original: String::new(),
-            checkpoints: Vec::new(),
-        };
-
         // 1. Generate initial implementation
         let mut code = self.ast_builder.build_function(spec)?;
-        rollback_plan.checkpoints.push(Checkpoint {
-            step: "initial_generation".to_string(),
-            code: code.clone(),
-            quality_metrics: QualityMetrics::default(),
-        });
 
         // 2. Apply quality patterns if needed
         if self.needs_decomposition(&code)? {
             code = self.decompose_function(code)?;
-            rollback_plan.checkpoints.push(Checkpoint {
-                step: "decomposition".to_string(),
-                code: code.clone(),
-                quality_metrics: QualityMetrics::default(),
-            });
         }
 
         // 3. Generate tests
@@ -43,22 +28,18 @@ impl QualityCodeGenerator {
 
         // 5. Calculate final quality metrics
         let quality_score = self.calculate_quality_score(&code)?;
-        let metrics = self.calculate_metrics(&code, &tests)?;
+        let metrics = self.calculate_metrics(&code)?;
 
         // 6. Validate against profile
         if !self.profile.meets_thresholds(&metrics) {
             return Err(anyhow!("Generated code does not meet quality thresholds"));
         }
 
-        let metrics = self.calculate_metrics(&code, &tests)?;
-
         Ok(QddResult {
             code,
             tests,
             documentation,
             quality_score,
-            metrics,
-            rollback_plan,
         })
     }
 
@@ -83,7 +64,7 @@ pub mod {} {{
 
         let tests = self.test_generator.generate_tests(&code)?;
         let documentation = self.doc_generator.generate_documentation(&code)?;
-        let metrics = self.calculate_metrics(&code, &tests)?;
+        let metrics = self.calculate_metrics(&code)?;
 
         Ok(QddResult {
             code,
@@ -92,13 +73,6 @@ pub mod {} {{
             quality_score: QualityScore {
                 overall: metrics.calculate_score(),
                 complexity: metrics.complexity,
-                coverage: f64::from(metrics.coverage),
-                tdg: metrics.tdg,
-            },
-            metrics,
-            rollback_plan: RollbackPlan {
-                original: String::new(),
-                checkpoints: vec![],
             },
         })
     }
@@ -138,7 +112,7 @@ impl {}Service {{
 
         let tests = self.test_generator.generate_tests(&code)?;
         let documentation = self.doc_generator.generate_documentation(&code)?;
-        let metrics = self.calculate_metrics(&code, &tests)?;
+        let metrics = self.calculate_metrics(&code)?;
 
         Ok(QddResult {
             code,
@@ -147,13 +121,6 @@ impl {}Service {{
             quality_score: QualityScore {
                 overall: metrics.calculate_score(),
                 complexity: metrics.complexity,
-                coverage: f64::from(metrics.coverage),
-                tdg: metrics.tdg,
-            },
-            metrics,
-            rollback_plan: RollbackPlan {
-                original: String::new(),
-                checkpoints: vec![],
             },
         })
     }
@@ -193,7 +160,7 @@ mod {} {{
 
         let tests = String::new(); // This IS the test
         let documentation = format!("# Test Suite: {}\n\n{}", spec.name, spec.purpose);
-        let metrics = self.calculate_metrics(&code, &tests)?;
+        let metrics = self.calculate_metrics(&code)?;
 
         Ok(QddResult {
             code,
@@ -202,13 +169,7 @@ mod {} {{
             quality_score: QualityScore {
                 overall: metrics.calculate_score(),
                 complexity: metrics.complexity,
-                coverage: 100.0, // Tests provide coverage
-                tdg: 1,
-            },
-            metrics,
-            rollback_plan: RollbackPlan {
-                original: String::new(),
-                checkpoints: vec![],
+                // Tests provide coverage
             },
         })
     }

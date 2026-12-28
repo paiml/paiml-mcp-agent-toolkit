@@ -49,7 +49,6 @@ struct GsWorkflow {
 struct GsJob<'a> {
     id: &'a str,
     line: usize,
-    indent: usize,
     body: Vec<(usize, &'a str)>,
 }
 
@@ -181,7 +180,6 @@ fn gs_collect_jobs<'a>(
             jobs.push(GsJob {
                 id: t.trim_end_matches(':'),
                 line: *n,
-                indent: ind,
                 body: vec![],
             });
         } else if let Some(j) = jobs.last_mut() {

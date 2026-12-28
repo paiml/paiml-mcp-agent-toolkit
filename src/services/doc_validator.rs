@@ -131,9 +131,6 @@ pub enum ValidationStatus {
     /// Network error (timeout, connection failed, etc.)
     NetworkError,
 
-    /// Link is malformed or invalid
-    InvalidLink,
-
     /// Link was skipped (excluded pattern)
     Skipped,
 }

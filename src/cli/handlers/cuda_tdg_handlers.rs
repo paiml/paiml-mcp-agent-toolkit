@@ -31,8 +31,6 @@ pub struct CudaTdgCommandConfig {
     /// The report fails below this score, if there is one.
     pub min_score: Option<f64>,
     pub fail_on_p0: bool,
-    pub simd: bool,
-    pub wgpu: bool,
     pub output: Option<PathBuf>,
     pub quiet: bool,
 }

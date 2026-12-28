@@ -39,7 +39,7 @@ impl ReadmeCompressor {
 
         Self {
             section_importance,
-            max_section_tokens: 500, // ~2KB assuming 4 chars per token
+            // ~2KB assuming 4 chars per token
         }
     }
 

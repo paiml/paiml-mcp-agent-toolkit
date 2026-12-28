@@ -77,7 +77,6 @@ pub struct LocalSemanticEngine {
 pub struct CodeDocument {
     pub file_path: PathBuf,
     pub content: String,
-    pub language: String,
 }
 
 /// Result of topic extraction

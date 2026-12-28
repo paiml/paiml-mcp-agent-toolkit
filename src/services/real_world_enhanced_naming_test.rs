@@ -8,8 +8,6 @@ mod real_world_tests {
     #[cfg(feature = "typescript-ast-swc")]
     use crate::services::enhanced_typescript_visitor::EnhancedTypeScriptVisitor;
     #[cfg(feature = "typescript-ast-swc")]
-    use std::path::Path;
-
     #[cfg(feature = "typescript-ast-swc")]
     mod typescript_real_world_integration {
         use super::*;
@@ -48,7 +46,7 @@ mod real_world_tests {
                 .expect("Should be able to read test file");
 
             let module = parse_typescript(&typescript_react_code);
-            let visitor = EnhancedTypeScriptVisitor::new(Path::new("test-enhanced-naming.tsx"));
+            let visitor = EnhancedTypeScriptVisitor::new();
             let items = visitor.extract_items(&module);
 
             println!("=== REAL-WORLD ENHANCED NAMING RESULTS ===");

@@ -11,8 +11,6 @@ mod enhanced_javascript_naming_tests {
     #[cfg(feature = "typescript-ast-swc")]
     use crate::services::enhanced_typescript_visitor::EnhancedTypeScriptVisitor;
     #[cfg(feature = "typescript-ast-swc")]
-    use std::path::Path;
-
     #[cfg(feature = "typescript-ast-swc")]
     mod javascript_real_world_tests {
         use super::*;
@@ -37,8 +35,6 @@ mod enhanced_typescript_naming_tests {
     #[cfg(feature = "typescript-ast-swc")]
     use crate::services::enhanced_typescript_visitor::EnhancedTypeScriptVisitor;
     #[cfg(feature = "typescript-ast-swc")]
-    use std::path::Path;
-
     #[cfg(feature = "typescript-ast-swc")]
     mod typescript_real_world_tests {
         use super::*;

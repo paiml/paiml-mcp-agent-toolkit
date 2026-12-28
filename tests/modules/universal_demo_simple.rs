@@ -7,21 +7,6 @@ mod tests {
     use std::fs;
     use tempfile::TempDir;
 
-    #[test]
-    fn test_import_variants() {
-        use pmat::services::context::AstItem;
-
-        // Test that Import variant exists and works
-        let import = AstItem::Import {
-            module: "test".to_string(),
-            items: vec![],
-            alias: None,
-            line: 1,
-        };
-
-        assert_eq!(import.display_name(), "test");
-    }
-
     #[tokio::test]
     async fn test_local_repo_analysis() {
         use pmat::services::deep_context::{DeepContextAnalyzer, DeepContextConfig};

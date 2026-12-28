@@ -3,23 +3,6 @@
 mod unreachable_block_accounting_tests {
     use super::*;
 
-    fn empty_context() -> crate::services::context::ProjectContext {
-        crate::services::context::ProjectContext {
-            project_type: "rust".to_string(),
-            files: vec![],
-            summary: crate::services::context::ProjectSummary {
-                total_files: 0,
-                total_functions: 0,
-                total_structs: 0,
-                total_enums: 0,
-                total_traits: 0,
-                total_impls: 0,
-                dependencies: vec![],
-            },
-            graph: None,
-        }
-    }
-
     fn report_with_one_unreachable_block(
         file: &str,
         start: u32,
@@ -50,7 +33,7 @@ mod unreachable_block_accounting_tests {
     /// item list it heads: one reported block counted as 2.
     #[test]
     fn test_unreachable_block_count_agrees_with_the_item_list() {
-        let analyzer = DeadCodeAnalyzer::new(100);
+        let analyzer = DeadCodeAnalyzer::new();
         let report = report_with_one_unreachable_block("does_not_exist.rs", 10, 14);
         let config = crate::models::dead_code::DeadCodeAnalysisConfig {
             include_unreachable: true,
@@ -86,7 +69,7 @@ mod unreachable_block_accounting_tests {
     /// that extent -- not the extent PLUS `add_item`'s flat 3-line estimate.
     #[test]
     fn test_unreachable_dead_lines_use_the_measured_extent_not_extent_plus_estimate() {
-        let analyzer = DeadCodeAnalyzer::new(100);
+        let analyzer = DeadCodeAnalyzer::new();
         // Lines 10..=14 inclusive is an extent of 5.
         let report = report_with_one_unreachable_block("does_not_exist.rs", 10, 14);
         let config = crate::models::dead_code::DeadCodeAnalysisConfig {
@@ -118,7 +101,7 @@ mod tests {
         use crate::models::dead_code::DeadCodeAnalysisConfig;
         use std::path::PathBuf;
 
-        let mut analyzer = DeadCodeAnalyzer::new(1000);
+        let mut analyzer = DeadCodeAnalyzer::new();
         let config = DeadCodeAnalysisConfig {
             include_unreachable: false,
             include_tests: false,

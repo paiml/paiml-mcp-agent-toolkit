@@ -18,6 +18,7 @@ impl JavaMapper {
     }
 
     /// Process Java-specific nodes
+    #[cfg(any(test, feature = "java-ast"))]
     fn process_java_specific(&self, nodes: &mut [UnifiedNode]) {
         for node in nodes.iter_mut() {
             // Add Java-specific metadata
@@ -147,6 +148,7 @@ impl ScalaMapper {
     }
 
     /// Process Scala-specific nodes
+    #[cfg(any(test, feature = "scala-ast"))]
     fn process_scala_specific(&self, nodes: &mut [UnifiedNode]) {
         for node in nodes.iter_mut() {
             // Add Scala-specific metadata

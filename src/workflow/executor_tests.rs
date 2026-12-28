@@ -2,16 +2,12 @@
 //! Extracted to separate file for file health compliance (CB-040)
 
 use super::*;
-use crate::agents::registry::AgentRegistry;
-use crate::agents::{AgentClass, AgentSpec};
 use std::collections::HashMap;
-use std::sync::Arc;
 use uuid::Uuid;
 
 #[test]
 fn test_backoff_calculation() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry);
+    let executor = DefaultWorkflowExecutor::new();
 
     // Test fixed backoff
     let fixed = BackoffStrategy::Fixed {
@@ -57,15 +53,14 @@ fn test_backoff_calculation() {
 
 #[actix_rt::test]
 async fn test_parallel_step_execution() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
+    let executor = DefaultWorkflowExecutor::new();
 
     let parallel_steps = vec![
         StepBuilder::action("parallel1", "Parallel 1", "agent1", "op1").build(),
         StepBuilder::action("parallel2", "Parallel 2", "agent2", "op2").build(),
     ];
 
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let context = WorkflowContext::new();
     context.set_state(WorkflowState::Running); // Set to running for error propagation
 
     // Execute parallel steps
@@ -84,24 +79,15 @@ async fn test_parallel_step_execution() {
     }
 }
 
-// Coverage tests - Helper to create an executor with registered agents
-async fn setup_executor_with_agent() -> (DefaultWorkflowExecutor, Arc<AgentRegistry>) {
-    let registry = Arc::new(AgentRegistry::new());
-
-    // Register a test agent
-    let agent_id = Uuid::new_v4();
-    let spec = AgentSpec {
-        id: agent_id,
-        class: AgentClass::Analyzer,
-        config: serde_json::json!({}),
+/// A step that succeeds and returns the name of its operation. Actions cannot
+/// serve here: no agent runs them.
+fn echo_step(id: &str, name: &str, operation: &str) -> StepBuilder {
+    let mut builder = StepBuilder::action(id, name, "", "");
+    builder.step.step_type = StepType::SubWorkflow {
+        workflow_id: Uuid::new_v4(),
+        params: serde_json::json!({ "operation": operation }),
     };
-    registry.spawn_agent(spec).await.unwrap();
-    registry
-        .register_agent_with_name("test_agent", agent_id)
-        .await;
-
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    (executor, registry)
+    builder
 }
 
 // ===== ExecutionState and ExecutionControl tests =====
@@ -131,8 +117,7 @@ fn test_execution_control_debug() {
 
 #[test]
 fn test_executor_new() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
+    let executor = DefaultWorkflowExecutor::new();
 
     assert!(executor.monitor.is_none());
     assert!(executor.execution_states.read().is_empty());
@@ -140,58 +125,24 @@ fn test_executor_new() {
 
 // ===== execute_action tests =====
 
-#[actix_rt::test]
-async fn test_execute_action_agent_not_found() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+#[test]
+fn test_execute_action_agent_not_found() {
+    let result = DefaultWorkflowExecutor::new().execute_action("nonexistent_agent");
 
-    let result = executor
-        .execute_action(
-            "nonexistent_agent",
-            "operation",
-            &serde_json::json!({}),
-            &context,
-        )
-        .await;
-
-    assert!(result.is_err());
     match result {
         Err(WorkflowError::AgentError(msg)) => {
-            assert!(msg.contains("Agent not found"));
+            assert!(msg.contains("Agent not found: nonexistent_agent"), "{msg}");
         }
-        _ => panic!("Expected AgentError"),
+        other => panic!("Expected AgentError, got {other:?}"),
     }
-}
-
-#[actix_rt::test]
-async fn test_execute_action_with_registered_agent() {
-    let (executor, registry) = setup_executor_with_agent().await;
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
-
-    let result = executor
-        .execute_action(
-            "test_agent",
-            "test_operation",
-            &serde_json::json!({"key": "value"}),
-            &context,
-        )
-        .await;
-
-    assert!(result.is_ok());
-    let output = result.unwrap();
-    assert_eq!(output["agent_name"], "test_agent");
-    assert_eq!(output["operation"], "test_operation");
-    assert_eq!(output["status"], "agent_execution_pending");
 }
 
 // ===== execute_parallel tests =====
 
 #[actix_rt::test]
 async fn test_execute_parallel_empty_steps() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
     let result = executor.execute_parallel(&[], &context).await;
 
@@ -202,11 +153,11 @@ async fn test_execute_parallel_empty_steps() {
 
 #[actix_rt::test]
 async fn test_execute_parallel_with_non_running_state() {
-    let (executor, registry) = setup_executor_with_agent().await;
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
     context.set_state(WorkflowState::Paused); // Not Running state
 
-    let steps = vec![StepBuilder::action("step1", "Step 1", "test_agent", "op").build()];
+    let steps = vec![echo_step("step1", "Step 1", "op").build()];
 
     let result = executor.execute_parallel(&steps, &context).await;
     // When state is not Running, errors are collected but don't fail
@@ -217,9 +168,8 @@ async fn test_execute_parallel_with_non_running_state() {
 
 #[actix_rt::test]
 async fn test_execute_sequence_empty_steps() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
     let result = executor.execute_sequence(&[], &context).await;
 
@@ -230,12 +180,12 @@ async fn test_execute_sequence_empty_steps() {
 
 #[actix_rt::test]
 async fn test_execute_sequence_with_registered_agent() {
-    let (executor, registry) = setup_executor_with_agent().await;
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
     let steps = vec![
-        StepBuilder::action("step1", "Step 1", "test_agent", "op1").build(),
-        StepBuilder::action("step2", "Step 2", "test_agent", "op2").build(),
+        echo_step("step1", "Step 1", "op1").build(),
+        echo_step("step2", "Step 2", "op2").build(),
     ];
 
     let result = executor.execute_sequence(&steps, &context).await;
@@ -248,9 +198,8 @@ async fn test_execute_sequence_with_registered_agent() {
 
 #[actix_rt::test]
 async fn test_execute_sequence_stops_on_error() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
     let steps = vec![
         StepBuilder::action("step1", "Step 1", "nonexistent", "op1").build(),
@@ -267,13 +216,13 @@ async fn test_execute_sequence_stops_on_error() {
 
 #[actix_rt::test]
 async fn test_execute_conditional_true_branch() {
-    let (executor, registry) = setup_executor_with_agent().await;
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
     context.set_variable("value".to_string(), serde_json::json!(10));
 
-    let if_true = StepBuilder::action("true_step", "True Step", "test_agent", "true_op").build();
+    let if_true = echo_step("true_step", "True Step", "true_op").build();
     let if_false = Some(Box::new(
-        StepBuilder::action("false_step", "False Step", "test_agent", "false_op").build(),
+        echo_step("false_step", "False Step", "false_op").build(),
     ));
 
     // This condition should evaluate to true (default)
@@ -286,12 +235,12 @@ async fn test_execute_conditional_true_branch() {
 
 #[actix_rt::test]
 async fn test_execute_conditional_no_else_branch() {
-    let (executor, registry) = setup_executor_with_agent().await;
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
     context.set_variable("x".to_string(), serde_json::json!(5));
     context.set_variable("y".to_string(), serde_json::json!(10));
 
-    let if_true = StepBuilder::action("true_step", "True Step", "test_agent", "op").build();
+    let if_true = echo_step("true_step", "True Step", "op").build();
 
     // x > y should be false, and there's no else branch
     let result = executor
@@ -307,10 +256,10 @@ async fn test_execute_conditional_no_else_branch() {
 
 #[actix_rt::test]
 async fn test_execute_loop_max_iterations() {
-    let (executor, registry) = setup_executor_with_agent().await;
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
-    let step = StepBuilder::action("loop_step", "Loop Step", "test_agent", "op").build();
+    let step = echo_step("loop_step", "Loop Step", "op").build();
 
     // Condition will always be true (default), but max_iterations limits it
     let result = executor
@@ -325,12 +274,12 @@ async fn test_execute_loop_max_iterations() {
 
 #[actix_rt::test]
 async fn test_execute_loop_false_condition() {
-    let (executor, registry) = setup_executor_with_agent().await;
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
     context.set_variable("x".to_string(), serde_json::json!(1));
     context.set_variable("y".to_string(), serde_json::json!(10));
 
-    let step = StepBuilder::action("loop_step", "Loop Step", "test_agent", "op").build();
+    let step = echo_step("loop_step", "Loop Step", "op").build();
 
     // x > y is false, so loop should not execute
     let result = executor.execute_loop("x > y", &step, None, &context).await;
@@ -344,10 +293,10 @@ async fn test_execute_loop_false_condition() {
 
 #[actix_rt::test]
 async fn test_execute_with_retry_success_first_attempt() {
-    let (executor, registry) = setup_executor_with_agent().await;
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
-    let step = StepBuilder::action("retry_step", "Retry Step", "test_agent", "op").build();
+    let step = echo_step("retry_step", "Retry Step", "op").build();
     let retry = RetryPolicy {
         max_attempts: 3,
         backoff: BackoffStrategy::Fixed {
@@ -363,9 +312,8 @@ async fn test_execute_with_retry_success_first_attempt() {
 
 #[actix_rt::test]
 async fn test_execute_with_retry_exhausts_attempts() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
     let step = StepBuilder::action("retry_step", "Retry Step", "nonexistent", "op").build();
     let retry = RetryPolicy {
@@ -385,12 +333,12 @@ async fn test_execute_with_retry_exhausts_attempts() {
 
 #[actix_rt::test]
 async fn test_execute_step_internal_with_skip_condition() {
-    let (executor, registry) = setup_executor_with_agent().await;
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
     context.set_variable("x".to_string(), serde_json::json!(1));
     context.set_variable("y".to_string(), serde_json::json!(10));
 
-    let step = StepBuilder::action("cond_step", "Conditional Step", "test_agent", "op")
+    let step = echo_step("cond_step", "Conditional Step", "op")
         .condition("x > y", true) // skip_on_false = true
         .build();
 
@@ -403,12 +351,12 @@ async fn test_execute_step_internal_with_skip_condition() {
 
 #[actix_rt::test]
 async fn test_execute_step_internal_with_fail_condition() {
-    let (executor, registry) = setup_executor_with_agent().await;
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
     context.set_variable("x".to_string(), serde_json::json!(1));
     context.set_variable("y".to_string(), serde_json::json!(10));
 
-    let step = StepBuilder::action("cond_step", "Conditional Step", "test_agent", "op")
+    let step = echo_step("cond_step", "Conditional Step", "op")
         .condition("x > y", false) // skip_on_false = false, should fail
         .build();
 
@@ -425,9 +373,8 @@ async fn test_execute_step_internal_with_fail_condition() {
 
 #[actix_rt::test]
 async fn test_execute_step_internal_wait_step() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
     let step = WorkflowStep {
         id: "wait_step".to_string(),
@@ -452,9 +399,8 @@ async fn test_execute_step_internal_wait_step() {
 
 #[actix_rt::test]
 async fn test_execute_step_internal_subworkflow() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
     let params = serde_json::json!({"param1": "value1"});
     let step = WorkflowStep {
@@ -479,9 +425,8 @@ async fn test_execute_step_internal_subworkflow() {
 
 #[actix_rt::test]
 async fn test_execute_step_internal_with_error_handler_skip() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
     let step = StepBuilder::action("error_step", "Error Step", "nonexistent", "op")
         .on_error(ErrorHandler::Skip)
@@ -496,9 +441,8 @@ async fn test_execute_step_internal_with_error_handler_skip() {
 
 #[actix_rt::test]
 async fn test_execute_step_internal_with_error_handler_fail() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
     let step = StepBuilder::action("error_step", "Error Step", "nonexistent", "op")
         .on_error(ErrorHandler::Fail)
@@ -511,9 +455,8 @@ async fn test_execute_step_internal_with_error_handler_fail() {
 
 #[actix_rt::test]
 async fn test_execute_step_internal_with_error_handler_goto() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
     let step = StepBuilder::action("error_step", "Error Step", "nonexistent", "op")
         .on_error(ErrorHandler::Goto {
@@ -530,9 +473,8 @@ async fn test_execute_step_internal_with_error_handler_goto() {
 
 #[actix_rt::test]
 async fn test_execute_step_internal_with_error_handler_compensate() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
     let step = StepBuilder::action("error_step", "Error Step", "nonexistent", "op")
         .on_error(ErrorHandler::Compensate {
@@ -549,11 +491,10 @@ async fn test_execute_step_internal_with_error_handler_compensate() {
 
 #[actix_rt::test]
 async fn test_execute_step_internal_with_error_handler_execute() {
-    let (executor, registry) = setup_executor_with_agent().await;
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
-    let fallback_step =
-        Box::new(StepBuilder::action("fallback", "Fallback", "test_agent", "fallback_op").build());
+    let fallback_step = Box::new(echo_step("fallback", "Fallback", "fallback_op").build());
 
     let step = StepBuilder::action("error_step", "Error Step", "nonexistent", "op")
         .on_error(ErrorHandler::Execute {
@@ -572,8 +513,7 @@ async fn test_execute_step_internal_with_error_handler_execute() {
 
 #[test]
 fn test_calculate_backoff_fixed() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry);
+    let executor = DefaultWorkflowExecutor::new();
 
     let strategy = BackoffStrategy::Fixed {
         delay: Duration::from_secs(5),
@@ -595,8 +535,7 @@ fn test_calculate_backoff_fixed() {
 
 #[test]
 fn test_calculate_backoff_exponential() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry);
+    let executor = DefaultWorkflowExecutor::new();
 
     let strategy = BackoffStrategy::Exponential {
         initial: Duration::from_secs(1),
@@ -633,8 +572,7 @@ fn test_calculate_backoff_exponential() {
 
 #[test]
 fn test_calculate_backoff_linear() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry);
+    let executor = DefaultWorkflowExecutor::new();
 
     let strategy = BackoffStrategy::Linear {
         initial: Duration::from_secs(1),
@@ -663,9 +601,8 @@ fn test_calculate_backoff_linear() {
 
 #[actix_rt::test]
 async fn test_evaluate_condition_greater_than_true() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
     context.set_variable("x".to_string(), serde_json::json!(10));
     context.set_variable("y".to_string(), serde_json::json!(5));
 
@@ -677,9 +614,8 @@ async fn test_evaluate_condition_greater_than_true() {
 
 #[actix_rt::test]
 async fn test_evaluate_condition_greater_than_false() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
     context.set_variable("x".to_string(), serde_json::json!(3));
     context.set_variable("y".to_string(), serde_json::json!(10));
 
@@ -691,9 +627,8 @@ async fn test_evaluate_condition_greater_than_false() {
 
 #[actix_rt::test]
 async fn test_evaluate_condition_equals_true() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
     context.set_variable("status".to_string(), serde_json::json!("success"));
     context.set_variable("expected".to_string(), serde_json::json!("success"));
 
@@ -707,9 +642,8 @@ async fn test_evaluate_condition_equals_true() {
 
 #[actix_rt::test]
 async fn test_evaluate_condition_equals_false() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
     context.set_variable("status".to_string(), serde_json::json!("error"));
     context.set_variable("expected".to_string(), serde_json::json!("success"));
 
@@ -723,9 +657,8 @@ async fn test_evaluate_condition_equals_false() {
 
 #[actix_rt::test]
 async fn test_evaluate_condition_default_true() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
     // Unknown expression defaults to true
     let result = executor
@@ -740,9 +673,8 @@ async fn test_evaluate_condition_default_true() {
 
 #[test]
 fn test_resolve_variable_simple() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
     context.set_variable("my_var".to_string(), serde_json::json!(42));
 
     let result = executor.resolve_variable("my_var", &context);
@@ -753,9 +685,8 @@ fn test_resolve_variable_simple() {
 
 #[test]
 fn test_resolve_variable_not_found() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
     let result = executor.resolve_variable("nonexistent", &context);
 
@@ -770,9 +701,8 @@ fn test_resolve_variable_not_found() {
 
 #[test]
 fn test_resolve_variable_step_result_status() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
     // Add a step result
     context.set_step_result(
@@ -782,7 +712,6 @@ fn test_resolve_variable_step_result_status() {
             status: StepStatus::Completed,
             output: Some(serde_json::json!({"result": "ok"})),
             error: None,
-            started_at: Instant::now(),
             completed_at: Some(Instant::now()),
             attempts: 1,
         },
@@ -797,9 +726,8 @@ fn test_resolve_variable_step_result_status() {
 
 #[test]
 fn test_resolve_variable_step_result_output() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
     // Add a step result
     context.set_step_result(
@@ -809,7 +737,6 @@ fn test_resolve_variable_step_result_output() {
             status: StepStatus::Completed,
             output: Some(serde_json::json!({"result": "ok", "count": 5})),
             error: None,
-            started_at: Instant::now(),
             completed_at: Some(Instant::now()),
             attempts: 1,
         },
@@ -821,17 +748,14 @@ fn test_resolve_variable_step_result_output() {
     assert_eq!(result.unwrap(), serde_json::json!("ok"));
 }
 
-// ===== WorkflowExecutor trait tests =====
-
 // ===== handle_workflow_error tests =====
 
 #[actix_rt::test]
 async fn test_handle_workflow_error_fail_fast() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
-    let error = WorkflowError::StepFailed("test error".to_string());
+    let error = WorkflowError::AgentError("test error".to_string());
     let result = executor.handle_workflow_error(error, &ErrorStrategy::FailFast, &context);
 
     assert!(result.is_err());
@@ -839,11 +763,10 @@ async fn test_handle_workflow_error_fail_fast() {
 
 #[actix_rt::test]
 async fn test_handle_workflow_error_continue() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
-    let error = WorkflowError::StepFailed("test error".to_string());
+    let error = WorkflowError::AgentError("test error".to_string());
     let result = executor.handle_workflow_error(error, &ErrorStrategy::Continue, &context);
 
     assert!(result.is_ok());
@@ -853,11 +776,10 @@ async fn test_handle_workflow_error_continue() {
 
 #[actix_rt::test]
 async fn test_handle_workflow_error_rollback() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
-    let error = WorkflowError::StepFailed("test error".to_string());
+    let error = WorkflowError::AgentError("test error".to_string());
     let result = executor.handle_workflow_error(error, &ErrorStrategy::Rollback, &context);
 
     // Rollback returns original error
@@ -866,11 +788,10 @@ async fn test_handle_workflow_error_rollback() {
 
 #[actix_rt::test]
 async fn test_handle_workflow_error_compensate() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
-    let error = WorkflowError::StepFailed("test error".to_string());
+    let error = WorkflowError::AgentError("test error".to_string());
     let result = executor.handle_workflow_error(error, &ErrorStrategy::Compensate, &context);
 
     // Compensate returns original error
@@ -881,8 +802,7 @@ async fn test_handle_workflow_error_compensate() {
 
 #[test]
 fn test_check_execution_control_running() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry);
+    let executor = DefaultWorkflowExecutor::new();
 
     let execution_id = Uuid::new_v4();
     executor
@@ -896,8 +816,7 @@ fn test_check_execution_control_running() {
 
 #[test]
 fn test_check_execution_control_not_found_defaults_to_running() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry);
+    let executor = DefaultWorkflowExecutor::new();
 
     let control = executor.check_execution_control(Uuid::new_v4()).unwrap();
     assert_eq!(control, ExecutionControl::Running);
@@ -907,8 +826,7 @@ fn test_check_execution_control_not_found_defaults_to_running() {
 
 #[test]
 fn test_save_checkpoint() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry);
+    let executor = DefaultWorkflowExecutor::new();
 
     let execution_id = Uuid::new_v4();
     executor
@@ -940,8 +858,7 @@ fn test_save_checkpoint() {
 
 #[test]
 fn test_save_checkpoint_no_execution_state() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry);
+    let executor = DefaultWorkflowExecutor::new();
 
     let execution_order = vec![vec!["step1".to_string()]];
 
@@ -955,10 +872,10 @@ fn test_save_checkpoint_no_execution_state() {
 
 #[actix_rt::test]
 async fn test_execute_step_records_result() {
-    let (executor, registry) = setup_executor_with_agent().await;
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
-    let step = StepBuilder::action("tracked_step", "Tracked Step", "test_agent", "op").build();
+    let step = echo_step("tracked_step", "Tracked Step", "op").build();
 
     let result = executor.execute_step(&step, &context).await;
 
@@ -974,9 +891,8 @@ async fn test_execute_step_records_result() {
 
 #[actix_rt::test]
 async fn test_execute_step_records_failure() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
     let step = StepBuilder::action("failing_step", "Failing Step", "nonexistent", "op").build();
 
@@ -995,16 +911,16 @@ async fn test_execute_step_records_failure() {
 
 #[actix_rt::test]
 async fn test_execute_nested_parallel_in_sequence() {
-    let (executor, registry) = setup_executor_with_agent().await;
-    let context = WorkflowContext::new(Uuid::new_v4(), registry);
+    let executor = DefaultWorkflowExecutor::new();
+    let context = WorkflowContext::new();
 
     let parallel_step = WorkflowStep {
         id: "parallel_group".to_string(),
         name: "Parallel Group".to_string(),
         step_type: StepType::Parallel {
             steps: vec![
-                StepBuilder::action("p1", "P1", "test_agent", "op1").build(),
-                StepBuilder::action("p2", "P2", "test_agent", "op2").build(),
+                echo_step("p1", "P1", "op1").build(),
+                echo_step("p2", "P2", "op2").build(),
             ],
         },
         condition: None,
@@ -1015,9 +931,9 @@ async fn test_execute_nested_parallel_in_sequence() {
     };
 
     let sequence_steps = vec![
-        StepBuilder::action("s1", "S1", "test_agent", "op1").build(),
+        echo_step("s1", "S1", "op1").build(),
         parallel_step,
-        StepBuilder::action("s2", "S2", "test_agent", "op2").build(),
+        echo_step("s2", "S2", "op2").build(),
     ];
 
     let result = executor.execute_sequence(&sequence_steps, &context).await;
@@ -1027,8 +943,7 @@ async fn test_execute_nested_parallel_in_sequence() {
 
 #[actix_rt::test]
 async fn test_dag_integration_parallel_execution() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
+    let executor = DefaultWorkflowExecutor::new();
 
     // Create workflow with steps that can run in parallel
     let workflow = WorkflowBuilder::new("parallel_test")
@@ -1037,7 +952,7 @@ async fn test_dag_integration_parallel_execution() {
         .add_step(StepBuilder::action("step3", "Process B", "agent3", "process").build())
         .build();
 
-    let context = WorkflowContext::new(workflow.id, registry);
+    let context = WorkflowContext::new();
 
     // Execute workflow - DAG engine should detect parallel opportunities
     let result = executor.execute(&workflow, &context).await;
@@ -1054,8 +969,7 @@ async fn test_dag_integration_parallel_execution() {
 
 #[actix_rt::test]
 async fn test_workflow_with_retry() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
+    let executor = DefaultWorkflowExecutor::new();
 
     let workflow = WorkflowBuilder::new("retry_test")
         .add_step(
@@ -1072,7 +986,7 @@ async fn test_workflow_with_retry() {
         )
         .build();
 
-    let context = WorkflowContext::new(workflow.id, registry);
+    let context = WorkflowContext::new();
 
     // Execute workflow with retry
     let result = executor.execute(&workflow, &context).await;
@@ -1088,16 +1002,14 @@ async fn test_workflow_with_retry() {
 
 #[actix_rt::test]
 async fn test_workflow_error_strategies() {
-    let registry = Arc::new(AgentRegistry::new());
-
     // Test Continue strategy
-    let executor_continue = DefaultWorkflowExecutor::new(registry.clone());
+    let executor_continue = DefaultWorkflowExecutor::new();
     let workflow_continue = WorkflowBuilder::new("continue_test")
         .error_strategy(ErrorStrategy::Continue)
         .add_step(StepBuilder::action("step1", "Step 1", "nonexistent_agent", "op1").build())
         .build();
 
-    let context_continue = WorkflowContext::new(workflow_continue.id, registry.clone());
+    let context_continue = WorkflowContext::new();
     let result_continue = executor_continue
         .execute(&workflow_continue, &context_continue)
         .await;
@@ -1105,13 +1017,13 @@ async fn test_workflow_error_strategies() {
     assert!(result_continue.is_ok());
 
     // Test FailFast strategy
-    let executor_failfast = DefaultWorkflowExecutor::new(registry.clone());
+    let executor_failfast = DefaultWorkflowExecutor::new();
     let workflow_failfast = WorkflowBuilder::new("failfast_test")
         .error_strategy(ErrorStrategy::FailFast)
         .add_step(StepBuilder::action("step1", "Step 1", "nonexistent_agent", "op1").build())
         .build();
 
-    let context_failfast = WorkflowContext::new(workflow_failfast.id, registry);
+    let context_failfast = WorkflowContext::new();
     let result_failfast = executor_failfast
         .execute(&workflow_failfast, &context_failfast)
         .await;
@@ -1121,15 +1033,9 @@ async fn test_workflow_error_strategies() {
 
 #[actix_rt::test]
 async fn test_checkpoint_creation() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
+    let executor = DefaultWorkflowExecutor::new();
 
-    let workflow = WorkflowBuilder::new("checkpoint_test")
-        .add_step(StepBuilder::action("step1", "Step 1", "agent1", "op1").build())
-        .add_step(StepBuilder::action("step2", "Step 2", "agent2", "op2").build())
-        .build();
-
-    let context = WorkflowContext::new(workflow.id, registry);
+    let context = WorkflowContext::new();
     let execution_id = context.execution_id;
 
     // Create checkpoint manually
@@ -1142,7 +1048,7 @@ async fn test_checkpoint_creation() {
 
 #[actix_rt::test]
 async fn test_execute_workflow_with_timeout() {
-    let (executor, registry) = setup_executor_with_agent().await;
+    let executor = DefaultWorkflowExecutor::new();
 
     let workflow = WorkflowBuilder::new("timeout_test")
         .timeout(Duration::from_millis(5))
@@ -1160,7 +1066,7 @@ async fn test_execute_workflow_with_timeout() {
         })
         .build();
 
-    let context = WorkflowContext::new(workflow.id, registry);
+    let context = WorkflowContext::new();
     let result = executor.execute(&workflow, &context).await;
 
     assert!(result.is_err());
@@ -1172,13 +1078,13 @@ async fn test_execute_workflow_with_timeout() {
 
 #[actix_rt::test]
 async fn test_execute_workflow_state_transitions() {
-    let (executor, registry) = setup_executor_with_agent().await;
+    let executor = DefaultWorkflowExecutor::new();
 
     let workflow = WorkflowBuilder::new("state_test")
-        .add_step(StepBuilder::action("step1", "Step 1", "test_agent", "op").build())
+        .add_step(echo_step("step1", "Step 1", "op").build())
         .build();
 
-    let context = WorkflowContext::new(workflow.id, registry);
+    let context = WorkflowContext::new();
 
     assert_eq!(context.get_state(), WorkflowState::Created);
 
@@ -1190,15 +1096,14 @@ async fn test_execute_workflow_state_transitions() {
 
 #[actix_rt::test]
 async fn test_execute_workflow_failed_state() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
+    let executor = DefaultWorkflowExecutor::new();
 
     let workflow = WorkflowBuilder::new("fail_test")
         .error_strategy(ErrorStrategy::FailFast)
         .add_step(StepBuilder::action("step1", "Step 1", "nonexistent", "op").build())
         .build();
 
-    let context = WorkflowContext::new(workflow.id, registry);
+    let context = WorkflowContext::new();
 
     let _result = executor.execute(&workflow, &context).await;
 
@@ -1208,16 +1113,16 @@ async fn test_execute_workflow_failed_state() {
 
 #[actix_rt::test]
 async fn test_execute_workflow_with_multiple_parallel_levels() {
-    let (executor, registry) = setup_executor_with_agent().await;
+    let executor = DefaultWorkflowExecutor::new();
 
     // Create workflow with independent steps (can run in parallel)
     let workflow = WorkflowBuilder::new("parallel_levels")
-        .add_step(StepBuilder::action("step1", "Step 1", "test_agent", "op").build())
-        .add_step(StepBuilder::action("step2", "Step 2", "test_agent", "op").build())
-        .add_step(StepBuilder::action("step3", "Step 3", "test_agent", "op").build())
+        .add_step(echo_step("step1", "Step 1", "op").build())
+        .add_step(echo_step("step2", "Step 2", "op").build())
+        .add_step(echo_step("step3", "Step 3", "op").build())
         .build();
 
-    let context = WorkflowContext::new(workflow.id, registry);
+    let context = WorkflowContext::new();
     let result = executor.execute(&workflow, &context).await;
 
     assert!(result.is_ok());

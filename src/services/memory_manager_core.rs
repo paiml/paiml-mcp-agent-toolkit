@@ -15,16 +15,11 @@ impl MemoryManager {
     pub fn with_config(config: MemoryConfig) -> Result<Arc<Self>> {
         let mut pools = FxHashMap::default();
 
-        for (&pool_type, &max_size) in &config.pool_limits {
-            pools.insert(pool_type, MemoryPool::new(max_size));
+        for &pool_type in config.pool_limits.keys() {
+            pools.insert(pool_type, MemoryPool::new());
         }
 
         let string_interner = StringInterner::new(
-            config
-                .pool_limits
-                .get(&PoolType::StringIntern)
-                .copied()
-                .unwrap_or(16 * 1024 * 1024),
         );
 
         Ok(Arc::new(Self {

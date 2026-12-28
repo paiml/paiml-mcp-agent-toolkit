@@ -110,49 +110,18 @@ impl Severity {
             Severity::Critical => Severity::Critical,
         }
     }
-
-    /// Reduce severity by one level
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use pmat::services::satd_detector::Severity;
-    ///
-    /// assert_eq!(Severity::Critical.reduce(), Severity::High);
-    /// assert_eq!(Severity::High.reduce(), Severity::Medium);
-    /// assert_eq!(Severity::Medium.reduce(), Severity::Low);
-    /// assert_eq!(Severity::Low.reduce(), Severity::Low); // Already at min
-    /// ```
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn reduce(self) -> Self {
-        match self {
-            Severity::Critical => Severity::High,
-            Severity::High => Severity::Medium,
-            Severity::Medium => Severity::Low,
-            Severity::Low => Severity::Low,
-        }
-    }
 }
 
 /// Context information for debt classification
 #[derive(Debug, Clone)]
 pub struct AstContext {
     pub node_type: AstNodeType,
-    pub parent_function: String,
     pub complexity: u32,
-    pub siblings_count: usize,
-    pub nesting_depth: usize,
-    pub surrounding_statements: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 /// Type classification for ast node.
 pub enum AstNodeType {
-    SecurityFunction,
-    DataValidation,
-    TestFunction,
-    MockImplementation,
     Regular,
 }
 
@@ -172,8 +141,6 @@ pub(crate) struct DebtPattern {
     pub(crate) regex: String,
     pub(crate) category: DebtCategory,
     pub(crate) severity: Severity,
-
-    pub(crate) description: String,
 }
 
 /// Tracks test block boundaries in Rust files to exclude test-only technical debt
@@ -584,15 +551,6 @@ mod types_tests {
         assert_eq!(Severity::High.escalate(), Severity::Critical);
         // Critical → Critical (saturate at max).
         assert_eq!(Severity::Critical.escalate(), Severity::Critical);
-    }
-
-    #[test]
-    fn test_severity_reduce_chain() {
-        assert_eq!(Severity::Critical.reduce(), Severity::High);
-        assert_eq!(Severity::High.reduce(), Severity::Medium);
-        assert_eq!(Severity::Medium.reduce(), Severity::Low);
-        // Low → Low (saturate at min).
-        assert_eq!(Severity::Low.reduce(), Severity::Low);
     }
 
     #[test]

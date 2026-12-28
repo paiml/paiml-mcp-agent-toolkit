@@ -56,7 +56,6 @@ mod comprehensive_coverage_tests {
         assert_eq!(bar.width, 20);
         assert_eq!(bar.fill_char, '█');
         assert_eq!(bar.empty_char, '░');
-        assert!(!bar.use_color);
     }
 
     #[test]

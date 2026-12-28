@@ -9,7 +9,6 @@ use std::collections::HashMap;
 #[derive(Debug, Clone)]
 pub struct Template {
     content: String,
-    name: String,
 }
 
 impl Template {
@@ -19,10 +18,9 @@ impl Template {
     /// - Time: O(1)
     /// - Cyclomatic: 1
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn new(name: impl Into<String>, content: impl Into<String>) -> Result<Self> {
+    pub fn new(content: impl Into<String>) -> Result<Self> {
         Ok(Self {
             content: content.into(),
-            name: name.into(),
         })
     }
 
@@ -62,28 +60,28 @@ impl Template {
     /// pforge.yaml template
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn pforge_yaml() -> Self {
-        Self::new("pforge.yaml", include_str!("templates/pforge.yaml.tmpl"))
+        Self::new(include_str!("templates/pforge.yaml.tmpl"))
             .expect("pforge.yaml template should be valid")
     }
 
     /// Cargo.toml template
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn cargo_toml() -> Self {
-        Self::new("Cargo.toml", include_str!("templates/Cargo.toml.tmpl"))
+        Self::new(include_str!("templates/Cargo.toml.tmpl"))
             .expect("Cargo.toml template should be valid")
     }
 
     /// Handler template
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn handler_rs() -> Self {
-        Self::new("handler.rs", include_str!("templates/handler.rs.tmpl"))
+        Self::new(include_str!("templates/handler.rs.tmpl"))
             .expect("handler.rs template should be valid")
     }
 
     /// README template
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn readme_md() -> Self {
-        Self::new("README.md", include_str!("templates/README.md.tmpl"))
+        Self::new(include_str!("templates/README.md.tmpl"))
             .expect("README.md template should be valid")
     }
 
@@ -92,28 +90,28 @@ impl Template {
     /// WASM Cargo.toml template
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn wasm_cargo_toml() -> Self {
-        Self::new("Cargo.toml", include_str!("templates/wasm_Cargo.toml.tmpl"))
+        Self::new(include_str!("templates/wasm_Cargo.toml.tmpl"))
             .expect("wasm Cargo.toml template should be valid")
     }
 
     /// WASM Makefile template
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn wasm_makefile() -> Self {
-        Self::new("Makefile", include_str!("templates/wasm_Makefile.tmpl"))
+        Self::new(include_str!("templates/wasm_Makefile.tmpl"))
             .expect("wasm Makefile template should be valid")
     }
 
     /// WASM lib.rs template
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn wasm_lib_rs() -> Self {
-        Self::new("lib.rs", include_str!("templates/wasm_lib.rs.tmpl"))
+        Self::new(include_str!("templates/wasm_lib.rs.tmpl"))
             .expect("wasm lib.rs template should be valid")
     }
 
     /// WASM VFS template
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn wasm_vfs_rs() -> Self {
-        Self::new("vfs.rs", include_str!("templates/wasm_vfs.rs.tmpl"))
+        Self::new(include_str!("templates/wasm_vfs.rs.tmpl"))
             .expect("wasm vfs.rs template should be valid")
     }
 }

@@ -34,8 +34,6 @@ use crate::cli::registry::{
 /// Generates formatted help text from CommandRegistry.
 pub struct HelpGenerator {
     registry: CommandRegistry,
-    color: bool,
-    width: usize,
 }
 
 // --- Include files ---

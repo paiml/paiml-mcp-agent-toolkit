@@ -59,7 +59,7 @@ impl TieredStore {
         let hash = record.identity.content_hash;
 
         // Hot cache entry (immediate access)
-        let hot_entry = HotCacheEntry::from_record(&record);
+        let hot_entry = HotCacheEntry::now();
         self.hot.insert(hash, hot_entry);
 
         // Warm storage - compress with LZ4 for space efficiency

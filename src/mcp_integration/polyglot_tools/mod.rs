@@ -14,31 +14,12 @@ use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 /// Analyzes cross-language relationships in a project
-pub struct PolyglotAnalysisTool {
-    agent_registry: Arc<crate::agents::registry::AgentRegistry>,
-}
-
-impl PolyglotAnalysisTool {
-    /// Create a new polyglot analysis tool
-    pub fn new(agent_registry: Arc<crate::agents::registry::AgentRegistry>) -> Self {
-        Self { agent_registry }
-    }
-}
+pub struct PolyglotAnalysisTool;
 
 /// Detects language boundaries in a project
-pub struct LanguageBoundaryTool {
-    agent_registry: Arc<crate::agents::registry::AgentRegistry>,
-}
-
-impl LanguageBoundaryTool {
-    /// Create a new language boundary tool
-    pub fn new(agent_registry: Arc<crate::agents::registry::AgentRegistry>) -> Self {
-        Self { agent_registry }
-    }
-}
+pub struct LanguageBoundaryTool;
 
 /// Get counts of node types by language
 fn get_node_type_counts(nodes: &[UnifiedNode]) -> HashMap<String, HashMap<String, usize>> {

@@ -4,27 +4,14 @@
 //! Provides a simplified interface for complexity analysis operations.
 
 use crate::services::complexity::FileComplexityMetrics;
-use crate::services::service_registry::ServiceRegistry;
 use anyhow::Result;
 use serde::Serialize;
-use std::sync::Arc;
 
 /// Request for complexity analysis
 #[derive(Debug, Clone)]
 pub struct ComplexityAnalysisRequest {
     pub path: std::path::PathBuf,
     pub language: Option<String>,
-    pub include_tests: bool,
-    pub max_complexity_threshold: Option<u32>,
-    pub output_format: ComplexityOutputFormat,
-}
-
-/// Output format options for complexity analysis
-#[derive(Debug, Clone)]
-pub enum ComplexityOutputFormat {
-    Json,
-    Summary,
-    Detailed,
 }
 
 /// Result of complexity analysis
@@ -49,16 +36,14 @@ pub struct ComplexityViolation {
 
 /// Facade for complexity analysis operations
 #[derive(Clone)]
-pub struct ComplexityFacade {
-    registry: Arc<ServiceRegistry>,
-}
+pub struct ComplexityFacade {}
 
 impl ComplexityFacade {
     /// Create a new complexity facade
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn new(registry: Arc<ServiceRegistry>) -> Self {
-        Self { registry }
+    pub fn new() -> Self {
+        Self {}
     }
 
     /// Perform complexity analysis on a project

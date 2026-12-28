@@ -12,7 +12,7 @@ Legs consulted (1):
 
 - `feature-matrix.yml:feature-tests`
 
-307 lib tests are compiled by no leg.
+267 lib tests are compiled by no leg.
 
 ## `<unsatisfiable>` — 4 test(s)
 
@@ -23,7 +23,7 @@ crate::ast::languages::lua::coverage_tests::non_lua_ast_tests::test_parse_with_t
 crate::services::deep_wasm::dwarf_parser::tests::test_feature_disabled_line_program_error
 crate::services::deep_wasm::dwarf_parser::tests::test_feature_disabled_returns_error
 
-## `agent-daemon` — 203 test(s)
+## `agent-daemon` — 163 test(s)
 
 reachable from neither `default` nor `full`; orphan-ledger excludes it as 'clippy state unremeasured since the mcp-integration fix'.
 
@@ -42,7 +42,6 @@ crate::agent::daemon::tests::tests::test_daemon_manager_run_quality_gate
 crate::agent::daemon::tests::tests::test_daemon_manager_shutdown
 crate::agent::daemon::tests::tests::test_daemon_manager_start_monitoring
 crate::agent::daemon::tests::tests::test_daemon_manager_stop_monitoring
-crate::agent::daemon::tests::tests::test_daemon_multiple_events_processed
 crate::agent::daemon::tests::tests::test_daemon_perform_health_check
 crate::agent::daemon::tests::tests::test_daemon_settings_clone
 crate::agent::daemon::tests::tests::test_daemon_settings_debug
@@ -58,11 +57,6 @@ crate::agent::daemon::tests::tests::test_daemon_state_with_error
 crate::agent::daemon::tests::tests::test_daemon_status_all_variants_serialization
 crate::agent::daemon::tests::tests::test_daemon_status_equality
 crate::agent::daemon::tests::tests::test_daemon_status_serialization
-crate::agent::daemon::tests::tests::test_process_quality_event_error
-crate::agent::daemon::tests::tests::test_process_quality_event_file_analyzed
-crate::agent::daemon::tests::tests::test_process_quality_event_metrics_updated
-crate::agent::daemon::tests::tests::test_process_quality_event_threshold_violated
-crate::agent::daemon::tests::tests::test_process_quality_event_trend_detected
 crate::agent::daemon::tests::tests::test_quality_gate_result_clone
 crate::agent::daemon::tests::tests::test_quality_gate_result_debug
 crate::agent::daemon::tests::tests::test_quality_gate_result_failed
@@ -134,16 +128,13 @@ crate::agent::mcp_server::tests::coverage_tests::test_mcp_server_start_and_stop_
 crate::agent::mcp_server::tests::coverage_tests::test_monitored_project_clone
 crate::agent::mcp_server::tests::coverage_tests::test_monitored_project_debug
 crate::agent::mcp_server::tests::coverage_tests::test_monitored_project_with_analysis
-crate::agent::mcp_server::tests::coverage_tests::test_monitored_project_with_multiple_watch_patterns
 crate::agent::mcp_server::tests::coverage_tests::test_project_analysis_result_all_fields
 crate::agent::mcp_server::tests::coverage_tests::test_project_analysis_result_clone
 crate::agent::mcp_server::tests::coverage_tests::test_project_analysis_result_creation
 crate::agent::mcp_server::tests::coverage_tests::test_project_analysis_result_debug
 crate::agent::mcp_server::tests::coverage_tests::test_project_analysis_result_serialization
 crate::agent::mcp_server::tests::coverage_tests::test_prompt_capabilities_arguments
-crate::agent::mcp_server::tests::coverage_tests::test_quality_monitor_command_debug
 crate::agent::mcp_server::tests::coverage_tests::test_quality_monitor_command_get_status
-crate::agent::mcp_server::tests::coverage_tests::test_quality_monitor_command_shutdown
 crate::agent::mcp_server::tests::coverage_tests::test_quality_monitor_command_start_monitoring
 crate::agent::mcp_server::tests::coverage_tests::test_quality_monitor_command_stop_monitoring
 crate::agent::mcp_server::tests::coverage_tests::test_resource_capabilities_mime_types
@@ -151,41 +142,10 @@ crate::agent::mcp_server::tests::coverage_tests::test_tool_capabilities_input_sc
 crate::agent::mcp_server::tests::tests::test_agent_config_default
 crate::agent::mcp_server::tests::tests::test_mcp_server_creation
 crate::agent::mcp_server::tests::tests::test_monitored_project_creation
-crate::agent::quality_monitor::tests::coverage_tests::test_complexity_distribution_creation
-crate::agent::quality_monitor::tests::coverage_tests::test_complexity_distribution_default
-crate::agent::quality_monitor::tests::coverage_tests::test_file_quality_metrics_creation
-crate::agent::quality_monitor::tests::coverage_tests::test_file_quality_metrics_needs_attention
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_change_complexity_decrease
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_change_complexity_increase
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_change_file_added
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_change_file_removed
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_change_quality_degraded
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_change_quality_improved
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_change_satd_added
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_change_satd_removed
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_event_error
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_event_file_analyzed
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_event_metrics_updated
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_event_threshold_violated
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_event_trend_detected
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_metrics_creation
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_metrics_serialization
 crate::agent::quality_monitor::tests::coverage_tests::test_quality_monitor_config_custom
 crate::agent::quality_monitor::tests::coverage_tests::test_quality_monitor_config_default_patterns
 crate::agent::quality_monitor::tests::coverage_tests::test_quality_monitor_config_serialization
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_monitor_engine_new
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_monitor_set_event_sender
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_trend_degrading
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_trend_improving
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_trend_stable
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_violation_complexity_threshold
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_violation_score_below
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_violation_too_many_satd
-crate::agent::quality_monitor::tests::coverage_tests::test_quality_violation_trend_negative
-crate::agent::quality_monitor::tests::test_complexity_distribution
-crate::agent::quality_monitor::tests::test_quality_metrics_default
 crate::agent::quality_monitor::tests::test_quality_monitor_config_default
-crate::agent::quality_monitor::tests::test_quality_monitor_creation
 crate::agent::state_persistence::tests::test_agent_state_debug
 crate::agent::state_persistence::tests::test_agent_state_default
 crate::agent::state_persistence::tests::test_agent_state_roundtrip_serialization

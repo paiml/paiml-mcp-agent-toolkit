@@ -7,8 +7,6 @@ use super::types::NodeKey;
 /// Column-oriented storage for SIMD operations
 pub struct ColumnStore<T> {
     data: Vec<T>,
-
-    capacity: usize,
 }
 
 impl<T: Clone> ColumnStore<T> {
@@ -18,7 +16,6 @@ impl<T: Clone> ColumnStore<T> {
     pub fn new(capacity: usize) -> Self {
         Self {
             data: Vec::with_capacity(capacity),
-            capacity,
         }
     }
 
@@ -50,9 +47,6 @@ pub struct AstDag {
     /// Columnar storage for SIMD operations
     pub nodes: ColumnStore<UnifiedAstNode>,
 
-    /// Language-specific parsers for multi-language support
-    pub parsers: LanguageParsers,
-
     /// Incremental update tracking
     pub dirty_nodes: std::collections::BTreeSet<NodeKey>,
 
@@ -81,38 +75,11 @@ impl AstDag {
     /// - Insertion: O(1) amortized with occasional reallocation
     /// - Lookup: O(1) by node key
     /// - Dirty tracking: O(1) insertion/removal with compressed bitmaps
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::models::unified_ast::{
-    ///     AstDag, UnifiedAstNode, AstKind, FunctionKind, Language
-    /// };
-    ///
-    /// let mut dag = AstDag::new();
-    ///
-    /// // Initially empty
-    /// assert_eq!(dag.nodes.len(), 0);
-    /// assert!(dag.nodes.is_empty());
-    /// assert_eq!(dag.generation(), 0);
-    ///
-    /// // Add a node
-    /// let node = UnifiedAstNode::new(
-    ///     AstKind::Function(FunctionKind::Regular),
-    ///     Language::Rust
-    /// );
-    /// let key = dag.add_node(node);
-    ///
-    /// assert_eq!(dag.nodes.len(), 1);
-    /// assert_eq!(dag.generation(), 1);
-    /// assert!(dag.dirty_nodes().any(|k| k == key));
-    /// ```
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn new() -> Self {
         Self {
             nodes: ColumnStore::new(10000), // Initial capacity
-            parsers: LanguageParsers::default(),
             dirty_nodes: std::collections::BTreeSet::new(),
             generation: std::sync::atomic::AtomicU32::new(0),
         }
@@ -127,47 +94,6 @@ impl AstDag {
     ///
     /// - Time: O(1) amortized, O(n) worst case during reallocation
     /// - Space: Constant overhead per node
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::models::unified_ast::{
-    ///     AstDag, UnifiedAstNode, AstKind, FunctionKind, ClassKind, Language
-    /// };
-    ///
-    /// let mut dag = AstDag::new();
-    /// let initial_gen = dag.generation();
-    ///
-    /// // Add multiple nodes
-    /// let func_node = UnifiedAstNode::new(
-    ///     AstKind::Function(FunctionKind::Regular),
-    ///     Language::Rust
-    /// );
-    /// let class_node = UnifiedAstNode::new(
-    ///     AstKind::Class(ClassKind::Struct),
-    ///     Language::Rust
-    /// );
-    ///
-    /// let func_key = dag.add_node(func_node);
-    /// let class_key = dag.add_node(class_node);
-    ///
-    /// // Keys are unique and sequential
-    /// assert_ne!(func_key, class_key);
-    /// assert_eq!(dag.nodes.len(), 2);
-    ///
-    /// // Generation incremented for each addition
-    /// assert_eq!(dag.generation(), initial_gen + 2);
-    ///
-    /// // Both nodes are dirty
-    /// let dirty: Vec<_> = dag.dirty_nodes().collect();
-    /// assert_eq!(dirty.len(), 2);
-    /// assert!(dirty.contains(&func_key));
-    /// assert!(dirty.contains(&class_key));
-    ///
-    /// // Nodes can be retrieved by key
-    /// assert!(dag.nodes.get(func_key).expect("internal error").is_function());
-    /// assert!(dag.nodes.get(class_key).expect("internal error").is_type_definition());
-    /// ```
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn add_node(&mut self, node: UnifiedAstNode) -> NodeKey {
         let key = self.nodes.push(node);
@@ -176,10 +102,4 @@ impl AstDag {
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         key
     }
-}
-
-/// Placeholder for language-specific parsers
-#[derive(Default)]
-pub struct LanguageParsers {
-    // TRACKED: Add actual parser implementations
 }

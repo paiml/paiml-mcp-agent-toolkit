@@ -179,7 +179,6 @@ mod tests {
         assert_eq!(ChangeType::Added.as_str(), "A");
         assert_eq!(ChangeType::Modified.as_str(), "M");
         assert_eq!(ChangeType::Deleted.as_str(), "D");
-        assert_eq!(ChangeType::Renamed.as_str(), "R");
     }
 
     #[test]

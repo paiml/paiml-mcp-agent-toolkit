@@ -22,6 +22,7 @@ impl TdgAnalyzerAst {
         })
     }
 
+    #[cfg(feature = "typescript-ast-swc")]
     #[allow(clippy::cast_possible_truncation)]
     fn score_consistency_javascript(&self, source: &str, tracker: &mut PenaltyTracker) -> f32 {
         // Check JavaScript/TypeScript style consistency

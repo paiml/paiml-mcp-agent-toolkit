@@ -13,12 +13,9 @@ impl RepositoryContext {
             issue_status: None,
             code_grep_results: None,
             latest_commit_timestamp: None,
-            commit_timestamps: None,
             git_repo: None,
             test_files: vec![],
             coverage_path: None,
-            test_results_path: None,
-            repo_path: PathBuf::from("."),
         }
     }
 
@@ -82,12 +79,9 @@ impl RepositoryContext {
             issue_status: None,
             code_grep_results: None,
             latest_commit_timestamp: None,
-            commit_timestamps: None,
             git_repo,
             test_files,
             coverage_path,
-            test_results_path,
-            repo_path,
         })
     }
 
@@ -317,17 +311,12 @@ impl RepositoryContext {
         self
     }
 
-
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// With test results.
     pub fn with_test_results(mut self, passing: bool, ignored: usize) -> Self {
         self.test_results = Some((passing, ignored));
         self
     }
-
-
-
-
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// With code grep results.
@@ -336,9 +325,7 @@ impl RepositoryContext {
         self
     }
 
-
 }
-
 
 #[cfg(test)]
 impl RepositoryContext {
@@ -380,7 +367,6 @@ impl RepositoryContext {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// With commit timestamps.
     pub fn with_commit_timestamps(mut self, timestamps: Vec<i64>) -> Self {
-        self.commit_timestamps = Some(timestamps.clone());
         self.latest_commit_timestamp = timestamps.last().copied();
         self
     }

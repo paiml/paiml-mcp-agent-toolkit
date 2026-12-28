@@ -61,7 +61,6 @@ static ALSO_NOT: &str = "fn pseudo_function";
             include_patterns: vec!["*.rs".to_string()],
             exclude_patterns: vec![],
             confidence_threshold: 0, // Accept all confidence levels for this test
-            analyze_space_complexity: false,
         };
 
         let report = analyzer.analyze(config).await.unwrap();
@@ -137,7 +136,6 @@ let alsoNot = "def fake_python_function";
             include_patterns: vec!["*.py".to_string(), "*.js".to_string()],
             exclude_patterns: vec![],
             confidence_threshold: 0,
-            analyze_space_complexity: false,
         };
 
         let report = analyzer.analyze(config).await.unwrap();
@@ -199,7 +197,6 @@ const STRINGS_WITH_KEYWORDS: &[&str] = &[
             include_patterns: vec!["*.rs".to_string()],
             exclude_patterns: vec![],
             confidence_threshold: 0,
-            analyze_space_complexity: false,
         };
 
         let report = analyzer.analyze(config).await.unwrap();
@@ -276,7 +273,6 @@ fn internal_helper() {
             include_patterns: vec!["*.rs".to_string()],
             exclude_patterns: vec![],
             confidence_threshold: 0,
-            analyze_space_complexity: false,
         };
 
         let report = analyzer.analyze(config).await.unwrap();
@@ -349,7 +345,6 @@ impl TestTrait for TestStruct {
             include_patterns: vec!["*.rs".to_string()],
             exclude_patterns: vec![],
             confidence_threshold: 0,
-            analyze_space_complexity: false,
         };
 
         let report = analyzer.analyze(config).await.unwrap();

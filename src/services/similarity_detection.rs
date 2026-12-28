@@ -9,7 +9,6 @@ impl SimilarityDetector {
     /// Create a new instance.
     pub fn new(config: SimilarityConfig) -> Self {
         Self {
-            winnower: Winnowing::new(config.window_size, config.k_gram_size),
             token_analyzer: TokenAnalyzer::new(),
             entropy_calculator: EntropyCalculator::new(),
             config,

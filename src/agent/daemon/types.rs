@@ -75,17 +75,11 @@ pub struct DaemonState {
     /// Number of active projects being monitored
     pub active_projects: usize,
 
-    /// Total quality events processed
-    pub events_processed: u64,
-
     /// Current memory usage (MB)
     pub memory_usage_mb: u64,
 
     /// Number of restarts
     pub restart_count: u32,
-
-    /// Last error message
-    pub last_error: Option<String>,
 }
 
 /// Daemon status

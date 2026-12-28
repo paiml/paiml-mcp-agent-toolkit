@@ -33,7 +33,7 @@ pub async fn handle_repo_score(
     }
 
     // Create configuration
-    let config = build_scorer_config(verbose, failures_only, deep);
+    let config = build_scorer_config(failures_only, deep);
 
     // Run scoring
     let aggregator = ScoreAggregator::new();
@@ -84,10 +84,8 @@ pub async fn handle_repo_score(
 /// two answers, and the higher one from the run that measured less. A
 /// presentation flag must never reach the measurement; filtering belongs in the
 /// formatters.
-fn build_scorer_config(verbose: bool, _failures_only: bool, deep: bool) -> ScorerConfig {
+fn build_scorer_config(_failures_only: bool, deep: bool) -> ScorerConfig {
     ScorerConfig {
-        verbose,
-        timeout_seconds: 300,
         skip_slow_checks: false,
         deep,
     }
@@ -113,8 +111,8 @@ mod failures_only_is_a_display_filter_tests {
     /// configuration must not vary with a display flag.
     #[test]
     fn scorer_config_does_not_vary_with_failures_only() {
-        let plain = build_scorer_config(false, false, false);
-        let filtered = build_scorer_config(false, true, false);
+        let plain = build_scorer_config(false, false);
+        let filtered = build_scorer_config(true, false);
 
         assert!(
             !filtered.skip_slow_checks,

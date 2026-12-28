@@ -50,7 +50,6 @@ impl Default for RenderConfig {
             iterations: 100,
             critical_threshold: 0.1,
             max_nodes: 50, // Semantic zooming: limit for readability
-            show_labels: true,
         }
     }
 }

@@ -89,16 +89,6 @@ mod coverage_tests_violations {
     }
 
     #[test]
-    fn test_violation_severity_quality_erosion() {
-        let violation = Violation::QualityErosion {
-            slope: 0.15,
-            severity: Severity::Warning,
-        };
-
-        assert_eq!(violation.severity(), &Severity::Warning);
-    }
-
-    #[test]
     fn test_violation_severity_binary_size() {
         let violation = Violation::BinarySizeIncrease {
             current: 1_500_000,

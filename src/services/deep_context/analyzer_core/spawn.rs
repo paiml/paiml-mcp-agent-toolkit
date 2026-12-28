@@ -57,7 +57,6 @@ fn project_context_from_ast(
         project_type: "rust".to_string(),
         files,
         summary,
-        graph: None,
     }
 }
 

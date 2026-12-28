@@ -292,8 +292,6 @@ impl PerfectionScoreCalculator {
         // Repo Score: 0-100 scale
         let aggregator = ScoreAggregator::new();
         let config = ScorerConfig {
-            verbose: false,
-            timeout_seconds: 60,
             skip_slow_checks: self.fast_mode,
             deep: !self.fast_mode,
         };

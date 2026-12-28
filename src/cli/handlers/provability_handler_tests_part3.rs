@@ -10,7 +10,6 @@ fn test_format_summary_with_multiple_files() {
     let config = ProvabilityConfig {
         project_path: PathBuf::from("/test"),
         functions: vec![],
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Summary,
         high_confidence_only: false,
         include_evidence: false,
@@ -48,7 +47,6 @@ fn test_format_detailed_with_evidence() {
     let config = ProvabilityConfig {
         project_path: PathBuf::from("/test"),
         functions: vec![],
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Full,
         high_confidence_only: false,
         include_evidence: true,
@@ -88,7 +86,6 @@ fn test_format_detailed_without_evidence() {
     let config = ProvabilityConfig {
         project_path: PathBuf::from("/test"),
         functions: vec![],
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Full,
         high_confidence_only: false,
         include_evidence: false, // No evidence shown
@@ -123,7 +120,6 @@ fn test_score_distribution_all_high() {
     let config = ProvabilityConfig {
         project_path: PathBuf::from("/test"),
         functions: vec![],
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Summary,
         high_confidence_only: false,
         include_evidence: false,
@@ -151,7 +147,6 @@ fn test_score_distribution_all_low() {
     let config = ProvabilityConfig {
         project_path: PathBuf::from("/test"),
         functions: vec![],
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Summary,
         high_confidence_only: false,
         include_evidence: false,
@@ -178,7 +173,6 @@ fn test_average_score_calculation() {
     let config = ProvabilityConfig {
         project_path: PathBuf::from("/test"),
         functions: vec![],
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Summary,
         high_confidence_only: false,
         include_evidence: false,

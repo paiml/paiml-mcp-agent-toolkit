@@ -119,8 +119,8 @@ impl CommandDispatcher {
                 format,
                 min_score,
                 fail_on_p0,
-                simd,
-                wgpu,
+                simd: _,
+                wgpu: _,
                 output,
                 quiet,
             } => {
@@ -130,8 +130,6 @@ impl CommandDispatcher {
                     format,
                     min_score,
                     fail_on_p0,
-                    simd,
-                    wgpu,
                     output,
                     quiet,
                 };

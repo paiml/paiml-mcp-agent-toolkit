@@ -7,9 +7,7 @@
 //!
 //! Strategy: Test server lifecycle, configuration, registration, error paths
 
-use pmat::agents::registry::AgentRegistry;
 use pmat::mcp_integration::server::{McpServer, ServerConfig};
-use std::sync::Arc;
 use std::time::Duration;
 
 // ============================================================================
@@ -103,10 +101,9 @@ fn test_server_config_clone() {
 #[test]
 fn test_mcp_server_creation() {
     // RED: Should create McpServer with default config
-    let registry = Arc::new(AgentRegistry::new());
     let config = ServerConfig::default();
 
-    let result = McpServer::new(registry, config);
+    let result = McpServer::new(config);
 
     assert!(result.is_ok());
 }
@@ -114,7 +111,6 @@ fn test_mcp_server_creation() {
 #[test]
 fn test_mcp_server_creation_custom_config() {
     // RED: Should create McpServer with custom config
-    let registry = Arc::new(AgentRegistry::new());
     let config = ServerConfig {
         name: "Test Server".to_string(),
         version: "0.1.0".to_string(),
@@ -128,7 +124,7 @@ fn test_mcp_server_creation_custom_config() {
         semantic_workspace: None,
     };
 
-    let result = McpServer::new(registry, config);
+    let result = McpServer::new(config);
 
     assert!(result.is_ok());
 }
@@ -136,13 +132,12 @@ fn test_mcp_server_creation_custom_config() {
 #[test]
 fn test_mcp_server_creation_with_logging_enabled() {
     // RED: Should enable logging capabilities when configured
-    let registry = Arc::new(AgentRegistry::new());
     let config = ServerConfig {
         enable_logging: true,
         ..ServerConfig::default()
     };
 
-    let result = McpServer::new(registry, config);
+    let result = McpServer::new(config);
 
     assert!(result.is_ok());
 }
@@ -150,13 +145,12 @@ fn test_mcp_server_creation_with_logging_enabled() {
 #[test]
 fn test_mcp_server_creation_with_logging_disabled() {
     // RED: Should disable logging capabilities when configured
-    let registry = Arc::new(AgentRegistry::new());
     let config = ServerConfig {
         enable_logging: false,
         ..ServerConfig::default()
     };
 
-    let result = McpServer::new(registry, config);
+    let result = McpServer::new(config);
 
     assert!(result.is_ok());
 }
@@ -168,9 +162,8 @@ fn test_mcp_server_creation_with_logging_disabled() {
 #[actix_rt::test]
 async fn test_register_defaults() {
     // RED: Should register all default tools, resources, prompts
-    let registry = Arc::new(AgentRegistry::new());
     let config = ServerConfig::default();
-    let server = McpServer::new(registry, config).unwrap();
+    let server = McpServer::new(config).unwrap();
 
     let result = server.register_defaults().await;
 
@@ -193,9 +186,8 @@ async fn test_register_defaults() {
 #[actix_rt::test]
 async fn test_register_defaults_idempotent() {
     // RED: Calling register_defaults multiple times should be safe
-    let registry = Arc::new(AgentRegistry::new());
     let config = ServerConfig::default();
-    let server = McpServer::new(registry, config).unwrap();
+    let server = McpServer::new(config).unwrap();
 
     let result1 = server.register_defaults().await;
     let result2 = server.register_defaults().await;
@@ -211,10 +203,6 @@ async fn test_register_defaults_idempotent() {
 }
 
 // ============================================================================
-// RED Phase 4: Shutdown Tests
-// ============================================================================
-
-// ============================================================================
 // RED Phase 5: Configuration Edge Cases
 // ============================================================================
 
@@ -226,8 +214,7 @@ fn test_server_config_zero_max_connections() {
         ..ServerConfig::default()
     };
 
-    let registry = Arc::new(AgentRegistry::new());
-    let result = McpServer::new(registry, config);
+    let result = McpServer::new(config);
 
     // Should still create server (enforcement happens at runtime)
     assert!(result.is_ok());
@@ -241,8 +228,7 @@ fn test_server_config_very_large_max_connections() {
         ..ServerConfig::default()
     };
 
-    let registry = Arc::new(AgentRegistry::new());
-    let result = McpServer::new(registry, config);
+    let result = McpServer::new(config);
 
     assert!(result.is_ok());
 }
@@ -255,8 +241,7 @@ fn test_server_config_zero_timeout() {
         ..ServerConfig::default()
     };
 
-    let registry = Arc::new(AgentRegistry::new());
-    let result = McpServer::new(registry, config);
+    let result = McpServer::new(config);
 
     assert!(result.is_ok());
 }
@@ -269,8 +254,7 @@ fn test_server_config_very_long_timeout() {
         ..ServerConfig::default()
     };
 
-    let registry = Arc::new(AgentRegistry::new());
-    let result = McpServer::new(registry, config);
+    let result = McpServer::new(config);
 
     assert!(result.is_ok());
 }
@@ -283,8 +267,7 @@ fn test_server_config_empty_name() {
         ..ServerConfig::default()
     };
 
-    let registry = Arc::new(AgentRegistry::new());
-    let result = McpServer::new(registry, config);
+    let result = McpServer::new(config);
 
     assert!(result.is_ok());
 }
@@ -297,8 +280,7 @@ fn test_server_config_empty_version() {
         ..ServerConfig::default()
     };
 
-    let registry = Arc::new(AgentRegistry::new());
-    let result = McpServer::new(registry, config);
+    let result = McpServer::new(config);
 
     assert!(result.is_ok());
 }
@@ -312,8 +294,7 @@ fn test_server_config_invalid_bind_address_format() {
         ..ServerConfig::default()
     };
 
-    let registry = Arc::new(AgentRegistry::new());
-    let result = McpServer::new(registry, config);
+    let result = McpServer::new(config);
 
     assert!(result.is_ok());
 }
@@ -332,8 +313,7 @@ fn test_server_config_semantic_with_api_key() {
         ..ServerConfig::default()
     };
 
-    let registry = Arc::new(AgentRegistry::new());
-    let result = McpServer::new(registry, config);
+    let result = McpServer::new(config);
 
     assert!(result.is_ok());
 }
@@ -346,8 +326,7 @@ fn test_server_config_semantic_without_api_key() {
         ..ServerConfig::default()
     };
 
-    let registry = Arc::new(AgentRegistry::new());
-    let result = McpServer::new(registry, config);
+    let result = McpServer::new(config);
 
     assert!(result.is_ok());
 }
@@ -361,8 +340,7 @@ fn test_server_config_semantic_with_invalid_db_path() {
         ..ServerConfig::default()
     };
 
-    let registry = Arc::new(AgentRegistry::new());
-    let result = McpServer::new(registry, config);
+    let result = McpServer::new(config);
 
     // Server creation should succeed (DB is created at registration time)
     assert!(result.is_ok());
@@ -380,8 +358,7 @@ fn test_server_config_with_unix_socket() {
         ..ServerConfig::default()
     };
 
-    let registry = Arc::new(AgentRegistry::new());
-    let result = McpServer::new(registry, config);
+    let result = McpServer::new(config);
 
     assert!(result.is_ok());
 }
@@ -394,8 +371,7 @@ fn test_server_config_with_empty_unix_socket() {
         ..ServerConfig::default()
     };
 
-    let registry = Arc::new(AgentRegistry::new());
-    let result = McpServer::new(registry, config);
+    let result = McpServer::new(config);
 
     assert!(result.is_ok());
 }
@@ -408,8 +384,7 @@ fn test_server_config_unix_socket_none() {
         ..ServerConfig::default()
     };
 
-    let registry = Arc::new(AgentRegistry::new());
-    let result = McpServer::new(registry, config);
+    let result = McpServer::new(config);
 
     assert!(result.is_ok());
 }

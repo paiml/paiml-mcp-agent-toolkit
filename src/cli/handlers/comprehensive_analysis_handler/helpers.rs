@@ -4,10 +4,8 @@ use super::types::ComprehensiveAnalysisConfig;
 use crate::services::facades::analysis_orchestrator::{
     AnalysisOrchestrator, ComprehensiveAnalysisRequest, ComprehensiveAnalysisResult,
 };
-use crate::services::service_registry::ServiceRegistry;
 use anyhow::Result;
 use std::path::PathBuf;
-use std::sync::Arc;
 
 pub(super) fn init_timing(perf: bool) -> Option<std::time::Instant> {
     if perf {
@@ -34,8 +32,7 @@ pub(super) async fn run_orchestrated_analysis(
     analysis_path: PathBuf,
     config: &ComprehensiveAnalysisConfig,
 ) -> Result<ComprehensiveAnalysisResult> {
-    let registry = Arc::new(ServiceRegistry::new());
-    let orchestrator = AnalysisOrchestrator::new(registry);
+    let orchestrator = AnalysisOrchestrator::new();
 
     let request = create_analysis_request(analysis_path, config);
     orchestrator.analyze(request).await
@@ -160,10 +157,8 @@ pub(super) async fn enhance_with_additional_analyses(
         use crate::services::facades::defect_prediction_facade::{
             DefectPredictionFacade, DefectPredictionRequest,
         };
-        use crate::services::service_registry::ServiceRegistry;
 
-        let registry = Arc::new(ServiceRegistry::new());
-        let facade = DefectPredictionFacade::new(registry);
+        let facade = DefectPredictionFacade::new();
 
         let request = DefectPredictionRequest {
             project_path: config.project_path.clone(),

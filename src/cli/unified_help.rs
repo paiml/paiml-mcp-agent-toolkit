@@ -57,8 +57,6 @@ pub struct CommandGraph {
 pub struct HelpSearchResult {
     /// Command name
     pub command: String,
-    /// Short description
-    pub description: String,
     /// Relevance score (0-1)
     pub relevance: f32,
     /// Importance score from PageRank

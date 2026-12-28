@@ -75,8 +75,7 @@ impl GeneratedFiles {
 
             // Write file content. With `--force` there can be another file in its place.
             let content = match content {
-                FileContent::Text(text) | FileContent::Template(text) => text.as_bytes(),
-                FileContent::Binary(bytes) => bytes,
+                FileContent::Text(text) => text.as_bytes(),
             };
             crate::services::hook_files::replace_file(&full_path, content)?;
 
@@ -114,10 +113,6 @@ impl Default for GeneratedFiles {
 pub enum FileContent {
     /// Plain text content.
     Text(String),
-    /// Binary content.
-    Binary(Vec<u8>),
-    /// Template content (for further processing).
-    Template(String),
 }
 
 #[cfg(test)]
@@ -127,8 +122,7 @@ impl FileContent {
     #[must_use]
     pub fn as_str(&self) -> Option<&str> {
         match self {
-            Self::Text(s) | Self::Template(s) => Some(s),
-            Self::Binary(_) => None,
+            Self::Text(s) => Some(s),
         }
     }
 }

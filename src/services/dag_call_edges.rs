@@ -3,9 +3,8 @@
 //!
 //! Defect #653: `pmat analyze dag --dag-type call-graph` emitted a graph with zero
 //! edges for every project, because nothing in the pipeline ever produced an
-//! `EdgeType::Calls` edge — `DagBuilder` only ever looked at `use`/`impl` items, and
-//! `build_context_graph` left edge extraction as a TODO. This module walks the Rust
-//! sources that back the graph's function nodes and records the calls it can resolve
+//! `EdgeType::Calls` edge — `DagBuilder` only ever looked at `use`/`impl` items.
+//! This module walks the Rust sources that back the graph's function nodes and records the calls it can resolve
 //! to a function node that actually exists.
 //!
 //! Resolution is deliberately conservative: a callee that matches several project

@@ -150,7 +150,6 @@ fn r1_never_claims_to_know_which_value_is_right() {
     let (findings, _) = find_replicated_divergence(&lines_of(&files), &CohortConfig::default());
     let f = only(&findings);
 
-    assert!(!f.anchored, "R1 has no anchor and must say so");
     let shared = to_finding(f);
     assert!(!shared.anchored);
     assert_eq!(shared.wrong_floor, 2);

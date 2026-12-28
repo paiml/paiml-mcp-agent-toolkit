@@ -8,7 +8,7 @@
 //! # Service Architecture (Per SPECIFICATION.md Section 2)
 //!
 //! Services now implement a unified `Service` trait for consistency and composability.
-//! - **`service_base`**: Core Service trait and `ServiceRegistry`
+//! - **`service_base`**: Core Service trait
 //! - **`analysis_service`**: Unified analysis service
 //! - **`quality_gate_service`**: Quality enforcement service
 //!
@@ -69,7 +69,6 @@ pub mod modularity_violations; // Phase 3: O(1) Quality Gates trend analysis
 pub mod perfection_score; // master-plan-pmat-work-system.md: 200-point unified quality score
 pub mod quality_gate_service;
 pub mod service_base;
-pub mod service_registry;
 
 pub mod accurate_complexity_analyzer;
 #[cfg(feature = "python-ast")]
@@ -102,7 +101,6 @@ pub mod complexity_patterns;
 mod complexity_property_tests;
 pub mod configuration_service;
 pub mod context;
-pub mod context_graph; // O(1) Context Graph: trueno-graph integration for fast symbol lookups
 pub mod coverage_improvement;
 pub mod dag_builder;
 pub mod dag_call_edges;
@@ -219,8 +217,7 @@ pub mod simple_deep_context;
 pub mod source_line_index; // Measured function line spans (#652/#656/#686)
 pub mod spec_falsification; // RAG-powered Popperian falsification for specs
 pub mod spec_parser; // Part C: Specification parsing for pmat qa command
-pub mod symbol_table;
-// CB-200's ratchet baseline, re-derived not transcribed
+                     // CB-200's ratchet baseline, re-derived not transcribed
 pub mod tdg_calculator;
 pub mod template_service;
 pub mod test_env_hygiene; // tests must not inherit env that changes what the binary does

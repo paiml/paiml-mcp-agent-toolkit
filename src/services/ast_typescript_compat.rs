@@ -64,7 +64,7 @@ pub async fn analyze_typescript_file_with_classifier(
     {
         // Parse TypeScript/JavaScript with SWC to get real AST
         if let Ok(module) = parse_typescript_content(&content, path) {
-            let visitor = EnhancedTypeScriptVisitor::new(path);
+            let visitor = EnhancedTypeScriptVisitor::new();
             items = visitor.extract_items(&module);
         } else {
             // Names like `function_0` are no answer (GH-2717)
@@ -129,7 +129,7 @@ pub async fn analyze_javascript_file_with_classifier(
     {
         // Parse JavaScript with SWC to get real AST
         if let Ok(module) = parse_typescript_content(&content, path) {
-            let visitor = EnhancedTypeScriptVisitor::new(path);
+            let visitor = EnhancedTypeScriptVisitor::new();
             items = visitor.extract_items(&module);
         } else {
             // Names like `function_0` are no answer (GH-2717)

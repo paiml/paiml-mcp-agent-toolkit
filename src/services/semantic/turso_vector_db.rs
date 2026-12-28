@@ -61,7 +61,6 @@ mod tests {
 
             let before = db.get_stats().await.unwrap();
             assert_eq!(before.total_entries, 2);
-            assert_eq!(before.unique_files, 2);
 
             let err = db
                 .insert(&entry("src/c.rs", "gamma", vec![0.25; 8]))
@@ -76,10 +75,6 @@ mod tests {
             assert_eq!(
                 after.total_entries, 2,
                 "vectors already indexed must survive a rejected insert"
-            );
-            assert_eq!(
-                after.unique_files, 2,
-                "the rejected file must not appear in the file index"
             );
         }
 

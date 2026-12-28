@@ -55,7 +55,6 @@ impl MakefileRule for UndefinedVariableRule {
 struct VariableRef {
     name: String,
     
-    position: usize,
     ref_type: VarRefType,
 }
 
@@ -123,7 +122,6 @@ impl<'a> VariableScanner<'a> {
 
             Some(VariableRef {
                 name: var_name,
-                position: start,
                 ref_type: VarRefType::Parenthesized,
             })
         } else {
@@ -146,7 +144,6 @@ impl<'a> VariableScanner<'a> {
 
             Some(VariableRef {
                 name: var_name,
-                position: start,
                 ref_type: VarRefType::Braced,
             })
         } else {
@@ -170,7 +167,6 @@ impl<'a> VariableScanner<'a> {
 
             Some(VariableRef {
                 name: var_name,
-                position: start,
                 ref_type: VarRefType::Single,
             })
         } else {

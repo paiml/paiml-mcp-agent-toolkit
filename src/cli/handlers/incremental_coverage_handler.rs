@@ -10,10 +10,8 @@ use crate::cli::IncrementalCoverageOutputFormat;
 use crate::services::facades::incremental_coverage_facade::{
     IncrementalCoverageFacade, IncrementalCoverageRequest, IncrementalCoverageResult,
 };
-use crate::services::service_registry::ServiceRegistry;
 use anyhow::Result;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 /// Configuration for incremental coverage analysis
 #[derive(Debug, Clone)]
@@ -26,7 +24,6 @@ pub struct IncrementalCoverageConfig {
     pub changed_files_only: bool,
     pub detailed: bool,
     pub output: Option<PathBuf>,
-    pub perf: bool,
     pub cache_dir: Option<PathBuf>,
     pub force_refresh: bool,
     pub top_files: usize,
@@ -46,8 +43,7 @@ pub async fn handle_analyze_incremental_coverage(config: IncrementalCoverageConf
     );
 
     // Create service registry and facade
-    let registry = Arc::new(ServiceRegistry::new());
-    let facade = IncrementalCoverageFacade::new(registry);
+    let facade = IncrementalCoverageFacade::new();
 
     // Build analysis request
     let request = IncrementalCoverageRequest {
@@ -56,7 +52,6 @@ pub async fn handle_analyze_incremental_coverage(config: IncrementalCoverageConf
         target_branch: config.target_branch.clone(),
         coverage_threshold: config.coverage_threshold,
         changed_files_only: config.changed_files_only,
-        detailed: config.detailed,
         cache_dir: config.cache_dir.clone(),
         force_refresh: config.force_refresh,
         top_files: config.top_files,

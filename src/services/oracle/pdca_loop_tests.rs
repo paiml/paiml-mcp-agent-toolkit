@@ -6,8 +6,6 @@ mod coverage_tests {
     use std::time::Duration;
     use tempfile::TempDir;
 
-    // ==================== PdcaLoop Construction Tests ====================
-
     // ==================== PdcaIterationResult Tests ====================
 
     #[test]
@@ -17,8 +15,6 @@ mod coverage_tests {
             defects_found: 10,
             defects_fixed: 5,
             defects_skipped: 3,
-            metrics_before: ProjectMetrics::default(),
-            metrics_after: ProjectMetrics::default(),
             converged: false,
         };
 
@@ -36,12 +32,6 @@ mod coverage_tests {
             defects_found: 0,
             defects_fixed: 0,
             defects_skipped: 0,
-            metrics_before: ProjectMetrics::default(),
-            metrics_after: ProjectMetrics {
-                test_coverage: 0.95,
-                mutation_score: 0.85,
-                ..Default::default()
-            },
             converged: true,
         };
 
@@ -151,8 +141,6 @@ mod coverage_tests {
             defects_found: 10,
             defects_fixed: 5,
             defects_skipped: 3,
-            metrics_before: ProjectMetrics::default(),
-            metrics_after: ProjectMetrics::default(),
             converged: false,
         }];
 
@@ -170,8 +158,6 @@ mod coverage_tests {
                 defects_found: 10,
                 defects_fixed: 3,
                 defects_skipped: 2,
-                metrics_before: ProjectMetrics::default(),
-                metrics_after: ProjectMetrics::default(),
                 converged: false,
             },
             PdcaIterationResult {
@@ -179,8 +165,6 @@ mod coverage_tests {
                 defects_found: 5, // Reduced from 10
                 defects_fixed: 2,
                 defects_skipped: 1,
-                metrics_before: ProjectMetrics::default(),
-                metrics_after: ProjectMetrics::default(),
                 converged: false,
             },
         ];
@@ -199,8 +183,6 @@ mod coverage_tests {
                 defects_found: 0,
                 defects_fixed: 0,
                 defects_skipped: 0,
-                metrics_before: ProjectMetrics::default(),
-                metrics_after: ProjectMetrics::default(),
                 converged: true,
             },
             PdcaIterationResult {
@@ -208,8 +190,6 @@ mod coverage_tests {
                 defects_found: 0,
                 defects_fixed: 0,
                 defects_skipped: 0,
-                metrics_before: ProjectMetrics::default(),
-                metrics_after: ProjectMetrics::default(),
                 converged: true,
             },
         ];
@@ -228,8 +208,6 @@ mod coverage_tests {
                 defects_found: 10,
                 defects_fixed: 0,
                 defects_skipped: 10,
-                metrics_before: ProjectMetrics::default(),
-                metrics_after: ProjectMetrics::default(),
                 converged: false,
             },
             PdcaIterationResult {
@@ -237,8 +215,6 @@ mod coverage_tests {
                 defects_found: 10, // No change
                 defects_fixed: 0,
                 defects_skipped: 10,
-                metrics_before: ProjectMetrics::default(),
-                metrics_after: ProjectMetrics::default(),
                 converged: false,
             },
         ];

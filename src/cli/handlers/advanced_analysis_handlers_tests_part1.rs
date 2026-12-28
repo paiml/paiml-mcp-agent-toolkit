@@ -73,29 +73,6 @@ mod tests {
         temp_dir
     }
 
-    /// Helper to create a simple Makefile for testing
-    fn create_test_makefile(dir: &TempDir) {
-        let makefile = dir.path().join("Makefile");
-        fs::write(
-            &makefile,
-            r#"
-.PHONY: all clean test
-
-all: build
-
-build:
-	cargo build --release
-
-test:
-	cargo test
-
-clean:
-	cargo clean
-"#,
-        )
-        .expect("Failed to write Makefile");
-    }
-
     #[test]
     fn test_advanced_analysis_handlers_basic() {
         // Basic test to ensure module compiles

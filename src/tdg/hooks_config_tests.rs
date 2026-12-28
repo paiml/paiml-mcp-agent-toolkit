@@ -7,7 +7,6 @@ fn test_tdg_hooks_config_default() {
     assert_eq!(config.quality_gates.max_score_drop, 5.0);
     assert_eq!(config.quality_gates.mode, EnforcementMode::Strict);
     assert!(config.baseline.auto_update_on_commit);
-    assert!(config.ci_cd.generate_reports);
 }
 
 #[test]
@@ -105,18 +104,8 @@ fn test_baseline_config_default() {
     let config = BaselineConfig::default();
 
     assert!(config.auto_update_on_commit);
-    assert!(config.auto_update_on_merge);
     assert_eq!(config.baseline_path, ".pmat/baseline.json");
     assert!(config.store_in_git);
-}
-
-#[test]
-fn test_cicd_config_default() {
-    let config = CiCdConfig::default();
-
-    assert!(!config.fail_fast);
-    assert!(config.generate_reports);
-    assert!(config.comment_on_pr);
 }
 
 #[test]
@@ -190,7 +179,6 @@ fail_fast = true
     assert_eq!(config.quality_gates.max_score_drop, 10.0);
     assert_eq!(config.quality_gates.mode, EnforcementMode::Warning);
     assert!(!config.baseline.auto_update_on_commit);
-    assert!(config.ci_cd.fail_fast);
 }
 
 #[test]
@@ -218,12 +206,4 @@ fn test_baseline_config_clone() {
     let cloned = config.clone();
 
     assert_eq!(cloned.baseline_path, config.baseline_path);
-}
-
-#[test]
-fn test_cicd_config_clone() {
-    let config = CiCdConfig::default();
-    let cloned = config.clone();
-
-    assert_eq!(cloned.fail_fast, config.fail_fast);
 }

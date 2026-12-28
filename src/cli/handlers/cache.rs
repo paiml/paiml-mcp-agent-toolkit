@@ -7,7 +7,7 @@
 //!
 //! - `pmat cache stats` - Display current cache statistics
 
-use crate::services::cache::{CacheOrchestrator, OrchestratorConfig};
+use crate::services::cache::CacheOrchestrator;
 use anyhow::Result;
 use clap::Subcommand;
 use serde::{Deserialize, Serialize};
@@ -123,8 +123,7 @@ fn measure_dir(dir: &Path) -> (u64, u64) {
 }
 
 async fn handle_cache_stats(detailed: bool, format: &str, history: bool) -> Result<()> {
-    let config = OrchestratorConfig::default();
-    let orchestrator = CacheOrchestrator::new(config);
+    let orchestrator = CacheOrchestrator::new();
     let root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
 
     let output = build_cache_stats(&orchestrator, &root);
@@ -357,7 +356,7 @@ mod tests {
     fn test_effectiveness_is_not_measured_without_evaluations() {
         // `pmat cache stats` used to print "Overall Effectiveness: 85.0%"
         // next to "Evaluations: 0" — a percentage averaged over nothing.
-        let orchestrator = CacheOrchestrator::new(OrchestratorConfig::default());
+        let orchestrator = CacheOrchestrator::new();
         let dir = tempfile::TempDir::new().unwrap();
 
         let output = build_cache_stats(&orchestrator, dir.path());
@@ -372,7 +371,7 @@ mod tests {
     fn test_cache_stats_move_with_the_directory() {
         // An empty directory and a directory holding a real .pmat cache used
         // to produce byte-identical output.
-        let orchestrator = CacheOrchestrator::new(OrchestratorConfig::default());
+        let orchestrator = CacheOrchestrator::new();
 
         let empty = tempfile::TempDir::new().unwrap();
         let populated = tempfile::TempDir::new().unwrap();

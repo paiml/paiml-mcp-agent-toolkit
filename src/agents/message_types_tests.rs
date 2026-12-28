@@ -129,18 +129,6 @@ fn test_metrics_serialization_roundtrip() {
     assert_eq!(metrics.imports, deserialized.imports);
 }
 
-// ========================================
-// AgentError Verification Tests
-// ========================================
-
-#[test]
-fn test_agent_error_communication_failed() {
-    let error = AgentError::CommunicationFailed("timeout".to_string());
-    let error_string = format!("{}", error);
-    assert!(error_string.contains("communication"));
-    assert!(error_string.contains("timeout"));
-}
-
 #[test]
 fn test_agent_error_processing_failed() {
     let error = AgentError::ProcessingFailed("syntax error".to_string());

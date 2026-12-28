@@ -123,7 +123,6 @@ fn extract_lua_items(node: Node, source: &str, chunks: &mut Vec<CodeChunk>) {
                 .to_string();
 
             chunks.push(CodeChunk {
-                file_path: String::new(),
                 chunk_type: ChunkType::Function,
                 chunk_name: name,
                 language: "lua".to_string(),
@@ -147,7 +146,6 @@ fn extract_lua_items(node: Node, source: &str, chunks: &mut Vec<CodeChunk>) {
                 .to_string();
 
             chunks.push(CodeChunk {
-                file_path: String::new(),
                 chunk_type: ChunkType::Function,
                 chunk_name: name,
                 language: "lua".to_string(),

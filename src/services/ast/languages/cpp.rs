@@ -16,8 +16,6 @@ pub struct CppAstVisitor {
     _file_path: PathBuf,
     current_namespace: Vec<String>,
     current_class: Option<String>,
-
-    is_header: bool,
 }
 
 // CppAstVisitor: constructor, analyze_cpp_source, namespace/class extraction

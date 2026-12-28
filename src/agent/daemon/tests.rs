@@ -3,10 +3,8 @@
 #[cfg(test)]
 mod tests {
     use super::super::*;
-    use std::sync::Arc;
     use std::time::{Duration, SystemTime};
     use tempfile::TempDir;
-    use tokio::sync::RwLock;
 
     #[test]
     fn test_daemon_config_default() {
@@ -66,10 +64,8 @@ mod tests {
             started_at: SystemTime::now(),
             last_health_check: SystemTime::now(),
             active_projects: 3,
-            events_processed: 150,
             memory_usage_mb: 200,
             restart_count: 0,
-            last_error: None,
         };
 
         assert_eq!(state.status, DaemonStatus::Running);
@@ -84,15 +80,12 @@ mod tests {
             started_at: SystemTime::now(),
             last_health_check: SystemTime::now(),
             active_projects: 0,
-            events_processed: 42,
             memory_usage_mb: 100,
             restart_count: 3,
-            last_error: Some("Connection failed".to_string()),
         };
 
         assert_eq!(state.status, DaemonStatus::Error);
         assert_eq!(state.restart_count, 3);
-        assert_eq!(state.last_error, Some("Connection failed".to_string()));
     }
 
     #[test]
@@ -102,10 +95,8 @@ mod tests {
             started_at: SystemTime::now(),
             last_health_check: SystemTime::now(),
             active_projects: 5,
-            events_processed: 100,
             memory_usage_mb: 256,
             restart_count: 1,
-            last_error: None,
         };
 
         let json = serde_json::to_string(&state).expect("should serialize");
@@ -113,10 +104,8 @@ mod tests {
 
         assert_eq!(deserialized.status, DaemonStatus::Running);
         assert_eq!(deserialized.active_projects, 5);
-        assert_eq!(deserialized.events_processed, 100);
         assert_eq!(deserialized.memory_usage_mb, 256);
         assert_eq!(deserialized.restart_count, 1);
-        assert!(deserialized.last_error.is_none());
     }
 
     #[tokio::test]
@@ -141,7 +130,6 @@ mod tests {
         let state = daemon.get_state().await;
 
         assert_eq!(state.status, DaemonStatus::Stopped);
-        assert_eq!(state.events_processed, 0);
         assert_eq!(state.memory_usage_mb, 0);
     }
 
@@ -326,166 +314,8 @@ mod tests {
         let state = daemon.get_state().await;
         assert_eq!(state.status, DaemonStatus::Stopped);
         assert_eq!(state.active_projects, 0);
-        assert_eq!(state.events_processed, 0);
         assert_eq!(state.memory_usage_mb, 0);
         assert_eq!(state.restart_count, 0);
-        assert!(state.last_error.is_none());
-    }
-
-    #[tokio::test]
-    async fn test_process_quality_event_metrics_updated() {
-        let state = Arc::new(RwLock::new(DaemonState {
-            status: DaemonStatus::Running,
-            started_at: SystemTime::now(),
-            last_health_check: SystemTime::now(),
-            active_projects: 1,
-            events_processed: 0,
-            memory_usage_mb: 100,
-            restart_count: 0,
-            last_error: None,
-        }));
-
-        let event = crate::agent::quality_monitor::QualityEvent::MetricsUpdated {
-            project_id: "test-project".to_string(),
-            metrics: crate::agent::quality_monitor::QualityMetrics {
-                project_id: "test-project".to_string(),
-                last_updated: SystemTime::now(),
-                quality_score: 0.85,
-                files_analyzed: 10,
-                functions_analyzed: 50,
-                avg_complexity: 5.5,
-                max_complexity: 15,
-                hotspot_functions: 2,
-                satd_issues: 1,
-                complexity_distribution: Default::default(),
-                file_metrics: Default::default(),
-                quality_trend: 0.02,
-            },
-            changes: vec![],
-        };
-
-        AgentDaemon::process_quality_event(event, &state).await;
-
-        let updated_state = state.read().await;
-        assert_eq!(updated_state.events_processed, 1);
-    }
-
-    #[tokio::test]
-    async fn test_process_quality_event_threshold_violated() {
-        let state = Arc::new(RwLock::new(DaemonState {
-            status: DaemonStatus::Running,
-            started_at: SystemTime::now(),
-            last_health_check: SystemTime::now(),
-            active_projects: 1,
-            events_processed: 5,
-            memory_usage_mb: 100,
-            restart_count: 0,
-            last_error: None,
-        }));
-
-        let event = crate::agent::quality_monitor::QualityEvent::ThresholdViolated {
-            project_id: "test-project".to_string(),
-            violation: crate::agent::quality_monitor::QualityViolation::ComplexityThreshold {
-                file: "src/main.rs".to_string(),
-                function: "complex_function".to_string(),
-                complexity: 25,
-            },
-        };
-
-        AgentDaemon::process_quality_event(event, &state).await;
-
-        let updated_state = state.read().await;
-        assert_eq!(updated_state.events_processed, 6);
-    }
-
-    #[tokio::test]
-    async fn test_process_quality_event_file_analyzed() {
-        let state = Arc::new(RwLock::new(DaemonState {
-            status: DaemonStatus::Running,
-            started_at: SystemTime::now(),
-            last_health_check: SystemTime::now(),
-            active_projects: 1,
-            events_processed: 10,
-            memory_usage_mb: 100,
-            restart_count: 0,
-            last_error: None,
-        }));
-
-        let event = crate::agent::quality_monitor::QualityEvent::FileAnalyzed {
-            project_id: "test-project".to_string(),
-            file_path: "src/lib.rs".to_string(),
-            metrics: crate::agent::quality_monitor::FileQualityMetrics {
-                file_path: "src/lib.rs".to_string(),
-                last_modified: SystemTime::now(),
-                last_analyzed: SystemTime::now(),
-                function_count: 5,
-                avg_complexity: 3.2,
-                max_complexity: 8,
-                satd_issues: 0,
-                quality_score: 0.92,
-                needs_attention: false,
-            },
-        };
-
-        AgentDaemon::process_quality_event(event, &state).await;
-
-        let updated_state = state.read().await;
-        assert_eq!(updated_state.events_processed, 11);
-    }
-
-    #[tokio::test]
-    async fn test_process_quality_event_trend_detected() {
-        let state = Arc::new(RwLock::new(DaemonState {
-            status: DaemonStatus::Running,
-            started_at: SystemTime::now(),
-            last_health_check: SystemTime::now(),
-            active_projects: 1,
-            events_processed: 20,
-            memory_usage_mb: 100,
-            restart_count: 0,
-            last_error: None,
-        }));
-
-        let event = crate::agent::quality_monitor::QualityEvent::TrendDetected {
-            project_id: "test-project".to_string(),
-            trend: crate::agent::quality_monitor::QualityTrend::Improving {
-                rate: 0.05,
-                duration: Duration::from_secs(3600),
-            },
-        };
-
-        AgentDaemon::process_quality_event(event, &state).await;
-
-        let updated_state = state.read().await;
-        assert_eq!(updated_state.events_processed, 21);
-    }
-
-    #[tokio::test]
-    async fn test_process_quality_event_error() {
-        let state = Arc::new(RwLock::new(DaemonState {
-            status: DaemonStatus::Running,
-            started_at: SystemTime::now(),
-            last_health_check: SystemTime::now(),
-            active_projects: 1,
-            events_processed: 30,
-            memory_usage_mb: 100,
-            restart_count: 0,
-            last_error: None,
-        }));
-
-        let event = crate::agent::quality_monitor::QualityEvent::Error {
-            project_id: "test-project".to_string(),
-            error: "Failed to analyze file: permission denied".to_string(),
-        };
-
-        AgentDaemon::process_quality_event(event, &state).await;
-
-        let updated_state = state.read().await;
-        assert_eq!(updated_state.events_processed, 31);
-        assert_eq!(
-            updated_state.last_error,
-            Some("Failed to analyze file: permission denied".to_string())
-        );
     }
 
     #[tokio::test]
@@ -546,46 +376,6 @@ mod tests {
         assert_eq!(daemon.get_state().await.status, DaemonStatus::Error);
     }
 
-    #[tokio::test]
-    async fn test_daemon_multiple_events_processed() {
-        let state = Arc::new(RwLock::new(DaemonState {
-            status: DaemonStatus::Running,
-            started_at: SystemTime::now(),
-            last_health_check: SystemTime::now(),
-            active_projects: 1,
-            events_processed: 0,
-            memory_usage_mb: 100,
-            restart_count: 0,
-            last_error: None,
-        }));
-
-        // Process multiple events
-        for i in 0..10 {
-            let event = crate::agent::quality_monitor::QualityEvent::MetricsUpdated {
-                project_id: format!("project-{}", i),
-                metrics: crate::agent::quality_monitor::QualityMetrics {
-                    project_id: format!("project-{}", i),
-                    last_updated: SystemTime::now(),
-                    quality_score: 0.8 + (i as f64 * 0.01),
-                    files_analyzed: i * 10,
-                    functions_analyzed: i * 50,
-                    avg_complexity: 5.0,
-                    max_complexity: 15,
-                    hotspot_functions: i,
-                    satd_issues: 0,
-                    complexity_distribution: Default::default(),
-                    file_metrics: Default::default(),
-                    quality_trend: 0.0,
-                },
-                changes: vec![],
-            };
-            AgentDaemon::process_quality_event(event, &state).await;
-        }
-
-        let updated_state = state.read().await;
-        assert_eq!(updated_state.events_processed, 10);
-    }
-
     #[test]
     fn test_daemon_config_clone() {
         let config = DaemonConfig::default();
@@ -611,17 +401,13 @@ mod tests {
             started_at: SystemTime::now(),
             last_health_check: SystemTime::now(),
             active_projects: 3,
-            events_processed: 100,
             memory_usage_mb: 200,
             restart_count: 1,
-            last_error: Some("test error".to_string()),
         };
         let cloned = state.clone();
 
         assert_eq!(state.status, cloned.status);
         assert_eq!(state.active_projects, cloned.active_projects);
-        assert_eq!(state.events_processed, cloned.events_processed);
-        assert_eq!(state.last_error, cloned.last_error);
     }
 
     #[test]
@@ -658,10 +444,8 @@ mod tests {
             started_at: SystemTime::now(),
             last_health_check: SystemTime::now(),
             active_projects: 1,
-            events_processed: 50,
             memory_usage_mb: 150,
             restart_count: 0,
-            last_error: None,
         };
         let debug_str = format!("{:?}", state);
         assert!(debug_str.contains("DaemonState"));

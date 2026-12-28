@@ -1,18 +1,4 @@
-    // ==================== EvidenceGatherer Tests ====================
 
-    #[test]
-    fn test_evidence_gatherer_new_sets_defaults() {
-        let gatherer = EvidenceGatherer::new();
-        assert_eq!(gatherer.git_history_window_days, 30);
-        assert!((gatherer.confidence_threshold - 0.7).abs() < f64::EPSILON);
-    }
-
-    #[test]
-    fn test_evidence_gatherer_default_trait() {
-        let gatherer = EvidenceGatherer::default();
-        assert_eq!(gatherer.git_history_window_days, 30);
-        assert!((gatherer.confidence_threshold - 0.7).abs() < f64::EPSILON);
-    }
 
     // ==================== Test Status Evidence Tests ====================
 

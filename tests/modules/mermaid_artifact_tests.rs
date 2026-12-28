@@ -184,9 +184,6 @@ fn generate_styled_workflow() -> String {
 
     let generator = MermaidGenerator::new(MermaidOptions {
         show_complexity: true,
-        filter_external: false,
-        max_depth: None,
-        group_by_module: false,
     });
     generator.generate(&graph)
 }
@@ -317,9 +314,6 @@ fn generate_ast_styled() -> String {
 
     let generator = MermaidGenerator::new(MermaidOptions {
         show_complexity: true,
-        filter_external: true,
-        max_depth: None,
-        group_by_module: false,
     });
     generator.generate(&graph)
 }

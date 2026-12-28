@@ -132,7 +132,6 @@ fn generate_example_mermaid_diagram() {
     // Generate Mermaid diagram with complexity colors
     let generator = MermaidGenerator::new(MermaidOptions {
         show_complexity: true,
-        ..Default::default()
     });
 
     let mermaid_output = generator.generate(&graph);

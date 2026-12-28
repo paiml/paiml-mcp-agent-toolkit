@@ -20,7 +20,7 @@ mod tests {
             function_name: None,
             target_metrics: QualityProfile::standard().thresholds,
         };
-        let engine = QualityRefactoringEngine::new(QualityProfile::standard());
+        let engine = QualityRefactoringEngine::new();
         let refusal = engine.refactor(&spec).await.expect_err("not implemented");
         assert!(refusal.to_string().contains("src/lib.rs is unchanged"));
     }

@@ -11,7 +11,7 @@ use tempfile::TempDir;
 
 /// Test fixture for creating temporary project structures
 struct ProjectFixture {
-    temp_dir: TempDir,
+    _temp_dir: TempDir,
     path: PathBuf,
 }
 
@@ -19,7 +19,10 @@ impl ProjectFixture {
     fn new() -> Self {
         let temp_dir = TempDir::new().expect("Failed to create temp dir");
         let path = temp_dir.path().to_path_buf();
-        Self { temp_dir, path }
+        Self {
+            _temp_dir: temp_dir,
+            path,
+        }
     }
 
     fn create_file(&self, relative_path: &str, content: &str) {

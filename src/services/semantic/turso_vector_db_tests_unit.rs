@@ -67,7 +67,6 @@
     #[test]
     fn test_search_result_creation() {
         let result = SearchResult {
-            id: 42,
             file_path: "src/lib.rs".to_string(),
             chunk_name: "process".to_string(),
             chunk_type: "function".to_string(),
@@ -77,14 +76,12 @@
             similarity: 0.95,
             embedding: vec![0.1, 0.2],
         };
-        assert_eq!(result.id, 42);
         assert_eq!(result.similarity, 0.95);
     }
 
     #[test]
     fn test_search_result_clone() {
         let result = SearchResult {
-            id: 1,
             file_path: "test.rs".to_string(),
             chunk_name: "test".to_string(),
             chunk_type: "function".to_string(),
@@ -95,14 +92,12 @@
             embedding: vec![0.3],
         };
         let cloned = result.clone();
-        assert_eq!(cloned.id, result.id);
         assert_eq!(cloned.similarity, result.similarity);
     }
 
     #[test]
     fn test_search_result_debug() {
         let result = SearchResult {
-            id: 0,
             file_path: "".to_string(),
             chunk_name: "".to_string(),
             chunk_type: "".to_string(),
@@ -115,8 +110,6 @@
         let debug = format!("{:?}", result);
         assert!(debug.contains("SearchResult"));
     }
-
-    // ============ Cosine Similarity Edge Cases ============
 
     // ============ Database Operations Tests (In-Memory) ============
 
@@ -179,7 +172,6 @@
         let reloaded = TursoVectorDB::new_local(path_str.as_str()).await.unwrap();
         let stats = reloaded.get_stats().await.unwrap();
         assert_eq!(stats.total_entries, 2, "reloaded store must have both entries");
-        assert_eq!(stats.unique_files, 2);
     }
 
     #[tokio::test]
@@ -229,7 +221,6 @@
 
         let stats = db.get_stats().await.unwrap();
         assert_eq!(stats.total_entries, 3);
-        assert_eq!(stats.unique_files, 3);
     }
 
     #[tokio::test]

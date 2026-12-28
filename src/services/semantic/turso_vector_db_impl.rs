@@ -221,7 +221,6 @@ impl TursoVectorDB {
             metadata.insert(
                 chunk_id,
                 EmbeddingMetadata {
-                    id,
                     file_path: entry.file_path.clone(),
                     chunk_name: entry.chunk_name.clone(),
                     chunk_type: entry.chunk_type.clone(),
@@ -236,7 +235,6 @@ impl TursoVectorDB {
 
         Ok(id)
     }
-
 
     /// Query all embeddings for a file
     ///
@@ -267,7 +265,6 @@ impl TursoVectorDB {
             if let Some(chunk) = store.get(chunk_id) {
                 if let Some(meta) = metadata_map.get(&chunk_id) {
                     results.push(SearchResult {
-                        id: meta.id,
                         file_path: meta.file_path.clone(),
                         chunk_name: meta.chunk_name.clone(),
                         chunk_type: meta.chunk_type.clone(),
@@ -314,7 +311,6 @@ impl TursoVectorDB {
             if let Some(meta) = metadata_map.get(&chunk_id) {
                 if let Some(chunk) = store.get(chunk_id) {
                     results.push(SearchResult {
-                        id: meta.id,
                         file_path: meta.file_path.clone(),
                         chunk_name: meta.chunk_name.clone(),
                         chunk_type: meta.chunk_type.clone(),
@@ -371,19 +367,13 @@ impl TursoVectorDB {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn get_stats(&self) -> Result<DbStats, String> {
         let store = self.store.read().map_err(|e| format!("Lock error: {e}"))?;
-        let file_index = self
-            .file_index
-            .read()
-            .map_err(|e| format!("Lock error: {e}"))?;
 
         Ok(DbStats {
             total_entries: store.len(),
-            unique_files: file_index.len(),
         })
     }
 
 }
-
 
 #[cfg(test)]
 impl TursoVectorDB {

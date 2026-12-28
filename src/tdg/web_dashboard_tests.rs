@@ -99,40 +99,7 @@ mod tests {
         assert_eq!(deserialized.backend_type, metrics.backend_type);
     }
 
-    #[test]
-    fn test_performance_metrics_creation() {
-        let metrics = PerformanceMetrics {
-            avg_analysis_time_ms: 150.5,
-            active_operations: 5,
-            queue_depth: 10,
-            cpu_usage_percent: 45.0,
-            memory_usage_mb: 512.0,
-        };
 
-        assert!((metrics.avg_analysis_time_ms - 150.5).abs() < f64::EPSILON);
-        assert_eq!(metrics.active_operations, 5);
-        assert_eq!(metrics.queue_depth, 10);
-        assert!((metrics.cpu_usage_percent - 45.0).abs() < f64::EPSILON);
-        assert!((metrics.memory_usage_mb - 512.0).abs() < f64::EPSILON);
-    }
-
-    #[test]
-    fn test_performance_metrics_serialization() {
-        let metrics = PerformanceMetrics {
-            avg_analysis_time_ms: 200.0,
-            active_operations: 3,
-            queue_depth: 7,
-            cpu_usage_percent: 75.5,
-            memory_usage_mb: 256.25,
-        };
-
-        let json = serde_json::to_string(&metrics).expect("Failed to serialize");
-        let deserialized: PerformanceMetrics =
-            serde_json::from_str(&json).expect("Failed to deserialize");
-
-        assert_eq!(deserialized.active_operations, metrics.active_operations);
-        assert_eq!(deserialized.queue_depth, metrics.queue_depth);
-    }
 
     #[test]
     fn test_health_status_creation_healthy() {
@@ -217,13 +184,6 @@ mod tests {
                 backend_type: "libsql".to_string(),
                 storage_size_mb: 64.0,
             },
-            performance_stats: PerformanceMetrics {
-                avg_analysis_time_ms: 100.0,
-                active_operations: 2,
-                queue_depth: 5,
-                cpu_usage_percent: 30.0,
-                memory_usage_mb: 256.0,
-            },
             health_status: HealthStatus {
                 overall: "healthy".to_string(),
                 issues: Vec::new(),
@@ -234,7 +194,6 @@ mod tests {
 
         assert!(metrics.timestamp > SystemTime::UNIX_EPOCH);
         assert_eq!(metrics.storage_stats.total_entries, 50);
-        assert_eq!(metrics.performance_stats.active_operations, 2);
         assert_eq!(metrics.health_status.overall, "healthy");
     }
 
@@ -248,13 +207,6 @@ mod tests {
                 compression_ratio: 0.7,
                 backend_type: "sled".to_string(),
                 storage_size_mb: 128.0,
-            },
-            performance_stats: PerformanceMetrics {
-                avg_analysis_time_ms: 50.0,
-                active_operations: 1,
-                queue_depth: 2,
-                cpu_usage_percent: 25.0,
-                memory_usage_mb: 128.0,
             },
             health_status: HealthStatus {
                 overall: "healthy".to_string(),
@@ -492,19 +444,6 @@ mod tests {
         assert_eq!(metrics.cache_hit_ratio, Some(1.0));
     }
 
-    #[test]
-    fn test_performance_metrics_zero_values() {
-        let metrics = PerformanceMetrics {
-            avg_analysis_time_ms: 0.0,
-            active_operations: 0,
-            queue_depth: 0,
-            cpu_usage_percent: 0.0,
-            memory_usage_mb: 0.0,
-        };
-
-        assert!(metrics.avg_analysis_time_ms.abs() < f64::EPSILON);
-        assert_eq!(metrics.active_operations, 0);
-    }
 
     #[test]
     fn test_health_status_empty_vectors() {
@@ -542,13 +481,6 @@ mod tests {
                 backend_type: "sled".to_string(),
                 storage_size_mb: 64.0,
             },
-            performance_stats: PerformanceMetrics {
-                avg_analysis_time_ms: 150.0,
-                active_operations: 5,
-                queue_depth: 10,
-                cpu_usage_percent: 45.0,
-                memory_usage_mb: 256.0,
-            },
             health_status: HealthStatus {
                 overall: "warning".to_string(),
                 issues: vec!["Test issue".to_string()],
@@ -562,10 +494,6 @@ mod tests {
         assert_eq!(
             cloned.storage_stats.total_entries,
             original.storage_stats.total_entries
-        );
-        assert_eq!(
-            cloned.performance_stats.active_operations,
-            original.performance_stats.active_operations
         );
         assert_eq!(cloned.health_status.overall, original.health_status.overall);
     }
@@ -590,22 +518,6 @@ mod tests {
         assert_eq!(roundtrip.backend_type, original.backend_type);
     }
 
-    #[test]
-    fn test_performance_metrics_json_roundtrip() {
-        let original = PerformanceMetrics {
-            avg_analysis_time_ms: 99.99,
-            active_operations: 42,
-            queue_depth: 100,
-            cpu_usage_percent: 87.5,
-            memory_usage_mb: 1024.0,
-        };
-
-        let json = serde_json::to_string(&original).unwrap();
-        let roundtrip: PerformanceMetrics = serde_json::from_str(&json).unwrap();
-
-        assert!((roundtrip.avg_analysis_time_ms - original.avg_analysis_time_ms).abs() < 0.001);
-        assert_eq!(roundtrip.active_operations, original.active_operations);
-    }
 
     #[test]
     fn test_health_status_json_roundtrip() {
@@ -644,19 +556,6 @@ mod tests {
         assert!(debug_str.contains("50"));
     }
 
-    #[test]
-    fn test_performance_metrics_debug() {
-        let metrics = PerformanceMetrics {
-            avg_analysis_time_ms: 100.0,
-            active_operations: 3,
-            queue_depth: 5,
-            cpu_usage_percent: 50.0,
-            memory_usage_mb: 128.0,
-        };
-
-        let debug_str = format!("{:?}", metrics);
-        assert!(debug_str.contains("PerformanceMetrics"));
-    }
 
     #[test]
     fn test_health_status_debug() {
@@ -682,13 +581,6 @@ mod tests {
                 compression_ratio: 0.0,
                 backend_type: String::new(),
                 storage_size_mb: 0.0,
-            },
-            performance_stats: PerformanceMetrics {
-                avg_analysis_time_ms: 0.0,
-                active_operations: 0,
-                queue_depth: 0,
-                cpu_usage_percent: 0.0,
-                memory_usage_mb: 0.0,
             },
             health_status: HealthStatus {
                 overall: "healthy".to_string(),
@@ -824,29 +716,6 @@ mod property_tests {
         }
 
         #[test]
-        fn performance_metrics_serialization_roundtrip(
-            avg_analysis_time_ms in 0.0f64..10000.0f64,
-            active_operations in 0u32..1000u32,
-            queue_depth in 0u32..1000u32,
-            cpu_usage_percent in 0.0f64..100.0f64,
-            memory_usage_mb in 0.0f64..16384.0f64,
-        ) {
-            let metrics = PerformanceMetrics {
-                avg_analysis_time_ms,
-                active_operations,
-                queue_depth,
-                cpu_usage_percent,
-                memory_usage_mb,
-            };
-
-            let json = serde_json::to_string(&metrics).unwrap();
-            let roundtrip: PerformanceMetrics = serde_json::from_str(&json).unwrap();
-
-            prop_assert_eq!(roundtrip.active_operations, active_operations);
-            prop_assert_eq!(roundtrip.queue_depth, queue_depth);
-        }
-
-        #[test]
         fn health_status_issue_count_determines_severity(issue_count in 0usize..10usize) {
             let issues: Vec<String> = (0..issue_count).map(|i| format!("Issue {}", i)).collect();
             let recommendations = issues.clone();
@@ -950,13 +819,6 @@ mod property_tests {
                     backend_type: String::new(),
                     storage_size_mb: 0.0,
                 },
-                performance_stats: PerformanceMetrics {
-                    avg_analysis_time_ms: 0.0,
-                    active_operations: 0,
-                    queue_depth: 0,
-                    cpu_usage_percent: 0.0,
-                    memory_usage_mb: 0.0,
-                },
                 health_status: HealthStatus {
                     overall: "healthy".to_string(),
                     issues: Vec::new(),
@@ -992,13 +854,6 @@ mod integration_tests {
                 compression_ratio: 0.0,
                 backend_type: "in-memory".to_string(),
                 storage_size_mb: 0.0,
-            },
-            performance_stats: PerformanceMetrics {
-                avg_analysis_time_ms: 0.0,
-                active_operations: 0,
-                queue_depth: 0,
-                cpu_usage_percent: 0.0,
-                memory_usage_mb: 0.0,
             },
             health_status: HealthStatus {
                 overall: "healthy".to_string(),
@@ -1291,9 +1146,9 @@ mod integration_tests {
         });
 
         let handle2 = tokio::spawn(async move {
-            for i in 0..10 {
+            for _ in 0..10 {
                 let mut metrics = state_clone.metrics_cache.write().await;
-                metrics.performance_stats.active_operations = i;
+                metrics.health_status.overall = "warning".to_string();
                 tokio::time::sleep(Duration::from_micros(100)).await;
             }
         });

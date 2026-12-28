@@ -35,31 +35,8 @@ pub struct GitStatsCacheStrategy;
 ///
 /// Contains metadata about a Git repository including commit count,
 /// authors, current branch, and HEAD commit SHA.
-///
-/// # Examples
-///
-/// ```rust,no_run
-/// use pmat::services::cache::GitStats;
-///
-/// let stats = GitStats {
-///     total_commits: 150,
-///     authors: vec![
-///         "alice@example.com".to_string(),
-///         "bob@example.com".to_string(),
-///     ],
-///     branch: "main".to_string(),
-///     head_commit: "a1b2c3d4e5f6".to_string(),
-/// };
-///
-/// assert_eq!(stats.total_commits, 150);
-/// assert_eq!(stats.authors.len(), 2);
-/// assert_eq!(stats.branch, "main");
-/// ```
 #[derive(Clone)]
 pub struct GitStats {
-    pub total_commits: usize,
-    pub authors: Vec<String>,
-    pub branch: String,
     pub head_commit: String,
 }
 

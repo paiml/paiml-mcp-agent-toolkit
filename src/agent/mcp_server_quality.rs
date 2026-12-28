@@ -62,13 +62,6 @@ impl ClaudeCodeAgentMcpServer {
                         .and_then(|p| p.last_analysis.clone());
                     let _ = (*response_tx).send(result);
                 }
-                QualityMonitorCommand::Shutdown => {
-                    info!("Monitor: Shutting down");
-                    for (_id, task) in monitoring_tasks {
-                        task.abort();
-                    }
-                    break;
-                }
             }
         }
 

@@ -22,7 +22,6 @@ async fn test_handle_analyze_provability_structure() {
     let config = ProvabilityConfig {
         project_path: PathBuf::from("."),
         functions: vec![],
-        analysis_depth: 1,
         format: ProvabilityOutputFormat::Summary,
         high_confidence_only: false,
         include_evidence: false,
@@ -42,7 +41,6 @@ fn test_provability_config_structure() {
     let config = ProvabilityConfig {
         project_path: PathBuf::from("test_project"),
         functions: vec!["test_function".to_string()],
-        analysis_depth: 2,
         format: ProvabilityOutputFormat::Json,
         high_confidence_only: true,
         include_evidence: true,
@@ -53,7 +51,6 @@ fn test_provability_config_structure() {
     // Verify configuration structure
     assert_eq!(config.project_path, PathBuf::from("test_project"));
     assert_eq!(config.functions.len(), 1);
-    assert_eq!(config.analysis_depth, 2);
     assert!(config.high_confidence_only);
     assert!(config.include_evidence);
     assert_eq!(config.top_files, 10);

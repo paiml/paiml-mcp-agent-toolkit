@@ -92,37 +92,3 @@ impl Default for CurrentThresholds {
     }
 }
 
-/// Performance trend analysis
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum PerformanceTrend {
-    Improving,
-    Stable,
-    Degrading,
-}
-
-/// Aggregated performance statistics
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PerformanceStatistics {
-    pub avg_analysis_duration_ms: f32,
-    pub avg_cache_hit_ratio: f32,
-    pub avg_memory_usage_mb: f32,
-    pub avg_cpu_utilization: f32,
-    pub total_samples: usize,
-    pub recent_adjustments_count: usize,
-    pub performance_trend: PerformanceTrend,
-}
-
-impl Default for PerformanceStatistics {
-    fn default() -> Self {
-        Self {
-            avg_analysis_duration_ms: 0.0,
-            avg_cache_hit_ratio: 0.0,
-            avg_memory_usage_mb: 0.0,
-            avg_cpu_utilization: 0.0,
-            total_samples: 0,
-            recent_adjustments_count: 0,
-            performance_trend: PerformanceTrend::Stable,
-        }
-    }
-}
-

@@ -2213,12 +2213,11 @@ mod satd_skip_accounting_tests {
     #[tokio::test]
     async fn the_accounting_matches_the_cli_field_for_field() {
         use crate::services::facades::satd_facade::{SatdAnalysisRequest, SatdFacade};
-        use crate::services::service_registry::ServiceRegistry;
 
         let d = fixture();
         let mcp = mcp_payload(d.path(), false).await;
 
-        let cli = SatdFacade::new(std::sync::Arc::new(ServiceRegistry::new()))
+        let cli = SatdFacade::new()
             .analyze_project(SatdAnalysisRequest {
                 path: d.path().to_path_buf(),
                 strict_mode: false,

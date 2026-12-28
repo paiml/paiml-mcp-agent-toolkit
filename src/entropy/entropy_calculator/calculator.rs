@@ -8,21 +8,18 @@ use anyhow::Result;
 use std::collections::BTreeMap;
 
 use crate::entropy::pattern_extractor::{AstPattern, PatternCollection};
-use crate::entropy::EntropyConfig;
 
 use super::types::EntropyMetrics;
 
 /// Calculates entropy metrics
-pub struct EntropyCalculator {
-    config: EntropyConfig,
-}
+pub struct EntropyCalculator {}
 
 impl EntropyCalculator {
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
-    pub fn new(config: EntropyConfig) -> Self {
-        Self { config }
+    pub fn new() -> Self {
+        Self {}
     }
 
     /// Calculate entropy metrics from patterns

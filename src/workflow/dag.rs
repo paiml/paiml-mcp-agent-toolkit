@@ -15,19 +15,7 @@ pub struct DagEngine {
 /// Node in the workflow DAG
 #[derive(Debug, Clone)]
 pub struct DagNode {
-    pub id: String,
-    pub step: WorkflowStep,
     pub dependencies: Vec<String>,
-}
-
-/// Result of DAG analysis
-#[derive(Debug, Clone)]
-pub struct DagAnalysis {
-    pub has_cycles: bool,
-    pub cycles: Vec<Vec<String>>,
-    pub execution_order: Vec<Vec<String>>, // Levels that can be executed in parallel
-    pub critical_path: Vec<String>,
-    pub max_parallelism: usize,
 }
 
 impl DagEngine {
@@ -49,8 +37,7 @@ impl DagEngine {
             engine.add_step(step.clone());
         }
 
-        // Analyze dependencies
-        engine.extract_dependencies()?;
+        engine.chain_in_file_order(&workflow.steps)?;
 
         Ok(engine)
     }
@@ -59,8 +46,6 @@ impl DagEngine {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn add_step(&mut self, step: WorkflowStep) {
         let node = DagNode {
-            id: step.id.clone(),
-            step: step.clone(),
             dependencies: Vec::new(),
         };
 
@@ -221,82 +206,11 @@ impl DagEngine {
         Ok(execution_order)
     }
 
-    /// Analyze the DAG
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn analyze(&self) -> Result<DagAnalysis, WorkflowError> {
-        let cycles = self.detect_cycles();
-        let has_cycles = !cycles.is_empty();
-
-        let execution_order = if has_cycles {
-            Vec::new()
-        } else {
-            self.topological_sort()?
-        };
-
-        let max_parallelism = execution_order
-            .iter()
-            .map(|level| level.len())
-            .max()
-            .unwrap_or(0);
-
-        let critical_path = self.find_critical_path();
-
-        Ok(DagAnalysis {
-            has_cycles,
-            cycles,
-            execution_order,
-            critical_path,
-            max_parallelism,
-        })
-    }
-
-    fn find_critical_path(&self) -> Vec<String> {
-        // Simple implementation: longest path through the DAG
-        // In production, would use actual execution time estimates
-        let mut longest_path = Vec::new();
-
-        for start_node in self.nodes.keys() {
-            let path = self.dfs_longest_path(start_node, &mut HashSet::new());
-            if path.len() > longest_path.len() {
-                longest_path = path;
-            }
+    /// The steps of a workflow run one after the other, in the order of the file.
+    fn chain_in_file_order(&mut self, steps: &[WorkflowStep]) -> Result<(), WorkflowError> {
+        for pair in steps.windows(2) {
+            self.add_dependency(pair[0].id.clone(), pair[1].id.clone())?;
         }
-
-        longest_path
-    }
-
-    fn dfs_longest_path(&self, node: &str, visited: &mut HashSet<String>) -> Vec<String> {
-        if visited.contains(node) {
-            return Vec::new();
-        }
-
-        visited.insert(node.to_string());
-
-        let mut longest = vec![node.to_string()];
-
-        if let Some(neighbors) = self.edges.get(node) {
-            for neighbor in neighbors {
-                let mut path = self.dfs_longest_path(neighbor, visited);
-                path.insert(0, node.to_string());
-                if path.len() > longest.len() {
-                    longest = path;
-                }
-            }
-        }
-
-        visited.remove(node);
-        longest
-    }
-
-    fn extract_dependencies(&mut self) -> Result<(), WorkflowError> {
-        // Extract dependencies from step conditions and references
-        // For now, sequential steps have implicit dependencies
-        let node_ids: Vec<String> = self.nodes.keys().cloned().collect();
-
-        for i in 0..node_ids.len().saturating_sub(1) {
-            self.add_dependency(node_ids[i].clone(), node_ids[i + 1].clone())?;
-        }
-
         Ok(())
     }
 }
@@ -415,22 +329,18 @@ mod tests {
         assert_eq!(order[1].len(), 2); // step2 and step3 can run in parallel
     }
 
+    /// The order came from a `HashMap`, so one file ran in a different order each time.
     #[test]
-    fn test_analyze() {
-        let mut engine = DagEngine::new();
-        engine.add_step(create_simple_step("step1"));
-        engine.add_step(create_simple_step("step2"));
-        engine.add_step(create_simple_step("step3"));
+    fn a_workflow_runs_its_steps_in_the_order_of_the_file() {
+        let ids: Vec<String> = (0..20).map(|n| format!("step{n}")).collect();
+        let mut builder = WorkflowBuilder::new("order");
+        for id in &ids {
+            builder = builder.add_step(create_simple_step(id));
+        }
 
-        engine
-            .add_dependency("step1".to_string(), "step2".to_string())
-            .expect("internal error");
-        engine
-            .add_dependency("step1".to_string(), "step3".to_string())
-            .expect("internal error");
+        let engine = DagEngine::from_workflow(&builder.build()).expect("a chain is a DAG");
+        let order = engine.topological_sort().expect("a chain has an order");
 
-        let analysis = engine.analyze().expect("internal error");
-        assert!(!analysis.has_cycles);
-        assert_eq!(analysis.max_parallelism, 2);
+        assert_eq!(order.concat(), ids);
     }
 }

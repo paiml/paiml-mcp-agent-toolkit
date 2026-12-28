@@ -8,8 +8,6 @@
 //! - Edge case handling
 
 use pmat::agent::mcp_server::{AgentConfig, ClaudeCodeAgentMcpServer, MonitoredProject};
-use std::path::PathBuf;
-use std::time::SystemTime;
 
 /// Test MCP server creation and initialization
 #[test]
@@ -79,43 +77,12 @@ fn test_agent_config_custom() {
 fn test_monitored_project_creation() {
     let project = MonitoredProject {
         name: "test-project".to_string(),
-        path: PathBuf::from("/test/path"),
-        watch_patterns: vec!["**/*.rs".to_string()],
-        complexity_threshold: 20,
         last_analysis: None,
-        started_at: SystemTime::now(),
     };
 
     assert_eq!(project.name, "test-project");
-    assert_eq!(project.path, PathBuf::from("/test/path"));
-    assert_eq!(project.complexity_threshold, 20);
-    assert_eq!(project.watch_patterns.len(), 1);
     assert!(project.last_analysis.is_none());
     // CB-511: Generous upper bound to avoid flaky tests under CI load
-    assert!(project.started_at.elapsed().unwrap().as_secs() < 120);
-}
-
-/// Test monitored project with multiple watch patterns
-#[test]
-fn test_monitored_project_multiple_patterns() {
-    let project = MonitoredProject {
-        name: "multi-pattern-project".to_string(),
-        path: PathBuf::from("/project/path"),
-        watch_patterns: vec![
-            "**/*.rs".to_string(),
-            "**/*.py".to_string(),
-            "**/*.js".to_string(),
-        ],
-        complexity_threshold: 25,
-        last_analysis: None,
-        started_at: SystemTime::now(),
-    };
-
-    assert_eq!(project.watch_patterns.len(), 3);
-    assert!(project.watch_patterns.contains(&"**/*.rs".to_string()));
-    assert!(project.watch_patterns.contains(&"**/*.py".to_string()));
-    assert!(project.watch_patterns.contains(&"**/*.js".to_string()));
-    assert_eq!(project.complexity_threshold, 25);
 }
 
 /// Test configuration validation - empty name
@@ -170,60 +137,6 @@ fn test_config_validation_large_values() {
     assert_eq!(config.update_interval, 86400);
     assert_eq!(config.max_projects, 1000);
     assert_eq!(config.watch_patterns.len(), 100);
-}
-
-/// Test monitored project edge cases
-#[test]
-fn test_monitored_project_edge_cases() {
-    // Very low complexity threshold
-    let low_threshold_project = MonitoredProject {
-        name: "low-threshold".to_string(),
-        path: PathBuf::from("/path"),
-        watch_patterns: vec!["**/*.rs".to_string()],
-        complexity_threshold: 1,
-        last_analysis: None,
-        started_at: SystemTime::now(),
-    };
-
-    assert_eq!(low_threshold_project.complexity_threshold, 1);
-
-    // Very high complexity threshold
-    let high_threshold_project = MonitoredProject {
-        name: "high-threshold".to_string(),
-        path: PathBuf::from("/path"),
-        watch_patterns: vec!["**/*.rs".to_string()],
-        complexity_threshold: 1000,
-        last_analysis: None,
-        started_at: SystemTime::now(),
-    };
-
-    assert_eq!(high_threshold_project.complexity_threshold, 1000);
-}
-
-/// Test complex path scenarios
-#[test]
-fn test_complex_paths() {
-    let complex_paths = vec![
-        PathBuf::from("/"),
-        PathBuf::from("/home/user/project with spaces"),
-        PathBuf::from("relative/path"),
-        PathBuf::from("./current/dir"),
-        PathBuf::from("../parent/dir"),
-        PathBuf::from("/very/deep/nested/project/structure/with/many/levels"),
-    ];
-
-    for path in complex_paths {
-        let project = MonitoredProject {
-            name: "path-test".to_string(),
-            path: path.clone(),
-            watch_patterns: vec!["**/*.rs".to_string()],
-            complexity_threshold: 20,
-            last_analysis: None,
-            started_at: SystemTime::now(),
-        };
-
-        assert_eq!(project.path, path);
-    }
 }
 
 /// Test configuration serialization/deserialization compatibility
@@ -352,33 +265,6 @@ fn test_agent_config_debug() {
     assert!(debug_str.contains("20")); // complexity_threshold
 }
 
-/// Test edge case: empty watch patterns
-#[test]
-fn test_empty_watch_patterns() {
-    let config = AgentConfig {
-        name: "no-patterns".to_string(),
-        version: "1.0.0".to_string(),
-        complexity_threshold: 20,
-        watch_patterns: vec![],
-        update_interval: 5,
-        max_projects: 10,
-    };
-
-    let _server = ClaudeCodeAgentMcpServer::new(config);
-    // Should handle empty watch patterns gracefully
-
-    let project = MonitoredProject {
-        name: "no-patterns-project".to_string(),
-        path: PathBuf::from("/path"),
-        watch_patterns: vec![],
-        complexity_threshold: 20,
-        last_analysis: None,
-        started_at: SystemTime::now(),
-    };
-
-    assert!(project.watch_patterns.is_empty());
-}
-
 /// Test extremely long configuration values
 #[test]
 fn test_long_config_values() {
@@ -396,25 +282,6 @@ fn test_long_config_values() {
 
     let _server = ClaudeCodeAgentMcpServer::new(config);
     // Should handle long strings without crashing
-}
-
-/// Test monitored project with very long paths
-#[test]
-fn test_long_paths_and_names() {
-    let long_path = PathBuf::from(format!("/{}", "very_long_directory_name/".repeat(20)));
-    let long_name = "very_long_project_name_".repeat(10);
-
-    let project = MonitoredProject {
-        name: long_name.clone(),
-        path: long_path.clone(),
-        watch_patterns: vec!["**/*.rs".to_string()],
-        complexity_threshold: 20,
-        last_analysis: None,
-        started_at: SystemTime::now(),
-    };
-
-    assert_eq!(project.name, long_name);
-    assert_eq!(project.path, long_path);
 }
 
 /// Test various watch pattern formats
@@ -490,48 +357,17 @@ fn test_integration_workflow_simulation() {
     let projects = vec![
         MonitoredProject {
             name: "project-1".to_string(),
-            path: PathBuf::from("/project1"),
-            watch_patterns: vec!["**/*.rs".to_string()],
-            complexity_threshold: 15,
             last_analysis: None,
-            started_at: SystemTime::now(),
         },
         MonitoredProject {
             name: "project-2".to_string(),
-            path: PathBuf::from("/project2"),
-            watch_patterns: vec!["**/*.py".to_string()],
-            complexity_threshold: 20,
             last_analysis: None,
-            started_at: SystemTime::now(),
         },
     ];
 
     // 3. Verify all projects can be created
     for project in projects {
         assert!(!project.name.is_empty());
-        assert!(!project.watch_patterns.is_empty());
-        assert!(project.complexity_threshold > 0);
         assert!(project.last_analysis.is_none());
     }
-}
-
-/// Test time-related functionality
-#[test]
-fn test_time_functionality() {
-    let start_time = SystemTime::now();
-
-    let project = MonitoredProject {
-        name: "time-test".to_string(),
-        path: PathBuf::from("/test"),
-        watch_patterns: vec!["**/*.rs".to_string()],
-        complexity_threshold: 20,
-        last_analysis: None,
-        started_at: start_time,
-    };
-
-    assert_eq!(project.started_at, start_time);
-
-    // Test that elapsed time is reasonable (less than a few seconds for test execution)
-    let elapsed = project.started_at.elapsed().unwrap();
-    assert!(elapsed.as_secs() < 5);
 }

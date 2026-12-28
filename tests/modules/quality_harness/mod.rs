@@ -20,7 +20,6 @@ pub(crate) mod differential_corpus;
 pub(crate) mod flag_efficacy;
 pub(crate) mod tiny_corpus_contract;
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -2486,11 +2485,6 @@ pub(crate) fn help_for(path: &[&str], cwd: &Path) -> Option<String> {
         None
     }
 }
-
-/// Why a check could not be performed. Recorded and printed, never silently
-/// dropped — a skipped check that looks like a pass is the original sin these
-/// harnesses exist to prevent.
-pub(crate) type SkipReasons = BTreeMap<String, String>;
 
 #[test]
 #[ignore = "dev helper: dumps the three corpora to $PMAT_CORPUS_DUMP for hand-probing"]

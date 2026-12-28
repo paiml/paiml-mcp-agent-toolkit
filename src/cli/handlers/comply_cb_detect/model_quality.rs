@@ -75,9 +75,7 @@ impl ModelFormat {
 #[derive(Debug)]
 pub struct ModelMetadata {
     pub format: ModelFormat,
-    pub file_size_bytes: u64,
     pub tensor_count: Option<u64>,
-    pub architecture: Option<String>,
     pub has_crc: bool,
 }
 

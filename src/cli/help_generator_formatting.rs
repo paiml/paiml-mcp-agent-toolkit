@@ -12,11 +12,9 @@ impl HelpGenerator {
             // `--color always` (CLICOLOR_FORCE) moved nothing here.
             // `colors_enabled()` is the one rule, and it already contains the
             // is_terminal fallback.
-            color: crate::cli::colors::colors_enabled(),
-            width: 80, // Default width, could use terminal_size crate if needed
+            // Default width, could use terminal_size crate if needed
         }
     }
-
 
     /// Generate help for a specific command path.
     ///
@@ -338,16 +336,5 @@ impl HelpGenerator {
             .collect()
     }
 
-}
-
-
-#[cfg(test)]
-impl HelpGenerator {
-    /// Create with explicit width
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn with_width(mut self, width: usize) -> Self {
-        self.width = width;
-        self
-    }
 }
 

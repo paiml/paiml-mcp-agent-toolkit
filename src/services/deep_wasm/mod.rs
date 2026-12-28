@@ -63,7 +63,7 @@ pub use wasm_inspector::WasmInspector;
 
 // Re-export commonly used types
 pub use types::{
-    AnalysisFocus, DeepWasmAnalysisRequest, DeepWasmReport, DwarfDebugEntry, IssueSeverity,
-    Location, PipelineOverview, QualityGateResults, QualityViolation, SourceLanguage,
-    SourceMapEntry, SourceMetrics, SourceToWasmMapping, WasmModuleAnalysis,
+    DeepWasmAnalysisRequest, DeepWasmReport, DwarfDebugEntry, IssueSeverity, Location,
+    PipelineOverview, QualityGateResults, QualityViolation, SourceLanguage, SourceMapEntry,
+    SourceMetrics, SourceToWasmMapping, WasmModuleAnalysis,
 };

@@ -208,7 +208,6 @@ fn run_pv_lint(project_path: &Path) -> PvLintResult {
         }
         Err(e) => PvLintResult {
             passed: false,
-            contracts_checked: 0,
             errors: 1,
             warnings: 0,
             error_details: vec![format!("Failed to run pv lint: {e}")],
@@ -237,14 +236,12 @@ fn run_pv_score(contracts_dir: &Path) -> PvScoreResult {
             PvScoreResult {
                 overall_score: 0.0,
                 grade: "?".into(),
-                dimensions: Vec::new(),
                 error: Some(stderr.trim().to_string()),
             }
         }
         Err(e) => PvScoreResult {
             overall_score: 0.0,
             grade: "?".into(),
-            dimensions: Vec::new(),
             error: Some(format!("Failed to run pv score: {e}")),
         },
     }
@@ -284,7 +281,6 @@ fn check_binding_coverage(project_path: &Path) -> BindingResult {
 
 struct PvLintResult {
     passed: bool,
-    contracts_checked: usize,
     errors: usize,
     warnings: usize,
     error_details: Vec<String>,
@@ -293,7 +289,6 @@ struct PvLintResult {
 struct PvScoreResult {
     overall_score: f64,
     grade: String,
-    dimensions: Vec<(String, f64)>,
     error: Option<String>,
 }
 
@@ -336,11 +331,6 @@ fn parse_pv_lint_json(json_str: &str) -> PvLintResult {
             .or_else(|| value.get("warning_count"))
             .and_then(|v| v.as_u64())
             .unwrap_or(0) as usize;
-        let contracts = value
-            .get("contracts_checked")
-            .or_else(|| value.get("total_contracts"))
-            .and_then(|v| v.as_u64())
-            .unwrap_or(0) as usize;
 
         let mut details = Vec::new();
         if let Some(violations) = value.get("violations").and_then(|v| v.as_array()) {
@@ -353,7 +343,6 @@ fn parse_pv_lint_json(json_str: &str) -> PvLintResult {
 
         PvLintResult {
             passed: errors == 0,
-            contracts_checked: contracts,
             errors,
             warnings,
             error_details: details,
@@ -371,7 +360,6 @@ fn parse_pv_lint_json(json_str: &str) -> PvLintResult {
 
         PvLintResult {
             passed: error_count == 0,
-            contracts_checked: 0,
             errors: error_count,
             warnings: warn_count,
             error_details: Vec::new(),
@@ -404,14 +392,12 @@ fn parse_pv_score_json(json_str: &str) -> PvScoreResult {
         PvScoreResult {
             overall_score: score,
             grade,
-            dimensions: dims,
             error: None,
         }
     } else {
         PvScoreResult {
             overall_score: 0.0,
             grade: "?".into(),
-            dimensions: Vec::new(),
             error: Some("Could not parse pv score output".into()),
         }
     }
@@ -595,7 +581,6 @@ mod tests {
         let json = r#"{"errors": 0, "warnings": 2, "contracts_checked": 10}"#;
         let result = parse_pv_lint_json(json);
         assert!(result.passed);
-        assert_eq!(result.contracts_checked, 10);
         assert_eq!(result.warnings, 2);
     }
 
@@ -611,7 +596,6 @@ mod tests {
     fn test_parse_pv_lint_json_invalid() {
         let result = parse_pv_lint_json("not json at all");
         assert!(result.passed); // No "error" substring in the text
-        assert_eq!(result.contracts_checked, 0);
     }
 
     #[test]
@@ -620,7 +604,6 @@ mod tests {
         let result = parse_pv_score_json(json);
         assert!((result.overall_score - 0.85).abs() < 0.01);
         assert_eq!(result.grade, "B");
-        assert_eq!(result.dimensions.len(), 2);
     }
 
     #[test]
@@ -662,7 +645,6 @@ mod tests {
         let files = vec!["softmax.yaml".to_string()];
         let lint = PvLintResult {
             passed: true,
-            contracts_checked: 1,
             errors: 0,
             warnings: 0,
             error_details: vec![],
@@ -670,7 +652,6 @@ mod tests {
         let score = PvScoreResult {
             overall_score: 0.9,
             grade: "A".into(),
-            dimensions: vec![],
             error: None,
         };
         let binding = BindingResult {
@@ -689,7 +670,6 @@ mod tests {
         let files = vec!["test.yaml".to_string()];
         let lint = PvLintResult {
             passed: false,
-            contracts_checked: 1,
             errors: 2,
             warnings: 0,
             error_details: vec!["Missing proof_obligations".into()],
@@ -697,7 +677,6 @@ mod tests {
         let score = PvScoreResult {
             overall_score: 0.0,
             grade: "?".into(),
-            dimensions: vec![],
             error: None,
         };
         let binding = BindingResult {
@@ -717,7 +696,6 @@ mod tests {
         let files = vec!["test.yaml".to_string()];
         let lint = PvLintResult {
             passed: true,
-            contracts_checked: 1,
             errors: 0,
             warnings: 0,
             error_details: vec![],
@@ -725,7 +703,6 @@ mod tests {
         let score = PvScoreResult {
             overall_score: 0.5,
             grade: "F".into(),
-            dimensions: vec![],
             error: None,
         };
         let binding = BindingResult {

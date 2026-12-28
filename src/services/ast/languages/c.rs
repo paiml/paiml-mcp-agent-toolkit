@@ -14,10 +14,6 @@ use std::path::{Path, PathBuf};
 pub struct CAstVisitor {
     items: Vec<AstItem>,
     _file_path: PathBuf,
-
-    current_scope: Vec<String>,
-
-    is_header: bool,
 }
 
 // CAstVisitor: constructor, source analysis, and all extraction/helper methods

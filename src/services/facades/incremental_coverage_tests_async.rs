@@ -9,7 +9,6 @@ async fn test_analyze_coverage_changes_modified_file() {
         target_branch: None,
         coverage_threshold: 80.0,
         changed_files_only: true,
-        detailed: false,
         cache_dir: None,
         force_refresh: false,
         top_files: 10,
@@ -42,7 +41,6 @@ async fn test_analyze_coverage_changes_added_file() {
         target_branch: None,
         coverage_threshold: 80.0,
         changed_files_only: true,
-        detailed: false,
         cache_dir: None,
         force_refresh: false,
         top_files: 10,
@@ -73,7 +71,6 @@ async fn test_analyze_coverage_changes_deleted_file_ignored() {
         target_branch: None,
         coverage_threshold: 80.0,
         changed_files_only: true,
-        detailed: false,
         cache_dir: None,
         force_refresh: false,
         top_files: 10,
@@ -101,7 +98,6 @@ async fn test_analyze_coverage_changes_top_files_limit() {
         target_branch: None,
         coverage_threshold: 80.0,
         changed_files_only: true,
-        detailed: false,
         cache_dir: None,
         force_refresh: false,
         top_files: 2,
@@ -152,7 +148,6 @@ async fn test_analyze_coverage_changes_coverage_status() {
         target_branch: None,
         coverage_threshold: 80.0,
         changed_files_only: true,
-        detailed: false,
         cache_dir: None,
         force_refresh: false,
         top_files: 10,
@@ -259,7 +254,6 @@ async fn test_analyze_project_with_valid_git_repo() {
         target_branch: Some("HEAD".to_string()),
         coverage_threshold: 80.0,
         changed_files_only: true,
-        detailed: false,
         cache_dir: None,
         force_refresh: false,
         top_files: 10,
@@ -307,7 +301,6 @@ fn test_summary_format_contains_expected_info() {
         target_branch: None,
         coverage_threshold: 80.0,
         changed_files_only: true,
-        detailed: false,
         cache_dir: None,
         force_refresh: false,
         top_files: 10,
@@ -342,7 +335,6 @@ fn test_zero_coverage_files() {
         target_branch: None,
         coverage_threshold: 80.0,
         changed_files_only: true,
-        detailed: false,
         cache_dir: None,
         force_refresh: false,
         top_files: 10,
@@ -367,7 +359,6 @@ fn test_zero_coverage_files() {
     assert_eq!(result.files_below_threshold, 1);
 }
 
-
 #[tokio::test]
 async fn test_quick_analysis() {
     let temp_dir = create_test_git_repo();
@@ -380,7 +371,6 @@ async fn test_quick_analysis() {
             target_branch: None,
             coverage_threshold: 80.0,
             changed_files_only: true,
-            detailed: false,
             cache_dir: None,
             force_refresh: false,
             top_files: 10,

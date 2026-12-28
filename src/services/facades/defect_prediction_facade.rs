@@ -21,12 +21,10 @@
 
 #![cfg_attr(coverage_nightly, coverage(off))]
 use crate::services::git_analysis::GitAnalysisService;
-use crate::services::service_registry::ServiceRegistry;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 /// Probability at which a file is classified `RiskLevel::High`.
 ///
@@ -508,16 +506,14 @@ fn classify(probability: f32) -> RiskLevel {
 
 /// Facade for defect prediction analysis
 #[derive(Clone)]
-pub struct DefectPredictionFacade {
-    registry: Arc<ServiceRegistry>,
-}
+pub struct DefectPredictionFacade {}
 
 impl DefectPredictionFacade {
     /// Create a new defect prediction facade
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn new(registry: Arc<ServiceRegistry>) -> Self {
-        Self { registry }
+    pub fn new() -> Self {
+        Self {}
     }
 
     /// Perform defect prediction analysis on a project
@@ -920,11 +916,10 @@ fn build_result(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::services::service_registry::ServiceRegistry;
     use tempfile::TempDir;
 
     fn facade() -> DefectPredictionFacade {
-        DefectPredictionFacade::new(Arc::new(ServiceRegistry::new()))
+        DefectPredictionFacade::new()
     }
 
     fn request(path: &Path, top_files: usize) -> DefectPredictionRequest {

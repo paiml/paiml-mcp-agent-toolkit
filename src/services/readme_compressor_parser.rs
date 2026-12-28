@@ -22,7 +22,6 @@ impl ReadmeCompressor {
             level,
             paragraphs: Vec::new(),
             lists: Vec::new(),
-            code_snippets: Vec::new(),
         });
     }
 

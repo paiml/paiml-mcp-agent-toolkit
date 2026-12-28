@@ -1,4 +1,4 @@
-// QualityBaseline and RollingStats implementations
+// QualityBaseline implementation
 // Included from baseline.rs — shares parent module scope
 
 impl QualityBaseline {
@@ -9,7 +9,6 @@ impl QualityBaseline {
         Self {
             release_anchor: release_metrics,
             stable_anchor: stable_metrics,
-            rolling_window: RollingStats::new(30),
         }
     }
 
@@ -42,14 +41,6 @@ impl QualityBaseline {
             violations.push(Violation::ComplexityCreep {
                 current: current.complexity_p90,
                 baseline: self.stable_anchor.complexity_p95,
-                severity: Severity::Warning,
-            });
-        }
-
-        // Trend detection: Alert on sustained increases
-        if self.rolling_window.trend_slope() > 0.1 {
-            violations.push(Violation::QualityErosion {
-                slope: self.rolling_window.trend_slope(),
                 severity: Severity::Warning,
             });
         }
@@ -135,71 +126,3 @@ impl QualityBaseline {
         }
     }
 }
-
-impl RollingStats {
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Create a new instance.
-    pub fn new(window_days: usize) -> Self {
-        Self {
-            window_days,
-            data_points: VecDeque::new(),
-        }
-    }
-
-
-    /// Calculate trend slope using linear regression
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn trend_slope(&self) -> f64 {
-        if self.data_points.len() < 2 {
-            return 0.0;
-        }
-
-        let n = self.data_points.len() as f64;
-        let mut sum_x = 0.0;
-        let mut sum_y = 0.0;
-        let mut sum_xy = 0.0;
-        let mut sum_x2 = 0.0;
-
-        for (i, point) in self.data_points.iter().enumerate() {
-            let x = i as f64;
-            let y = f64::from(point.complexity_p90);
-
-            sum_x += x;
-            sum_y += y;
-            sum_xy += x * y;
-            sum_x2 += x * x;
-        }
-
-        // Calculate slope: (n*sum_xy - sum_x*sum_y) / (n*sum_x2 - sum_x^2)
-        let numerator = n * sum_xy - sum_x * sum_y;
-        let denominator = n * sum_x2 - sum_x * sum_x;
-
-        if denominator.abs() < 0.0001 {
-            0.0
-        } else {
-            numerator / denominator
-        }
-    }
-}
-
-
-#[cfg(test)]
-impl RollingStats {
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Add point.
-    pub fn add_point(&mut self, metrics: Metrics) {
-        self.data_points.push_back(metrics);
-        // Remove old points outside window
-        let cutoff = Utc::now() - Duration::days(self.window_days as i64);
-        while let Some(front) = self.data_points.front() {
-            if front.timestamp < cutoff {
-                self.data_points.pop_front();
-            } else {
-                break;
-            }
-        }
-    }
-}
-

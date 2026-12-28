@@ -228,6 +228,7 @@ async fn analyze_kotlin_file(
 /// which is how `pmat context` came to report `items: []` for a perfectly valid
 /// `.java` file. Refuse honestly instead — same shape as the `--features
 /// deep-wasm` / `--features demo` refusals elsewhere in the CLI.
+#[cfg(not(feature = "java-ast"))]
 pub(crate) const JAVA_AST_UNAVAILABLE: &str =
     "Java analysis unavailable: this build has no Java AST parser (feature `java-ast` is off, and it is not in the default feature set). Rebuild with --features java-ast. Reporting zero items would be indistinguishable from a Java file that genuinely declares none.";
 

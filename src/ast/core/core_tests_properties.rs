@@ -46,8 +46,6 @@
 
     #[test]
     fn test_language_parsers_default() {
-        let parsers = LanguageParsers::default();
         // Just verify it can be created - it's a placeholder struct
-        let _ = parsers;
     }
 

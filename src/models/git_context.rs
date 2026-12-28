@@ -69,9 +69,6 @@ pub enum GitContextError {
     #[error("Git command failed: {0}")]
     GitCommandFailed(String),
 
-    #[error("Invalid commit SHA: {0}")]
-    InvalidCommitSha(String),
-
     #[cfg(feature = "git-lib")]
     #[error("Git2 error: {0}")]
     Git2Error(#[from] git2::Error),

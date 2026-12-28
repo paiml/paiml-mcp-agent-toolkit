@@ -391,24 +391,6 @@ mod tests {
         assert!(suggestion.contains("security") || suggestion.contains("vulnerability"));
     }
 
-    // ==================== DeadCodeConfig Tests ====================
-
-    #[test]
-    fn test_dead_code_config_default() {
-        let config = DeadCodeConfig::default();
-        assert_eq!(config.min_confidence, 0.7);
-    }
-
-    #[test]
-    fn test_dead_code_config_custom() {
-        let config = DeadCodeConfig {
-            min_confidence: 0.9,
-        };
-        assert_eq!(config.min_confidence, 0.9);
-    }
-
-    // ==================== DeadCodeDefectAnalyzer Tests ====================
-
     // ==================== DuplicationConfig Tests ====================
 
     #[test]
@@ -914,8 +896,6 @@ mod tests {
         assert!(suggestion.contains("efficiency") || suggestion.contains("optimization"));
     }
 
-    // ==================== ArchitectureConfig Tests ====================
-
     // ==================== ArchitectureDefectAnalyzer Tests ====================
 
     /// GH-2720: it got an empty graph, so no project had dead code.
@@ -947,22 +927,6 @@ mod tests {
         };
         assert_eq!(config.max_tdg_score, 0.0);
         assert_eq!(config.high_threshold, 0.0);
-    }
-
-    #[test]
-    fn test_dead_code_config_edge_case_zero() {
-        let config = DeadCodeConfig {
-            min_confidence: 0.0,
-        };
-        assert_eq!(config.min_confidence, 0.0);
-    }
-
-    #[test]
-    fn test_dead_code_config_edge_case_one() {
-        let config = DeadCodeConfig {
-            min_confidence: 1.0,
-        };
-        assert_eq!(config.min_confidence, 1.0);
     }
 
     #[test]

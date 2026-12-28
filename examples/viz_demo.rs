@@ -89,7 +89,6 @@ fn demo_simple_graph(theme_name: &str) -> Result<()> {
         iterations: 100,
         critical_threshold: 0.1,
         max_nodes: 50,
-        show_labels: true,
     };
 
     let output = graph.render_terminal(&config)?;
@@ -142,7 +141,6 @@ fn demo_hub_spoke_graph(theme_name: &str) -> Result<()> {
         iterations: 100,
         critical_threshold: 0.1,
         max_nodes: 50,
-        show_labels: true,
     };
 
     let output = graph.render_terminal(&config)?;
@@ -225,7 +223,6 @@ fn demo_realistic_graph(theme_name: &str) -> Result<()> {
         iterations: 100,
         critical_threshold: 0.1,
         max_nodes: 50,
-        show_labels: true,
     };
 
     let output = graph.render_terminal(&config)?;

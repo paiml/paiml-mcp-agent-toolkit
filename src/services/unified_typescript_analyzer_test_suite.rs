@@ -233,22 +233,6 @@ mod tests {
         assert_eq!(analyzer.parse_count(), 3);
     }
 
-    // === UnifiedAnalysis tests ===
-
-    #[tokio::test]
-    async fn test_unified_analysis_has_parsed_at() {
-        let temp_file = NamedTempFile::with_suffix(".ts").expect("internal error");
-        std::fs::write(temp_file.path(), "const x = 1;").expect("internal error");
-
-        let analyzer = UnifiedTypeScriptAnalyzer::new(temp_file.path().to_path_buf());
-        let before = std::time::Instant::now();
-        let result = analyzer.analyze().await.unwrap();
-        let after = std::time::Instant::now();
-
-        assert!(result.parsed_at >= before);
-        assert!(result.parsed_at <= after);
-    }
-
     #[tokio::test]
     async fn test_unified_analysis_file_path_in_metrics() {
         let temp_file = NamedTempFile::with_suffix(".ts").expect("internal error");
@@ -277,13 +261,6 @@ mod tests {
         let err = AnalysisError::Parse("syntax error at line 1".to_string());
         let display = format!("{}", err);
         assert!(display.contains("Failed to parse TypeScript"));
-    }
-
-    #[test]
-    fn test_analysis_error_analysis_display() {
-        let err = AnalysisError::Analysis("analysis failed".to_string());
-        let display = format!("{}", err);
-        assert!(display.contains("Analysis error"));
     }
 
     #[test]

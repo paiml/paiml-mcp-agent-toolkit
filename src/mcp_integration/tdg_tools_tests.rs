@@ -25,8 +25,7 @@ mod tests {
     /// RED TEST: Analyze technical debt tool should have correct metadata
     #[test]
     fn red_analyze_technical_debt_tool_metadata() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = AnalyzeTechnicalDebtTool::new(registry);
+        let tool = AnalyzeTechnicalDebtTool::new();
         let metadata = tool.metadata();
 
         assert_eq!(metadata.name, "analyze_technical_debt");
@@ -43,8 +42,7 @@ mod tests {
     /// RED TEST: Get quality recommendations tool should have correct metadata
     #[test]
     fn red_get_quality_recommendations_tool_metadata() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = GetQualityRecommendationsTool::new(registry);
+        let tool = GetQualityRecommendationsTool::new();
         let metadata = tool.metadata();
 
         assert_eq!(metadata.name, "get_quality_recommendations");
@@ -61,8 +59,7 @@ mod tests {
     /// RED TEST: Analyze technical debt should return error for missing path
     #[tokio::test]
     async fn red_analyze_technical_debt_missing_path() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = AnalyzeTechnicalDebtTool::new(registry);
+        let tool = AnalyzeTechnicalDebtTool::new();
 
         let result = tool.execute(json!({})).await;
         assert!(result.is_err());
@@ -75,8 +72,7 @@ mod tests {
     /// RED TEST: Analyze technical debt should return error for nonexistent path
     #[tokio::test]
     async fn red_analyze_technical_debt_nonexistent_path() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = AnalyzeTechnicalDebtTool::new(registry);
+        let tool = AnalyzeTechnicalDebtTool::new();
 
         let result = tool
             .execute(json!({
@@ -93,8 +89,7 @@ mod tests {
     /// RED TEST: Analyze technical debt should analyze valid file
     #[tokio::test]
     async fn red_analyze_technical_debt_valid_file() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = AnalyzeTechnicalDebtTool::new(registry);
+        let tool = AnalyzeTechnicalDebtTool::new();
 
         // Create temporary Rust file. The body has to be real Rust: the
         // analyzer refuses to grade a file that does not parse, and the comma
@@ -121,8 +116,7 @@ mod tests {
     /// RED TEST: Get quality recommendations should return error for missing path
     #[tokio::test]
     async fn red_get_quality_recommendations_missing_path() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = GetQualityRecommendationsTool::new(registry);
+        let tool = GetQualityRecommendationsTool::new();
 
         let result = tool.execute(json!({})).await;
         assert!(result.is_err());
@@ -134,8 +128,7 @@ mod tests {
     /// RED TEST: Get quality recommendations should generate suggestions
     #[tokio::test]
     async fn red_get_quality_recommendations_valid_file() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = GetQualityRecommendationsTool::new(registry);
+        let tool = GetQualityRecommendationsTool::new();
 
         // Create temporary file with high complexity
         let mut body = String::from("fn complex_function(a: i32, b: i32, _c: i32) {\n");
@@ -195,22 +188,19 @@ mod tests {
 
     #[test]
     fn test_analyze_technical_debt_tool_new() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = AnalyzeTechnicalDebtTool::new(registry);
+        let tool = AnalyzeTechnicalDebtTool::new();
         assert_eq!(tool.metadata().name, "analyze_technical_debt");
     }
 
     #[test]
     fn test_get_quality_recommendations_tool_new() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = GetQualityRecommendationsTool::new(registry);
+        let tool = GetQualityRecommendationsTool::new();
         assert_eq!(tool.metadata().name, "get_quality_recommendations");
     }
 
     #[test]
     fn test_analyze_technical_debt_schema_analysis_type() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = AnalyzeTechnicalDebtTool::new(registry);
+        let tool = AnalyzeTechnicalDebtTool::new();
         let schema = tool.metadata().input_schema;
 
         let analysis_type = &schema["properties"]["analysis_type"];
@@ -228,8 +218,7 @@ mod tests {
 
     #[test]
     fn test_get_quality_recommendations_schema_defaults() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = GetQualityRecommendationsTool::new(registry);
+        let tool = GetQualityRecommendationsTool::new();
         let schema = tool.metadata().input_schema;
 
         // Check default values exist
@@ -239,8 +228,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_analyze_technical_debt_auto_type() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = AnalyzeTechnicalDebtTool::new(registry);
+        let tool = AnalyzeTechnicalDebtTool::new();
 
         let temp_file = rust_temp_file("fn demo() {\n    let _x = 1;\n}\n");
 
@@ -266,8 +254,7 @@ mod tests {
     /// component caps (90.0/A) it used to.
     #[tokio::test]
     async fn test_analyze_technical_debt_refuses_ungradable_file() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = AnalyzeTechnicalDebtTool::new(registry);
+        let tool = AnalyzeTechnicalDebtTool::new();
 
         let mut temp_file = NamedTempFile::new().unwrap(); // no extension
         writeln!(temp_file, "fn demo() {{ let _x = 1; }}").unwrap();
@@ -291,8 +278,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_get_quality_recommendations_nonexistent_path() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = GetQualityRecommendationsTool::new(registry);
+        let tool = GetQualityRecommendationsTool::new();
 
         let result = tool
             .execute(json!({
@@ -338,14 +324,12 @@ mod tests {
 
     #[test]
     fn test_tool_descriptions_are_meaningful() {
-        let registry = Arc::new(AgentRegistry::new());
-
-        let analyze_tool = AnalyzeTechnicalDebtTool::new(registry.clone());
+        let analyze_tool = AnalyzeTechnicalDebtTool::new();
         let analyze_desc = analyze_tool.metadata().description;
         assert!(analyze_desc.len() > 30);
         assert!(analyze_desc.contains("technical debt") || analyze_desc.contains("TDG"));
 
-        let recommend_tool = GetQualityRecommendationsTool::new(registry);
+        let recommend_tool = GetQualityRecommendationsTool::new();
         let recommend_desc = recommend_tool.metadata().description;
         assert!(recommend_desc.len() > 30);
         assert!(

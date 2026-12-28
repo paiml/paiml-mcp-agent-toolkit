@@ -156,9 +156,6 @@ fn test_complexity_styled_diagram_has_labels() {
 
     let generator = MermaidGenerator::new(MermaidOptions {
         show_complexity: true,
-        filter_external: false,
-        max_depth: None,
-        group_by_module: false,
     });
 
     let output = generator.generate(&graph);

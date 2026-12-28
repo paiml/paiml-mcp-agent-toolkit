@@ -105,7 +105,7 @@ struct PythonComplexityVisitor<'a> {
 
 // ===== JavaScript/TypeScript Complexity Visitor =====
 
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 struct JavaScriptComplexityVisitor {
     cyclomatic_complexity: u32,
     cognitive_complexity: u32,

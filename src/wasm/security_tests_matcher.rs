@@ -15,27 +15,6 @@ mod coverage_tests_matcher {
     }
 
     #[test]
-    fn test_operator_matcher_i32_sub() {
-        assert!(OperatorMatcher::I32Sub.matches(&Operator::I32Sub));
-        assert!(!OperatorMatcher::I32Sub.matches(&Operator::I32Add));
-    }
-
-    #[test]
-    fn test_operator_matcher_i32_mul() {
-        assert!(OperatorMatcher::I32Mul.matches(&Operator::I32Mul));
-    }
-
-    #[test]
-    fn test_operator_matcher_i32_div_s() {
-        assert!(OperatorMatcher::I32DivS.matches(&Operator::I32DivS));
-    }
-
-    #[test]
-    fn test_operator_matcher_i32_div_u() {
-        assert!(OperatorMatcher::I32DivU.matches(&Operator::I32DivU));
-    }
-
-    #[test]
     fn test_operator_matcher_i32_rem_u() {
         assert!(OperatorMatcher::I32RemU.matches(&Operator::I32RemU));
     }
@@ -46,24 +25,8 @@ mod coverage_tests_matcher {
     }
 
     #[test]
-    fn test_operator_matcher_i32_or() {
-        assert!(OperatorMatcher::I32Or.matches(&Operator::I32Or));
-    }
-
-    #[test]
-    fn test_operator_matcher_i32_xor() {
-        assert!(OperatorMatcher::I32Xor.matches(&Operator::I32Xor));
-    }
-
-    #[test]
     fn test_operator_matcher_comparisons() {
-        assert!(OperatorMatcher::I32Eqz.matches(&Operator::I32Eqz));
-        assert!(OperatorMatcher::I32Eq.matches(&Operator::I32Eq));
-        assert!(OperatorMatcher::I32Ne.matches(&Operator::I32Ne));
-        assert!(OperatorMatcher::I32LtS.matches(&Operator::I32LtS));
         assert!(OperatorMatcher::I32LtU.matches(&Operator::I32LtU));
-        assert!(OperatorMatcher::I32GtS.matches(&Operator::I32GtS));
-        assert!(OperatorMatcher::I32GtU.matches(&Operator::I32GtU));
     }
 
     #[test]
@@ -77,28 +40,16 @@ mod coverage_tests_matcher {
         };
         assert!(OperatorMatcher::I32Load.matches(&Operator::I32Load { memarg }));
         assert!(OperatorMatcher::I32Store.matches(&Operator::I32Store { memarg }));
-        assert!(OperatorMatcher::I64Load.matches(&Operator::I64Load { memarg }));
-        assert!(OperatorMatcher::I64Store.matches(&Operator::I64Store { memarg }));
     }
 
     #[test]
     fn test_operator_matcher_control_flow() {
         assert!(OperatorMatcher::BrIf.matches(&Operator::BrIf { relative_depth: 0 }));
-        assert!(OperatorMatcher::Br.matches(&Operator::Br { relative_depth: 0 }));
-        assert!(OperatorMatcher::Call.matches(&Operator::Call { function_index: 0 }));
     }
 
     #[test]
     fn test_operator_matcher_memory_growth() {
         assert!(OperatorMatcher::MemoryGrow.matches(&Operator::MemoryGrow { mem: 0 }));
-        assert!(OperatorMatcher::MemorySize.matches(&Operator::MemorySize { mem: 0 }));
-    }
-
-    #[test]
-    fn test_operator_matcher_any() {
-        assert!(OperatorMatcher::Any.matches(&Operator::I32Add));
-        assert!(OperatorMatcher::Any.matches(&Operator::Nop));
-        assert!(OperatorMatcher::Any.matches(&Operator::End));
     }
 
     #[test]

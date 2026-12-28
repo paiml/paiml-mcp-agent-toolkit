@@ -333,23 +333,6 @@ mod tests {
     }
 
     #[test]
-    fn test_search_file_path_filter() {
-        let index = create_test_index();
-        let mut engine = GitHistorySearchEngine::new(&index);
-
-        let options = GitSearchOptions {
-            file_path: Some("src/parser.rs".to_string()),
-            ..Default::default()
-        };
-
-        // file_path in GitSearchOptions isn't used in get_candidates SQL
-        // but search_by_file provides this functionality
-        let results = engine.search("error refactor", options).unwrap();
-        // Should still return results (file_path isn't filtered in get_candidates)
-        assert!(results.len() <= 4);
-    }
-
-    #[test]
     fn test_cosine_similarity_zero_vectors() {
         assert_eq!(cosine_similarity(&[0.0, 0.0], &[1.0, 2.0]), 0.0);
         assert_eq!(cosine_similarity(&[1.0, 2.0], &[0.0, 0.0]), 0.0);

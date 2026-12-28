@@ -7,7 +7,6 @@
 
 use crate::services::context::AstItem;
 use crate::services::source_line_index::FunctionSpans;
-use std::path::{Path, PathBuf};
 use syn::visit::Visit;
 use syn::{ItemEnum, ItemFn, ItemImpl, ItemMod, ItemStruct, ItemTrait, ItemUse, Visibility};
 
@@ -15,7 +14,6 @@ use syn::{ItemEnum, ItemFn, ItemImpl, ItemMod, ItemStruct, ItemTrait, ItemUse, V
 pub struct EnhancedAstVisitor {
     items: Vec<AstItem>,
 
-    file_path: PathBuf,
     module_path: Vec<String>,
     /// Source text, used to resolve REAL 1-based line numbers.
     ///
@@ -34,10 +32,9 @@ impl EnhancedAstVisitor {
     /// Creates a new enhanced visitor for a given file
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn new(file_path: &Path, source: &str) -> Self {
+    pub fn new(source: &str) -> Self {
         Self {
             items: Vec::new(),
-            file_path: file_path.to_path_buf(),
             module_path: vec![],
             source: source.to_string(),
             spans: FunctionSpans::from_source(source),
@@ -361,7 +358,7 @@ mod tests {
                     fn go(&self) {\n        fn inner() {}\n    }\n}\nimpl std::fmt::Debug for B {\n    \
                     pub async fn go() {}\n}\nfn go() {}\n";
         let syntax = syn::parse_file(code).expect("test");
-        let items = EnhancedAstVisitor::new(Path::new("a.rs"), code).extract_items(&syntax);
+        let items = EnhancedAstVisitor::new(code).extract_items(&syntax);
         let mut found = Vec::new();
         for item in &items {
             match item {
@@ -397,7 +394,7 @@ mod tests {
         "#;
 
         let syntax = syn::parse_file(code).unwrap();
-        let visitor = EnhancedAstVisitor::new(Path::new("test.rs"), code);
+        let visitor = EnhancedAstVisitor::new(code);
         let items = visitor.extract_items(&syntax);
 
         assert_eq!(items.len(), 3);
@@ -448,7 +445,7 @@ mod tests {
         "#;
 
         let syntax = syn::parse_file(code).unwrap();
-        let visitor = EnhancedAstVisitor::new(Path::new("test.rs"), code);
+        let visitor = EnhancedAstVisitor::new(code);
         let items = visitor.extract_items(&syntax);
 
         // Find the service_function
@@ -476,7 +473,7 @@ mod tests {
         "#;
 
         let syntax = syn::parse_file(code).unwrap();
-        let visitor = EnhancedAstVisitor::new(Path::new("test.rs"), code);
+        let visitor = EnhancedAstVisitor::new(code);
         let items = visitor.extract_items(&syntax);
 
         assert_eq!(items.len(), 1);
@@ -508,7 +505,7 @@ mod tests {
         "#;
 
         let syntax = syn::parse_file(code).unwrap();
-        let visitor = EnhancedAstVisitor::new(Path::new("test.rs"), code);
+        let visitor = EnhancedAstVisitor::new(code);
         let items = visitor.extract_items(&syntax);
 
         let visibilities: Vec<String> = items
@@ -541,7 +538,7 @@ mod property_tests {
             let code = generate_test_code(seed);
 
             if let Ok(syntax) = syn::parse_file(&code) {
-                let visitor = EnhancedAstVisitor::new(Path::new("test.rs"), &code);
+                let visitor = EnhancedAstVisitor::new( &code);
                 let items = visitor.extract_items(&syntax);
 
                 // All items should have non-empty names
@@ -572,7 +569,7 @@ mod property_tests {
             let code = generate_nested_modules(module_depth);
 
             if let Ok(syntax) = syn::parse_file(&code) {
-                let visitor = EnhancedAstVisitor::new(Path::new("test.rs"), &code);
+                let visitor = EnhancedAstVisitor::new( &code);
                 let items = visitor.extract_items(&syntax);
 
                 // Functions in nested modules should have qualified names

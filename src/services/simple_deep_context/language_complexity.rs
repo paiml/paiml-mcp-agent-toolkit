@@ -106,7 +106,7 @@ impl SimpleDeepContext {
         let mut parser = Parser::new_from(lexer);
         match parser.parse_module() {
             Ok(module) => {
-                let visitor = EnhancedTypeScriptVisitor::new(file_path);
+                let visitor = EnhancedTypeScriptVisitor::new();
                 let items = visitor.extract_items(&module);
                 let function_count = items
                     .iter()

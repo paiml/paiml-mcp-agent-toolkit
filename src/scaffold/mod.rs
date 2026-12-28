@@ -249,7 +249,6 @@ impl ScaffoldEngine {
 
         let hook_config = HookConfig {
             project_type: config.template_type.clone(),
-            quality_gates: config.quality_gates.clone(),
         };
 
         let script = generate_pre_commit_hook(&hook_config)?;

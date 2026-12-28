@@ -33,24 +33,6 @@ impl Location {
     /// * `file_path` - The path to the source file
     /// * `start` - Starting byte position in the file
     /// * `end` - Ending byte position in the file
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::models::unified_ast::{Location, BytePos, Span};
-    /// use std::path::PathBuf;
-    ///
-    /// let location = Location::new(
-    ///     PathBuf::from("src/main.rs"),
-    ///     100,
-    ///     150
-    /// );
-    ///
-    /// assert_eq!(location.file_path, PathBuf::from("src/main.rs"));
-    /// assert_eq!(location.span.start.0, 100);
-    /// assert_eq!(location.span.end.0, 150);
-    /// assert_eq!(location.span.len(), 50);
-    /// ```
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub fn new(file_path: PathBuf, start: u32, end: u32) -> Self {
@@ -64,118 +46,6 @@ impl Location {
     }
 
 }
-
-
-/// Qualified name for symbol resolution
-#[derive(Debug, Clone, Hash, PartialEq, Eq)]
-pub struct QualifiedName {
-    pub module_path: Vec<String>,
-    pub name: String,
-    pub disambiguator: Option<u32>, // For overloaded names
-}
-
-impl QualifiedName {
-
-    /// Creates a qualified name from a string representation.
-    ///
-    /// Parses strings in the format "`module::submodule::Name`" where
-    /// "::" separates module components from the final name.
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::models::unified_ast::QualifiedName;
-    ///
-    /// // Simple name without module path
-    /// let simple = QualifiedName::from_string("main").expect("internal error");
-    /// assert_eq!(simple.name, "main");
-    /// assert!(simple.module_path.is_empty());
-    ///
-    /// // Fully qualified name
-    /// let qualified = QualifiedName::from_string("std::collections::HashMap").expect("internal error");
-    /// assert_eq!(qualified.module_path, vec!["std", "collections"]);
-    /// assert_eq!(qualified.name, "HashMap");
-    ///
-    /// // Error case
-    /// assert!(QualifiedName::from_string("").is_err());
-    /// ```
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn from_string(qualified_str: &str) -> Result<Self, &'static str> {
-        if qualified_str.is_empty() {
-            return Err("Empty qualified name");
-        }
-
-        let parts: Vec<&str> = qualified_str.split("::").collect();
-        let name = (*parts.last().expect("internal error")).to_string();
-        if name.is_empty() {
-            return Err("Empty qualified name");
-        }
-
-        let module_path = parts[..parts.len() - 1]
-            .iter()
-            .map(|s| (*s).to_string())
-            .collect();
-
-        Ok(Self {
-            module_path,
-            name,
-            disambiguator: None,
-        })
-    }
-
-    /// Converts the qualified name back to its string representation.
-    ///
-    /// Creates a string in the format "`module::submodule::Name`", with
-    /// optional disambiguator suffix "#N" for overloaded names.
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::models::unified_ast::QualifiedName;
-    ///
-    /// let qname = QualifiedName::new(
-    ///     vec!["crate".to_string(), "module".to_string()],
-    ///     "function".to_string()
-    /// );
-    /// assert_eq!(qname.to_qualified_string(), "crate::module::function");
-    ///
-    /// // With disambiguator
-    /// let overloaded = qname.with_disambiguator(1);
-    /// assert_eq!(overloaded.to_qualified_string(), "crate::module::function#1");
-    ///
-    /// // Simple name without modules
-    /// let simple = QualifiedName::new(vec![], "main".to_string());
-    /// assert_eq!(simple.to_qualified_string(), "main");
-    /// ```
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn to_qualified_string(&self) -> String {
-        let mut result = self.module_path.join("::");
-        if !result.is_empty() {
-            result.push_str("::");
-        }
-        result.push_str(&self.name);
-        if let Some(disambiguator) = self.disambiguator {
-            result.push_str(&format!("#{disambiguator}"));
-        }
-        result
-    }
-}
-
-impl std::str::FromStr for QualifiedName {
-    type Err = &'static str;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        Self::from_string(s)
-    }
-}
-
-impl std::fmt::Display for QualifiedName {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.to_qualified_string())
-    }
-}
-
 
 #[cfg(test)]
 impl Span {
@@ -194,41 +64,6 @@ impl Span {
     /// Check whether the collection is empty.
     pub fn is_empty(&self) -> bool {
         self.start.0 >= self.end.0
-    }
-}
-
-#[cfg(test)]
-impl QualifiedName {
-    /// Creates a new qualified name from module path and name components.
-    ///
-    /// # Parameters
-    ///
-    /// * `module_path` - Vector of module/namespace components
-    /// * `name` - The final name component (function, type, etc.)
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::models::unified_ast::QualifiedName;
-    ///
-    /// let qname = QualifiedName::new(
-    ///     vec!["std".to_string(), "collections".to_string()],
-    ///     "HashMap".to_string()
-    /// );
-    ///
-    /// assert_eq!(qname.module_path, vec!["std", "collections"]);
-    /// assert_eq!(qname.name, "HashMap");
-    /// assert!(qname.disambiguator.is_none());
-    /// assert_eq!(qname.to_qualified_string(), "std::collections::HashMap");
-    /// ```
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn new(module_path: Vec<String>, name: String) -> Self {
-        Self {
-            module_path,
-            name,
-            disambiguator: None,
-        }
     }
 }
 

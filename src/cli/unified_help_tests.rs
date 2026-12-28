@@ -196,10 +196,6 @@ mod tests {
             let results = help.search("complexity", 3);
             assert!(!results.is_empty());
             // First result should be related to complexity
-            assert!(
-                results[0].command.contains("complexity")
-                    || results[0].description.to_lowercase().contains("complex")
-            );
         }
 
         #[test]

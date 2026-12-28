@@ -111,7 +111,6 @@ pub(super) async fn handle_viz_mode(
         iterations: 100,
         critical_threshold: 0.5,
         max_nodes: 50,
-        show_labels: true,
     };
 
     println!("{}", tdg_graph.render_terminal(&render_config)?);

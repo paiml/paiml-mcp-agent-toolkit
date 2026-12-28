@@ -64,10 +64,8 @@ fn complex_function_{}(a: i32, b: i32) {{
             let analyzer = SimpleDeepContext::new();
             let config = SimpleAnalysisConfig {
                 project_path: temp_dir.path().to_path_buf(),
-                include_features: vec![],
                 include_patterns: vec![],
                 exclude_patterns: vec![],
-                enable_verbose: false,
             };
 
             let report = analyzer.analyze(config).await.unwrap();
@@ -154,10 +152,8 @@ async fn analyze_code_complexity(
     let analyzer = SimpleDeepContext::new();
     let config = SimpleAnalysisConfig {
         project_path: temp_dir.path().to_path_buf(),
-        include_features: vec![],
         include_patterns: vec![],
         exclude_patterns: vec![],
-        enable_verbose: false,
     };
 
     let report = analyzer.analyze(config).await?;

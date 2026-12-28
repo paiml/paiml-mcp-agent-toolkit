@@ -155,10 +155,8 @@ pub async fn handle_analyze_deep_context(
 
     let config = SimpleAnalysisConfig {
         project_path: project_path.clone(),
-        include_features,
         include_patterns,
         exclude_patterns: combined_exclude,
-        enable_verbose: verbose,
     };
 
     if verbose {
@@ -704,7 +702,6 @@ mod unimplemented_flag_tests {
             high_complexity_functions: high,
             avg_complexity: 2.5,
             complexity_score: score,
-            function_names: vec![],
         };
         let report = SimpleAnalysisReport {
             file_count: 2,

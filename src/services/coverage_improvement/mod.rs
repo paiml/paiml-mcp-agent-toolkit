@@ -26,8 +26,6 @@ pub struct CoverageImprovementConfig {
     pub max_iterations: usize,
     /// Skip mutation testing (faster but lower quality)
     pub fast_mode: bool,
-    /// Minimum mutation score threshold
-    pub mutation_threshold: f64,
     /// Focus on specific files/modules (glob patterns)
     pub focus_patterns: Vec<String>,
     /// Exclude files/modules (glob patterns)
@@ -43,7 +41,6 @@ impl Default for CoverageImprovementConfig {
             target_coverage: 95.0,
             max_iterations: 10,
             fast_mode: false,
-            mutation_threshold: 80.0,
             focus_patterns: vec![],
             exclude_patterns: vec![],
             max_targets: 10,

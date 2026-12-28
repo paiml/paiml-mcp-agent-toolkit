@@ -307,9 +307,7 @@ impl DebtClassifier {
     pub fn adjust_severity(&self, base_severity: Severity, context: &AstContext) -> Severity {
         match context.node_type {
             // Critical paths escalate severity
-            AstNodeType::SecurityFunction | AstNodeType::DataValidation => base_severity.escalate(),
             // Test code reduces severity
-            AstNodeType::TestFunction | AstNodeType::MockImplementation => base_severity.reduce(),
             // Hot paths (high complexity) escalate performance issues
             AstNodeType::Regular if context.complexity > 20 => base_severity.escalate(),
             _ => base_severity,
@@ -352,19 +350,16 @@ fn admission_phrases() -> Vec<DebtPattern> {
             regex: r"(?i)\bcode\s+smell\b".to_string(),
             category: DebtCategory::Design,
             severity: Severity::Medium,
-            description: "Code smell".to_string(),
         },
         DebtPattern {
             regex: r"(?i)\btemporary\s+(workaround|hack|fix|solution)\b".to_string(),
             category: DebtCategory::Design,
             severity: Severity::Low,
-            description: "Temporary solution".to_string(),
         },
         DebtPattern {
             regex: r"(?i)\bperformance\s+(issue|problem)\b".to_string(),
             category: DebtCategory::Performance,
             severity: Severity::Medium,
-            description: "Performance issue".to_string(),
         },
     ]
 }
@@ -377,55 +372,46 @@ fn euphemism_patterns() -> Vec<DebtPattern> {
             regex: r"(?i)\bplaceholder\b".to_string(),
             category: DebtCategory::Requirement,
             severity: Severity::Medium,
-            description: "Placeholder - incomplete implementation".to_string(),
         },
         DebtPattern {
             regex: r"(?i)\bstub\b".to_string(),
             category: DebtCategory::Requirement,
             severity: Severity::Medium,
-            description: "Stub - missing implementation".to_string(),
         },
         DebtPattern {
             regex: r"(?i)\bsimplified\b".to_string(),
             category: DebtCategory::Design,
             severity: Severity::Low,
-            description: "Simplified - corners cut".to_string(),
         },
         DebtPattern {
             regex: r"(?i)\b(for\s+)?demonstrat(e|ion)\b".to_string(),
             category: DebtCategory::Requirement,
             severity: Severity::Low,
-            description: "Demo code - not production ready".to_string(),
         },
         DebtPattern {
             regex: r"(?i)\b(mock|dummy|fake)\b".to_string(),
             category: DebtCategory::Test,
             severity: Severity::Low,
-            description: "Mock/dummy - fake implementation".to_string(),
         },
         DebtPattern {
             regex: r"(?i)\bhardcoded\b".to_string(),
             category: DebtCategory::Design,
             severity: Severity::Medium,
-            description: "Hardcoded - missing configuration".to_string(),
         },
         DebtPattern {
             regex: r"(?i)\bfor\s+now\b".to_string(),
             category: DebtCategory::Design,
             severity: Severity::Medium,
-            description: "For now - temporary solution".to_string(),
         },
         DebtPattern {
             regex: r"\bWIP\b".to_string(),
             category: DebtCategory::Requirement,
             severity: Severity::Medium,
-            description: "WIP - work in progress".to_string(),
         },
         DebtPattern {
             regex: r"(?i)\b(skip|bypass)\s+(for\s+now|this|validation)\b".to_string(),
             category: DebtCategory::Design,
             severity: Severity::High,
-            description: "Skip/bypass - missing validation".to_string(),
         },
     ]
 }
@@ -760,21 +746,8 @@ mod tests {
         let classifier = DebtClassifier::new();
         let context = |node_type, complexity| AstContext {
             node_type,
-            parent_function: "f".to_string(),
             complexity,
-            siblings_count: 0,
-            nesting_depth: 0,
-            surrounding_statements: vec![],
         };
-        assert_eq!(
-            classifier
-                .adjust_severity(Severity::Medium, &context(AstNodeType::SecurityFunction, 1)),
-            Severity::High
-        );
-        assert_eq!(
-            classifier.adjust_severity(Severity::High, &context(AstNodeType::TestFunction, 1)),
-            Severity::Medium
-        );
         assert_eq!(
             classifier.adjust_severity(Severity::Low, &context(AstNodeType::Regular, 25)),
             Severity::Medium

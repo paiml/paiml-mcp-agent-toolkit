@@ -23,7 +23,7 @@ impl DeadCodeAnalyzer {
     /// fn main() { println!("{}", used_function()); }
     /// "#).expect("internal error");
     ///
-    /// let mut analyzer = DeadCodeAnalyzer::new(1000);
+    /// let mut analyzer = DeadCodeAnalyzer::new();
     /// let config = DeadCodeAnalysisConfig::default();
     /// let result = analyzer.analyze_with_ranking(temp_dir.path(), config).await.expect("internal error");
     ///

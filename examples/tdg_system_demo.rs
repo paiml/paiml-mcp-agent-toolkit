@@ -1,6 +1,5 @@
 use anyhow::Result;
-use pmat::tdg::{AdaptiveThresholdFactory, SchedulerFactory, TieredStorageFactory};
-use std::sync::Arc;
+use pmat::tdg::{AdaptiveThresholdFactory, TieredStorageFactory};
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -8,7 +7,6 @@ async fn main() -> Result<()> {
     println!("=====================================\n");
 
     demo_storage_backends().await?;
-    demo_scheduling().await?;
     demo_adaptive_thresholds().await?;
 
     println!("All TDG system components demonstrated successfully!");
@@ -29,21 +27,9 @@ async fn demo_storage_backends() -> Result<()> {
     Ok(())
 }
 
-/// Demonstrate scheduling
-async fn demo_scheduling() -> Result<()> {
-    println!("2. Fair Scheduling");
-    println!("-----------------");
-
-    let _scheduler = Arc::new(SchedulerFactory::create_balanced());
-    println!("✓ Fair scheduler created successfully");
-    println!("✓ Scheduler ready for operations\n");
-
-    Ok(())
-}
-
 /// Demonstrate adaptive thresholds
 async fn demo_adaptive_thresholds() -> Result<()> {
-    println!("3. Adaptive Thresholds");
+    println!("2. Adaptive Thresholds");
     println!("---------------------");
 
     let _adaptive = AdaptiveThresholdFactory::create_default();

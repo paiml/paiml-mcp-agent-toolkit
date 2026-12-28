@@ -367,7 +367,6 @@ pub async fn analyze_big_o(
         ],
         exclude_patterns: vec!["**/target/**".to_string(), "**/node_modules/**".to_string()],
         confidence_threshold: 50,
-        analyze_space_complexity: false,
     };
 
     analyzer.analyze(config).await

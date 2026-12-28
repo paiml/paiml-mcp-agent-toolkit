@@ -69,7 +69,6 @@ use serde::{Deserialize, Serialize};
 /// Lightweight Provability Analyzer using Abstract Interpretation
 /// Replaces heavyweight SMT solver approach with dataflow analysis
 pub struct LightweightProvabilityAnalyzer {
-    abstract_interpreter: AbstractInterpreter,
     proof_cache: Arc<DashMap<FunctionId, ProofSummary>>,
     current_version: u64,
     /// Directory that a relative [`FunctionId::file_path`] is resolved against.
@@ -135,11 +134,8 @@ pub struct PropertyDomain {
 #[derive(Clone, Debug, PartialEq)]
 /// Nullability lattice.
 pub enum NullabilityLattice {
-    Top,       // Unknown
     NotNull,   // Definitely not null
     MaybeNull, // Possibly null
-    Null,      // Definitely null
-    Bottom,    // Unreachable
 }
 
 #[derive(Clone, Debug)]
@@ -152,11 +148,8 @@ pub struct IntervalLattice {
 #[derive(Clone, Debug, PartialEq)]
 /// Alias lattice.
 pub enum AliasLattice {
-    Top,       // Unknown aliasing
-    NoAlias,   // No aliasing
-    MayAlias,  // May have aliases
-    MustAlias, // Definitely aliases
-    Bottom,    // Unreachable
+    NoAlias,  // No aliasing
+    MayAlias, // May have aliases
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -167,25 +160,10 @@ pub enum PurityLattice {
     ReadOnly,    // Only reads state
     WriteLocal,  // Only writes local state
     WriteGlobal, // Writes global state
-    Bottom,      // Unreachable
 }
-
-/// Abstract interpreter.
-pub struct AbstractInterpreter {
-    analysis_depth: usize,
-}
-
-/// The depth `LightweightProvabilityAnalyzer::new` builds itself with.
-///
-/// It is a constant, not a setting: scoring reads each function's source once
-/// and `AbstractInterpreter::analyze_iteration` has no caller, so there is no
-/// loop for a depth to bound. `analyze provability --analysis-depth` used to
-/// accept any number and change nothing; it is refused now, and this const is
-/// the one place the number lives.
-pub const ANALYSIS_DEPTH: usize = 10;
 
 // Core analysis: SourceFlags, LightweightProvabilityAnalyzer impl,
-// AbstractInterpreter impl, Default impl
+// Default impl
 include!("lightweight_provability_analyzer_analysis.rs");
 
 // Unit tests and property-based tests

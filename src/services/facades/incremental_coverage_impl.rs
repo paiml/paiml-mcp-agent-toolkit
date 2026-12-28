@@ -2,15 +2,14 @@
 #[derive(Clone)]
 pub struct IncrementalCoverageFacade {
     
-    registry: Arc<ServiceRegistry>,
 }
 
 impl IncrementalCoverageFacade {
     /// Create a new incremental coverage facade
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn new(registry: Arc<ServiceRegistry>) -> Self {
-        Self { registry }
+    pub fn new() -> Self {
+        Self {  }
     }
 
     /// Perform incremental coverage analysis on a project
@@ -328,7 +327,6 @@ mod changed_files_only_tests {
 mod top_files_accounting_tests {
     //! `--top-files` is a display limit; it must not leak into the summary.
     use super::*;
-    use crate::services::service_registry::ServiceRegistry;
 
     fn request(top_files: usize) -> IncrementalCoverageRequest {
         IncrementalCoverageRequest {
@@ -337,7 +335,6 @@ mod top_files_accounting_tests {
             target_branch: None,
             coverage_threshold: 80.0,
             changed_files_only: true,
-            detailed: false,
             cache_dir: None,
             force_refresh: false,
             top_files,
@@ -349,7 +346,7 @@ mod top_files_accounting_tests {
     /// because the summary was derived from the truncated display vector.
     #[test]
     fn test_top_files_truncates_the_display_list_not_the_counts() {
-        let facade = IncrementalCoverageFacade::new(Arc::new(ServiceRegistry::new()));
+        let facade = IncrementalCoverageFacade::new();
 
         let changed: Vec<(PathBuf, String)> = (0..25)
             .map(|i| (PathBuf::from(format!("src/f{i}.rs")), "M".to_string()))

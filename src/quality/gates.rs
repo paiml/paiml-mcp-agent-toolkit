@@ -96,9 +96,6 @@ impl Default for GateConfig {
 /// Quality gate errors
 #[derive(Debug, thiserror::Error)]
 pub enum GateError {
-    #[error("Command execution failed: {0}")]
-    CommandFailed(String),
-
     #[error("Timeout exceeded: {0}s")]
     Timeout(u64),
 

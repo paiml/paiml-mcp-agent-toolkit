@@ -85,7 +85,7 @@
             "#;
 
             let module = parse_typescript(code);
-            let visitor = EnhancedTypeScriptVisitor::new(Path::new("typed-service.ts"));
+            let visitor = EnhancedTypeScriptVisitor::new();
             let items = visitor.extract_items(&module);
 
             let interfaces: Vec<String> = items
@@ -250,7 +250,7 @@
             "#;
 
             let module = parse_typescript(code);
-            let visitor = EnhancedTypeScriptVisitor::new(Path::new("components.tsx"));
+            let visitor = EnhancedTypeScriptVisitor::new();
             let items = visitor.extract_items(&module);
 
             let interfaces: Vec<String> = items
@@ -389,7 +389,7 @@
             "#;
 
             let module = parse_typescript(code);
-            let visitor = EnhancedTypeScriptVisitor::new(Path::new("controller.ts"));
+            let visitor = EnhancedTypeScriptVisitor::new();
             let items = visitor.extract_items(&module);
 
             let functions: Vec<String> = items

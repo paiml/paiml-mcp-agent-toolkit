@@ -2,8 +2,8 @@
 //! Run with: cargo run --example git_history_demo
 
 use pmat::services::git_history::{
-    ChangeType, CommitInfo, DocumentMetadata, FileChange, GitHistoryIndex, GitHistorySearchEngine,
-    GitSearchOptions, RankedDocument, RrfFusion,
+    ChangeType, CommitInfo, FileChange, GitHistoryIndex, GitHistorySearchEngine, GitSearchOptions,
+    RankedDocument, RrfFusion,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -136,14 +136,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         RankedDocument {
             id: "src/error.rs:handle_error".to_string(),
             original_score: 0.9,
-            source: "code".to_string(),
-            metadata: DocumentMetadata::default(),
         },
         RankedDocument {
             id: "src/parser.rs:parse".to_string(),
             original_score: 0.7,
-            source: "code".to_string(),
-            metadata: DocumentMetadata::default(),
         },
     ];
 
@@ -153,13 +149,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(|r| RankedDocument {
             id: format!("{}:{}", &r.commit.hash[..7], r.commit.message_subject),
             original_score: r.relevance_score,
-            source: "git".to_string(),
-            metadata: DocumentMetadata {
-                path: r.files.first().cloned().unwrap_or_default(),
-                name: r.commit.message_subject.clone(),
-                line_or_timestamp: r.commit.timestamp,
-                related_commits: vec![r.commit.hash.clone()],
-            },
         })
         .collect();
 

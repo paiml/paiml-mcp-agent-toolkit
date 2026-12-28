@@ -32,10 +32,9 @@ mod tests {
 
         let checker = RustBorrowChecker::default();
         let cache = Arc::new(RwLock::new(ProofCache::new()));
-        let symbol_table = Arc::new(SymbolTable::new());
 
         let result = checker
-            .collect(temp_dir.path(), &cache, &symbol_table)
+            .collect(temp_dir.path(), &cache)
             .await;
         assert!(result.is_ok());
 
@@ -72,9 +71,8 @@ mod tests {
 
         let checker = RustBorrowChecker::default();
         let cache = Arc::new(RwLock::new(ProofCache::new()));
-        let symbol_table = Arc::new(SymbolTable::new());
         let result = checker
-            .collect(temp_dir.path(), &cache, &symbol_table)
+            .collect(temp_dir.path(), &cache)
             .await
             .unwrap();
 
@@ -122,9 +120,8 @@ mod tests {
 
         let checker = RustBorrowChecker::default();
         let cache = Arc::new(RwLock::new(ProofCache::new()));
-        let symbol_table = Arc::new(SymbolTable::new());
         let result = checker
-            .collect(temp_dir.path(), &cache, &symbol_table)
+            .collect(temp_dir.path(), &cache)
             .await
             .unwrap();
 

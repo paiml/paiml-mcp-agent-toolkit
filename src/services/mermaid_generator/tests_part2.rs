@@ -32,7 +32,6 @@ mod tests {
 
             let generator = MermaidGenerator::new(MermaidOptions {
                 show_complexity: true,
-                ..Default::default()
             });
 
             let output = generator.generate(&graph);
@@ -134,7 +133,6 @@ mod tests {
 
             let generator = MermaidGenerator::new(MermaidOptions {
                 show_complexity: true,
-                ..Default::default()
             });
 
             let output = generator.generate(&graph);
@@ -163,7 +161,6 @@ mod tests {
     fn test_string_write_never_fails() {
         let generator = MermaidGenerator::new(MermaidOptions {
             show_complexity: true,
-            ..Default::default()
         });
 
         let mut nodes = FxHashMap::default();
@@ -211,7 +208,6 @@ mod tests {
     fn test_complex_module_names() {
         let generator = MermaidGenerator::new(MermaidOptions {
             show_complexity: true,
-            ..Default::default()
         });
 
         let mut nodes = FxHashMap::default();
@@ -343,7 +339,6 @@ mod tests {
     fn test_styling_generation() {
         let generator = MermaidGenerator::new(MermaidOptions {
             show_complexity: true,
-            ..Default::default()
         });
 
         let mut nodes = FxHashMap::default();

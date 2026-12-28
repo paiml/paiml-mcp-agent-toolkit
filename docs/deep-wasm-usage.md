@@ -47,27 +47,8 @@ pmat analyze deep-wasm \
   --dwarf-file app.dwarf \
   --source-map app.map \
   --language rust \
-  --focus full \
   --format markdown \
   --output deep_wasm_report.md
-```
-
-### Analysis Focus Options
-
-Target specific areas of the pipeline:
-
-```bash
-# Source code only
-pmat analyze deep-wasm -p src/ --focus source
-
-# Compilation pipeline
-pmat analyze deep-wasm -p src/ --focus compilation
-
-# Runtime behavior
-pmat analyze deep-wasm -p src/ --wasm-file app.wasm --focus runtime
-
-# JavaScript interop
-pmat analyze deep-wasm -p src/ --wasm-file app.wasm --focus interop
 ```
 
 ### Quality Gates
@@ -107,8 +88,7 @@ pmat analyze deep-wasm \
 pmat analyze deep-wasm \
   -p src/actor_system.rch \
   --language ruchy \
-  --detect-deadlocks \
-  --focus interop
+  --detect-deadlocks
 ```
 
 ### Output Formats
@@ -125,111 +105,6 @@ pmat analyze deep-wasm -p src/ --format json --output data.json
 # HTML report (interactive)
 pmat analyze deep-wasm -p src/ --format html --output report.html
 ```
-
-## MCP Integration
-
-The Deep WASM feature provides 5 MCP tools for AI agent integration:
-
-### 1. deep_wasm_analyze
-
-Comprehensive pipeline analysis via MCP:
-
-```json
-{
-  "name": "deep_wasm_analyze",
-  "arguments": {
-    "source_path": "src/lib.rs",
-    "wasm_path": "target/wasm/app.wasm",
-    "language": "rust",
-    "focus": "full",
-    "strict": true
-  }
-}
-```
-
-**Response includes:**
-- Complete markdown report
-- Project metadata
-- Module size metrics
-- Quality gate status
-- Violation details
-
-### 2. deep_wasm_query_mapping
-
-Query source-to-WASM bidirectional mappings:
-
-```json
-{
-  "name": "deep_wasm_query_mapping",
-  "arguments": {
-    "wasm_path": "app.wasm",
-    "source_file": "src/lib.rs",
-    "line": 42
-  }
-}
-```
-
-*Note: Available in Phase 2*
-
-### 3. deep_wasm_trace_execution
-
-Trace execution through pipeline layers:
-
-```json
-{
-  "name": "deep_wasm_trace_execution",
-  "arguments": {
-    "wasm_path": "app.wasm",
-    "entry_point": "main",
-    "max_depth": 100
-  }
-}
-```
-
-*Note: Available in Phase 3*
-
-### 4. deep_wasm_compare_optimizations
-
-Compare WASM binaries at different optimization levels:
-
-```json
-{
-  "name": "deep_wasm_compare_optimizations",
-  "arguments": {
-    "wasm_paths": [
-      "target/wasm/debug/app.wasm",
-      "target/wasm/release/app.wasm"
-    ],
-    "metrics": ["size", "complexity", "performance"]
-  }
-}
-```
-
-*Note: Available in Phase 2*
-
-### 5. deep_wasm_detect_issues
-
-Detect WASM-specific quality issues:
-
-```json
-{
-  "name": "deep_wasm_detect_issues",
-  "arguments": {
-    "wasm_path": "app.wasm",
-    "issue_types": [
-      "unreachable_code",
-      "unbounded_loop",
-      "stack_overflow",
-      "memory_leak",
-      "undefined_behavior",
-      "type_unsafety"
-    ],
-    "zero_tolerance": true
-  }
-}
-```
-
-*Note: Available in Phase 2*
 
 ## Quality Gates
 
@@ -378,7 +253,7 @@ exit $?
 ```rust
 use pmat::services::deep_wasm::{
     DeepWasmService, DeepWasmAnalysisRequest,
-    SourceLanguage, AnalysisFocus
+    SourceLanguage
 };
 use std::path::PathBuf;
 
@@ -392,7 +267,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         dwarf_path: None,
         source_map_path: None,
         language: SourceLanguage::Rust,
-        analysis_focus: AnalysisFocus::Full,
     };
 
     let report = service.analyze(request).await?;
@@ -453,7 +327,6 @@ wasm-pack build --debug
 - ✅ Rust WASM analyzer (boundary function detection)
 - ✅ Quality gates (strict + default modes)
 - ✅ CLI interface: `pmat analyze deep-wasm` (13 options)
-- ✅ MCP tool integration (5 AI agent tools)
 - ✅ Markdown/JSON/HTML report generation
 - ✅ 30+ comprehensive tests
 

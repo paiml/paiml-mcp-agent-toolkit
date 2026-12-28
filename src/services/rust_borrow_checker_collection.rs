@@ -175,8 +175,6 @@ impl RustBorrowChecker {
             metrics: CollectionMetrics {
                 files_processed: collection_state.files_processed,
                 annotations_found: annotations_count,
-                cache_hits: 0, // TRACKED: Track cache hits properly
-                duration_ms: duration.as_millis() as u64,
             },
         })
     }
@@ -191,7 +189,6 @@ impl ProofSource for RustBorrowChecker {
         &self,
         project_root: &Path,
         cache: &Arc<RwLock<ProofCache>>,
-        _symbol_table: &Arc<SymbolTable>,
     ) -> Pin<
         Box<dyn Future<Output = Result<ProofCollectionResult, ProofCollectionError>> + Send + '_>,
     > {

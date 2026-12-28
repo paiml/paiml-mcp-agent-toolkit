@@ -1,10 +1,7 @@
 impl McpServer {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
-    pub fn new(
-        agent_registry: Arc<AgentRegistry>,
-        config: ServerConfig,
-    ) -> Result<Self, Box<dyn std::error::Error>> {
+    pub fn new(config: ServerConfig) -> Result<Self, Box<dyn std::error::Error>> {
         let capabilities = ServerCapabilities {
             experimental: None,
             logging: if config.enable_logging {
@@ -38,7 +35,6 @@ impl McpServer {
             tools: Arc::new(RwLock::new(ToolRegistry::new())),
             resources: Arc::new(RwLock::new(ResourceRegistry::new())),
             prompts: Arc::new(RwLock::new(PromptRegistry::new())),
-            agent_registry,
         });
 
         Ok(Self {

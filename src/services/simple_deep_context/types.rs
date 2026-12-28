@@ -9,10 +9,8 @@ pub struct SimpleDeepContext;
 #[derive(Debug, Clone)]
 pub struct SimpleAnalysisConfig {
     pub project_path: PathBuf,
-    pub include_features: Vec<String>,
     pub include_patterns: Vec<String>,
     pub exclude_patterns: Vec<String>,
-    pub enable_verbose: bool,
 }
 
 /// Analysis report
@@ -40,8 +38,7 @@ pub struct FileComplexityDetail {
     pub function_count: usize,
     pub high_complexity_functions: usize,
     pub avg_complexity: f64,
-    pub complexity_score: f64,       // Weighted score for ranking
-    pub function_names: Vec<String>, // Individual function names extracted from AST
+    pub complexity_score: f64, // Weighted score for ranking
 }
 
 /// Internal per-file complexity metrics (not pub)
@@ -50,7 +47,6 @@ pub(super) struct FileComplexityMetrics {
     pub function_count: usize,
     pub high_complexity_functions: usize,
     pub avg_complexity: f64,
-    pub function_names: Vec<String>,
 }
 
 impl Default for SimpleDeepContext {

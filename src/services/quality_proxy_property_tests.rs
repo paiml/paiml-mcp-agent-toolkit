@@ -12,6 +12,7 @@ mod property_tests {
         "fn bad_function() {\n    // TODO: implement this\n    unimplemented!()\n}";
     const SAMPLE_COMPLEX_CODE: &str = "fn complex_function(a: i32, b: i32, c: i32) -> i32 {\n    if a > 0 { if b > 0 { if c > 0 { return a + b + c; } } }\n    0\n}";
     const SAMPLE_UNDOC_CODE: &str = "pub fn undocumented(x: i32) -> i32 {\n    x + 1\n}";
+    #[cfg(not(feature = "skip-slow-tests"))] // only the slow tests use it
     const KNOWN_COMPLEXITY_9_CODE: &str = "fn complex(a: i32, b: i32, c: i32, d: i32) -> i32 {\n    if a > 0 {\n        if b > 0 {\n            if c > 0 {\n                if d > 0 {\n                    for i in 0..10 {\n                        if i % 2 == 0 {\n                            for j in 0..5 {\n                                if j > 2 { return a + b + c + d + i + j; }\n                            }\n                        }\n                    }\n                }\n            }\n        }\n    }\n    0\n}";
 
     /// Generate arbitrary Rust code for testing
@@ -25,6 +26,7 @@ mod property_tests {
     }
 
     /// Generate arbitrary proxy operation
+    #[cfg(not(feature = "skip-slow-tests"))] // only the slow tests use it
     fn arb_proxy_operation() -> impl Strategy<Value = ProxyOperation> {
         prop_oneof![
             Just(ProxyOperation::Write),
@@ -34,6 +36,7 @@ mod property_tests {
     }
 
     /// Generate arbitrary proxy mode
+    #[cfg(not(feature = "skip-slow-tests"))] // only the slow tests use it
     fn arb_proxy_mode() -> impl Strategy<Value = ProxyMode> {
         prop_oneof![
             Just(ProxyMode::Strict),
@@ -417,6 +420,7 @@ pub fn {}({}: i32) -> i32 {{
     }
 
     /// Generate arbitrary proxy request for testing
+    #[cfg(not(feature = "skip-slow-tests"))] // only the slow tests use it
     fn arb_proxy_request() -> impl Strategy<Value = ProxyRequest> {
         (
             arb_proxy_operation(),

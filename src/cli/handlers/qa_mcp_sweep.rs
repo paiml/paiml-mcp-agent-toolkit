@@ -37,7 +37,6 @@ pub struct SweepOpts {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SweepFormat {
     Json,
-    Junit,
     Text,
 }
 
@@ -718,7 +717,6 @@ fn emit_report(report: &SweepReport, format: SweepFormat) {
                 serde_json::to_string_pretty(report).unwrap_or_else(|_| "{}".to_string())
             );
         }
-        SweepFormat::Junit => println!("{}", render_junit(report)),
         SweepFormat::Text => {
             println!(
                 "MCP sweep: {}/{} tools conformant, {} anomaly(ies), framing_pure={}, concurrency={}",
@@ -742,42 +740,6 @@ fn emit_report(report: &SweepReport, format: SweepFormat) {
             }
         }
     }
-}
-
-fn render_junit(report: &SweepReport) -> String {
-    let failures = report.total_tools - report.conformant_tools + report.anomalies.len();
-    let mut out = String::new();
-    out.push_str(&format!(
-        "<testsuite name=\"mcp-sweep\" tests=\"{}\" failures=\"{}\">\n",
-        report.total_tools, failures
-    ));
-    for t in &report.tools {
-        if t.conformant {
-            out.push_str(&format!("  <testcase name=\"{}\"/>\n", xml_escape(&t.name)));
-        } else {
-            out.push_str(&format!(
-                "  <testcase name=\"{}\"><failure>{}</failure></testcase>\n",
-                xml_escape(&t.name),
-                xml_escape(t.anomaly.as_deref().unwrap_or("non-conformant"))
-            ));
-        }
-    }
-    for a in &report.anomalies {
-        out.push_str(&format!(
-            "  <testcase name=\"{}\"><failure>{}</failure></testcase>\n",
-            xml_escape(&a.id),
-            xml_escape(&a.detail)
-        ));
-    }
-    out.push_str("</testsuite>\n");
-    out
-}
-
-fn xml_escape(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
@@ -957,33 +919,6 @@ mod tests {
             1,
         );
         assert!(!non_conformant.ok);
-    }
-
-    #[test]
-    fn junit_render_marks_failures() {
-        let report = SweepReport::build(
-            vec![
-                ToolSweepResult {
-                    name: "good".into(),
-                    conformant: true,
-                    anomaly: None,
-                    response_digest: None,
-                },
-                ToolSweepResult {
-                    name: "bad".into(),
-                    conformant: false,
-                    anomaly: Some("no response".into()),
-                    response_digest: None,
-                },
-            ],
-            vec![],
-            true,
-            1,
-        );
-        let xml = render_junit(&report);
-        assert!(xml.contains("<testcase name=\"good\"/>"));
-        assert!(xml.contains("<testcase name=\"bad\"><failure>no response</failure>"));
-        assert!(xml.contains("failures=\"1\""));
     }
 
     fn frame(id: u64, text: &str) -> serde_json::Value {

@@ -46,13 +46,7 @@ pub async fn handle_analyze_big_o(
 
     print_analysis_header(&project_path, confidence_threshold);
 
-    let config = build_analysis_config(
-        project_path,
-        include,
-        exclude,
-        confidence_threshold,
-        analyze_space,
-    );
+    let config = build_analysis_config(project_path, include, exclude, confidence_threshold);
 
     if perf {
         debug!("Analysis configuration: {:?}", config);
@@ -84,14 +78,12 @@ pub(super) fn build_analysis_config(
     include: Vec<String>,
     exclude: Vec<String>,
     confidence_threshold: u8,
-    analyze_space: bool,
 ) -> BigOAnalysisConfig {
     BigOAnalysisConfig {
         project_path,
         include_patterns: include,
         exclude_patterns: exclude,
         confidence_threshold,
-        analyze_space_complexity: analyze_space,
     }
 }
 

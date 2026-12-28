@@ -5,7 +5,6 @@ use parking_lot::RwLock;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
-use uuid::Uuid;
 
 use super::registry::{PromptRegistry, ResourceRegistry, ToolRegistry};
 use super::types::{
@@ -22,13 +21,11 @@ pub struct McpContext {
     pub tools: Arc<RwLock<ToolRegistry>>,
     pub resources: Arc<RwLock<ResourceRegistry>>,
     pub prompts: Arc<RwLock<PromptRegistry>>,
-    pub agent_registry: Arc<crate::agents::registry::AgentRegistry>,
 }
 
 // MCP session management
 /// Mcp session.
 pub struct McpSession {
-    pub id: Uuid,
     pub context: Arc<McpContext>,
     pub transport: Arc<dyn McpTransport>,
     pub active_subscriptions: Arc<RwLock<HashMap<String, tokio::task::JoinHandle<()>>>>,
@@ -46,7 +43,6 @@ impl McpSession {
     /// Create a new instance.
     pub fn new(context: Arc<McpContext>, transport: Arc<dyn McpTransport>) -> Self {
         Self {
-            id: Uuid::new_v4(),
             context,
             transport,
             active_subscriptions: Arc::new(RwLock::new(HashMap::new())),

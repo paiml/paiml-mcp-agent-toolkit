@@ -149,7 +149,6 @@ mod tests {
             status: StepStatus::Completed,
             output: Some(serde_json::json!({"value": 42})),
             error: None,
-            started_at: Instant::now(),
             completed_at: Some(Instant::now()),
             attempts: 1,
         };
@@ -200,7 +199,6 @@ mod tests {
             status: StepStatus::Failed,
             output: None,
             error: Some("Connection timeout".to_string()),
-            started_at: Instant::now(),
             completed_at: Some(Instant::now()),
             attempts: 3,
         };
@@ -211,18 +209,11 @@ mod tests {
 
     #[test]
     fn test_workflow_error_display() {
-        let err = WorkflowError::StepFailed("Test step failed".to_string());
-        let msg = err.to_string();
-        assert!(msg.contains("Step failed") || msg.contains("Test step"));
-
         let invalid_err = WorkflowError::InvalidDefinition("Invalid config".to_string());
         assert!(invalid_err.to_string().contains("Invalid"));
 
         let timeout_err = WorkflowError::Timeout;
         assert!(timeout_err.to_string().contains("Timeout"));
-
-        let not_found_err = WorkflowError::NotFound(Uuid::new_v4());
-        assert!(not_found_err.to_string().contains("not found"));
 
         let cancelled_err = WorkflowError::Cancelled;
         assert!(cancelled_err.to_string().contains("cancelled"));

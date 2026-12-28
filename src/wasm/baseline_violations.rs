@@ -9,7 +9,6 @@ impl Violation {
         match self {
             Self::ComplexityRegression { severity, .. }
             | Self::ComplexityCreep { severity, .. }
-            | Self::QualityErosion { severity, .. }
             | Self::BinarySizeIncrease { severity, .. }
             | Self::PerformanceRegression { severity, .. } => severity,
         }

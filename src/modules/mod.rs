@@ -11,10 +11,6 @@ use thiserror::Error;
 #[derive(Debug, Error)]
 /// Error variants for module operations.
 pub enum ModuleError {
-    #[error("Module not found: {0}")]
-    NotFound(String),
-    #[error("Module initialization failed: {0}")]
-    InitFailed(String),
     #[error("Module execution failed: {0}")]
     ExecutionFailed(String),
 }

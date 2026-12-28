@@ -38,7 +38,6 @@ impl UnifiedRustAnalyzer {
         Ok(UnifiedAnalysis {
             ast_items,
             file_metrics,
-            parsed_at: std::time::Instant::now(),
         })
     }
 
@@ -53,7 +52,7 @@ impl UnifiedRustAnalyzer {
     fn extract_ast_items(&self, syntax_tree: &syn::File, source: &str) -> Vec<AstItem> {
         // `source` is required: without it the visitor cannot resolve real line
         // numbers and previously fell back to an enumeration index.
-        let visitor = EnhancedAstVisitor::new(&self.file_path, source);
+        let visitor = EnhancedAstVisitor::new(source);
         visitor.extract_items(syntax_tree)
     }
 }

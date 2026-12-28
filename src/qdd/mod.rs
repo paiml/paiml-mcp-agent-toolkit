@@ -87,8 +87,6 @@ pub struct QddResult {
     pub tests: String,
     pub documentation: String,
     pub quality_score: QualityScore,
-    pub metrics: QualityMetrics,
-    pub rollback_plan: RollbackPlan,
 }
 
 /// Quality score breakdown
@@ -96,31 +94,13 @@ pub struct QddResult {
 pub struct QualityScore {
     pub overall: f64,
     pub complexity: u32,
-    pub coverage: f64,
-    pub tdg: u32,
 }
 
 // Re-export QualityMetrics from core module
 pub use crate::qdd::core::QualityMetrics;
 
-/// Rollback plan for safe operations
-#[derive(Debug, Clone)]
-pub struct RollbackPlan {
-    pub original: String,
-    pub checkpoints: Vec<Checkpoint>,
-}
-
-/// Checkpoint during QDD operations
-#[derive(Debug, Clone)]
-pub struct Checkpoint {
-    pub step: String,
-    pub code: String,
-    pub quality_metrics: QualityMetrics,
-}
-
 /// Main QDD tool interface
 pub struct QddTool {
-    profile: QualityProfile,
     generator: QualityCodeGenerator,
     refactor_engine: QualityRefactoringEngine,
 }
@@ -132,8 +112,7 @@ impl QddTool {
     pub fn with_profile(profile: QualityProfile) -> Self {
         Self {
             generator: QualityCodeGenerator::new(profile.clone()),
-            refactor_engine: QualityRefactoringEngine::new(profile.clone()),
-            profile,
+            refactor_engine: QualityRefactoringEngine::new(),
         }
     }
 
@@ -175,8 +154,6 @@ impl QddTool {
         let quality_score = QualityScore {
             overall: metrics.calculate_score(),
             complexity: 5,
-            coverage: 90.0,
-            tdg: 2,
         };
 
         Ok(QddResult {
@@ -184,11 +161,6 @@ impl QddTool {
             tests,
             documentation,
             quality_score,
-            metrics,
-            rollback_plan: RollbackPlan {
-                original: base_code,
-                checkpoints: vec![],
-            },
         })
     }
 
@@ -219,8 +191,6 @@ impl QddTool {
         let quality_score = QualityScore {
             overall: metrics.calculate_score(),
             complexity: 8,
-            coverage: 85.0,
-            tdg: 3,
         };
 
         Ok(QddResult {
@@ -228,11 +198,6 @@ impl QddTool {
             tests: all_tests,
             documentation: all_docs,
             quality_score,
-            metrics,
-            rollback_plan: RollbackPlan {
-                original: String::new(),
-                checkpoints: vec![],
-            },
         })
     }
 }
@@ -379,37 +344,10 @@ mod tests {
         let score = QualityScore {
             overall: 92.5,
             complexity: 12,
-            coverage: 88.0,
-            tdg: 1,
         };
 
         assert_eq!(score.overall, 92.5);
         assert_eq!(score.complexity, 12);
-        assert_eq!(score.coverage, 88.0);
-        assert_eq!(score.tdg, 1);
-    }
-
-    #[test]
-    fn test_rollback_plan() {
-        let plan = RollbackPlan {
-            original: "fn main() {}".to_string(),
-            checkpoints: vec![],
-        };
-
-        assert!(!plan.original.is_empty());
-        assert!(plan.checkpoints.is_empty());
-    }
-
-    #[test]
-    fn test_checkpoint() {
-        let checkpoint = Checkpoint {
-            step: "step1".to_string(),
-            code: "fn foo() {}".to_string(),
-            quality_metrics: QualityMetrics::default(),
-        };
-
-        assert_eq!(checkpoint.step, "step1");
-        assert!(!checkpoint.code.is_empty());
     }
 
     #[test]

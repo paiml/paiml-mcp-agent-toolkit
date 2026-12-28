@@ -5,7 +5,6 @@ mod tests {
         ConfidenceLevel, DeadCodeAnalysisConfig, DeadCodeItem, DeadCodeSummary, DeadCodeType,
         FileDeadCodeMetrics,
     };
-    use crate::services::dead_code_analyzer::DeadCodeAnalyzer;
     use proptest::prelude::*;
 
     // Strategy for generating dead code items
@@ -204,19 +203,6 @@ mod tests {
                 let deserialized: Result<DeadCodeAnalysisConfig, _> = serde_json::from_str(&json);
                 prop_assert!(deserialized.is_ok());
             }
-        }
-    }
-
-    #[test]
-    fn test_dead_code_analyzer_creation() {
-        // Property: Analyzer should be created with reasonable capacity
-        for capacity in [100, 1000, 10000] {
-            let analyzer = DeadCodeAnalyzer::new(capacity);
-            // Should not panic and should be usable
-            assert_eq!(
-                std::mem::size_of_val(&analyzer),
-                std::mem::size_of::<DeadCodeAnalyzer>()
-            );
         }
     }
 

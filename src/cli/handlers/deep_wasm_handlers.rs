@@ -3,11 +3,9 @@
 //! Handles the `pmat analyze deep-wasm` command for deep WASM pipeline inspection.
 
 #[cfg(any(feature = "wasm-ast", feature = "deep-wasm"))]
-use crate::cli::enums::{DeepWasmFocus, DeepWasmLanguage, DeepWasmOutputFormat};
+use crate::cli::enums::{DeepWasmLanguage, DeepWasmOutputFormat};
 #[cfg(feature = "deep-wasm")]
-use crate::services::deep_wasm::{
-    AnalysisFocus, DeepWasmAnalysisRequest, DeepWasmService, SourceLanguage,
-};
+use crate::services::deep_wasm::{DeepWasmAnalysisRequest, DeepWasmService, SourceLanguage};
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 
@@ -19,7 +17,6 @@ pub struct DeepWasmOptions {
     pub dwarf_file: Option<PathBuf>,
     pub source_map: Option<PathBuf>,
     pub language: Option<DeepWasmLanguage>,
-    pub focus: DeepWasmFocus,
     pub format: DeepWasmOutputFormat,
     pub output: Option<PathBuf>,
     pub strict: bool,
@@ -233,7 +230,6 @@ pub async fn handle_deep_wasm(options: DeepWasmOptions) -> Result<()> {
             options.dwarf_file,
             options.source_map,
             options.language,
-            options.focus,
         );
         let service = create_configured_service(options.strict);
         let report = service.analyze(request).await?;
@@ -281,10 +277,8 @@ fn create_analysis_request(
     dwarf_file: Option<PathBuf>,
     source_map: Option<PathBuf>,
     language: Option<DeepWasmLanguage>,
-    focus: DeepWasmFocus,
 ) -> DeepWasmAnalysisRequest {
     let source_language = detect_source_language(&source_path, language);
-    let analysis_focus = convert_analysis_focus(focus);
 
     DeepWasmAnalysisRequest {
         source_path,
@@ -292,7 +286,6 @@ fn create_analysis_request(
         dwarf_path: dwarf_file,
         source_map_path: source_map,
         language: source_language,
-        analysis_focus,
     }
 }
 
@@ -364,18 +357,6 @@ fn auto_detect_language(source_path: &PathBuf) -> SourceLanguage {
             _ => None,
         })
         .unwrap_or(SourceLanguage::Rust)
-}
-
-/// Converts CLI focus enum to service focus enum
-#[cfg(feature = "deep-wasm")]
-fn convert_analysis_focus(focus: DeepWasmFocus) -> AnalysisFocus {
-    match focus {
-        DeepWasmFocus::Full => AnalysisFocus::Full,
-        DeepWasmFocus::Source => AnalysisFocus::Source,
-        DeepWasmFocus::Compilation => AnalysisFocus::Compilation,
-        DeepWasmFocus::Runtime => AnalysisFocus::Runtime,
-        DeepWasmFocus::Interop => AnalysisFocus::Interop,
-    }
 }
 
 /// Creates service with quality gates based on strict mode

@@ -54,7 +54,7 @@ mod property_tests {
             }
             code.push('}');
 
-            let metrics = generator.calculate_metrics(&code, "").unwrap();
+            let metrics = generator.calculate_metrics(&code).unwrap();
             prop_assert_eq!(
                 metrics.satd_count as usize,
                 todo_count,
@@ -79,9 +79,6 @@ mod property_tests {
                 coverage,
                 tdg,
                 satd_count,
-                dead_code_percentage: 0,
-                has_doctests: false,
-                has_property_tests: false,
             };
 
             let score = metrics.calculate_score();
@@ -103,9 +100,6 @@ mod property_tests {
                 coverage: coverage1,
                 tdg: 5,
                 satd_count: 0,
-                dead_code_percentage: 0,
-                has_doctests: false,
-                has_property_tests: false,
             };
 
             let metrics2 = QualityMetrics {
@@ -114,9 +108,6 @@ mod property_tests {
                 coverage: coverage2,
                 tdg: 5,
                 satd_count: 0,
-                dead_code_percentage: 0,
-                has_doctests: false,
-                has_property_tests: false,
             };
 
             let score1 = metrics1.calculate_score();
@@ -142,9 +133,6 @@ mod property_tests {
                 coverage: 80,
                 tdg: 5,
                 satd_count: 0,
-                dead_code_percentage: 0,
-                has_doctests: false,
-                has_property_tests: false,
             };
 
             let metrics2 = QualityMetrics {
@@ -153,9 +141,6 @@ mod property_tests {
                 coverage: 80,
                 tdg: 5,
                 satd_count: 0,
-                dead_code_percentage: 0,
-                has_doctests: false,
-                has_property_tests: false,
             };
 
             let score1 = metrics1.calculate_score();

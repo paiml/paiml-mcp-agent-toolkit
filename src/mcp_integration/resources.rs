@@ -1,20 +1,14 @@
 use super::*;
-use crate::agents::registry::AgentRegistry;
-use std::sync::Arc;
 
 // Agent state resource
 /// Agent state resource.
-pub struct AgentStateResource {
-    _registry: Arc<AgentRegistry>,
-}
+pub struct AgentStateResource;
 
 impl AgentStateResource {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
-    pub fn new(registry: Arc<AgentRegistry>) -> Self {
-        Self {
-            _registry: registry,
-        }
+    pub fn new() -> Self {
+        Self
     }
 }
 
@@ -46,17 +40,13 @@ impl McpResource for AgentStateResource {
 
 // Metrics resource
 /// Metrics resource.
-pub struct MetricsResource {
-    _registry: Arc<AgentRegistry>,
-}
+pub struct MetricsResource;
 
 impl MetricsResource {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
-    pub fn new(registry: Arc<AgentRegistry>) -> Self {
-        Self {
-            _registry: registry,
-        }
+    pub fn new() -> Self {
+        Self
     }
 }
 
@@ -134,24 +124,10 @@ impl McpResource for QualityReportResource {
 #[cfg(test)]
 mod coverage_tests {
     use super::*;
-    use crate::agents::registry::AgentRegistry;
-
-    // ============================================================
-    // AgentStateResource Tests
-    // ============================================================
-
-    #[test]
-    fn test_agent_state_resource_new() {
-        let registry = Arc::new(AgentRegistry::new());
-        let resource = AgentStateResource::new(registry);
-        // Should create without panic
-        let _ = resource;
-    }
 
     #[test]
     fn test_agent_state_resource_template() {
-        let registry = Arc::new(AgentRegistry::new());
-        let resource = AgentStateResource::new(registry);
+        let resource = AgentStateResource::new();
         let template = resource.template();
 
         assert_eq!(template.uri_template, "agent://state/{agent_id}");
@@ -163,8 +139,7 @@ mod coverage_tests {
 
     #[tokio::test]
     async fn test_agent_state_resource_read() {
-        let registry = Arc::new(AgentRegistry::new());
-        let resource = AgentStateResource::new(registry);
+        let resource = AgentStateResource::new();
 
         let content = resource.read("agent://state/test-agent-123").await.unwrap();
 
@@ -181,8 +156,7 @@ mod coverage_tests {
 
     #[tokio::test]
     async fn test_agent_state_resource_read_various_uris() {
-        let registry = Arc::new(AgentRegistry::new());
-        let resource = AgentStateResource::new(registry);
+        let resource = AgentStateResource::new();
 
         for uri in [
             "agent://state/abc",
@@ -197,28 +171,15 @@ mod coverage_tests {
 
     #[test]
     fn test_agent_state_resource_subscribe_returns_none() {
-        let registry = Arc::new(AgentRegistry::new());
-        let resource = AgentStateResource::new(registry);
+        let resource = AgentStateResource::new();
 
         let subscription = resource.subscribe("agent://state/test");
         assert!(subscription.is_none());
     }
 
-    // ============================================================
-    // MetricsResource Tests
-    // ============================================================
-
-    #[test]
-    fn test_metrics_resource_new() {
-        let registry = Arc::new(AgentRegistry::new());
-        let resource = MetricsResource::new(registry);
-        let _ = resource;
-    }
-
     #[test]
     fn test_metrics_resource_template() {
-        let registry = Arc::new(AgentRegistry::new());
-        let resource = MetricsResource::new(registry);
+        let resource = MetricsResource::new();
         let template = resource.template();
 
         assert_eq!(template.uri_template, "metrics://{type}");
@@ -230,8 +191,7 @@ mod coverage_tests {
 
     #[tokio::test]
     async fn test_metrics_resource_read() {
-        let registry = Arc::new(AgentRegistry::new());
-        let resource = MetricsResource::new(registry);
+        let resource = MetricsResource::new();
 
         let content = resource.read("metrics://cpu").await.unwrap();
 
@@ -248,8 +208,7 @@ mod coverage_tests {
 
     #[tokio::test]
     async fn test_metrics_resource_read_various_types() {
-        let registry = Arc::new(AgentRegistry::new());
-        let resource = MetricsResource::new(registry);
+        let resource = MetricsResource::new();
 
         for uri in [
             "metrics://cpu",
@@ -265,8 +224,7 @@ mod coverage_tests {
 
     #[test]
     fn test_metrics_resource_subscribe_returns_none() {
-        let registry = Arc::new(AgentRegistry::new());
-        let resource = MetricsResource::new(registry);
+        let resource = MetricsResource::new();
 
         let subscription = resource.subscribe("metrics://cpu");
         assert!(subscription.is_none());
@@ -353,15 +311,9 @@ mod coverage_tests {
 
     #[test]
     fn test_all_resources_have_unique_uri_templates() {
-        let registry = Arc::new(AgentRegistry::new());
-
         let templates = vec![
-            AgentStateResource::new(Arc::clone(&registry))
-                .template()
-                .uri_template,
-            MetricsResource::new(Arc::clone(&registry))
-                .template()
-                .uri_template,
+            AgentStateResource::new().template().uri_template,
+            MetricsResource::new().template().uri_template,
             QualityReportResource::new().template().uri_template,
         ];
 
@@ -378,13 +330,9 @@ mod coverage_tests {
 
     #[test]
     fn test_all_resources_have_unique_names() {
-        let registry = Arc::new(AgentRegistry::new());
-
         let names = vec![
-            AgentStateResource::new(Arc::clone(&registry))
-                .template()
-                .name,
-            MetricsResource::new(Arc::clone(&registry)).template().name,
+            AgentStateResource::new().template().name,
+            MetricsResource::new().template().name,
             QualityReportResource::new().template().name,
         ];
 
@@ -401,15 +349,9 @@ mod coverage_tests {
 
     #[test]
     fn test_all_resources_return_json_mime_type() {
-        let registry = Arc::new(AgentRegistry::new());
-
         let mime_types = vec![
-            AgentStateResource::new(Arc::clone(&registry))
-                .template()
-                .mime_type,
-            MetricsResource::new(Arc::clone(&registry))
-                .template()
-                .mime_type,
+            AgentStateResource::new().template().mime_type,
+            MetricsResource::new().template().mime_type,
             QualityReportResource::new().template().mime_type,
         ];
 
@@ -420,15 +362,13 @@ mod coverage_tests {
 
     #[tokio::test]
     async fn test_all_resources_return_valid_content() {
-        let registry = Arc::new(AgentRegistry::new());
-
         // AgentStateResource
-        let agent_resource = AgentStateResource::new(Arc::clone(&registry));
+        let agent_resource = AgentStateResource::new();
         let content = agent_resource.read("agent://state/test").await.unwrap();
         assert!(!content.uri.is_empty());
 
         // MetricsResource
-        let metrics_resource = MetricsResource::new(Arc::clone(&registry));
+        let metrics_resource = MetricsResource::new();
         let content = metrics_resource.read("metrics://cpu").await.unwrap();
         assert!(!content.uri.is_empty());
 
@@ -444,13 +384,11 @@ mod coverage_tests {
 
     #[tokio::test]
     async fn test_resources_handle_empty_uri() {
-        let registry = Arc::new(AgentRegistry::new());
-
-        let agent_resource = AgentStateResource::new(Arc::clone(&registry));
+        let agent_resource = AgentStateResource::new();
         let content = agent_resource.read("").await.unwrap();
         assert_eq!(content.uri, "");
 
-        let metrics_resource = MetricsResource::new(Arc::clone(&registry));
+        let metrics_resource = MetricsResource::new();
         let content = metrics_resource.read("").await.unwrap();
         assert_eq!(content.uri, "");
 
@@ -461,9 +399,7 @@ mod coverage_tests {
 
     #[tokio::test]
     async fn test_resources_handle_special_characters_in_uri() {
-        let registry = Arc::new(AgentRegistry::new());
-
-        let agent_resource = AgentStateResource::new(registry);
+        let agent_resource = AgentStateResource::new();
         let uri = "agent://state/test-agent_with.special+chars";
         let content = agent_resource.read(uri).await.unwrap();
         assert_eq!(content.uri, uri);
@@ -471,9 +407,7 @@ mod coverage_tests {
 
     #[tokio::test]
     async fn test_resources_handle_unicode_in_uri() {
-        let registry = Arc::new(AgentRegistry::new());
-
-        let agent_resource = AgentStateResource::new(registry);
+        let agent_resource = AgentStateResource::new();
         let uri = "agent://state/日本語テスト";
         let content = agent_resource.read(uri).await.unwrap();
         assert_eq!(content.uri, uri);
@@ -481,10 +415,8 @@ mod coverage_tests {
 
     #[tokio::test]
     async fn test_resources_handle_very_long_uri() {
-        let registry = Arc::new(AgentRegistry::new());
-
         let long_id = "x".repeat(1000);
-        let agent_resource = AgentStateResource::new(registry);
+        let agent_resource = AgentStateResource::new();
         let uri = format!("agent://state/{}", long_id);
         let content = agent_resource.read(&uri).await.unwrap();
         assert_eq!(content.uri, uri);

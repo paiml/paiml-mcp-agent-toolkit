@@ -1,17 +1,3 @@
-/// Shadow stack for profiling
-#[derive(Debug, Clone)]
-pub struct ShadowStack {
-    pub frames: Vec<StackFrame>,
-    pub timestamp: std::time::Instant,
-}
-
-/// Individual stack frame
-#[derive(Debug, Clone)]
-pub struct StackFrame {
-    pub function_index: u32,
-    pub instruction_offset: u32,
-}
-
 /// Instruction categories for profiling
 enum InstructionCategory {
     ControlFlow,

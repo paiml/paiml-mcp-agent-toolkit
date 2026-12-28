@@ -7,7 +7,6 @@ use anyhow::Result;
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::path::PathBuf;
-use std::sync::Arc;
 use tokio::fs;
 use tracing::{info, warn};
 

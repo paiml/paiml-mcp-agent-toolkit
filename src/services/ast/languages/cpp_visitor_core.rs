@@ -5,17 +5,12 @@ impl CppAstVisitor {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub fn new(file_path: &Path) -> Self {
         // Check if file is a header file
-        let is_header = file_path
-            .extension()
-            .map(|ext| ext == "hpp" || ext == "h" || ext == "hxx" || ext == "hh")
-            .unwrap_or(false);
 
         Self {
             items: Vec::new(),
             _file_path: file_path.to_path_buf(),
             current_namespace: Vec::new(),
             current_class: None,
-            is_header,
         }
     }
 

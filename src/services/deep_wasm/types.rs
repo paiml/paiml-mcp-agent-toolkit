@@ -159,7 +159,6 @@ pub struct DeepWasmAnalysisRequest {
     pub dwarf_path: Option<PathBuf>,
     pub source_map_path: Option<PathBuf>,
     pub language: SourceLanguage,
-    pub analysis_focus: AnalysisFocus,
 }
 
 /// Source language
@@ -167,16 +166,6 @@ pub struct DeepWasmAnalysisRequest {
 pub enum SourceLanguage {
     Rust,
     Ruchy,
-}
-
-/// Analysis focus area
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub enum AnalysisFocus {
-    Full,
-    Source,
-    Compilation,
-    Runtime,
-    Interop,
 }
 
 /// Deep WASM analysis report
@@ -284,17 +273,5 @@ mod tests {
     fn test_source_language_equality() {
         assert_eq!(SourceLanguage::Rust, SourceLanguage::Rust);
         assert_ne!(SourceLanguage::Rust, SourceLanguage::Ruchy);
-    }
-
-    #[test]
-    fn test_analysis_focus_values() {
-        let focuses = [
-            AnalysisFocus::Full,
-            AnalysisFocus::Source,
-            AnalysisFocus::Compilation,
-            AnalysisFocus::Runtime,
-            AnalysisFocus::Interop,
-        ];
-        assert_eq!(focuses.len(), 5);
     }
 }

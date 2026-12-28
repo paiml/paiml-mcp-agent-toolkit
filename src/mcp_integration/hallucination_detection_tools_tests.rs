@@ -8,8 +8,7 @@ mod tests {
     /// RED TEST: Validate documentation tool should have correct metadata
     #[test]
     fn red_validate_documentation_tool_metadata() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = ValidateDocumentationTool::new(registry);
+        let tool = ValidateDocumentationTool::new();
         let metadata = tool.metadata();
 
         assert_eq!(metadata.name, "validate_documentation");
@@ -31,8 +30,7 @@ mod tests {
     /// RED TEST: Check claim tool should have correct metadata
     #[test]
     fn red_check_claim_tool_metadata() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = CheckClaimTool::new(registry);
+        let tool = CheckClaimTool::new();
         let metadata = tool.metadata();
 
         assert_eq!(metadata.name, "check_claim");
@@ -49,8 +47,7 @@ mod tests {
     /// RED TEST: Validate documentation tool should return error for missing params
     #[tokio::test]
     async fn red_validate_documentation_missing_params() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = ValidateDocumentationTool::new(registry);
+        let tool = ValidateDocumentationTool::new();
 
         let result = tool.execute(json!({})).await;
         assert!(result.is_err());
@@ -63,8 +60,7 @@ mod tests {
     /// RED TEST: Check claim tool should return error for missing claim
     #[tokio::test]
     async fn red_check_claim_missing_params() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = CheckClaimTool::new(registry);
+        let tool = CheckClaimTool::new();
 
         let result = tool.execute(json!({})).await;
         assert!(result.is_err());
@@ -77,8 +73,7 @@ mod tests {
     /// RED TEST: Validate documentation should process valid input
     #[tokio::test]
     async fn red_validate_documentation_valid_input() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = ValidateDocumentationTool::new(registry);
+        let tool = ValidateDocumentationTool::new();
 
         // Create temporary documentation file
         let mut doc_file = NamedTempFile::new().unwrap();
@@ -117,8 +112,7 @@ mod tests {
     /// RED TEST: Check claim should verify valid claim
     #[tokio::test]
     async fn red_check_claim_valid_input() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = CheckClaimTool::new(registry);
+        let tool = CheckClaimTool::new();
 
         // Create temporary deep context file
         let mut context_file = NamedTempFile::new().unwrap();
@@ -149,8 +143,7 @@ mod tests {
     /// RED TEST: Check claim should handle contradiction
     #[tokio::test]
     async fn red_check_claim_contradiction() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = CheckClaimTool::new(registry);
+        let tool = CheckClaimTool::new();
 
         // Create deep context WITHOUT compilation capability
         let mut context_file = NamedTempFile::new().unwrap();
@@ -175,8 +168,7 @@ mod tests {
     /// RED TEST: Validate documentation should fail with fail_on_error
     #[tokio::test]
     async fn red_validate_documentation_fail_on_error() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = ValidateDocumentationTool::new(registry);
+        let tool = ValidateDocumentationTool::new();
 
         // Create doc with contradictory claim
         let mut doc_file = NamedTempFile::new().unwrap();
@@ -206,23 +198,20 @@ mod tests {
 
     #[test]
     fn test_validate_documentation_tool_new() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = ValidateDocumentationTool::new(registry.clone());
+        let tool = ValidateDocumentationTool::new();
         // Just verify construction works
         assert!(tool.metadata().name.contains("documentation"));
     }
 
     #[test]
     fn test_check_claim_tool_new() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = CheckClaimTool::new(registry.clone());
+        let tool = CheckClaimTool::new();
         assert!(tool.metadata().name.contains("claim"));
     }
 
     #[test]
     fn test_validate_documentation_metadata_schema() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = ValidateDocumentationTool::new(registry);
+        let tool = ValidateDocumentationTool::new();
         let metadata = tool.metadata();
 
         // Verify schema structure
@@ -247,8 +236,7 @@ mod tests {
 
     #[test]
     fn test_check_claim_metadata_schema() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = CheckClaimTool::new(registry);
+        let tool = CheckClaimTool::new();
         let metadata = tool.metadata();
 
         let schema = &metadata.input_schema;
@@ -264,8 +252,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_validate_documentation_missing_doc_path_only() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = ValidateDocumentationTool::new(registry);
+        let tool = ValidateDocumentationTool::new();
 
         let params = json!({
             "deep_context_path": "/some/path"
@@ -279,8 +266,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_check_claim_missing_deep_context() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = CheckClaimTool::new(registry);
+        let tool = CheckClaimTool::new();
 
         let params = json!({
             "claim": "PMAT can analyze code"
@@ -294,8 +280,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_validate_documentation_nonexistent_file() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = ValidateDocumentationTool::new(registry);
+        let tool = ValidateDocumentationTool::new();
 
         let params = json!({
             "documentation_path": "/nonexistent/file.md",
@@ -310,8 +295,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_check_claim_nonexistent_deep_context() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = CheckClaimTool::new(registry);
+        let tool = CheckClaimTool::new();
 
         let params = json!({
             "claim": "Test claim",
@@ -326,8 +310,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_check_claim_default_threshold() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = CheckClaimTool::new(registry);
+        let tool = CheckClaimTool::new();
 
         let mut context_file = NamedTempFile::new().unwrap();
         writeln!(context_file, "## Functions:").unwrap();
@@ -347,8 +330,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_check_claim_no_claim_detected() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = CheckClaimTool::new(registry);
+        let tool = CheckClaimTool::new();
 
         let mut context_file = NamedTempFile::new().unwrap();
         writeln!(context_file, "## Functions:").unwrap();
@@ -371,8 +353,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_validate_documentation_empty_doc() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = ValidateDocumentationTool::new(registry);
+        let tool = ValidateDocumentationTool::new();
 
         let mut doc_file = NamedTempFile::new().unwrap();
         // Empty file
@@ -395,14 +376,12 @@ mod tests {
 
     #[test]
     fn test_tool_metadata_descriptions() {
-        let registry = Arc::new(AgentRegistry::new());
-
-        let validate_tool = ValidateDocumentationTool::new(registry.clone());
+        let validate_tool = ValidateDocumentationTool::new();
         let validate_meta = validate_tool.metadata();
         assert!(validate_meta.description.len() > 20);
         assert!(validate_meta.description.contains("documentation"));
 
-        let check_tool = CheckClaimTool::new(registry.clone());
+        let check_tool = CheckClaimTool::new();
         let check_meta = check_tool.metadata();
         assert!(check_meta.description.len() > 20);
         assert!(check_meta.description.contains("claim"));

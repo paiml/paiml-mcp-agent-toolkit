@@ -39,8 +39,6 @@ pub struct ClassificationResult {
     pub class: String,
     /// Confidence score (0-1)
     pub confidence: f64,
-    /// All class scores (for debugging)
-    pub scores: HashMap<String, f64>,
 }
 
 impl CommitClassifier {
@@ -161,7 +159,6 @@ impl CommitClassifier {
         ClassificationResult {
             class: best_class,
             confidence,
-            scores,
         }
     }
 }
@@ -236,11 +233,9 @@ mod tests {
         let result = ClassificationResult {
             class: "TestClass".to_string(),
             confidence: 0.85,
-            scores: [("TestClass".to_string(), -1.5)].into_iter().collect(),
         };
         assert_eq!(result.class, "TestClass");
         assert_eq!(result.confidence, 0.85);
-        assert!(result.scores.contains_key("TestClass"));
     }
 
     #[test]

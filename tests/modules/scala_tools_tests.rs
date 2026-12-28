@@ -9,12 +9,10 @@
 
 #![cfg(feature = "scala-ast")]
 
-use pmat::agents::registry::AgentRegistry;
 use pmat::mcp_integration::scala_tools::ScalaAnalysisTool;
 use pmat::mcp_integration::McpTool;
 use serde_json::json;
 use std::fs;
-use std::sync::Arc;
 use tempfile::tempdir;
 
 // ============================================================================
@@ -24,8 +22,7 @@ use tempfile::tempdir;
 #[test]
 fn test_scala_analysis_tool_metadata() {
     // RED: Verify tool metadata structure
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = ScalaAnalysisTool::new(registry);
+    let tool = ScalaAnalysisTool::new();
 
     let metadata = tool.metadata();
 
@@ -43,14 +40,6 @@ fn test_scala_analysis_tool_metadata() {
     assert_eq!(metadata.input_schema["required"], json!(["path"]));
 }
 
-#[test]
-fn test_scala_tool_creation() {
-    // RED: Tool should be creatable
-    let registry = Arc::new(AgentRegistry::new());
-    let _tool = ScalaAnalysisTool::new(registry);
-    // No panic = success
-}
-
 // ============================================================================
 // RED Phase 2: Critical Error Handling Tests
 // ============================================================================
@@ -58,8 +47,7 @@ fn test_scala_tool_creation() {
 #[tokio::test]
 async fn test_scala_missing_path_parameter() {
     // RED: Should error when path is missing
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = ScalaAnalysisTool::new(registry);
+    let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "max_depth": 5
@@ -75,8 +63,7 @@ async fn test_scala_missing_path_parameter() {
 #[tokio::test]
 async fn test_scala_nonexistent_path() {
     // RED: Should error when path doesn't exist
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = ScalaAnalysisTool::new(registry);
+    let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "path": "/nonexistent/path/to/scala/file.scala"
@@ -92,8 +79,7 @@ async fn test_scala_nonexistent_path() {
 #[tokio::test]
 async fn test_scala_null_path() {
     // RED: Should handle null path gracefully
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = ScalaAnalysisTool::new(registry);
+    let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "path": null
@@ -107,8 +93,7 @@ async fn test_scala_null_path() {
 #[tokio::test]
 async fn test_scala_empty_path() {
     // RED: Should error on empty path string
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = ScalaAnalysisTool::new(registry);
+    let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "path": ""
@@ -128,8 +113,7 @@ async fn test_scala_max_depth_parameter() {
     // RED: Should accept max_depth parameter
     let temp_dir = tempdir().unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = ScalaAnalysisTool::new(registry);
+    let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap(),
@@ -149,8 +133,7 @@ async fn test_scala_default_max_depth() {
     // RED: Should use default max_depth when not specified
     let temp_dir = tempdir().unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = ScalaAnalysisTool::new(registry);
+    let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap()
@@ -169,8 +152,7 @@ async fn test_scala_include_metrics_true() {
     // RED: Should include metrics when requested
     let temp_dir = tempdir().unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = ScalaAnalysisTool::new(registry);
+    let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap(),
@@ -189,8 +171,7 @@ async fn test_scala_include_metrics_false() {
     // RED: Should exclude metrics when not requested
     let temp_dir = tempdir().unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = ScalaAnalysisTool::new(registry);
+    let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap(),
@@ -209,8 +190,7 @@ async fn test_scala_include_ast_true() {
     // RED: Should include AST items when requested
     let temp_dir = tempdir().unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = ScalaAnalysisTool::new(registry);
+    let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap(),
@@ -229,8 +209,7 @@ async fn test_scala_include_ast_false() {
     // RED: Should exclude AST when not requested (default)
     let temp_dir = tempdir().unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = ScalaAnalysisTool::new(registry);
+    let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap(),
@@ -249,8 +228,7 @@ async fn test_scala_all_parameters_combined() {
     // RED: Should accept all parameters together
     let temp_dir = tempdir().unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = ScalaAnalysisTool::new(registry);
+    let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap(),
@@ -289,8 +267,7 @@ async fn test_scala_single_file_analysis() {
     )
     .unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = ScalaAnalysisTool::new(registry);
+    let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "path": scala_file.to_str().unwrap()
@@ -312,8 +289,7 @@ async fn test_scala_directory_analysis() {
 
     fs::write(&scala_file, "object Test {}").unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = ScalaAnalysisTool::new(registry);
+    let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap()
@@ -332,8 +308,7 @@ async fn test_scala_empty_directory() {
     // RED: Should handle empty directory gracefully
     let temp_dir = tempdir().unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = ScalaAnalysisTool::new(registry);
+    let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap()
@@ -356,8 +331,7 @@ async fn test_scala_max_depth_zero() {
     // RED: Should handle max_depth=0 (no recursion)
     let temp_dir = tempdir().unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = ScalaAnalysisTool::new(registry);
+    let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap(),
@@ -377,8 +351,7 @@ async fn test_scala_max_depth_negative() {
     // RED: Should handle negative max_depth (should use as u64)
     let temp_dir = tempdir().unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = ScalaAnalysisTool::new(registry);
+    let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap(),
@@ -398,8 +371,7 @@ async fn test_scala_very_large_max_depth() {
     // RED: Should handle extremely large max_depth
     let temp_dir = tempdir().unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = ScalaAnalysisTool::new(registry);
+    let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap(),
@@ -422,8 +394,7 @@ async fn test_scala_non_scala_file() {
 
     fs::write(&txt_file, "not scala code").unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = ScalaAnalysisTool::new(registry);
+    let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "path": txt_file.to_str().unwrap()
@@ -457,8 +428,7 @@ async fn test_scala_simple_object() {
     )
     .unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = ScalaAnalysisTool::new(registry);
+    let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "path": scala_file.to_str().unwrap(),
@@ -490,8 +460,7 @@ async fn test_scala_class_with_methods() {
     )
     .unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = ScalaAnalysisTool::new(registry);
+    let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "path": scala_file.to_str().unwrap(),
@@ -531,8 +500,7 @@ async fn test_scala_complex_code() {
     )
     .unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = ScalaAnalysisTool::new(registry);
+    let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "path": scala_file.to_str().unwrap(),
@@ -558,11 +526,10 @@ async fn test_scala_concurrent_analysis() {
     let scala_file = temp_dir.path().join("Test.scala");
     fs::write(&scala_file, "object Test {}").unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
     let mut handles = vec![];
 
     for _ in 0..5 {
-        let tool = ScalaAnalysisTool::new(registry.clone());
+        let tool = ScalaAnalysisTool::new();
         let path = scala_file.to_str().unwrap().to_string();
 
         let handle = tokio::spawn(async move {

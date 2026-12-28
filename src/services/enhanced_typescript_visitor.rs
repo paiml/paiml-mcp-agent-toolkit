@@ -8,7 +8,6 @@
 #[cfg(feature = "typescript-ast-swc")]
 use crate::services::context::AstItem;
 #[cfg(feature = "typescript-ast-swc")]
-use std::path::{Path, PathBuf};
 #[cfg(feature = "typescript-ast-swc")]
 use swc_common::{Span, Spanned};
 #[cfg(feature = "typescript-ast-swc")]
@@ -26,7 +25,6 @@ use swc_ecma_visit::{Visit, VisitWith};
 pub struct EnhancedTypeScriptVisitor {
     items: Vec<AstItem>,
 
-    file_path: PathBuf,
     module_path: Vec<String>,
     class_stack: Vec<String>,
 }

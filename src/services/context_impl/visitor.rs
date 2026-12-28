@@ -409,7 +409,6 @@ pub async fn analyze_project_for_dead_code(
         project_type: toolchain.to_string(),
         files,
         summary,
-        graph: None,
     })
 }
 
@@ -424,13 +423,11 @@ pub async fn analyze_project_with_cache(
     let summary = build_project_summary(&files, root_path, toolchain).await;
 
     // Build O(1) graph for symbol lookups and PageRank
-    let graph = build_context_graph(&files).ok();
 
     Ok(ProjectContext {
         project_type: toolchain.to_string(),
         files,
         summary,
-        graph,
     })
 }
 

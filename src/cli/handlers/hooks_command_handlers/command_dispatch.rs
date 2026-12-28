@@ -438,15 +438,6 @@ fn consult_hooks_cache(
             }
             None
         }
-        Ok(CacheCheckResult::Partial { .. }) => {
-            if verbose {
-                println!(
-                    "{}",
-                    c::warn("Partial cache hit - running remaining gates...")
-                );
-            }
-            None
-        }
         Err(e) => {
             if verbose {
                 println!("{}", c::warn(&format!("Cache check failed: {}", e)));

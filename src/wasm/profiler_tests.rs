@@ -82,20 +82,6 @@ mod coverage_tests {
         ]
     }
 
-    // ==================== AsyncProfiler Tests ====================
-
-    #[test]
-    fn test_async_profiler_new() {
-        let profiler = AsyncProfiler::new();
-        assert_eq!(profiler.sample_interval, Duration::from_millis(10));
-    }
-
-    #[test]
-    fn test_async_profiler_default() {
-        let profiler = AsyncProfiler::default();
-        assert_eq!(profiler.sample_interval, Duration::from_millis(10));
-    }
-
     #[tokio::test]
     async fn test_profile_minimal_module() {
         let profiler = AsyncProfiler::new();

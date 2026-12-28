@@ -97,8 +97,7 @@ fn log_filter_info(config: &SatdAnalysisConfig) {
 /// Complexity: 6 (A+ standard)
 async fn execute_satd_analysis(config: &SatdAnalysisConfig) -> Result<SatdAnalysisResult> {
     // Create service registry and facade
-    let registry = Arc::new(ServiceRegistry::new());
-    let facade = SatdFacade::new(registry);
+    let facade = SatdFacade::new();
 
     // Log extended mode if enabled
     if config.extended {
@@ -332,12 +331,10 @@ mod fail_on_violation_tests {
             include_tests: false,
             strict: false,
             evolution: false,
-            days: 30,
             metrics: false,
             output: Some(out.path().join("satd.txt")),
             top_files: 0,
             fail_on_violation,
-            timeout: 60,
             include: vec![],
             exclude: vec![],
             extended: false,

@@ -161,11 +161,7 @@ impl SATDDetector {
         // Basic context (could be enhanced with actual AST analysis)
         let context = AstContext {
             node_type: AstNodeType::Regular,
-            parent_function: "unknown".to_string(),
             complexity: 1,
-            siblings_count: 0,
-            nesting_depth: 0,
-            surrounding_statements: vec![],
         };
 
         Some(TechnicalDebt {

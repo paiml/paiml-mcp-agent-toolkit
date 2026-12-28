@@ -15,8 +15,6 @@ pub enum RenameSignal {
     CommonPrefix,
     /// Dominant keyword extracted from doc comments
     DocCommentConsensus,
-    /// Multiple weak signals combined
-    Mixed,
     /// No meaningful signal found
     NoSignal,
 }

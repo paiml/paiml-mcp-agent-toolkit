@@ -5,9 +5,7 @@
 // Based on specification: docs/specifications/red-team-mode-spec.md v1.1
 
 use crate::cli::progress::MultiStageProgress;
-use crate::red_team::{
-    Claim, ClaimExtractor, EvidenceGatherer, EvidenceResult, IntentClassifier, RepositoryContext,
-};
+use crate::red_team::{Claim, ClaimExtractor, EvidenceGatherer, EvidenceResult, RepositoryContext};
 use anyhow::Context;
 use clap::{Parser, Subcommand, ValueEnum};
 use std::fmt;
@@ -224,7 +222,6 @@ impl fmt::Display for RedTeamResult {
 pub struct RedTeamHandler {
     extractor: ClaimExtractor,
     gatherer: EvidenceGatherer,
-    classifier: IntentClassifier,
 }
 
 impl RedTeamHandler {
@@ -234,7 +231,6 @@ impl RedTeamHandler {
         Self {
             extractor: ClaimExtractor::new(),
             gatherer: EvidenceGatherer::new(),
-            classifier: IntentClassifier::new(),
         }
     }
 

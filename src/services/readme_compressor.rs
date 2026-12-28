@@ -22,8 +22,6 @@ use tracing::debug;
 /// Readme compressor.
 pub struct ReadmeCompressor {
     section_importance: HashMap<String, f32>,
-
-    max_section_tokens: usize,
 }
 
 impl Default for ReadmeCompressor {
@@ -38,8 +36,6 @@ struct Section {
     level: u8,
     paragraphs: Vec<String>,
     lists: Vec<List>,
-
-    code_snippets: Vec<String>,
 }
 
 #[derive(Debug)]

@@ -13,40 +13,6 @@
 //! - **Space Complexity Analysis**: Detects dynamic memory allocation patterns
 //! - **Pattern Recognition**: Identifies common algorithmic patterns (sorting, searching, recursion)
 //! - **Confidence Scoring**: Provides confidence levels for complexity estimates
-//!
-//! # Example
-//!
-//! ```no_run
-//! use pmat::services::big_o_analyzer::{BigOAnalyzer, BigOAnalysisConfig};
-//! use std::path::PathBuf;
-//!
-//! # async fn example() -> Result<(), Box<dyn std::error::Error>> {
-//! let analyzer = BigOAnalyzer::new();
-//!
-//! let config = BigOAnalysisConfig {
-//!     project_path: PathBuf::from("./src"),
-//!     include_patterns: vec!["*.rs".to_string()],
-//!     exclude_patterns: vec!["test_*.rs".to_string()],
-//!     confidence_threshold: 70,
-//!     analyze_space_complexity: true,
-//! };
-//!
-//! let report = analyzer.analyze(config).await?;
-//!
-//! println!("Analyzed {} functions", report.analyzed_functions);
-//! println!("Found {} high-complexity functions", report.high_complexity_functions.len());
-//!
-//! // Print complexity distribution
-//! println!("O(n^2) functions: {}", report.complexity_distribution.quadratic);
-//! println!("O(n) functions: {}", report.complexity_distribution.linear);
-//!
-//! // Get recommendations
-//! for recommendation in &report.recommendations {
-//!     println!("  {}", recommendation);
-//! }
-//! # Ok(())
-//! # }
-//! ```
 
 use crate::models::complexity_bound::{BigOClass, ComplexityBound};
 
@@ -57,15 +23,13 @@ mod issue54_tests;
 #[cfg(test)]
 #[path = "big_o_analyzer_fabrication_tests.rs"]
 mod fabrication_tests;
-use crate::services::complexity_patterns::{ComplexityAnalysisResult, ComplexityPatternMatcher};
+use crate::services::complexity_patterns::ComplexityAnalysisResult;
 use anyhow::Result;
 use std::path::PathBuf;
 use tracing::info;
 
 /// Big-O complexity analyzer service
-pub struct BigOAnalyzer {
-    pattern_matcher: ComplexityPatternMatcher,
-}
+pub struct BigOAnalyzer {}
 
 /// Analysis configuration
 #[derive(Debug, Clone)]
@@ -74,7 +38,6 @@ pub struct BigOAnalysisConfig {
     pub include_patterns: Vec<String>,
     pub exclude_patterns: Vec<String>,
     pub confidence_threshold: u8,
-    pub analyze_space_complexity: bool,
 }
 
 /// Big-O analysis report
@@ -134,9 +97,7 @@ impl BigOAnalyzer {
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn new() -> Self {
-        Self {
-            pattern_matcher: ComplexityPatternMatcher::new(),
-        }
+        Self {}
     }
 }
 

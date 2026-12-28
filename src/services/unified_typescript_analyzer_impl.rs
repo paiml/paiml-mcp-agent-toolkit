@@ -57,7 +57,6 @@ impl UnifiedTypeScriptAnalyzer {
         Ok(UnifiedAnalysis {
             ast_items,
             file_metrics,
-            parsed_at: std::time::Instant::now(),
         })
     }
 
@@ -104,7 +103,7 @@ impl UnifiedTypeScriptAnalyzer {
     /// Extract AST items from parsed TypeScript/JavaScript module
     #[cfg(feature = "typescript-ast-swc")]
     fn extract_ast_items(&self, module: &Module) -> Vec<AstItem> {
-        let visitor = EnhancedTypeScriptVisitor::new(&self.file_path);
+        let visitor = EnhancedTypeScriptVisitor::new();
         visitor.extract_items(module)
     }
 }

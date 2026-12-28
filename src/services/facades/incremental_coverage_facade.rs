@@ -3,11 +3,9 @@
 //! Provides a simplified interface for incremental coverage analysis operations.
 
 #![cfg_attr(coverage_nightly, coverage(off))]
-use crate::services::service_registry::ServiceRegistry;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 include!("incremental_coverage_types.rs");
 include!("incremental_coverage_impl.rs");

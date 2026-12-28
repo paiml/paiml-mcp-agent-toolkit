@@ -583,10 +583,6 @@ name = "performance"
 harness = false
 
 [[bench]]
-name = "dead_code_ops"
-harness = false
-
-[[bench]]
 name = "similarity_ops"
 harness = false
 
@@ -819,7 +815,7 @@ pre-release-replacements = [
 unsafe_op_in_unsafe_fn = "warn"
 unreachable_pub = "warn"
 missing_docs = "allow"
-dead_code = "allow"
+dead_code = "warn"
 # Coverage: Allow coverage cfg flags from cargo-llvm-cov
 # A test that does not compile is repaired or deleted, not hidden behind a cfg that no build sets (#1023).
 # src/broken_tests_quarantine_tests.rs looks where the compiler does not.

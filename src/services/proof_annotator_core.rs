@@ -5,11 +5,10 @@ impl ProofAnnotator {
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
-    pub fn new(symbol_table: Arc<SymbolTable>) -> Self {
+    pub fn new() -> Self {
         Self {
             sources: Vec::new(),
             cache: Arc::new(RwLock::new(ProofCache::new())),
-            symbol_table,
             collection_errors: std::sync::atomic::AtomicUsize::new(0),
             files_processed: std::sync::atomic::AtomicUsize::new(0),
         }
@@ -59,11 +58,10 @@ impl ProofAnnotator {
             let root = project_root.to_owned();
             let source_clone = source.clone_box();
             let cache = self.cache.clone();
-            let symbols = self.symbol_table.clone();
 
             join_set.spawn(async move {
                 debug!("Starting proof collection from source {}", index);
-                let result = source_clone.collect(&root, &cache, &symbols).await;
+                let result = source_clone.collect(&root, &cache).await;
                 debug!(
                     "Completed proof collection from source {}: {:?}",
                     index,

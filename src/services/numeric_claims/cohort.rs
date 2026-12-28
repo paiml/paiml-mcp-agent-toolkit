@@ -165,12 +165,6 @@ pub struct ReplicatedDivergence {
     pub wrong_floor: usize,
     /// The values, most common first.
     pub values: Vec<ValueGroup>,
-    /// Always false. R1 cannot resolve an anchor and must not imply it can.
-    pub anchored: bool,
-    /// Roundness of the modal value, 0..=5. An annotation only — roundness was
-    /// measured NOT to separate true claims from false ones in this corpus, so
-    /// it never gates a finding.
-    pub modal_roundness: u8,
 }
 
 /// R1's half of the census. Suppression counters included, because a guard that
@@ -254,34 +248,6 @@ pub fn claim_lines(path: &str, text: &str) -> (Vec<ClaimLine>, usize) {
         })
         .collect();
     (lines, framed.len())
-}
-
-/// Roundness, 0..=5. Attached to a finding, never used to gate one.
-fn roundness(v: f64) -> u8 {
-    if v.fract() != 0.0 || v == 0.0 {
-        return 0;
-    }
-    let n = v.abs() as u64;
-    let mut r = 0u8;
-    for (base, pts) in [
-        (1_000_000u64, 5u8),
-        (100_000, 5),
-        (10_000, 4),
-        (1_000, 4),
-        (100, 3),
-        (50, 2),
-        (25, 2),
-        (10, 2),
-        (5, 1),
-    ] {
-        if n.is_multiple_of(base) {
-            r = r.max(pts);
-        }
-    }
-    if n >= 8 && n & (n - 1) == 0 {
-        r = r.max(3);
-    }
-    r
 }
 
 /// The R1 rule: template identity, per-slot comparison, both guards, then the
@@ -465,7 +431,7 @@ fn divergent_slots(
         // emitted: two values tied at c each would need c/n >= 0.60 and
         // 2c <= n at once, and 1.2n <= 2c <= n has no solution. Pinned by
         // `a_modal_tie_can_never_pass_the_share_gate`.
-        let Some((modal_value, modal_count)) = modal_value(&counts, n, cfg) else {
+        let Some((_, modal_count)) = modal_value(&counts, n, cfg) else {
             continue;
         };
         if suppressed_multi_varying(j, width, &distinct, cfg, census) {
@@ -478,10 +444,6 @@ fn divergent_slots(
             n_files,
             wrong_floor: n - modal_count,
             values: value_groups(sites, &slots, j),
-            anchored: false,
-            modal_roundness: super::frame::parse_numeral(&modal_value)
-                .map(roundness)
-                .unwrap_or(0),
         });
     }
     out

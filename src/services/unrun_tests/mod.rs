@@ -81,7 +81,6 @@ pub struct Report {
     pub unresolved: Vec<String>,
     /// Files `syn` refused; their tests are missing from every count.
     pub unparsed: Vec<String>,
-    pub files: usize,
 }
 
 impl Report {
@@ -278,7 +277,6 @@ pub fn analyze(project_root: &Path, extra_legs: &[String]) -> Result<Report, Str
         total_tests: collected.tests.len(),
         unresolved: collected.unresolved,
         unparsed: collected.unparsed,
-        files: collected.files,
         ..Report::default()
     };
 

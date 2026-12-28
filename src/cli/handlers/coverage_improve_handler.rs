@@ -45,7 +45,6 @@ pub async fn handle_coverage_improve(
         target_coverage: target,
         max_iterations,
         fast_mode: fast,
-        mutation_threshold,
         focus_patterns: focus,
         exclude_patterns: exclude,
         max_targets,

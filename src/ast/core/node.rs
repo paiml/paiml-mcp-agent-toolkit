@@ -75,33 +75,6 @@ impl UnifiedAstNode {
     ///
     /// - Memory: 64-128 bytes (cache-line aligned)
     /// - Time: O(1) initialization
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::models::unified_ast::{
-    ///     UnifiedAstNode, AstKind, FunctionKind, Language, ClassKind
-    /// };
-    ///
-    /// let func_node = UnifiedAstNode::new(
-    ///     AstKind::Function(FunctionKind::Regular),
-    ///     Language::Rust
-    /// );
-    ///
-    /// assert!(func_node.is_function());
-    /// assert_eq!(func_node.lang, Language::Rust);
-    /// assert_eq!(func_node.parent, 0);
-    /// assert_eq!(func_node.source_range, 0..0);
-    /// assert!(!func_node.has_proof_annotations());
-    ///
-    /// let class_node = UnifiedAstNode::new(
-    ///     AstKind::Class(ClassKind::Struct),
-    ///     Language::TypeScript
-    /// );
-    ///
-    /// assert!(class_node.is_type_definition());
-    /// assert!(!class_node.is_function());
-    /// ```
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn new(kind: AstKind, lang: Language) -> Self {

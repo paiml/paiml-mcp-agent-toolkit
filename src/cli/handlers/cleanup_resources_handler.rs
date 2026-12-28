@@ -12,11 +12,9 @@ use crate::cli::OutputFormat;
 #[derive(Debug, Clone, PartialEq)]
 pub enum CleanupTarget {
     Rust,
-    Docker,
     Node,
     Git,
     Logs,
-    Caches,
     All,
 }
 
@@ -55,7 +53,6 @@ pub struct CleanupCandidate {
     pub size_bytes: u64,
     pub category: String,
     pub description: String,
-    pub age_days: u32,
 }
 
 /// Cleanup result summary

@@ -16,8 +16,6 @@ fn icon_and_color(status: &ValidationStatus) -> (&'static str, crate::cli::color
         ValidationStatus::Verified => ("✓", c::GREEN),
         ValidationStatus::Contradiction => ("✗", c::RED),
         ValidationStatus::Unverified => ("⚠", c::YELLOW),
-        ValidationStatus::NotFound => ("?", c::YELLOW),
-        ValidationStatus::Outdated => ("⏰", c::YELLOW),
         ValidationStatus::Inconclusive => ("~", c::DIM),
     }
 }
@@ -203,14 +201,7 @@ impl ValidateReadmeCmd {
         let unverified = results
             .iter()
             .flat_map(|(_, r)| r)
-            .filter(|r| {
-                matches!(
-                    r.status,
-                    ValidationStatus::Unverified
-                        | ValidationStatus::NotFound
-                        | ValidationStatus::Outdated
-                )
-            })
+            .filter(|r| matches!(r.status, ValidationStatus::Unverified))
             .count();
 
         let total_claims: usize = results.iter().map(|(_, r)| r.len()).sum();
@@ -243,10 +234,7 @@ impl ValidateReadmeCmd {
             .filter(|r| {
                 matches!(
                     r.status,
-                    ValidationStatus::Contradiction
-                        | ValidationStatus::Unverified
-                        | ValidationStatus::NotFound
-                        | ValidationStatus::Outdated
+                    ValidationStatus::Contradiction | ValidationStatus::Unverified
                 )
             })
             .count();
@@ -278,10 +266,7 @@ impl ValidateReadmeCmd {
 
                 if matches!(
                     result.status,
-                    ValidationStatus::Contradiction
-                        | ValidationStatus::Unverified
-                        | ValidationStatus::NotFound
-                        | ValidationStatus::Outdated
+                    ValidationStatus::Contradiction | ValidationStatus::Unverified
                 ) {
                     println!(">");
                     println!(

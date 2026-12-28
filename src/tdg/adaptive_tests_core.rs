@@ -10,24 +10,15 @@ fn create_sample(duration_ms: u64, cache_hit: bool, memory_mb: f32) -> Performan
 }
 
 #[tokio::test]
-async fn test_threshold_manager_creation() {
-    let manager = AdaptiveThresholdManager::new(AdaptiveConfig::default());
-    let stats = manager.get_performance_stats().await;
-
-    assert_eq!(stats.total_samples, 0);
-    assert!(matches!(stats.performance_trend, PerformanceTrend::Stable));
-}
-
-#[tokio::test]
 async fn test_performance_sample_recording() {
     let manager = AdaptiveThresholdManager::new(AdaptiveConfig::default());
     let sample = create_sample(80, true, 100.0);
 
     manager.record_sample(sample).await.unwrap();
 
-    let stats = manager.get_performance_stats().await;
-    assert_eq!(stats.total_samples, 1);
-    assert_eq!(stats.avg_analysis_duration_ms, 80.0);
+    let history = manager.performance_history.read().await;
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].analysis_duration_ms, 80);
 }
 
 #[tokio::test]
@@ -43,9 +34,8 @@ async fn test_sample_window_management() {
         let sample = create_sample(100 + i * 10, true, 100.0);
         manager.record_sample(sample).await.unwrap();
     }
-
-    let stats = manager.get_performance_stats().await;
-    assert_eq!(stats.total_samples, 3); // Should maintain window size
+    // The window keeps the newest three samples.
+    assert_eq!(manager.performance_history.read().await.len(), 3);
 }
 
 #[tokio::test]
@@ -65,11 +55,9 @@ async fn test_scale_up_adjustment() {
     }
 
     let thresholds = manager.get_current_thresholds().await;
-    let stats = manager.get_performance_stats().await;
 
     // Should have triggered scale-up adjustment
     assert!(thresholds.hot_cache_size > 1000); // Should be increased from default
-    assert!(stats.recent_adjustments_count > 0);
 }
 
 #[tokio::test]
@@ -91,22 +79,4 @@ async fn test_compression_adjustment() {
 
     // Should have increased compression level
     assert!(thresholds.compression_level > 4);
-}
-
-#[tokio::test]
-async fn test_trend_calculation() {
-    let manager = AdaptiveThresholdManager::new(AdaptiveConfig::default());
-
-    // Add improving trend samples (getting faster)
-    for i in 0..20 {
-        let duration = 200 - (i * 5); // Getting faster over time
-        let sample = create_sample(duration, true, 100.0);
-        manager.record_sample(sample).await.unwrap();
-    }
-
-    let stats = manager.get_performance_stats().await;
-    assert!(matches!(
-        stats.performance_trend,
-        PerformanceTrend::Improving
-    ));
 }

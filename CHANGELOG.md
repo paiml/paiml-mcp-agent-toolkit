@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Workflows run their steps in the order of the file.** Steps that do not depend on each other came in a random order, new in each run.
+- **`pmat-agent` writes its messages to stderr.** They were mixed into the JSON of the MCP server on stdout. `info` no longer lists parts that do not exist.
+- **Four options now say in `--help` that they change nothing:** `analyze satd --days` and `--timeout`, `analyze tdg --verbose` and `analyze deep-wasm --focus`. `analyze dag --enhanced` says what it does: it draws a larger diagram.
 - **`analyze unrun-tests`** took the name of a workflow step for a command. A step named `cargo test …` made every default test look executed (`#2808`).
 - **`analyze symbol-table`** read the words in a raw string of Rust, and in a string over several lines, as code.
 - **`pmat-agent serve`: the tools `analyze`, `transform` and `validate` answer.** They always ended with "actor not initialized". `validate` says `passed: false` for code above the limit for complexity. Only builds with the feature `mcp-integration` have the program.
@@ -34,10 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - **22 `.rs` files that no build compiled and no code read (`#2778`),** among them the packages `fuzz/`, `test_coverage/` and `fixtures/rust/`, which cargo could not load, and the `make fuzz` targets.
-- **Library: every public item that no command, MCP tool or example reaches (`#2778`).** 800 source files and 230,000 lines, tests of these items included. pmat is a program, and crates.io lists no crate that uses it as a library. If you do, stay on 3.76.0 and open an issue. What the programs do is unchanged. Gone are these public modules, and functions and types in others:
+- **Library: every public item that no command, MCP tool or example reaches (`#2778`).** 830 source files and 240,000 lines, tests of these items included. pmat is a program, and crates.io lists no crate that uses it as a library. If you do, stay on 3.76.0 and open an issue. What the programs do is unchanged. Gone are these public modules, and functions and types in others:
   - whole: `pmat::agents_md`, `pmat::maintenance`, `pmat::protocol`, `pmat::resources`, `pmat::state`, `pmat::unified_protocol`
-  - in `pmat::agents::messaging`: `backpressure`, `circuit_breaker`, `message_format`, `pubsub`
-  - in `pmat::agents`: `supervisor`
+  - in `pmat::agents`: `messaging`, `orchestrator_actor`, `supervisor`
   - in `pmat::ast`: `engine`, `parser`
   - in `pmat::ast::languages`: `c_cpp`, `others`, `python`, `rust`
   - in `pmat::cli::analysis`: `defect_prediction`
@@ -53,9 +55,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - in `pmat::modules`: `orchestrator`
   - in `pmat::qdd`: `patterns`, `profiles`
   - in `pmat::quality`: `analyzers`, `complexity_enhanced`, `efficiency`, `efficiency_enhanced`, `gate`, `git_hooks`, `satd`
+  - in `pmat::red_team`: `intent_classifier`
   - in `pmat::roadmap`: `tracker`
   - in `pmat::scaffold::agent`: `invariants`
-  - in `pmat::services`: `analytics_backend`, `analytics_top_k`, `analyzer`, `artifact_writer`, `ast_c`, `ast_c_compat`, `ast_cpp`, `ast_cpp_compat`, `ast_kotlin`, `ast_strategies`, `canonical_query`, `code_intelligence`, `contract_integrity`, `coupling_analyzer`, `dap`, `dead_code_prover`, `defect_probability`, `detection`, `deterministic_mermaid_engine`, `dogfooding_engine`, `enhanced_python_visitor`, `enhanced_reporting`, `incremental_coverage_analyzer`, `language_analyzer`, `memory_integration`, `ml_seed`, `parallel_git`, `parsed_file_cache`, `polyglot_analyzer`, `ranking`, `ranking_utils`, `service_adapter`, `service_communication`, `service_composition`, `service_lifecycle`, `tdg_baseline`, `ttg`, `unified_refactor_analyzer`, `verified_complexity`
+  - in `pmat::services`: `analytics_backend`, `analytics_top_k`, `analyzer`, `artifact_writer`, `ast_c`, `ast_c_compat`, `ast_cpp`, `ast_cpp_compat`, `ast_kotlin`, `ast_strategies`, `canonical_query`, `code_intelligence`, `context_graph`, `contract_integrity`, `coupling_analyzer`, `dap`, `dead_code_prover`, `defect_probability`, `detection`, `deterministic_mermaid_engine`, `dogfooding_engine`, `enhanced_python_visitor`, `enhanced_reporting`, `incremental_coverage_analyzer`, `language_analyzer`, `memory_integration`, `ml_seed`, `parallel_git`, `parsed_file_cache`, `polyglot_analyzer`, `ranking`, `ranking_utils`, `service_adapter`, `service_communication`, `service_composition`, `service_lifecycle`, `service_registry`, `symbol_table`, `tdg_baseline`, `ttg`, `unified_refactor_analyzer`, `verified_complexity`
   - in `pmat::services::ast::languages`: `c_cpp_strategy`, `javascript`, `kotlin_strategy`, `python`, `rust`, `typescript`
   - in `pmat::services::cache`: `adapters`, `advanced_strategies`, `cache_trait`, `persistent`, `persistent_manager`, `unified`
   - in `pmat::services::complexity`: `visitor`
@@ -65,12 +68,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - in `pmat::services::oracle`: `convergence`
   - in `pmat::services::repo_score`: `bonus`
   - in `pmat::services::wasm`: `assemblyscript`, `complexity`, `error`, `memory_pool`, `parallel`, `traits`
-  - in `pmat::tdg`: `alerts`, `baseline_analyzer`, `explain_formatters`, `metrics_aggregator`, `olap_analytics`, `profiler`
+  - in `pmat::tdg`: `alerts`, `baseline_analyzer`, `explain_formatters`, `metrics_aggregator`, `olap_analytics`, `profiler`, `scheduler`
   - in `pmat::unified_quality`: `automation`, `config`, `enforcement`, `enhanced_parser`, `events`, `integration_tests`, `intelligence`, `metrics`, `onboarding`, `performance`
   - in `pmat::utils`: `command_suggestions`, `sovereign_compression`, `stage_profiler`, `verifying_cache`
   - in `pmat::wasm`: `hardware`
   - in `pmat::workflow`: `conditions`, `monitoring`, `repository`, `steps`
 - **Build features whose code is gone or that never had any:** `agents-md`, `analytics-gpu`, `analytics-simd`, `dap`, `diagnostics`, `gpu`, `internal_tests`, `prometheus-metrics`, `raft-consensus`, `sovereign-compression`, `syntax-highlighting`, `tui`, `unified-protocol`. `cargo install pmat --features` refuses these names now. `full` and `advanced-analysis` do not bring `arrow` and `parquet` any more.
+- **Three MCP tools of `pmat-agent serve` that always answered "nothing found":** `find_similar_code`, `cluster_code` and `analyze_topics`. They never looked at the code. `pmat semantic similar`, `pmat analyze cluster` and `pmat analyze topics` do the work.
+- **Numbers and arguments that meant nothing.** The TDG dashboard loses the performance numbers that were always 0. The agent's MCP tools lose the arguments `rules`, `priority`, `watch_patterns` and `complexity_threshold`, which nothing read.
 - **14 direct dependencies,** such as `arrow`, `aprender-db`, `crossbeam` and `rand`. The lock file loses 540 lines.
 
 ### Changed

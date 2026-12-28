@@ -5,8 +5,6 @@ struct TestEdit {
     file: PathBuf,
     /// Test function name
     test_name: String,
-    /// Line number (if known)
-    line: Option<u32>,
     /// Ignore reason
     reason: String,
 }
@@ -32,7 +30,6 @@ async fn handle_mark(input: &Path, apply: bool) -> Result<()> {
             edits.push(TestEdit {
                 file: test.file.clone(),
                 test_name: test.name.clone(),
-                line: test.line,
                 reason: group.ignore_reason.clone(),
             });
         }
@@ -293,7 +290,6 @@ mod marking_tests {
         let edit = |name: &&str| TestEdit {
             file: file.path().to_path_buf(),
             test_name: name.to_string(),
-            line: None,
             reason: "slow".to_string(),
         };
         let edits: Vec<_> = names.iter().map(edit).collect();

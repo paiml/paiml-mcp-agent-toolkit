@@ -15,28 +15,6 @@
 //! - **Size-Aware Strategies**: Different approaches for small vs large files
 //! - **Cache-Friendly Layouts**: Optimize data structures for CPU cache efficiency
 //! - **Deterministic Cleanup**: Explicit memory lifecycle management
-//!
-//! # Example Usage
-//!
-//! ```rust
-//! use pmat::services::memory_manager::{MemoryManager, PoolType};
-//! use std::path::Path;
-//!
-//! # fn example() -> Result<(), Box<dyn std::error::Error>> {
-//! let mut manager = MemoryManager::new()?;
-//!
-//! // Configure pools based on expected workload
-//! manager.configure_pool(PoolType::AstParsing, 32 * 1024 * 1024)?; // 32MB
-//! manager.configure_pool(PoolType::StringIntern, 8 * 1024 * 1024)?;  // 8MB
-//!
-//! // Use pooled allocation for analysis
-//! let buffer = manager.allocate_buffer(PoolType::AstParsing, 4096)?;
-//! let interned_string = manager.intern_string("common_identifier")?;
-//!
-//! // Automatic cleanup when manager is dropped
-//! # Ok(())
-//! # }
-//! ```
 
 use anyhow::{anyhow, Result};
 use parking_lot::{Mutex, RwLock};
@@ -68,14 +46,7 @@ pub struct MemoryConfig {
     pub max_total_memory: usize,
     /// Pool size limits per type
     pub pool_limits: FxHashMap<PoolType, usize>,
-    /// Allocation strategy thresholds
-    pub small_allocation_threshold: usize, // < 4KB
-    pub large_allocation_threshold: usize, // > 1MB
-    /// Cache eviction policy parameters
-    pub max_cache_age: Duration,
     pub cache_pressure_threshold: f64, // 0.0-1.0
-    /// Enable memory tracking and debugging
-    pub enable_tracking: bool,
 }
 
 impl Default for MemoryConfig {
@@ -90,11 +61,10 @@ impl Default for MemoryConfig {
         Self {
             max_total_memory: 512 * 1024 * 1024, // 512MB
             pool_limits,
-            small_allocation_threshold: 4 * 1024,    // 4KB
-            large_allocation_threshold: 1024 * 1024, // 1MB
-            max_cache_age: Duration::from_secs(300), // 5 minutes
+            // 4KB
+            // 1MB
+            // 5 minutes
             cache_pressure_threshold: 0.85,
-            enable_tracking: true,
         }
     }
 }
@@ -104,7 +74,6 @@ impl Default for MemoryConfig {
 struct StringInterner {
     strings: RwLock<FxHashSet<Arc<str>>>,
     total_size: Mutex<usize>,
-    max_size: usize,
 }
 
 /// Memory pool for efficient buffer reuse
@@ -112,7 +81,6 @@ struct StringInterner {
 struct MemoryPool {
     buffers: Mutex<VecDeque<Vec<u8>>>,
     total_size: Mutex<usize>,
-    max_size: usize,
     allocation_count: Mutex<u64>,
     reuse_count: Mutex<u64>,
 }

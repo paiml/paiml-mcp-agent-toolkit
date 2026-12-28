@@ -10,7 +10,7 @@ mod tests {
     // SimilarityConfig, CloneType, SimilarityDetector core method tests
     include!("similarity_tests_config_types.rs");
 
-    // Winnowing, TokenAnalyzer, EntropyCalculator, and type clone tests
+    // TokenAnalyzer, EntropyCalculator, and type clone tests
     include!("similarity_tests_detector_internals.rs");
 
     // Internal helpers, serialization, and integration tests

@@ -40,7 +40,6 @@ fn extract_rust_items(node: Node, source: &str, chunks: &mut Vec<CodeChunk>) {
             let checksum = compute_checksum(&content);
 
             chunks.push(CodeChunk {
-                file_path: String::new(),
                 chunk_type,
                 chunk_name: name,
                 language: "rust".to_string(),

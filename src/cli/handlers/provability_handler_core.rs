@@ -26,7 +26,6 @@
 pub struct ProvabilityConfig {
     pub project_path: PathBuf,
     pub functions: Vec<String>,
-    pub analysis_depth: usize,
     pub format: ProvabilityOutputFormat,
     pub high_confidence_only: bool,
     pub include_evidence: bool,
@@ -218,7 +217,6 @@ mod provability_is_cwd_independent_tests {
         super::handle_analyze_provability(ProvabilityConfig {
             project_path: dir.path().to_path_buf(),
             functions: vec![],
-            analysis_depth: crate::services::lightweight_provability_analyzer::ANALYSIS_DEPTH,
             format: ProvabilityOutputFormat::Json,
             high_confidence_only: false,
             include_evidence: false,

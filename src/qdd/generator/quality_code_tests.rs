@@ -190,7 +190,6 @@ mod tests {
         let simple = "fn foo() {}";
         let score = generator.calculate_quality_score(simple).unwrap();
         assert!(score.overall >= 90.0);
-        assert_eq!(score.coverage, 100.0);
 
         // Complex code - lower score
         let complex =
@@ -207,23 +206,15 @@ mod tests {
 
         // Test with TODO markers
         let code_with_todos = "fn foo() { // TODO: fix this\n// TODO: and this }";
-        let tests_with_proptest = "proptest! { #[test] fn prop() {} }";
 
-        let metrics = generator
-            .calculate_metrics(code_with_todos, tests_with_proptest)
-            .unwrap();
+        let metrics = generator.calculate_metrics(code_with_todos).unwrap();
         assert_eq!(metrics.satd_count, 2); // 2 TODOs
-        assert!(metrics.has_property_tests);
 
         // Test without TODOs
         let clean_code = "fn foo() { println!(\"hello\"); }";
-        let simple_tests = "#[test] fn test() {}";
 
-        let metrics = generator
-            .calculate_metrics(clean_code, simple_tests)
-            .unwrap();
+        let metrics = generator.calculate_metrics(clean_code).unwrap();
         assert_eq!(metrics.satd_count, 0);
-        assert!(!metrics.has_property_tests);
     }
 
     #[test]
@@ -333,14 +324,8 @@ mod tests {
         assert!(!result.code.is_empty());
         assert!(!result.tests.is_empty());
         assert!(!result.documentation.is_empty());
-        assert!(!result.rollback_plan.checkpoints.is_empty());
 
         // Verify rollback plan has checkpoints
-        assert!(result
-            .rollback_plan
-            .checkpoints
-            .iter()
-            .any(|c| c.step == "initial_generation"));
     }
 
     #[tokio::test]

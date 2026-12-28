@@ -1,4 +1,4 @@
-// Tests for baseline module — property tests, QualityBaseline, Metrics, RollingStats
+// Tests for baseline module — property tests, QualityBaseline, Metrics
 // Included from baseline.rs — shares parent module scope
 
 #[cfg_attr(coverage_nightly, coverage(off))]
@@ -25,17 +25,6 @@ mod coverage_tests {
         }
     }
 
-    // ==================== QualityBaseline Tests ====================
-
-    #[test]
-    fn test_quality_baseline_new() {
-        let release = default_metrics();
-        let stable = default_metrics();
-        let baseline = QualityBaseline::new(release, stable);
-
-        // Verify baseline was created
-        assert!(baseline.rolling_window.data_points.is_empty());
-    }
 
     #[test]
     fn test_evaluate_all_passing() {
@@ -238,74 +227,4 @@ mod coverage_tests {
         assert_eq!(metrics.init_time_ms, cloned.init_time_ms);
     }
 
-    // ==================== RollingStats Tests ====================
-
-    #[test]
-    fn test_rolling_stats_new() {
-        let stats = RollingStats::new(30);
-        assert_eq!(stats.window_days, 30);
-        assert!(stats.data_points.is_empty());
-    }
-
-    #[test]
-    fn test_rolling_stats_add_point() {
-        let mut stats = RollingStats::new(30);
-
-        stats.add_point(default_metrics());
-        assert_eq!(stats.data_points.len(), 1);
-
-        stats.add_point(default_metrics());
-        assert_eq!(stats.data_points.len(), 2);
-    }
-
-    #[test]
-    fn test_rolling_stats_trend_slope_empty() {
-        let stats = RollingStats::new(30);
-        assert_eq!(stats.trend_slope(), 0.0);
-    }
-
-    #[test]
-    fn test_rolling_stats_trend_slope_single_point() {
-        let mut stats = RollingStats::new(30);
-        stats.add_point(default_metrics());
-
-        // Need at least 2 points for slope
-        assert_eq!(stats.trend_slope(), 0.0);
-    }
-
-    #[test]
-    fn test_rolling_stats_trend_slope_flat() {
-        let mut stats = RollingStats::new(30);
-
-        // Add identical metrics - should have zero slope
-        for _ in 0..5 {
-            stats.add_point(custom_metrics(10, 15, 20));
-        }
-
-        assert_eq!(stats.trend_slope(), 0.0);
-    }
-
-    #[test]
-    fn test_rolling_stats_trend_slope_increasing() {
-        let mut stats = RollingStats::new(30);
-
-        // Add increasing complexity - should have positive slope
-        for i in 0..5 {
-            stats.add_point(custom_metrics(10 + i, 15, 20));
-        }
-
-        assert!(stats.trend_slope() > 0.0);
-    }
-
-    #[test]
-    fn test_rolling_stats_trend_slope_decreasing() {
-        let mut stats = RollingStats::new(30);
-
-        // Add decreasing complexity - should have negative slope
-        for i in 0..5 {
-            stats.add_point(custom_metrics(20 - i, 15, 20));
-        }
-
-        assert!(stats.trend_slope() < 0.0);
-    }
 }

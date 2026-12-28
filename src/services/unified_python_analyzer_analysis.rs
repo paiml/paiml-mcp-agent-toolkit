@@ -32,7 +32,6 @@ impl UnifiedPythonAnalyzer {
         Ok(UnifiedAnalysis {
             ast_items,
             file_metrics,
-            parsed_at: std::time::Instant::now(),
         })
     }
 }
