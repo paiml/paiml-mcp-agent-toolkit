@@ -229,7 +229,6 @@ impl ValidateDocsCmd {
                     ValidationStatus::NotFound => ("✗", c::RED),
                     ValidationStatus::HttpError(_) => ("✗", c::RED),
                     ValidationStatus::NetworkError => ("⚠", c::YELLOW),
-                    ValidationStatus::InvalidLink => ("⚠", c::YELLOW),
                     ValidationStatus::Skipped => ("⏭", c::DIM),
                 };
                 println!(

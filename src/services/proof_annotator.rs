@@ -5,7 +5,6 @@
 //! including Rust borrow checker, companion files, and inline code annotations.
 
 use crate::models::unified_ast::{Location, ProofAnnotation, ProofMap, VerificationMethod};
-use crate::services::symbol_table::SymbolTable;
 use parking_lot::RwLock;
 use std::future::Future;
 use std::path::Path;
@@ -27,12 +26,6 @@ pub enum ProofCollectionError {
         path: std::path::PathBuf,
         message: String,
     },
-
-    #[error("Invalid metadata: {0}")]
-    InvalidMetadata(String),
-
-    #[error("Proof source error: {0}")]
-    ProofSource(String),
 }
 
 /// Result of proof collection from a single source
@@ -48,8 +41,6 @@ pub struct ProofCollectionResult {
 pub struct CollectionMetrics {
     pub files_processed: usize,
     pub annotations_found: usize,
-    pub cache_hits: usize,
-    pub duration_ms: u64,
 }
 
 /// Trait for proof sources that can collect annotations
@@ -59,7 +50,6 @@ pub trait ProofSource: Send + Sync {
         &self,
         project_root: &Path,
         cache: &Arc<RwLock<ProofCache>>,
-        symbol_table: &Arc<SymbolTable>,
     ) -> Pin<
         Box<dyn Future<Output = Result<ProofCollectionResult, ProofCollectionError>> + Send + '_>,
     >;
@@ -81,7 +71,6 @@ pub struct ProofCache {
 pub struct ProofAnnotator {
     sources: Vec<Box<dyn ProofSource>>,
     cache: Arc<RwLock<ProofCache>>,
-    symbol_table: Arc<SymbolTable>,
     /// Files the last `collect_proofs` could not read or parse.
     ///
     /// These used to be counted, logged once at `warn!` and thrown away, so a

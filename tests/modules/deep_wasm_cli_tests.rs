@@ -120,7 +120,6 @@ fn test_deep_wasm_handler_basic_analysis() {
             dwarf_file: None,
             source_map: None,
             language: Some(DeepWasmLanguage::Rust),
-            focus: DeepWasmFocus::Source,
             format: DeepWasmOutputFormat::Markdown,
             output: None,
             strict: false,
@@ -167,7 +166,6 @@ fn test_deep_wasm_with_wasm_binary() {
             dwarf_file: None,
             source_map: None,
             language: Some(DeepWasmLanguage::Rust),
-            focus: DeepWasmFocus::Full,
             format: DeepWasmOutputFormat::Markdown,
             output: None,
             strict: false,
@@ -202,7 +200,6 @@ fn test_deep_wasm_strict_mode() {
             dwarf_file: None,
             source_map: None,
             language: Some(DeepWasmLanguage::Rust),
-            focus: DeepWasmFocus::Full,
             format: DeepWasmOutputFormat::Json,
             output: None,
             strict: true, // STRICT MODE ENABLED
@@ -250,7 +247,6 @@ fn test_deep_wasm_json_output() {
             dwarf_file: None,
             source_map: None,
             language: Some(DeepWasmLanguage::Rust),
-            focus: DeepWasmFocus::Full,
             format: DeepWasmOutputFormat::Json,
             output: Some(output_path.clone()),
             strict: false,
@@ -295,7 +291,6 @@ fn test_deep_wasm_ruchy_language() {
             dwarf_file: None,
             source_map: None,
             language: Some(DeepWasmLanguage::Ruchy),
-            focus: DeepWasmFocus::Full,
             format: DeepWasmOutputFormat::Markdown,
             output: None,
             strict: false,
@@ -322,7 +317,6 @@ fn test_deep_wasm_ruchy_language() {
             dwarf_file: None,
             source_map: None,
             language: Some(DeepWasmLanguage::Ruchy),
-            focus: DeepWasmFocus::Full,
             format: DeepWasmOutputFormat::Markdown,
             output: None,
             strict: false,
@@ -360,7 +354,6 @@ fn test_deep_wasm_auto_language_detection() {
             dwarf_file: None,
             source_map: None,
             language: None, // Language NOT specified - should auto-detect
-            focus: DeepWasmFocus::Source,
             format: DeepWasmOutputFormat::Markdown,
             output: None,
             strict: false,
@@ -384,7 +377,6 @@ fn test_deep_wasm_auto_language_detection() {
             dwarf_file: None,
             source_map: None,
             language: None, // Language NOT specified - should auto-detect
-            focus: DeepWasmFocus::Source,
             format: DeepWasmOutputFormat::Markdown,
             output: None,
             strict: false,
@@ -405,7 +397,7 @@ fn test_deep_wasm_auto_language_detection() {
 #[test]
 fn test_deep_wasm_quality_gate_violation() {
     use pmat::services::deep_wasm::{
-        AnalysisFocus, DeepWasmAnalysisRequest, DeepWasmService, SourceLanguage, WasmQualityGates,
+        DeepWasmAnalysisRequest, DeepWasmService, SourceLanguage, WasmQualityGates,
     };
 
     // RED Phase: Test quality gate violation detection
@@ -421,7 +413,6 @@ fn test_deep_wasm_quality_gate_violation() {
             dwarf_path: None,
             source_map_path: None,
             language: SourceLanguage::Rust,
-            analysis_focus: AnalysisFocus::Full,
         };
 
         // Create service with very strict gates to trigger violation
@@ -462,7 +453,6 @@ fn test_deep_wasm_with_all_debug_info() {
             dwarf_file: Some(dwarf_path),
             source_map: Some(source_map_path),
             language: Some(DeepWasmLanguage::Rust),
-            focus: DeepWasmFocus::Full,
             format: DeepWasmOutputFormat::Markdown,
             output: None,
             strict: false,

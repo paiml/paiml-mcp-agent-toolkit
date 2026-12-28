@@ -304,7 +304,6 @@ impl BigOAnalyzer {
         ComplexityAnalysisResult {
             time_complexity,
             space_complexity,
-            matched_patterns: Vec::new(),
             confidence: (time_complexity.confidence + space_complexity.confidence) / 2,
             notes,
         }
@@ -325,7 +324,6 @@ mod discovery_scope_tests {
             include_patterns: vec![],
             exclude_patterns: vec![],
             confidence_threshold: 0,
-            analyze_space_complexity: true,
         }
     }
 
@@ -407,7 +405,6 @@ mod pattern_filter_tests {
             include_patterns: include.into_iter().map(String::from).collect(),
             exclude_patterns: exclude.into_iter().map(String::from).collect(),
             confidence_threshold: 0,
-            analyze_space_complexity: false,
         }
     }
 

@@ -21,8 +21,6 @@ pub struct GitSearchOptions {
     pub only_fixes: bool,
     /// Only feature commits
     pub only_features: bool,
-    /// File path filter (commits touching this file)
-    pub file_path: Option<String>,
 }
 
 /// Search result with relevance score

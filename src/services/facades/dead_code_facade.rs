@@ -3,18 +3,13 @@
 //!
 //! Provides a simplified interface for dead code detection and analysis.
 
-use crate::services::service_registry::ServiceRegistry;
 use anyhow::Result;
 use serde::Serialize;
-use std::sync::Arc;
 
 /// Request for dead code analysis
 #[derive(Debug, Clone)]
 pub struct DeadCodeAnalysisRequest {
     pub path: std::path::PathBuf,
-    pub include_tests: bool,
-    pub include_unreachable: bool,
-    pub min_dead_lines: usize,
 }
 
 /// Result of dead code analysis
@@ -42,22 +37,19 @@ pub enum DeadCodeType {
     Function,
     Class,
     Variable,
-    Import,
     UnreachableCode,
 }
 
 /// Facade for dead code analysis operations
 #[derive(Clone)]
-pub struct DeadCodeFacade {
-    registry: Arc<ServiceRegistry>,
-}
+pub struct DeadCodeFacade {}
 
 impl DeadCodeFacade {
     /// Create a new dead code facade
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn new(registry: Arc<ServiceRegistry>) -> Self {
-        Self { registry }
+    pub fn new() -> Self {
+        Self {}
     }
 
     /// Perform dead code analysis on a project
@@ -109,18 +101,5 @@ impl DeadCodeFacade {
             dead_items,
             dead_percentage: report.dead_code_percentage,
         })
-    }
-}
-
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::services::service_registry::ServiceRegistry;
-
-    #[tokio::test]
-    async fn test_dead_code_facade_creation() {
-        let registry = Arc::new(ServiceRegistry::new());
-        let _facade = DeadCodeFacade::new(registry);
     }
 }

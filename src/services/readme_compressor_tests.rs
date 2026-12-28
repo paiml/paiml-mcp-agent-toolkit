@@ -104,7 +104,6 @@ MIT
             level: 2,
             paragraphs: vec!["Some content".to_string()],
             lists: vec![],
-            code_snippets: vec![],
         };
         assert_eq!(compressor.calculate_section_score(&arch_section), 0.9);
 
@@ -114,7 +113,6 @@ MIT
             level: 2,
             paragraphs: vec!["Some content".to_string()],
             lists: vec![],
-            code_snippets: vec![],
         };
         assert_eq!(compressor.calculate_section_score(&usage_section), 0.6);
 
@@ -124,7 +122,6 @@ MIT
             level: 2,
             paragraphs: vec!["Some content".to_string()],
             lists: vec![],
-            code_snippets: vec![],
         };
         assert_eq!(compressor.calculate_section_score(&faq_section), 0.3);
 
@@ -134,7 +131,6 @@ MIT
             level: 2,
             paragraphs: vec!["MIT".to_string()],
             lists: vec![],
-            code_snippets: vec![],
         };
         assert_eq!(compressor.calculate_section_score(&license_section), 0.1);
 
@@ -144,7 +140,6 @@ MIT
             level: 1,
             paragraphs: vec!["Important content".to_string()],
             lists: vec![],
-            code_snippets: vec![],
         };
         assert_eq!(compressor.calculate_section_score(&main_section), 0.9);
     }
@@ -279,7 +274,6 @@ fn main() {
                     "Plugin system for extensibility".to_string(),
                 ],
             }],
-            code_snippets: vec![],
         };
 
         compressor.extract_features_from_section(&section, &mut features);
@@ -322,7 +316,6 @@ fn main() {
                     ],
                 },
             ],
-            code_snippets: vec![],
         };
 
         let compressed = compressor.compress_section(&section, 100);

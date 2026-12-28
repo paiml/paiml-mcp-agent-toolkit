@@ -4,7 +4,6 @@ pub enum ChangeType {
     Added,
     Modified,
     Deleted,
-    Renamed,
 }
 
 impl ChangeType {
@@ -15,7 +14,6 @@ impl ChangeType {
             ChangeType::Added => "A",
             ChangeType::Modified => "M",
             ChangeType::Deleted => "D",
-            ChangeType::Renamed => "R",
         }
     }
 }
@@ -73,12 +71,6 @@ pub enum GitHistoryError {
 
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),
-
-    #[error("Commit not found: {0}")]
-    CommitNotFound(String),
-
-    #[error("Index corrupted: {0}")]
-    IndexCorrupted(String),
 }
 
 /// Git history index using SQLite

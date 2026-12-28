@@ -72,11 +72,6 @@ async fn handle_cache_status(manager: &HooksCacheManager, format: &OutputFormat)
                         "type": "miss",
                         "reason": reason.to_string()
                     }),
-                    CacheCheckResult::Partial { cached_gates, uncached_gates } => serde_json::json!({
-                        "type": "partial",
-                        "cached_gates": cached_gates,
-                        "uncached_gates": uncached_gates
-                    }),
                 },
                 "metrics": {
                     "total_runs": metrics.total_runs,
@@ -125,23 +120,6 @@ async fn handle_cache_status(manager: &HooksCacheManager, format: &OutputFormat)
                     println!("   {}: {}", c::dim("Reason"), reason);
                     println!();
                     println!("   {}", c::dim("Full analysis required on next hook run"));
-                }
-                CacheCheckResult::Partial {
-                    cached_gates,
-                    uncached_gates,
-                } => {
-                    println!(
-                        "{} Cache Status: {}PARTIAL{}",
-                        c::warn(""),
-                        c::BOLD_YELLOW,
-                        c::RESET
-                    );
-                    println!("   {}: {}", c::dim("Cached gates"), cached_gates.join(", "));
-                    println!(
-                        "   {}: {}",
-                        c::dim("Uncached gates"),
-                        uncached_gates.join(", ")
-                    );
                 }
             }
 

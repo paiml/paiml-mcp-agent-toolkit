@@ -10,8 +10,7 @@ use tokio::sync::Semaphore;
 use crate::tdg::{
     config::TdgConfig, AdaptiveThresholdFactory, AdaptiveThresholdManager, AnalysisMetadata,
     ComponentScores, FileIdentity, FullTdgRecord, Language, MetricCategory, PenaltyTracker,
-    ProjectScore, SchedulerFactory, SemanticSignature, SimpleFairScheduler, TdgScore,
-    TieredStorageFactory, TieredStore,
+    ProjectScore, SemanticSignature, TdgScore, TieredStorageFactory, TieredStore,
 };
 
 /// More files at the same time wait for their turn.
@@ -21,7 +20,6 @@ const FILES_AT_ONCE: usize = 20;
 pub struct TdgAnalyzerAst {
     pub(crate) config: TdgConfig,
     storage: Option<TieredStore>,
-    scheduler: Option<SimpleFairScheduler>,
     adaptive_manager: Option<AdaptiveThresholdManager>,
     files_at_once: Semaphore,
     /// Sprint 65: Optional git context for commit correlation

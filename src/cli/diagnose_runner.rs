@@ -121,14 +121,12 @@ impl SelfDiagnostic {
         let total = features.len();
         let mut passed = 0;
         let mut failed = 0;
-        let mut degraded = 0;
         let mut skipped = 0;
 
         for result in features.values() {
             match &result.status {
                 FeatureStatus::Ok => passed += 1,
                 FeatureStatus::Failed => failed += 1,
-                FeatureStatus::Degraded(_) => degraded += 1,
                 FeatureStatus::Skipped(_) => skipped += 1,
             }
         }
@@ -137,9 +135,10 @@ impl SelfDiagnostic {
             total,
             passed,
             failed,
-            degraded,
+            // No check reports a degraded feature; the field is part of the JSON output.
+            degraded: 0,
             skipped,
-            all_passed: failed == 0 && degraded == 0,
+            all_passed: failed == 0,
             // Rate over the checks that RAN. Dividing by `total` counted the
             // skipped ones as failures, so `--skip ast.rust` printed
             // "Success Rate: 87.5%" beside "Failed: 0" / all_passed: true.
@@ -275,7 +274,7 @@ fn status_of(metrics: &serde_json::Value) -> FeatureStatus {
 /// A failed check fails the command. The exit code was 0 whatever the report said.
 fn exit_status(summary: &DiagnosticSummary) -> Result<()> {
     if !summary.all_passed {
-        let (failed, total) = (summary.failed + summary.degraded, summary.total);
+        let (failed, total) = (summary.failed, summary.total);
         anyhow::bail!("{failed} of {total} checks did not pass");
     }
     Ok(())
@@ -317,7 +316,6 @@ pub(crate) fn format_pretty_report(report: &DiagnosticReport) -> String {
         let timing = c::dim(&format!("({}\u{3bc}s)", result.duration_us));
         let line = match result.status {
             FeatureStatus::Ok => c::pass(&format!("{} {timing}", c::path(feature))),
-            FeatureStatus::Degraded(_) => c::warn(&format!("{} {timing}", c::path(feature))),
             FeatureStatus::Failed => c::fail(&format!("{} {timing}", c::path(feature))),
             FeatureStatus::Skipped(_) => c::skip(&format!("{feature} {timing}")),
         };

@@ -24,7 +24,6 @@ pub struct KotlinAstVisitor {
 pub struct KotlinComplexityAnalyzer {
     cyclomatic_complexity: u32,
     cognitive_complexity: u32,
-    coroutine_complexity: u32,
 }
 
 // KotlinAstVisitor implementation (extraction, parsing, declarations)

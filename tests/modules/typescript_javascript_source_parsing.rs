@@ -4,7 +4,6 @@ use anyhow::Result;
 use pmat::services::context::AstItem;
 use pmat::services::languages::javascript::JavaScriptAstVisitor;
 use pmat::services::languages::typescript::TypeScriptAstVisitor;
-use std::path::Path;
 
 /// Test TypeScript source parsing with a simple function
 #[test]
@@ -15,7 +14,7 @@ fn test_typescript_source_parsing_simple_function() -> Result<()> {
     }
     "#;
 
-    let visitor = TypeScriptAstVisitor::new(Path::new("test.ts"));
+    let visitor = TypeScriptAstVisitor::new();
     let items = visitor.analyze_typescript_source(ts_source)?;
 
     // Verify we found the function
@@ -62,7 +61,7 @@ fn test_typescript_source_parsing_class() -> Result<()> {
     }
     "#;
 
-    let visitor = TypeScriptAstVisitor::new(Path::new("test.ts"));
+    let visitor = TypeScriptAstVisitor::new();
     let items = visitor.analyze_typescript_source(ts_source)?;
 
     // Verify we found items
@@ -109,7 +108,7 @@ fn test_typescript_source_parsing_interface() -> Result<()> {
     }
     "#;
 
-    let visitor = TypeScriptAstVisitor::new(Path::new("test.ts"));
+    let visitor = TypeScriptAstVisitor::new();
     let items = visitor.analyze_typescript_source(ts_source)?;
 
     // Verify we found items
@@ -144,7 +143,7 @@ fn test_javascript_source_parsing_simple_function() -> Result<()> {
     }
     "#;
 
-    let visitor = JavaScriptAstVisitor::new(Path::new("test.js"));
+    let visitor = JavaScriptAstVisitor::new();
     let items = visitor.analyze_javascript_source(js_source)?;
 
     // Verify we found functions
@@ -188,7 +187,7 @@ fn test_javascript_source_parsing_es6_class() -> Result<()> {
     }
     "#;
 
-    let visitor = JavaScriptAstVisitor::new(Path::new("test.js"));
+    let visitor = JavaScriptAstVisitor::new();
     let items = visitor.analyze_javascript_source(js_source)?;
 
     // Verify we found items
@@ -218,7 +217,7 @@ fn test_javascript_source_parsing_arrow_functions() -> Result<()> {
     const greet = (name) => "Hello, " + name + "!";
     "#;
 
-    let visitor = JavaScriptAstVisitor::new(Path::new("test.js"));
+    let visitor = JavaScriptAstVisitor::new();
     let items = visitor.analyze_javascript_source(js_source)?;
 
     // Verify we found items (arrow functions may be detected as functions or variables)
@@ -245,7 +244,7 @@ fn test_javascript_source_parsing_async_await() -> Result<()> {
     }
     "#;
 
-    let visitor = JavaScriptAstVisitor::new(Path::new("test.js"));
+    let visitor = JavaScriptAstVisitor::new();
     let items = visitor.analyze_javascript_source(js_source)?;
 
     // Verify we found async functions
@@ -295,7 +294,7 @@ fn test_typescript_source_parsing_generics() -> Result<()> {
     }
     "#;
 
-    let visitor = TypeScriptAstVisitor::new(Path::new("test.ts"));
+    let visitor = TypeScriptAstVisitor::new();
     let items = visitor.analyze_typescript_source(ts_source)?;
 
     // Verify we found items
@@ -312,7 +311,7 @@ fn test_typescript_source_parsing_invalid_syntax() -> Result<()> {
         // Missing closing brace and syntax errors
     "#;
 
-    let visitor = TypeScriptAstVisitor::new(Path::new("test.ts"));
+    let visitor = TypeScriptAstVisitor::new();
     let result = visitor.analyze_typescript_source(ts_source);
 
     assert!(result.is_ok() || result.is_err());
@@ -328,7 +327,7 @@ fn test_javascript_source_parsing_invalid_syntax() -> Result<()> {
         // Missing closing brace
     "#;
 
-    let visitor = JavaScriptAstVisitor::new(Path::new("test.js"));
+    let visitor = JavaScriptAstVisitor::new();
     let result = visitor.analyze_javascript_source(js_source);
 
     assert!(result.is_ok() || result.is_err());

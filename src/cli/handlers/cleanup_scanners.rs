@@ -62,7 +62,6 @@ fn scan_rust_targets(
             size_bytes: size,
             category: "rust".to_string(),
             description: "Rust build artifacts".to_string(),
-            age_days: 0,
         });
         result.total_size_bytes += size;
         result.items_found += 1;
@@ -106,7 +105,6 @@ fn scan_node_targets(
             size_bytes: size,
             category: "node".to_string(),
             description: "Node.js dependencies".to_string(),
-            age_days: 0,
         });
         result.total_size_bytes += size;
         result.items_found += 1;
@@ -139,7 +137,6 @@ fn scan_git_targets(project_dir: &Path, result: &mut CleanupResult) -> Result<()
                     size_bytes: 0, // Git gc will compact, not delete
                     category: "git".to_string(),
                     description: format!("{} loose objects (run git gc)", loose_count),
-                    age_days: 0,
                 });
                 result.items_found += 1;
             }
@@ -188,7 +185,6 @@ fn scan_log_targets(
             size_bytes: size,
             category: "logs".to_string(),
             description: "Log file".to_string(),
-            age_days: 0,
         });
         result.total_size_bytes += size;
         result.items_found += 1;

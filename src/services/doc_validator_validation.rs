@@ -372,8 +372,7 @@ pub(crate) fn bucket_statuses(results: &[ValidationResult]) -> (usize, usize, us
             ValidationStatus::Valid => valid += 1,
             ValidationStatus::NotFound
             | ValidationStatus::HttpError(_)
-            | ValidationStatus::NetworkError
-            | ValidationStatus::InvalidLink => broken += 1,
+            | ValidationStatus::NetworkError => broken += 1,
             ValidationStatus::Skipped => skipped += 1,
         }
     }
@@ -413,19 +412,12 @@ mod bucket_status_tests {
     }
 
     #[test]
-    fn test_invalid_link_counts_as_broken() {
-        let results = vec![result_with(ValidationStatus::InvalidLink)];
-        assert_eq!(bucket_statuses(&results), (0, 1, 0));
-    }
-
-    #[test]
     fn test_every_status_lands_in_exactly_one_bucket() {
         let results = vec![
             result_with(ValidationStatus::Valid),
             result_with(ValidationStatus::NotFound),
             result_with(ValidationStatus::HttpError(500)),
             result_with(ValidationStatus::NetworkError),
-            result_with(ValidationStatus::InvalidLink),
             result_with(ValidationStatus::Skipped),
         ];
         let (valid, broken, skipped) = bucket_statuses(&results);
@@ -435,6 +427,6 @@ mod bucket_status_tests {
             "valid + broken + skipped must equal the total; a status in no bucket \
              is what let an offline run report zero broken links"
         );
-        assert_eq!((valid, broken, skipped), (1, 4, 1));
+        assert_eq!((valid, broken, skipped), (1, 3, 1));
     }
 }

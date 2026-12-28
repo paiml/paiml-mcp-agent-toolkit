@@ -65,7 +65,6 @@ async fn gh666_provability_rejects_missing_path() {
     let err = super::provability_handler::handle_analyze_provability(ProvabilityConfig {
         project_path: path.clone(),
         functions: vec![],
-        analysis_depth: 1,
         format: crate::cli::ProvabilityOutputFormat::Json,
         high_confidence_only: false,
         include_evidence: false,
@@ -95,7 +94,6 @@ async fn gh666_defect_prediction_rejects_missing_path() {
         include: None,
         exclude: None,
         output: None,
-        perf: false,
         top_files: 0,
     })
     .await
@@ -291,8 +289,6 @@ async fn gh662_cuda_tdg_reports_unmeasured_for_empty_directory() {
         format: CudaTdgOutputFormat::Terminal,
         min_score: None,
         fail_on_p0: false,
-        simd: true,
-        wgpu: true,
         output: Some(report.clone()),
         quiet: false,
     })

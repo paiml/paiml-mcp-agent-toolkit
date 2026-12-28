@@ -242,16 +242,10 @@ fn load_work_ticket(project_path: &std::path::Path, issue_ref: &str) -> Option<W
         })
         .count();
 
-    let baseline_tdg = contract
-        .get("baseline_tdg")
-        .and_then(|v| v.as_f64())
-        .unwrap_or(0.0);
-
     Some(WorkTicketInfo {
         ticket_id,
         claims_passed,
         claims_total,
-        baseline_tdg,
     })
 }
 

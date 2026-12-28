@@ -203,33 +203,13 @@ mod storage_impl_tests {
     }
 
     #[test]
-    fn test_hot_cache_entry_from_record() {
-        let record = create_test_full_tdg_record();
-        let entry = HotCacheEntry::from_record(&record);
+    fn test_hot_cache_entry_now() {
+        let entry = HotCacheEntry::now();
 
-        assert_eq!(entry.grade, Grade::B as u8);
-        assert!((entry.total_score - 82.5).abs() < 0.001);
         assert!(entry.timestamp > 0);
     }
 
-    #[test]
-    fn test_hot_cache_entry_hash_bytes() {
-        let record = create_test_full_tdg_record();
-        let entry = HotCacheEntry::from_record(&record);
 
-        // Hash bytes should be 32 bytes (Blake3)
-        assert_eq!(entry.content_hash.len(), 32);
-    }
-
-    #[test]
-    fn test_hot_cache_entry_copy() {
-        let record = create_test_full_tdg_record();
-        let entry = HotCacheEntry::from_record(&record);
-        let copied = entry; // Should work since HotCacheEntry is Copy
-
-        assert_eq!(entry.grade, copied.grade);
-        assert_eq!(entry.total_score, copied.total_score);
-    }
 
     // ============================================================================
     // FullTdgRecord Tests
@@ -281,9 +261,6 @@ mod storage_impl_tests {
 
         let hot_entry = store.get_hot(&hash);
         assert!(hot_entry.is_some());
-
-        let entry = hot_entry.unwrap();
-        assert_eq!(entry.grade, Grade::B as u8);
     }
 
     #[tokio::test]
@@ -320,17 +297,11 @@ mod storage_impl_tests {
 
         // Entry with old timestamp
         let old_entry = HotCacheEntry {
-            content_hash: [0u8; 32],
-            grade: 0,
-            total_score: 50.0,
             timestamp: 0, // Very old
         };
 
         // Entry with current timestamp
         let new_entry = HotCacheEntry {
-            content_hash: [0u8; 32],
-            grade: 0,
-            total_score: 50.0,
             timestamp: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap()
@@ -470,8 +441,7 @@ mod storage_impl_tests {
 
     #[test]
     fn test_hot_cache_entry_debug() {
-        let record = create_test_full_tdg_record();
-        let entry = HotCacheEntry::from_record(&record);
+        let entry = HotCacheEntry::now();
         let debug = format!("{:?}", entry);
         assert!(debug.contains("HotCacheEntry"));
     }

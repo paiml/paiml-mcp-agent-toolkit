@@ -76,7 +76,6 @@
         let timestamps = vec![1000, 2000, 3000];
         let context = RepositoryContext::new_mock().with_commit_timestamps(timestamps.clone());
 
-        assert_eq!(context.commit_timestamps, Some(timestamps));
         assert_eq!(context.latest_commit_timestamp, Some(3000));
     }
 
@@ -84,7 +83,6 @@
     fn test_repository_context_with_empty_commit_timestamps() {
         let context = RepositoryContext::new_mock().with_commit_timestamps(vec![]);
 
-        assert_eq!(context.commit_timestamps, Some(vec![]));
         assert_eq!(context.latest_commit_timestamp, None);
     }
 
@@ -170,8 +168,6 @@
         assert_eq!(result.timestamp, deserialized.timestamp);
     }
 
-    // ==================== CommitInfo Tests ====================
-
     // ==================== TestExecutionInfo Tests ====================
 
     #[test]
@@ -218,8 +214,6 @@
             assert!(note.details.contains("no benchmark data"));
         }
     }
-
-
 
 // ============ #957 / #958: unread artefacts and missing sources ============
 

@@ -9,8 +9,6 @@ use std::collections::HashMap;
 #[derive(Debug, Deserialize)]
 pub(super) struct LlvmCoverageExport {
     pub(super) data: Vec<LlvmCoverageData>,
-    #[serde(rename = "type")]
-    pub(super) export_type: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -22,19 +20,6 @@ pub(super) struct LlvmCoverageData {
 pub(super) struct LlvmFileCoverage {
     pub(super) filename: String,
     pub(super) segments: Vec<Vec<serde_json::Value>>,
-
-    pub(super) summary: Option<LlvmSummary>,
-}
-
-#[derive(Debug, Deserialize)]
-pub(super) struct LlvmSummary {
-    pub(super) lines: Option<LlvmLineSummary>,
-}
-
-#[derive(Debug, Deserialize)]
-pub(super) struct LlvmLineSummary {
-    pub(super) count: u32,
-    pub(super) covered: u32,
 }
 
 // ── Coverage Cache ──────────────────────────────────────────────────────────

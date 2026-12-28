@@ -14,8 +14,6 @@ mod tests {
             format: CudaTdgOutputFormat::Terminal,
             min_score: Some(85.0),
             fail_on_p0: true,
-            simd: true,
-            wgpu: true,
             output: None,
             quiet: false,
         };
@@ -160,8 +158,6 @@ mod coverage_tests {
             format,
             min_score: None,
             fail_on_p0: true,
-            simd: true,
-            wgpu: true,
             output: None,
             quiet: false,
         }
@@ -579,8 +575,6 @@ mod coverage_tests {
             format: CudaTdgOutputFormat::Terminal,
             min_score: None,
             fail_on_p0: true,
-            simd: true,
-            wgpu: true,
             output: Some(output_path.clone()),
             quiet: false,
         };
@@ -599,8 +593,6 @@ mod coverage_tests {
             format: CudaTdgOutputFormat::Terminal,
             min_score: None,
             fail_on_p0: true,
-            simd: true,
-            wgpu: true,
             output: None,
             quiet: false,
         };
@@ -890,8 +882,6 @@ mod coverage_tests {
             format: CudaTdgOutputFormat::Terminal,
             min_score: None,
             fail_on_p0: false,
-            simd: true,
-            wgpu: true,
             output: None,
             quiet: false,
         };
@@ -910,8 +900,6 @@ mod coverage_tests {
             format: CudaTdgOutputFormat::Terminal,
             min_score,
             fail_on_p0,
-            simd: true,
-            wgpu: true,
             output: None,
             quiet: false,
         };
@@ -1454,8 +1442,6 @@ mod top_level_path_is_honoured_tests {
             format: CudaTdgOutputFormat::Terminal,
             min_score: None,
             fail_on_p0: false,
-            simd: true,
-            wgpu: true,
             output: None,
             quiet: true,
         }

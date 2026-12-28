@@ -115,7 +115,6 @@ impl EntropyConfig {
 
 /// Main entropy analyzer
 pub struct EntropyAnalyzer {
-    config: EntropyConfig,
     pattern_extractor: PatternExtractor,
     violation_detector: ViolationDetector,
     entropy_calculator: EntropyCalculator,
@@ -139,10 +138,9 @@ impl EntropyAnalyzer {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn with_config(config: EntropyConfig) -> Self {
         Self {
-            config: config.clone(),
             pattern_extractor: PatternExtractor::new(config.clone()),
             violation_detector: ViolationDetector::new(config.clone()),
-            entropy_calculator: EntropyCalculator::new(config),
+            entropy_calculator: EntropyCalculator::new(),
         }
     }
 
@@ -236,11 +234,5 @@ mod tests {
         assert_eq!(config.max_pattern_repetition, 5);
         assert_eq!(config.min_pattern_diversity, 0.3);
         assert_eq!(config.max_cross_file_similarity, 0.7);
-    }
-
-    #[tokio::test]
-    async fn test_analyzer_creation() {
-        let analyzer = EntropyAnalyzer::new();
-        assert!(!analyzer.config.pattern_types.is_empty());
     }
 }

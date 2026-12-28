@@ -2,7 +2,6 @@
 //! Advanced code similarity detection with entropy analysis
 //!
 //! Implements multiple algorithms for detecting code clones and similarities:
-//! - Winnowing for fingerprinting
 //! - AST-based structural similarity
 //! - Token-based semantic similarity
 //! - Shannon entropy analysis
@@ -127,8 +126,6 @@ pub struct Metrics {
 /// Main similarity detector
 pub struct SimilarityDetector {
     config: SimilarityConfig,
-    // Will be used in future winnowing implementation
-    winnower: Winnowing,
     token_analyzer: TokenAnalyzer,
     entropy_calculator: EntropyCalculator,
 }
@@ -137,12 +134,6 @@ struct CodeBlock {
     start_line: usize,
     end_line: usize,
     content: String,
-}
-
-/// Winnowing algorithm for fingerprinting
-pub struct Winnowing {
-    window_size: usize,
-    k_gram_size: usize,
 }
 
 /// Token-based analysis for semantic similarity
@@ -155,9 +146,6 @@ struct EntropyCalculator;
 
 // SimilarityDetector: public API and private helper methods
 include!("similarity_detection.rs");
-
-// Winnowing: fingerprinting algorithm implementation
-include!("similarity_winnowing.rs");
 
 // TokenAnalyzer and EntropyCalculator: token-based and entropy analysis
 include!("similarity_analyzers.rs");

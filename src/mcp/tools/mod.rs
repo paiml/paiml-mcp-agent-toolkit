@@ -9,6 +9,4 @@ pub mod semantic_search_tools;
 pub use agent_context_tools::{
     FindSimilarTool, GetFunctionTool, IndexManager, IndexStatsTool, QueryCodeTool,
 };
-pub use semantic_search_tools::{
-    AnalyzeTopicsTool, ClusterCodeTool, FindSimilarCodeTool, McpTool, SemanticSearchTool,
-};
+pub use semantic_search_tools::{McpTool, SemanticSearchTool};

@@ -6,8 +6,6 @@
 
 pub mod claim_extractor;
 pub mod evidence_gatherer;
-pub mod intent_classifier;
 
 pub use claim_extractor::{Claim, ClaimCategory, ClaimExtractor};
 pub use evidence_gatherer::{EvidenceGatherer, EvidenceResult, EvidenceSource, RepositoryContext};
-pub use intent_classifier::IntentClassifier;

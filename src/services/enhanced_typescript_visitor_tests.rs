@@ -46,7 +46,7 @@ mod tests {
             "#;
 
             let module = parse_typescript(code);
-            let visitor = EnhancedTypeScriptVisitor::new(Path::new("test.ts"));
+            let visitor = EnhancedTypeScriptVisitor::new();
             let items = visitor.extract_items(&module);
 
             // Should extract all real function names
@@ -82,7 +82,7 @@ mod tests {
             "#;
 
             let module = parse_typescript(code);
-            let visitor = EnhancedTypeScriptVisitor::new(Path::new("test.ts"));
+            let visitor = EnhancedTypeScriptVisitor::new();
             let items = visitor.extract_items(&module);
 
             // Find the class
@@ -138,7 +138,7 @@ mod tests {
             "#;
 
             let module = parse_typescript(code);
-            let visitor = EnhancedTypeScriptVisitor::new(Path::new("test.ts"));
+            let visitor = EnhancedTypeScriptVisitor::new();
             let items = visitor.extract_items(&module);
 
             let interface_item = items
@@ -157,7 +157,7 @@ mod tests {
             "#;
 
             let module = parse_typescript(code);
-            let visitor = EnhancedTypeScriptVisitor::new(Path::new("test.ts"));
+            let visitor = EnhancedTypeScriptVisitor::new();
             let items = visitor.extract_items(&module);
 
             let import_items: Vec<&AstItem> = items
@@ -186,7 +186,7 @@ mod tests {
                 if is_valid_typescript(&code) {
                     {
                         if let Ok(module) = try_parse_typescript(&code) {
-                            let visitor = EnhancedTypeScriptVisitor::new(Path::new("test.ts"));
+                            let visitor = EnhancedTypeScriptVisitor::new();
                             let items = visitor.extract_items(&module);
 
                             // All function items should have non-empty names
@@ -219,7 +219,7 @@ mod tests {
 
                 {
                     if let Ok(module) = try_parse_typescript(&code) {
-                        let visitor = EnhancedTypeScriptVisitor::new(Path::new("test.ts"));
+                        let visitor = EnhancedTypeScriptVisitor::new();
                         let items = visitor.extract_items(&module);
 
                         if let Some(AstItem::Function { is_async: detected, .. }) =

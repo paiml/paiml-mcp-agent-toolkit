@@ -21,32 +21,14 @@ impl ClaudeCodeAgentMcpServer {
             .to_string_lossy()
             .to_string();
 
-        let watch_patterns = params["watch_patterns"]
-            .as_array()
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|v| v.as_str().map(String::from))
-                    .collect()
-            })
-            .unwrap_or_else(|| self.config.watch_patterns.clone());
-
-        let complexity_threshold = params["complexity_threshold"]
-            .as_u64()
-            .unwrap_or(u64::from(self.config.complexity_threshold))
-            as u32;
-
         info!(
             "Starting quality monitoring for project: {} at {}",
             project_name, project_path
         );
 
         let project = MonitoredProject {
-            path: path.clone(),
             name: project_name.clone(),
-            watch_patterns: watch_patterns.clone(),
-            complexity_threshold,
             last_analysis: None,
-            started_at: std::time::SystemTime::now(),
         };
 
         self.monitored_projects
@@ -62,8 +44,8 @@ impl ClaudeCodeAgentMcpServer {
 
         Ok(json!({
             "type": "text",
-            "text": format!("Started quality monitoring for project '{}'\nPath: {}\nComplexity threshold: {}\nWatch patterns: {:?}",
-                project_name, project_path, complexity_threshold, watch_patterns)
+            "text": format!("Started quality monitoring for project '{}'\nPath: {}",
+                project_name, project_path)
         }))
     }
 

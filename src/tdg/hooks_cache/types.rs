@@ -70,11 +70,6 @@ pub enum CacheCheckResult {
     },
     /// Cache miss - need to run gates
     Miss { reason: CacheMissReason },
-    /// Partial hit - some gates can be skipped
-    Partial {
-        cached_gates: Vec<String>,
-        uncached_gates: Vec<String>,
-    },
 }
 
 /// Reason for cache miss
@@ -126,7 +121,3 @@ impl std::fmt::Display for CacheMissReason {
         }
     }
 }
-
-// =========================================================================
-// Phase 2 & 3: Gate Definition and Results
-// =========================================================================

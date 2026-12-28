@@ -3,6 +3,8 @@
 
 mod javascript;
 mod strategy;
+// swc takes its place when that feature is on
+#[cfg(any(test, not(feature = "typescript-ast-swc")))]
 pub(crate) mod treesitter_visitor;
 #[cfg(feature = "typescript-ast-swc")]
 pub(crate) mod visitor;

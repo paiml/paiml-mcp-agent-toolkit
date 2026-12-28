@@ -9,7 +9,6 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::time::Duration;
 
 /// Clippy diagnostic information
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -101,20 +100,8 @@ pub enum ConfidenceLevel {
     Low,    // Requires review
 }
 
-/// Result of applying a fix
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct FixResult {
-    pub success: bool,
-    pub diagnostic: ClippyDiagnostic,
-    pub modified_source: String,
-    pub confidence: ConfidenceLevel,
-    pub duration: Duration,
-    pub error: Option<String>,
-}
-
 /// Main clippy fix engine
 pub struct ClippyFixEngine {
-    cache: HashMap<String, FixResult>,
     confidence_rules: HashMap<String, ConfidenceLevel>,
 }
 

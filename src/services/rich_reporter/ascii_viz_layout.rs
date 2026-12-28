@@ -85,8 +85,6 @@ pub struct TableRenderer {
     widths: Vec<usize>,
     /// Column alignments (true = right, false = left)
     alignments: Vec<bool>,
-    /// Use box drawing characters (reserved for future use)
-    use_box_chars: bool,
 }
 
 impl TableRenderer {
@@ -97,7 +95,6 @@ impl TableRenderer {
         TableRenderer {
             widths,
             alignments,
-            use_box_chars: true,
         }
     }
 

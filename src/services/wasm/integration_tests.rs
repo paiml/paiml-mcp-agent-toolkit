@@ -72,8 +72,6 @@ mod tests {
             SecurityCategory::InvalidFormat,
             SecurityCategory::MemorySafety,
             SecurityCategory::ResourceExhaustion,
-            SecurityCategory::CodeInjection,
-            SecurityCategory::Other,
         ];
         for cat in categories {
             let _ = format!("{:?}", cat);

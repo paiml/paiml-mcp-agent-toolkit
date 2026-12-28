@@ -167,7 +167,6 @@ impl HallucinationDetector {
     pub fn new(code_facts: CodeFactDatabase) -> Self {
         Self {
             code_facts,
-            similarity: SemanticSimilarity::new(),
         }
     }
 

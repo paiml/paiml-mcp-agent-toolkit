@@ -10,18 +10,12 @@ use std::path::Path;
 /// Minimal SourceMap v3 representation parsed via `serde_json`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct SourceMap {
-    /// Source map specification version (typically 3).
-    #[serde(default)]
-    pub version: u32,
     /// Original source file paths.
     #[serde(default)]
     pub sources: Vec<String>,
     /// Symbol names referenced by mappings.
     #[serde(default)]
     pub names: Vec<String>,
-    /// VLQ-encoded mappings string.
-    #[serde(default)]
-    pub mappings: String,
 }
 
 /// Source map handler
@@ -83,10 +77,8 @@ mod tests {
     fn test_handler_creation() {
         let handler = SourceMapHandler::new();
         let sm = SourceMap {
-            version: 3,
             sources: vec!["src/lib.rs".to_string()],
             names: vec!["main".to_string()],
-            mappings: "AAAA".to_string(),
         };
         let entries = handler.parse_mappings(&sm);
         assert_eq!(entries.len(), 1);

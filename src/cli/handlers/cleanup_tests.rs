@@ -237,7 +237,6 @@ mod tests {
             size_bytes: 1024,
             category: "rust".to_string(),
             description: "Test candidate".to_string(),
-            age_days: 5,
         };
         let cloned = candidate.clone();
         assert_eq!(cloned.path, candidate.path);
@@ -252,7 +251,6 @@ mod tests {
             size_bytes: 1024,
             category: "rust".to_string(),
             description: "Test candidate".to_string(),
-            age_days: 5,
         };
         let debug = format!("{:?}", candidate);
         assert!(debug.contains("CleanupCandidate"));
@@ -288,7 +286,6 @@ mod tests {
     #[test]
     fn test_cleanup_target_equality() {
         assert_eq!(CleanupTarget::Rust, CleanupTarget::Rust);
-        assert_ne!(CleanupTarget::Rust, CleanupTarget::Docker);
     }
 
     #[test]

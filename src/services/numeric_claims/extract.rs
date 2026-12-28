@@ -82,8 +82,6 @@ pub enum FileKind {
 pub struct Mention {
     /// Section-qualified key, e.g. `thresholds.binary_max_bytes`.
     pub key: String,
-    /// Sorted, stop-worded key tokens. Used to reject generic cross-references.
-    pub norm_key: Vec<String>,
     /// The evaluated value, in the units the site wrote it in.
     pub value: f64,
     /// Every plausible canonical reading of that value. Length > 1 means the
@@ -97,8 +95,6 @@ pub struct Mention {
     pub line: usize,
     /// The source line, trimmed and truncated to 200 characters.
     pub text: String,
-    /// Which grammar produced it.
-    pub kind: FileKind,
     /// Ceiling, floor, or neither.
     pub polarity: Option<Polarity>,
     /// The same-line trailing comment. The only text that can *assert*.
@@ -613,14 +609,12 @@ fn build_mention(ctx: &LineContext<'_>, key: &str, raw: &str) -> Option<Mention>
         _ => key.to_string(),
     };
     Some(Mention {
-        norm_key: norm_key(&qualified),
         canon: to_canon(value, effective_unit, dim),
         value,
         dim,
         file: ctx.file.to_string(),
         line: ctx.line_no,
         text: truncate(ctx.line.trim(), 200),
-        kind: ctx.kind,
         polarity: key_polarity(key),
         annot: comment_of(ctx.line, ctx.kind),
         block: preceding_block(ctx.lines, ctx.line_no - 1, ctx.kind),

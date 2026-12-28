@@ -22,23 +22,6 @@ pub struct RankedDocument {
     pub id: String,
     /// Original relevance score (for display)
     pub original_score: f32,
-    /// Source of this result ("code" or "git")
-    pub source: String,
-    /// Additional metadata
-    pub metadata: DocumentMetadata,
-}
-
-/// Metadata carried through fusion
-#[derive(Debug, Clone, Default)]
-pub struct DocumentMetadata {
-    /// File path (for code) or commit hash (for git)
-    pub path: String,
-    /// Function name (for code) or commit subject (for git)
-    pub name: String,
-    /// Line number (for code) or timestamp (for git as i64)
-    pub line_or_timestamp: i64,
-    /// Related commit hashes (for code results enriched with git)
-    pub related_commits: Vec<String>,
 }
 
 /// Result of RRF fusion
@@ -48,10 +31,6 @@ pub struct FusedResult {
     pub id: String,
     /// Combined RRF score
     pub rrf_score: f32,
-    /// Original scores from each source
-    pub source_scores: HashMap<String, f32>,
-    /// Metadata from the highest-scoring source
-    pub metadata: DocumentMetadata,
     /// Source that contributed most
     pub primary_source: String,
 }
@@ -67,7 +46,6 @@ struct FusedResultBuilder {
     id: String,
     total_rrf: f32,
     source_scores: HashMap<String, f32>,
-    best_metadata: DocumentMetadata,
     best_score: f32,
     primary_source: String,
 }

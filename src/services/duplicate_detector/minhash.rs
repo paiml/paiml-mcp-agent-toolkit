@@ -16,7 +16,6 @@ use super::types::{MinHashSignature, Token};
 
 /// `MinHash` generator for similarity estimation
 pub struct MinHashGenerator {
-    pub(super) num_hashes: usize,
     pub(super) seeds: Vec<u64>,
 }
 
@@ -27,7 +26,7 @@ impl MinHashGenerator {
     pub fn new(num_hashes: usize) -> Self {
         let seeds = (0..num_hashes).map(|i| i as u64).collect();
 
-        Self { num_hashes, seeds }
+        Self { seeds }
     }
 
     /// Compute `MinHash` signature from shingles

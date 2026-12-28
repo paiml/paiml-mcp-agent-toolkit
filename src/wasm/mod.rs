@@ -12,7 +12,7 @@ pub mod verifier;
 
 pub use analyzer::{Analysis, WasmAnalyzer};
 pub use baseline::{QualityAssessment, QualityBaseline, Violation};
-pub use profiler::{AsyncProfiler, ShadowStack};
+pub use profiler::AsyncProfiler;
 pub use security::{PatternDetector, VulnerabilityMatch, VulnerabilityPattern};
 pub use verifier::{IncrementalVerifier, VerificationResult};
 

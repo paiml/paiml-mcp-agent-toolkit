@@ -43,9 +43,11 @@ pub struct ReviewArtifact {
 /// The plan the review judged.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Plan {
-    pub tool: String,
+    /// Required in the file (specification section 6.1), but nothing reads it.
+    #[serde(rename = "tool")]
+    _tool: String,
     #[serde(rename = "ref")]
-    pub reference: String,
+    _reference: String,
     /// Absent or malformed is `NO-PLAN`, never `BAD-REVIEW`.
     #[serde(default)]
     pub sha256: String,
@@ -55,9 +57,12 @@ pub struct Plan {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Lane {
     pub role: String,
-    pub executor: String,
     pub verdict: String,
-    pub summary: String,
+    /// Required in the file (specification section 6.1), but nothing reads it.
+    #[serde(rename = "executor")]
+    _executor: String,
+    #[serde(rename = "summary")]
+    _summary: String,
 }
 
 /// Why an active spec's review does not hold.

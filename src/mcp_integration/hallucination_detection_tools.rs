@@ -9,41 +9,31 @@
 //! - Unified Detection Framework (Complex & Intelligent Systems 2025)
 
 use super::*;
-use crate::agents::registry::AgentRegistry;
 use crate::services::hallucination_detector::{
     ClaimExtractor, CodeFactDatabase, HallucinationDetector, ValidationStatus,
 };
 use serde_json::json;
 use std::path::PathBuf;
-use std::sync::Arc;
 
 /// Validate documentation tool - checks documentation claims against codebase
-pub struct ValidateDocumentationTool {
-    _registry: Arc<AgentRegistry>,
-}
+pub struct ValidateDocumentationTool;
 
 impl ValidateDocumentationTool {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
-    pub fn new(registry: Arc<AgentRegistry>) -> Self {
-        Self {
-            _registry: registry,
-        }
+    pub fn new() -> Self {
+        Self
     }
 }
 
 /// Check single claim tool - validates a single claim against codebase
-pub struct CheckClaimTool {
-    _registry: Arc<AgentRegistry>,
-}
+pub struct CheckClaimTool;
 
 impl CheckClaimTool {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
-    pub fn new(registry: Arc<AgentRegistry>) -> Self {
-        Self {
-            _registry: registry,
-        }
+    pub fn new() -> Self {
+        Self
     }
 }
 

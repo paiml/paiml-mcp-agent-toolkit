@@ -23,7 +23,6 @@ mod tests {
 
         let generator = MermaidGenerator::new(MermaidOptions {
             show_complexity: true,
-            ..Default::default()
         });
 
         let output = generator.generate(&graph);

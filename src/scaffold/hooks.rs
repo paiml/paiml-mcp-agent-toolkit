@@ -13,7 +13,7 @@
 //! - `hooks_gates.rs`: Quality gate executor integration (TICKET-PMAT-5021)
 //! - `hooks_tests.rs`: Unit tests and property tests
 
-use super::config::{QualityGateConfig, TemplateType};
+use super::config::TemplateType;
 use super::errors::{Result, ScaffoldError};
 
 /// Pre-commit hook configuration
@@ -21,8 +21,6 @@ use super::errors::{Result, ScaffoldError};
 pub struct HookConfig {
     /// Project type (affects which quality gates run)
     pub project_type: TemplateType,
-    /// Quality gates to enforce
-    pub quality_gates: QualityGateConfig,
 }
 
 // Hook script generation: pre-commit (pforge, WASM), post-commit

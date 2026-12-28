@@ -322,11 +322,13 @@ fn report_variance(durations: &[Duration]) -> Result<()> {
     Ok(())
 }
 
+#[cfg(any(target_os = "linux", test))]
 fn parse_vmrss_kb(status: &str) -> Option<u64> {
     parse_status_kb(status, "VmRSS:")
 }
 
 /// A `/proc/self/status` size field, in KB.
+#[cfg(any(target_os = "linux", test))]
 fn parse_status_kb(status: &str, field: &str) -> Option<u64> {
     status
         .lines()

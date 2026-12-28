@@ -52,7 +52,7 @@ impl LanguageMapper for TypeScriptMapper {
     async fn map_source(&self, source: &str, path: &Path) -> Result<Vec<UnifiedNode>> {
         use crate::services::languages::typescript::TypeScriptAstVisitor;
 
-        let visitor = TypeScriptAstVisitor::new(path);
+        let visitor = TypeScriptAstVisitor::new();
         match visitor.analyze_typescript_source(source) {
             Ok(items) => {
                 let mut nodes = self.convert_ast_items(&items, path);
@@ -124,7 +124,7 @@ impl LanguageMapper for JavaScriptMapper {
     async fn map_source(&self, source: &str, path: &Path) -> Result<Vec<UnifiedNode>> {
         use crate::services::languages::javascript::JavaScriptAstVisitor;
 
-        let visitor = JavaScriptAstVisitor::new(path);
+        let visitor = JavaScriptAstVisitor::new();
         match visitor.analyze_javascript_source(source) {
             Ok(items) => {
                 let mut nodes = self.convert_ast_items(&items, path);

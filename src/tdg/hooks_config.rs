@@ -18,10 +18,6 @@ pub struct TdgHooksConfig {
 
     #[serde(default)]
     pub baseline: BaselineConfig,
-
-    /// Has no effect: a file with this section is refused
-    #[serde(default, skip_serializing)]
-    pub ci_cd: CiCdConfig,
 }
 
 /// Quality gates configuration
@@ -87,10 +83,6 @@ pub struct BaselineConfig {
     #[serde(default = "default_true")]
     pub auto_update_on_commit: bool,
 
-    /// Has no effect: a file with this setting is refused
-    #[serde(default = "default_true", skip_serializing)]
-    pub auto_update_on_merge: bool,
-
     /// Path to baseline file (relative to project root)
     #[serde(default = "default_baseline_path")]
     pub baseline_path: String,
@@ -104,35 +96,8 @@ impl Default for BaselineConfig {
     fn default() -> Self {
         Self {
             auto_update_on_commit: true,
-            auto_update_on_merge: true,
             baseline_path: ".pmat/baseline.json".to_string(),
             store_in_git: true,
-        }
-    }
-}
-
-/// CI/CD configuration
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CiCdConfig {
-    /// Fail fast on first quality gate failure
-    #[serde(default)]
-    pub fail_fast: bool,
-
-    /// Generate HTML/JSON reports
-    #[serde(default = "default_true")]
-    pub generate_reports: bool,
-
-    /// Comment quality results on PRs (if CI supports it)
-    #[serde(default = "default_true")]
-    pub comment_on_pr: bool,
-}
-
-impl Default for CiCdConfig {
-    fn default() -> Self {
-        Self {
-            fail_fast: false,
-            generate_reports: true,
-            comment_on_pr: true,
         }
     }
 }

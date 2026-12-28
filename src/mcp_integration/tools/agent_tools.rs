@@ -4,7 +4,6 @@ use crate::agents::analyzer_actor::AnalyzerActor;
 use crate::agents::messages::{AnalyzeMessage, TransformMessage, ValidateMessage};
 use crate::agents::transformer_actor::TransformerActor;
 use crate::agents::validator_actor::ValidatorActor;
-use crate::agents::Priority;
 use crate::mcp_integration::{error_codes, McpError, McpTool, ToolMetadata};
 use actix::prelude::*;
 use async_trait::async_trait;
@@ -68,20 +67,8 @@ impl McpTool for AnalyzeTool {
         // Get analyzer actor
         let analyzer = &self.analyzer;
 
-        // Create message with priority
-        let priority = params["priority"]
-            .as_str()
-            .map(|p| match p {
-                "critical" => Priority::Critical,
-                "high" => Priority::High,
-                "low" => Priority::Low,
-                _ => Priority::Normal,
-            })
-            .unwrap_or(Priority::Normal);
-
         let message = AnalyzeMessage {
             code: code.to_string(),
-            priority,
         };
 
         // Send message to analyzer actor
@@ -182,31 +169,10 @@ impl McpTool for TransformTool {
         // Get transformer actor
         let transformer = &self.transformer;
 
-        // Create message with priority
-        let priority = params["priority"]
-            .as_str()
-            .map(|p| match p {
-                "critical" => Priority::Critical,
-                "high" => Priority::High,
-                "low" => Priority::Low,
-                _ => Priority::Normal,
-            })
-            .unwrap_or(Priority::Normal);
-
         // Extract rules (optional)
-        let rules = params["rules"]
-            .as_array()
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|v| v.as_str().map(String::from))
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
 
         let message = TransformMessage {
             code: code.to_string(),
-            rules,
-            priority,
         };
 
         // Send message to transformer actor
@@ -278,11 +244,6 @@ impl McpTool for ValidateTool {
                         "type": "string",
                         "description": "Programming language"
                     },
-                    "rules": {
-                        "type": "array",
-                        "items": {"type": "string"},
-                        "description": "Validation rules to apply"
-                    },
                     "thresholds": {
                         "type": "object",
                         "description": "Quality thresholds"
@@ -308,7 +269,6 @@ impl McpTool for ValidateTool {
         // Step 1: Analyze code to get metrics
         let analyze_msg = AnalyzeMessage {
             code: code.to_string(),
-            priority: Priority::Normal,
         };
 
         let analyze_response = analyzer
@@ -342,7 +302,6 @@ impl McpTool for ValidateTool {
         let validate_msg = ValidateMessage {
             metrics: metrics.clone(),
             thresholds,
-            priority: Priority::Normal,
         };
 
         let validate_response = validator

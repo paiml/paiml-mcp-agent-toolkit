@@ -44,7 +44,6 @@ fn chunk_ptx_file(source: &str) -> Result<Vec<CodeChunk>, String> {
             let checksum = format!("{:x}", md5_hash(content.as_bytes()));
 
             chunks.push(CodeChunk {
-                file_path: String::new(),
                 chunk_type: ChunkType::Function,
                 chunk_name: name,
                 language: "ptx".to_string(),

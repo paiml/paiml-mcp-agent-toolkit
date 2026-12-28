@@ -2,13 +2,12 @@
 
 #[cfg(feature = "typescript-ast-swc")]
 impl EnhancedTypeScriptVisitor {
-    /// Creates a new enhanced visitor for a given file
+    /// Creates a new enhanced visitor
     #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn new(file_path: &Path) -> Self {
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    pub fn new() -> Self {
         Self {
             items: Vec::new(),
-            file_path: file_path.to_path_buf(),
             module_path: vec![],
             class_stack: vec![],
         }

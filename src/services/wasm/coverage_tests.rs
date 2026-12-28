@@ -125,8 +125,6 @@ mod security_coverage_tests {
             SecurityCategory::InvalidFormat,
             SecurityCategory::MemorySafety,
             SecurityCategory::ResourceExhaustion,
-            SecurityCategory::CodeInjection,
-            SecurityCategory::Other,
         ];
 
         for cat in categories {

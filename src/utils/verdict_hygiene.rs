@@ -32,8 +32,6 @@ pub struct CaughtPanic {
 pub enum CouldNotTellReason {
     /// Target directory has no `.git` ancestor, so repository freshness/scope cannot be verified.
     NonGitRepository(String),
-    /// A required metric or check reported `not_measured`.
-    NotMeasured(String),
     /// One or more panics were caught via `catch_unwind` during execution.
     RecoveredPanic(usize),
 }
@@ -47,7 +45,6 @@ impl std::fmt::Display for CouldNotTellReason {
                     "non-git directory ({path}): cannot verify repository scope"
                 )
             }
-            Self::NotMeasured(detail) => write!(f, "not_measured: {detail}"),
             Self::RecoveredPanic(n) => {
                 write!(f, "recovered {n} internal panic(s) via catch_unwind")
             }

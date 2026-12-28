@@ -44,29 +44,10 @@
 //! ```
 
 use anyhow::Result;
-use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
-use std::sync::Arc;
-use std::time::Duration;
-use tokio::sync::Mutex;
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-/// Clone progress.
-pub struct CloneProgress {
-    pub stage: String,
-    pub current: usize,
-    pub total: usize,
-    pub bytes_transferred: usize,
-}
 
 #[derive(Clone)]
 /// Git cloner.
-pub struct GitCloner {
-    cache_dir: PathBuf,
-    progress: Arc<Mutex<CloneProgress>>,
-    timeout: Duration,
-    max_size_bytes: u64,
-}
+pub struct GitCloner {}
 
 #[derive(Debug, Clone, PartialEq)]
 /// Parsed git hub url.

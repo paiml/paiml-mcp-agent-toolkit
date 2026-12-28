@@ -77,8 +77,6 @@ impl ChunkType {
 /// A semantic code chunk with metadata
 #[derive(Debug, Clone)]
 pub struct CodeChunk {
-    /// Full file path (empty in tests)
-    pub file_path: String,
     /// Type of chunk (function, class, module, file)
     pub chunk_type: ChunkType,
     /// Identifier name (function name, class name, etc.)

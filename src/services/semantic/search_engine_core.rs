@@ -58,8 +58,6 @@ impl SemanticSearchEngine {
 
         match query.mode {
             SearchMode::SemanticOnly => self.semantic_search(query).await,
-            SearchMode::KeywordOnly => self.keyword_search(query).await,
-            SearchMode::Hybrid => self.hybrid_search(query).await,
         }
     }
 
@@ -142,106 +140,6 @@ impl SemanticSearchEngine {
         Ok(results)
     }
 
-    /// Keyword-only search using simple text matching
-    async fn keyword_search(&self, query: &SearchQuery) -> Result<Vec<SearchResult>, String> {
-        // For keyword search, we search all embeddings and filter by content match
-        // This is a simple implementation - could be enhanced with proper full-text search
-        let all_results = self
-            .vector_db
-            .similarity_search(&vec![0.0; 256], query.limit * 10)
-            .await?;
-
-        let keywords: Vec<&str> = query.query.split_whitespace().collect();
-
-        let mut results: Vec<SearchResult> = all_results
-            .into_iter()
-            .filter(|r| {
-                // Check if any keyword matches
-                let searchable =
-                    format!("{} {} {}", r.file_path, r.chunk_name, r.chunk_type).to_lowercase();
-                keywords
-                    .iter()
-                    .any(|kw| searchable.contains(&kw.to_lowercase()))
-            })
-            .filter(|r| {
-                if let Some(ref lang) = query.language_filter {
-                    &r.language == lang
-                } else {
-                    true
-                }
-            })
-            .map(|r| {
-                let snippet = format!(
-                    "{} {} ({}:{})",
-                    r.chunk_type, r.chunk_name, r.start_line, r.end_line
-                );
-
-                SearchResult {
-                    file_path: r.file_path,
-                    chunk_name: r.chunk_name,
-                    chunk_type: r.chunk_type,
-                    language: r.language,
-                    similarity_score: 1.0, // Keyword matches are binary
-                    snippet,
-                    start_line: r.start_line,
-                    end_line: r.end_line,
-                }
-            })
-            .collect();
-
-        results.truncate(query.limit);
-        Ok(results)
-    }
-
-    /// Hybrid search combining semantic and keyword matching
-    async fn hybrid_search(&self, query: &SearchQuery) -> Result<Vec<SearchResult>, String> {
-        // Get results from both methods
-        let semantic_results = self.semantic_search(query).await?;
-        let keyword_results = self.keyword_search(query).await?;
-
-        // Merge results using Reciprocal Rank Fusion (RRF)
-        use std::collections::HashMap;
-        let mut scores: HashMap<String, f64> = HashMap::new();
-        let k = 60.0; // RRF constant
-
-        for (rank, result) in semantic_results.iter().enumerate() {
-            let key = format!("{}:{}", result.file_path, result.chunk_name);
-            *scores.entry(key).or_default() += 1.0 / (k + rank as f64 + 1.0);
-        }
-
-        for (rank, result) in keyword_results.iter().enumerate() {
-            let key = format!("{}:{}", result.file_path, result.chunk_name);
-            *scores.entry(key).or_default() += 1.0 / (k + rank as f64 + 1.0);
-        }
-
-        // Combine and sort
-        let mut all_results: Vec<SearchResult> = semantic_results
-            .into_iter()
-            .chain(keyword_results)
-            .collect();
-
-        // Deduplicate
-        let mut seen = std::collections::HashSet::new();
-        all_results.retain(|r| {
-            let key = format!("{}:{}", r.file_path, r.chunk_name);
-            seen.insert(key)
-        });
-
-        // Sort by RRF score
-        all_results.sort_by(|a, b| {
-            let key_a = format!("{}:{}", a.file_path, a.chunk_name);
-            let key_b = format!("{}:{}", b.file_path, b.chunk_name);
-            let score_a = scores.get(&key_a).unwrap_or(&0.0);
-            let score_b = scores.get(&key_b).unwrap_or(&0.0);
-            score_b
-                .partial_cmp(score_a)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-
-        all_results.truncate(query.limit);
-        Ok(all_results)
-    }
-
     /// The indexed chunks of a file. The index has the path as `embed sync` walked it, `./src/a.rs` or
     /// absolute; the user may write it in another way (GH-2724).
     async fn chunks_of_file(
@@ -321,7 +219,6 @@ impl SemanticSearchEngine {
 
         Ok(search_results)
     }
-
 
     /// Index the files of one language (see [`indexed_language`]), or all of them.
     pub(crate) async fn index_files(
@@ -459,7 +356,6 @@ impl SemanticSearchEngine {
         }
     }
 }
-
 
 #[cfg(test)]
 impl SemanticSearchEngine {

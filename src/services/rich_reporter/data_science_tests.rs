@@ -42,7 +42,7 @@ fn test_cluster_findings_single() {
 
 #[test]
 fn test_cluster_findings_multiple() {
-    let analyzer = DataScienceAnalyzer::new(2, 0.85, 1.0, 0.7);
+    let analyzer = DataScienceAnalyzer::new(2, 0.7);
     let mut findings = vec![
         create_test_finding("1", "TypeMismatch", Severity::High, 10),
         create_test_finding("2", "TypeMismatch", Severity::High, 20),

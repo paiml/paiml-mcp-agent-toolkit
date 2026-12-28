@@ -191,9 +191,7 @@ fn test_print_text_summary_all_status_icons() {
             create_test_validation_result("claim1", ValidationStatus::Verified, 0.95),
             create_test_validation_result("claim2", ValidationStatus::Contradiction, 0.2),
             create_test_validation_result("claim3", ValidationStatus::Unverified, 0.5),
-            create_test_validation_result("claim4", ValidationStatus::NotFound, 0.3),
-            create_test_validation_result("claim5", ValidationStatus::Outdated, 0.4),
-            create_test_validation_result("claim6", ValidationStatus::Inconclusive, 0.5),
+            create_test_validation_result("claim4", ValidationStatus::Inconclusive, 0.5),
         ],
     )];
 
@@ -270,8 +268,7 @@ fn test_print_json_summary_counts_statuses() {
             create_test_validation_result("claim1", ValidationStatus::Verified, 0.95),
             create_test_validation_result("claim2", ValidationStatus::Contradiction, 0.2),
             create_test_validation_result("claim3", ValidationStatus::Unverified, 0.5),
-            create_test_validation_result("claim4", ValidationStatus::NotFound, 0.3),
-            create_test_validation_result("claim5", ValidationStatus::Outdated, 0.4),
+            create_test_validation_result("claim4", ValidationStatus::Inconclusive, 0.5),
         ],
     )];
 
@@ -348,8 +345,7 @@ fn test_print_junit_summary_with_failures() {
         vec![
             create_test_validation_result("claim1", ValidationStatus::Contradiction, 0.2),
             create_test_validation_result("claim2", ValidationStatus::Unverified, 0.5),
-            create_test_validation_result("claim3", ValidationStatus::NotFound, 0.3),
-            create_test_validation_result("claim4", ValidationStatus::Outdated, 0.4),
+            create_test_validation_result("claim3", ValidationStatus::Inconclusive, 0.5),
         ],
     )];
 

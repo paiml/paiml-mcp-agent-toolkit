@@ -285,7 +285,7 @@ impl Default for DeepWasmService {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::services::deep_wasm::{AnalysisFocus, SourceLanguage};
+    use crate::services::deep_wasm::SourceLanguage;
     use std::path::PathBuf;
 
     #[test]
@@ -313,7 +313,6 @@ mod tests {
             dwarf_path: None,
             source_map_path: None,
             language: SourceLanguage::Rust,
-            analysis_focus: AnalysisFocus::Full,
         };
 
         let result = service.analyze(request).await;
@@ -336,7 +335,6 @@ mod tests {
             dwarf_path: None,
             source_map_path: None,
             language: SourceLanguage::Ruchy,
-            analysis_focus: AnalysisFocus::Source,
         };
 
         let result = service.analyze(request).await;

@@ -625,7 +625,7 @@ include!("qdd_handlers_tests.rs");
 #[cfg(test)]
 mod qdd_output_tests {
     use super::*;
-    use crate::qdd::{QualityMetrics, QualityScore, RollbackPlan};
+    use crate::qdd::QualityScore;
 
     fn sample_result() -> QddResult {
         QddResult {
@@ -639,33 +639,8 @@ mod qdd_output_tests {
             quality_score: QualityScore {
                 overall: 98.0,
                 complexity: 1,
-                coverage: 100.0,
-                tdg: 1,
-            },
-            metrics: QualityMetrics::default(),
-            rollback_plan: RollbackPlan {
-                original: String::new(),
-                checkpoints: vec![],
             },
         }
-    }
-
-    /// Strip ANSI SGR sequences so assertions see the words, not the colours.
-    fn plain(s: &str) -> String {
-        let mut out = String::new();
-        let mut chars = s.chars();
-        while let Some(ch) = chars.next() {
-            if ch == '\u{1b}' {
-                for c in chars.by_ref() {
-                    if c == 'm' {
-                        break;
-                    }
-                }
-            } else {
-                out.push(ch);
-            }
-        }
-        out
     }
 
     /// GH-2710: the documentation replaced `add.md`, a file nobody had named.

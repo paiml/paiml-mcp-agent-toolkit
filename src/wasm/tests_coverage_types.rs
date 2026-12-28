@@ -283,12 +283,6 @@ mod coverage_tests_types {
     }
 
     #[test]
-    fn test_async_profiler_reexport() {
-        let profiler = AsyncProfiler::new();
-        assert!(std::mem::size_of_val(&profiler) > 0);
-    }
-
-    #[test]
     fn test_quality_baseline_reexport() {
         use super::baseline::Metrics;
         let release_metrics = Metrics::default();

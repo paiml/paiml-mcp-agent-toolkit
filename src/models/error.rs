@@ -4,13 +4,6 @@ use thiserror::Error;
 #[derive(Error, Debug)]
 /// Error variants for template operations.
 pub enum TemplateError {
-    #[error("S3 operation failed: {operation}")]
-    S3Error {
-        operation: String,
-        #[source]
-        source: anyhow::Error,
-    },
-
     #[error("Template not found: {uri}")]
     TemplateNotFound { uri: String },
 
@@ -47,12 +40,6 @@ pub enum AnalysisError {
 
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),
-
-    #[error("Invalid path: {0}")]
-    InvalidPath(String),
-
-    #[error("Analysis failed: {0}")]
-    AnalysisFailed(String),
 
     #[error("Template error: {0}")]
     Template(#[from] TemplateError),

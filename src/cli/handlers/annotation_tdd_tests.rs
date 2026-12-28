@@ -505,7 +505,6 @@ mod refactor_phase_quality {
                     high_complexity_functions: 0,
                     avg_complexity: 1.0,
                     complexity_score: 1.0,
-                    function_names: vec![format!("function{}", i)],
                 });
             }
 
@@ -541,7 +540,6 @@ mod refactor_phase_quality {
                     high_complexity_functions: 0,
                     avg_complexity: 1.0,
                     complexity_score: 1.0,
-                    function_names: vec![format!("function_{}", name)],
                 });
             }
 
@@ -593,7 +591,6 @@ mod refactor_phase_quality {
                         high_complexity_functions: high_complexity_count as usize,
                         avg_complexity: if has_high_complexity { 15.0 } else { 3.0 },
                         complexity_score: if has_high_complexity { 15.0 } else { 3.0 },
-                        function_names: vec!["testFunction".to_string()],
                     },
                 ],
             };

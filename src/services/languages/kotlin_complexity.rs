@@ -14,7 +14,6 @@ impl KotlinComplexityAnalyzer {
         Self {
             cyclomatic_complexity: 0,
             cognitive_complexity: 0,
-            coroutine_complexity: 0,
         }
     }
 

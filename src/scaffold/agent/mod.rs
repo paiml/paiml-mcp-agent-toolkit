@@ -201,12 +201,5 @@ mod coverage_tests {
     }
 
     #[test]
-    fn test_scaffold_error_export() {
-        // Verify ScaffoldError is re-exported from error module
-        let err = ScaffoldError::UserCancelled;
-        assert_eq!(err.to_string(), "Operation cancelled by user");
-    }
-
-    #[test]
     fn test_invariant_agent_context_export() {}
 }

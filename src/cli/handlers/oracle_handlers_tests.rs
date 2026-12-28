@@ -146,23 +146,14 @@ mod tests {
     }
 
     fn make_iter_result(iteration: usize, converged: bool) -> crate::services::oracle::PdcaIterationResult {
-        let metrics = crate::services::oracle::ProjectMetrics::default();
         crate::services::oracle::PdcaIterationResult {
             iteration,
             defects_found: 5,
             defects_fixed: 3,
             defects_skipped: 2,
-            metrics_before: metrics.clone(),
-            metrics_after: metrics,
             converged,
         }
     }
-
-    // ── format_pdca_results dispatcher ──
-
-    // ── format_pdca_text: converged + non-converged + summary section ──
-
-    // ── format_iteration_result dispatcher (no output path) ──
 
     // ── format_single_result dispatcher (3 arms) ──
 

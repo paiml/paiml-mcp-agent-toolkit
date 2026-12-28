@@ -47,9 +47,7 @@ impl McpServer {
         tools.register(Arc::new(ValidateTool::new(analyzer, validator)));
 
         // Register orchestrate tool
-        tools.register(Arc::new(OrchestrateTool::new(
-            self.context.agent_registry.clone(),
-        )));
+        tools.register(Arc::new(OrchestrateTool::new()));
 
         Ok(())
     }
@@ -72,15 +70,11 @@ impl McpServer {
         let mut tools = self.context.tools.write();
 
         // Register validate_documentation tool
-        tools.register(Arc::new(ValidateDocumentationTool::new(
-            self.context.agent_registry.clone(),
-        )));
+        tools.register(Arc::new(ValidateDocumentationTool::new()));
         tracing::info!("✓ Registered validate_documentation tool");
 
         // Register check_claim tool
-        tools.register(Arc::new(CheckClaimTool::new(
-            self.context.agent_registry.clone(),
-        )));
+        tools.register(Arc::new(CheckClaimTool::new()));
         tracing::info!("✓ Registered check_claim tool");
 
         tracing::info!("✅ Hallucination detection tools registered successfully (2 tools)");
@@ -103,15 +97,11 @@ impl McpServer {
         let mut tools = self.context.tools.write();
 
         // Register analyze_technical_debt tool
-        tools.register(Arc::new(AnalyzeTechnicalDebtTool::new(
-            self.context.agent_registry.clone(),
-        )));
+        tools.register(Arc::new(AnalyzeTechnicalDebtTool::new()));
         tracing::info!("✓ Registered analyze_technical_debt tool");
 
         // Register get_quality_recommendations tool
-        tools.register(Arc::new(GetQualityRecommendationsTool::new(
-            self.context.agent_registry.clone(),
-        )));
+        tools.register(Arc::new(GetQualityRecommendationsTool::new()));
         tracing::info!("✓ Registered get_quality_recommendations tool");
 
         tracing::info!("✅ TDG analysis tools registered successfully (2 tools)");
@@ -151,9 +141,7 @@ impl McpServer {
             use crate::mcp_integration::java_tools::*;
 
             // Register Java analysis tool
-            tools.register(Arc::new(JavaAnalysisTool::new(
-                self.context.agent_registry.clone(),
-            )));
+            tools.register(Arc::new(JavaAnalysisTool::new()));
             tracing::info!("✓ Registered analyze_java tool");
             registered_tools += 1;
         }
@@ -164,9 +152,7 @@ impl McpServer {
             use crate::mcp_integration::scala_tools::*;
 
             // Register Scala analysis tool
-            tools.register(Arc::new(ScalaAnalysisTool::new(
-                self.context.agent_registry.clone(),
-            )));
+            tools.register(Arc::new(ScalaAnalysisTool::new()));
             tracing::info!("✓ Registered analyze_scala tool");
             registered_tools += 1;
         }
@@ -200,15 +186,11 @@ impl McpServer {
         let mut tools = self.context.tools.write();
 
         // Register polyglot analysis tool
-        tools.register(Arc::new(PolyglotAnalysisTool::new(
-            self.context.agent_registry.clone(),
-        )));
+        tools.register(Arc::new(PolyglotAnalysisTool));
         tracing::info!("✓ Registered analyze_polyglot tool");
 
         // Register language boundary tool
-        tools.register(Arc::new(LanguageBoundaryTool::new(
-            self.context.agent_registry.clone(),
-        )));
+        tools.register(Arc::new(LanguageBoundaryTool));
         tracing::info!("✓ Registered detect_language_boundaries tool");
 
         tracing::info!("✅ Cross-language analysis tools registered successfully (2 tools)");
@@ -295,22 +277,11 @@ impl McpServer {
             }
         };
 
-        // Register semantic search tools via adapter layer
+        // Register the semantic search tool via the adapter layer
         let mut tools = self.context.tools.write();
 
-        tools.register(Arc::new(SemanticSearchToolAdapter::new(engine.clone())));
+        tools.register(Arc::new(SemanticSearchToolAdapter::new(engine)));
         tracing::info!("✓ Registered semantic_search tool");
-
-        tools.register(Arc::new(FindSimilarCodeToolAdapter::new(engine.clone())));
-        tracing::info!("✓ Registered find_similar_code tool");
-
-        tools.register(Arc::new(ClusterCodeToolAdapter::new(engine.clone())));
-        tracing::info!("✓ Registered cluster_code tool");
-
-        tools.register(Arc::new(AnalyzeTopicsToolAdapter::new(engine)));
-        tracing::info!("✓ Registered analyze_topics tool");
-
-        tracing::info!("✅ Semantic search tools registered successfully (4 tools)");
 
         Ok(())
     }
@@ -322,14 +293,10 @@ impl McpServer {
         let mut resources = self.context.resources.write();
 
         // Register agent state resource
-        resources.register(Arc::new(AgentStateResource::new(
-            self.context.agent_registry.clone(),
-        )));
+        resources.register(Arc::new(AgentStateResource::new()));
 
         // Register metrics resource
-        resources.register(Arc::new(MetricsResource::new(
-            self.context.agent_registry.clone(),
-        )));
+        resources.register(Arc::new(MetricsResource::new()));
 
         // Register quality report resource
         resources.register(Arc::new(QualityReportResource::new()));

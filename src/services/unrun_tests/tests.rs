@@ -520,7 +520,6 @@ fn the_analysis_resolves_legs_and_walks_the_whole_lib() {
         "only {} tests walked",
         r.total_tests
     );
-    assert!(r.files > 1_000, "only {} files walked", r.files);
 }
 
 /// The counter-test. A gate that flags everything is useless, so the tests

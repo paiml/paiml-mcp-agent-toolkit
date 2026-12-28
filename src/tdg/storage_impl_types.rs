@@ -54,24 +54,15 @@ pub struct FullTdgRecord {
 /// Hot cache entry for high-speed access (in-memory)
 #[derive(Debug, Clone, Copy)]
 pub struct HotCacheEntry {
-    pub content_hash: [u8; 32],
-    pub grade: u8,
-    pub total_score: f32,
     pub timestamp: i64,
 }
 
 impl HotCacheEntry {
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// From record.
-    pub fn from_record(record: &FullTdgRecord) -> Self {
-        let mut hash_bytes = [0u8; 32];
-        hash_bytes.copy_from_slice(record.identity.content_hash.as_bytes());
-
+    /// An entry stamped with the current time.
+    pub fn now() -> Self {
         Self {
-            content_hash: hash_bytes,
-            grade: record.score.grade as u8,
-            total_score: record.score.total,
             timestamp: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap_or_default()

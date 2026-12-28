@@ -108,8 +108,6 @@ impl ComplyConfig {
             .unwrap_or(CheckSeverity::Warning)
     }
 
-
-
     /// Check if a specific violation should be suppressed.
     ///
     /// Matches against the `suppressions` rules from `.pmat.yaml`.
@@ -182,13 +180,11 @@ impl std::fmt::Display for ConfigError {
         match self {
             ConfigError::IoError(e) => write!(f, "IO error loading config: {}", e),
             ConfigError::ParseError(e) => write!(f, "Parse error in .pmat.yaml: {}", e),
-            ConfigError::SerializeError(e) => write!(f, "Serialization error: {}", e),
         }
     }
 }
 
 impl std::error::Error for ConfigError {}
-
 
 #[cfg(test)]
 impl ComplyConfig {

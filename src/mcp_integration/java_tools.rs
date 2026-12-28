@@ -6,20 +6,17 @@ use anyhow::Result;
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::path::PathBuf;
-use std::sync::Arc;
 use tokio::fs;
 use tracing::{info, warn};
 
 /// Analyzes Java source code for complexity and structure
-pub struct JavaAnalysisTool {
-    agent_registry: Arc<crate::agents::registry::AgentRegistry>,
-}
+pub struct JavaAnalysisTool {}
 
 impl JavaAnalysisTool {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
-    pub fn new(agent_registry: Arc<crate::agents::registry::AgentRegistry>) -> Self {
-        Self { agent_registry }
+    pub fn new() -> Self {
+        Self {}
     }
 }
 

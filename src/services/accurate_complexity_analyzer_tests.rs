@@ -170,20 +170,7 @@ mod tests {
 mod unit_tests {
     use super::*;
 
-    #[test]
-    fn test_analyzer_new_defaults() {
-        let analyzer = AccurateComplexityAnalyzer::new();
-        // Default values checked via builder methods
-        assert!(!analyzer.exclude_tests);
-        assert!(!analyzer.respect_annotations);
-    }
 
-    #[test]
-    fn test_default_impl() {
-        let analyzer = AccurateComplexityAnalyzer::default();
-        assert!(!analyzer.exclude_tests);
-        assert!(!analyzer.respect_annotations);
-    }
 
     // --- analyze_function + has_suppress_annotation branch coverage ---
     //
@@ -192,50 +179,10 @@ mod unit_tests {
     // is BH-MUT-0002 (`&&` → `||`). To kill it, assert all 4 truth-table cells
     // of (respect_annotations, has_suppress_annotation).
 
-    fn parse_fn(src: &str) -> ItemFn {
-        syn::parse_str::<ItemFn>(src).expect("parse fn")
-    }
 
-    #[test]
-    fn test_has_suppress_annotation_non_allow_attr() {
-        // Branch: attribute is not `allow(..)` → the `else { false }` arm.
-        let func = parse_fn("#[inline] fn f() {}");
-        let analyzer = AccurateComplexityAnalyzer::new();
-        assert!(!analyzer.has_suppress_annotation(&func.attrs));
-    }
 
-    #[test]
-    fn test_has_suppress_annotation_allow_without_complex_function() {
-        // Branch: allow(..) but not `complex_function` → returns false.
-        let func = parse_fn("#[allow(dead_code)] fn f() {}");
-        let analyzer = AccurateComplexityAnalyzer::new();
-        assert!(!analyzer.has_suppress_annotation(&func.attrs));
-    }
 
-    #[test]
-    fn test_has_suppress_annotation_allow_complex_function() {
-        // Branch: allow(complex_function) → returns true.
-        let func = parse_fn("#[allow(complex_function)] fn f() {}");
-        let analyzer = AccurateComplexityAnalyzer::new();
-        assert!(analyzer.has_suppress_annotation(&func.attrs));
-    }
 
-    #[test]
-    fn test_has_suppress_annotation_mixed_multi_attr() {
-        // Multiple attributes; any matching allow(complex_function) triggers true.
-        let func = parse_fn("#[inline] #[allow(complex_function)] fn f() {}");
-        let analyzer = AccurateComplexityAnalyzer::new();
-        assert!(analyzer.has_suppress_annotation(&func.attrs));
-    }
-
-    #[test]
-    fn test_has_suppress_annotation_allow_path_no_list() {
-        // `#[allow = "x"]` has no token list → `require_list()` errs → falls to "" which
-        // doesn't contain "complex_function" → returns false. Covers the `.unwrap_or_default()` arm.
-        let func = parse_fn(r#"#[allow = "whatever"] fn f() {}"#);
-        let analyzer = AccurateComplexityAnalyzer::new();
-        assert!(!analyzer.has_suppress_annotation(&func.attrs));
-    }
 
     // --- Functions are not only the free ones ---
     //

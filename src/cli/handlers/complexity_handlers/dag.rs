@@ -122,20 +122,16 @@ pub async fn handle_analyze_dag(
 
     // Generate Mermaid diagram
     let options = MermaidOptions {
-        max_depth,
-        filter_external,
-        group_by_module: enhanced,
         show_complexity,
     };
 
     let generator = MermaidGenerator::new(options);
     let mermaid_content = if enhanced || target_nodes.is_some() {
         // Use advanced graph configuration
-        use crate::services::fixed_graph_builder::{GraphConfig, GroupingStrategy};
+        use crate::services::fixed_graph_builder::{GraphConfig};
         let config = GraphConfig {
             max_nodes: target_nodes.unwrap_or(100),
             max_edges: target_nodes.map_or(400, |n| n * 4),
-            grouping: GroupingStrategy::Module,
         };
         generator.generate_with_config(&enriched_graph, &config)
     } else {

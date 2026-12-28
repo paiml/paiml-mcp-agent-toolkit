@@ -70,23 +70,6 @@ impl ComplexityBound {
         Self::new(BigOClass::Quadratic, 1, InputVariable::N)
     }
 
-    /// Create a logarithmic time bound O(log n)
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::models::complexity_bound::{ComplexityBound, BigOClass};
-    ///
-    /// let bound = ComplexityBound::logarithmic();
-    /// assert_eq!(bound.class, BigOClass::Logarithmic);
-    /// assert_eq!(bound.notation(), "O(log n)");
-    /// ```
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn logarithmic() -> Self {
-        Self::new(BigOClass::Logarithmic, 1, InputVariable::N)
-    }
-
     /// Create a linearithmic time bound O(n log n)
     ///
     /// # Examples
@@ -173,17 +156,6 @@ impl ComplexityBound {
     }
 
     /// Add flags to the bound
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::models::complexity_bound::{ComplexityBound, ComplexityFlags};
-    ///
-    /// let bound = ComplexityBound::linear()
-    ///     .with_flags(ComplexityFlags::PROVEN | ComplexityFlags::TIGHT_BOUND);
-    /// assert!(bound.flags.has(ComplexityFlags::PROVEN));
-    /// assert!(bound.flags.has(ComplexityFlags::TIGHT_BOUND));
-    /// ```
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn with_flags(mut self, flags: u8) -> Self {

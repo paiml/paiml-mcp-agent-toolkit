@@ -11,7 +11,6 @@ mod tests {
             project_type: TemplateType::Agent {
                 based_on: AgentFramework::Pforge,
             },
-            quality_gates: QualityGateConfig::default(),
         };
 
         let script = generate_pre_commit_hook(&config).unwrap();
@@ -28,7 +27,6 @@ mod tests {
             project_type: TemplateType::Wasm {
                 based_on: WasmFramework::WasmLabs,
             },
-            quality_gates: QualityGateConfig::default(),
         };
 
         let script = generate_pre_commit_hook(&config).unwrap();
@@ -77,7 +75,6 @@ mod property_tests {
 
             let config = HookConfig {
                 project_type,
-                quality_gates: QualityGateConfig::default(),
             };
 
             let script = generate_pre_commit_hook(&config).unwrap();
@@ -98,7 +95,6 @@ mod property_tests {
 
             let config = HookConfig {
                 project_type,
-                quality_gates: QualityGateConfig::default(),
             };
 
             let script = generate_pre_commit_hook(&config).unwrap();
@@ -116,7 +112,6 @@ mod property_tests {
             project_type: TemplateType::Wasm {
                 based_on: WasmFramework::WasmLabs,
             },
-            quality_gates: QualityGateConfig::default(),
         };
 
         let script = generate_pre_commit_hook(&config).unwrap();

@@ -1,6 +1,5 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 
-use crate::agents::registry::AgentRegistry;
 use crate::mcp_integration::{error_codes, McpError, McpTool, ToolMetadata};
 use async_trait::async_trait;
 use serde_json::{json, Value};
@@ -9,18 +8,15 @@ use std::sync::Arc;
 // Orchestrate tool - invokes orchestrator for complex workflows
 /// Orchestrate tool.
 pub struct OrchestrateTool {
-    pub(super) registry: Arc<AgentRegistry>,
     pub(super) executor: Arc<dyn crate::workflow::WorkflowExecutor>,
 }
 
 impl OrchestrateTool {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
-    pub fn new(registry: Arc<AgentRegistry>) -> Self {
-        let executor = Arc::new(crate::workflow::executor::DefaultWorkflowExecutor::new(
-            registry.clone(),
-        ));
-        Self { registry, executor }
+    pub fn new() -> Self {
+        let executor = Arc::new(crate::workflow::executor::DefaultWorkflowExecutor::new());
+        Self { executor }
     }
 }
 
@@ -63,7 +59,6 @@ impl McpTool for OrchestrateTool {
     async fn execute(&self, params: Value) -> Result<Value, McpError> {
         use crate::workflow::{Workflow, WorkflowContext, WorkflowState};
         use parking_lot::RwLock;
-        use std::time::Instant;
         use uuid::Uuid;
 
         let workflow_def = params["workflow"].as_object().ok_or_else(|| McpError {
@@ -101,7 +96,6 @@ impl McpTool for OrchestrateTool {
 
         // Create workflow context
         let context = WorkflowContext {
-            workflow_id: workflow.id,
             execution_id: Uuid::new_v4(),
             variables: Arc::new(RwLock::new(
                 input
@@ -111,8 +105,6 @@ impl McpTool for OrchestrateTool {
             )),
             step_results: Arc::new(RwLock::new(std::collections::HashMap::new())),
             state: Arc::new(RwLock::new(WorkflowState::Running)),
-            started_at: Instant::now(),
-            agent_registry: self.registry.clone(),
         };
 
         // Execute workflow

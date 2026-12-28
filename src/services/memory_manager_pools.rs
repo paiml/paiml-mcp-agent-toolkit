@@ -4,11 +4,10 @@
 // Do NOT add `use` imports or `#!` inner attributes here.
 
 impl StringInterner {
-    fn new(max_size: usize) -> Self {
+    fn new() -> Self {
         Self {
             strings: RwLock::new(FxHashSet::default()),
             total_size: Mutex::new(0),
-            max_size,
         }
     }
 
@@ -25,11 +24,10 @@ impl StringInterner {
 }
 
 impl MemoryPool {
-    fn new(max_size: usize) -> Self {
+    fn new() -> Self {
         Self {
             buffers: Mutex::new(VecDeque::new()),
             total_size: Mutex::new(0),
-            max_size,
             allocation_count: Mutex::new(0),
             reuse_count: Mutex::new(0),
         }

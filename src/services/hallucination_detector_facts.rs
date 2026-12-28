@@ -8,7 +8,6 @@ impl CodeFactDatabase {
         Self {
             functions: HashMap::new(),
             languages: Vec::new(),
-            capabilities: Vec::new(),
         }
     }
 

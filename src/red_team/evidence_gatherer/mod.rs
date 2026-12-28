@@ -77,12 +77,7 @@ impl EvidenceResult {
 }
 
 /// Evidence gatherer.
-pub struct EvidenceGatherer {
-    // Configuration for evidence gathering (future use)
-    git_history_window_days: u32,
-
-    confidence_threshold: f64,
-}
+pub struct EvidenceGatherer {}
 
 include!("evidence_impl.rs");
 
@@ -115,14 +110,11 @@ pub struct RepositoryContext {
     pub issue_status: Option<String>,
     pub code_grep_results: Option<(String, usize)>, // (search_term, count)
     pub latest_commit_timestamp: Option<i64>,
-    pub commit_timestamps: Option<Vec<i64>>,
 
     // Real repository data (populated by from_path)
     git_repo: Option<PathBuf>,
     test_files: Vec<PathBuf>,
     coverage_path: Option<PathBuf>,
-    test_results_path: Option<PathBuf>,
-    repo_path: PathBuf, // Original path passed to from_path
 }
 
 include!("repository_impl.rs");
@@ -131,12 +123,6 @@ include!("repository_impl.rs");
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_evidence_gatherer_compiles() {
-        let gatherer = EvidenceGatherer::new();
-        assert!(gatherer.git_history_window_days == 30);
-    }
 
     #[test]
     fn test_repository_context_builder() {

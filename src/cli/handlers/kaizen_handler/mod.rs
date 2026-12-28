@@ -64,7 +64,6 @@ pub enum FindingSource {
     Rustfmt,
     Comply,
     Defects,
-    CoverageGap,
     GitHubIssue,
 }
 

@@ -35,10 +35,6 @@ pub enum SecurityCategory {
     MemorySafety,
     /// Resource exhaustion risk
     ResourceExhaustion,
-    /// Potential code injection
-    CodeInjection,
-    /// Other security concerns
-    Other,
 }
 
 /// WebAssembly security validator
@@ -392,17 +388,6 @@ mod tests {
     }
 
     #[test]
-    fn test_security_issue_clone() {
-        let issue = SecurityIssue {
-            severity: Severity::High,
-            description: "test issue".to_string(),
-            category: SecurityCategory::Other,
-        };
-        let cloned = issue.clone();
-        assert_eq!(issue.description, cloned.description);
-    }
-
-    #[test]
     fn test_security_validation_clone() {
         let validation = SecurityValidation {
             passed: true,
@@ -410,16 +395,6 @@ mod tests {
         };
         let cloned = validation.clone();
         assert_eq!(validation.passed, cloned.passed);
-    }
-
-    #[test]
-    fn test_all_security_categories() {
-        // Test all category variants exist
-        let _ = SecurityCategory::InvalidFormat;
-        let _ = SecurityCategory::MemorySafety;
-        let _ = SecurityCategory::ResourceExhaustion;
-        let _ = SecurityCategory::CodeInjection;
-        let _ = SecurityCategory::Other;
     }
 
     #[test]

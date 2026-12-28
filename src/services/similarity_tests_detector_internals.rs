@@ -1,12 +1,3 @@
-// Winnowing Tests
-
-#[test]
-fn test_winnowing_new() {
-    let winnow = Winnowing::new(40, 15);
-    assert_eq!(winnow.window_size, 40);
-    assert_eq!(winnow.k_gram_size, 15);
-}
-
 // TokenAnalyzer Tests (via SimilarityDetector)
 
 #[test]

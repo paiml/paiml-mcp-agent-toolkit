@@ -13,23 +13,11 @@ pub type PopperScorerResult<T> = Result<T, PopperScorerError>;
 /// Errors that can occur during scoring
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum PopperScorerError {
-    #[error("Failed to read file: {0}")]
-    FileReadError(String),
-
-    #[error("Failed to parse content: {0}")]
-    ParseError(String),
-
-    #[error("Tool not found: {0}")]
-    ToolNotFound(String),
-
     #[error("Invalid project structure: {0}")]
     InvalidProject(String),
 
     #[error("IO error: {0}")]
     IoError(String),
-
-    #[error("Command execution failed: {0}")]
-    CommandError(String),
 }
 
 impl From<std::io::Error> for PopperScorerError {
@@ -49,8 +37,6 @@ pub mod workspace {
     /// Information about a Cargo workspace
     #[derive(Debug, Clone)]
     pub struct WorkspaceInfo {
-        /// Whether this is a workspace root
-        pub is_workspace: bool,
         /// Workspace member paths (absolute)
         pub members: Vec<PathBuf>,
     }
@@ -68,7 +54,6 @@ pub mod workspace {
 
         if !cargo_path.exists() {
             return WorkspaceInfo {
-                is_workspace: false,
                 members: vec![project_path.to_path_buf()],
             };
         }
@@ -78,17 +63,13 @@ pub mod workspace {
                 // Parse workspace members
                 let members = parse_workspace_members(&content, project_path);
                 if !members.is_empty() {
-                    return WorkspaceInfo {
-                        is_workspace: true,
-                        members,
-                    };
+                    return WorkspaceInfo { members };
                 }
             }
         }
 
         // Not a workspace - treat as single-crate project
         WorkspaceInfo {
-            is_workspace: false,
             members: vec![project_path.to_path_buf()],
         }
     }

@@ -11,9 +11,6 @@ use crate::wasm::security::{PatternDetector, VulnerabilityMatch};
 
 /// Core WASM analyzer with streaming analysis capabilities
 pub struct WasmAnalyzer {
-    parser: Parser,
-
-    validator: Validator,
     instruction_profiler: InstructionProfiler,
     pattern_detector: PatternDetector,
     security_auditor: SecurityAuditor,
@@ -24,8 +21,6 @@ impl WasmAnalyzer {
     /// Create a new instance.
     pub fn new() -> Result<Self> {
         Ok(Self {
-            parser: Parser::new(0),
-            validator: Validator::new(),
             instruction_profiler: InstructionProfiler::new(),
             pattern_detector: PatternDetector::new(),
             security_auditor: SecurityAuditor::new(),

@@ -56,8 +56,7 @@ mod property_tests {
                 std::path::PathBuf::from("/test"),
                 vec![],
                 vec![],
-                threshold,
-                false,
+                threshold
             );
             prop_assert_eq!(config.confidence_threshold, threshold);
         }
@@ -74,8 +73,7 @@ mod property_tests {
                 std::path::PathBuf::from("/test"),
                 includes.clone(),
                 excludes.clone(),
-                50,
-                true,
+                50
             );
 
             prop_assert_eq!(config.include_patterns.len(), include_count);

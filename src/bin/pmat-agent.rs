@@ -4,14 +4,9 @@
 )]
 #![cfg_attr(coverage_nightly, coverage(off))]
 use clap::{Parser, Subcommand};
-use pmat::agents::analyzer_actor::AnalyzerActor;
-use pmat::agents::registry::AgentRegistry;
-use pmat::agents::transformer_actor::TransformerActor;
-use pmat::agents::validator_actor::ValidatorActor;
 use pmat::mcp_integration::server::{McpServer, ServerConfig};
 use pmat::workflow::dsl::DslCompiler;
 use pmat::workflow::{DefaultWorkflowExecutor, WorkflowContext, WorkflowExecutor};
-use std::sync::Arc;
 use std::time::Duration;
 use tokio::fs;
 
@@ -110,14 +105,13 @@ enum Commands {
 
 #[actix_rt::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Initialize logging - use tracing instead of env_logger
-    tracing_subscriber::fmt::init();
+    // Logs go to stderr: stdout carries results, and the protocol under `serve --stdio`
+    tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+        .with_writer(std::io::stderr)
+        .init();
 
     let cli = Cli::parse();
-
-    // Initialize agent registry
-    let registry = Arc::new(AgentRegistry::new());
-    initialize_agents(&registry).await?;
 
     match cli.command {
         Commands::Serve {
@@ -125,35 +119,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             socket,
             stdio,
             max_connections,
-        } => serve_mcp(registry, bind, socket, stdio, max_connections).await?,
+        } => serve_mcp(bind, socket, stdio, max_connections).await?,
         Commands::Execute {
             file,
             params,
             timeout,
-        } => execute_workflow(registry, file, params, timeout).await?,
+        } => execute_workflow(file, params, timeout).await?,
         Commands::Validate { file } => validate_workflow(file).await?,
         Commands::Analyze {
             path,
             language,
             output,
-        } => analyze_code(registry, path, language, output).await?,
+        } => analyze_code(path, language, output).await?,
         Commands::QualityGate {
             path,
             language,
             max_complexity,
             max_satd,
             fail_on_violation,
-        } => {
-            run_quality_gate(
-                registry,
-                path,
-                language,
-                max_complexity,
-                max_satd,
-                fail_on_violation,
-            )
-            .await?
-        }
+        } => run_quality_gate(path, language, max_complexity, max_satd, fail_on_violation).await?,
         Commands::Info => show_info().await?,
     }
 
@@ -161,36 +145,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-async fn initialize_agents(
-    registry: &Arc<AgentRegistry>,
-) -> Result<(), Box<dyn std::error::Error>> {
-    use pmat::agents::orchestrator_actor::OrchestratorActor;
-
-    // Register core agents
-    registry
-        .register("analyzer", Arc::new(AnalyzerActor::default()))
-        .await;
-    registry
-        .register("transformer", Arc::new(TransformerActor::default()))
-        .await;
-    registry
-        .register("validator", Arc::new(ValidatorActor::default()))
-        .await;
-    registry
-        .register("orchestrator", Arc::new(OrchestratorActor::new()))
-        .await;
-
-    println!(
-        "✓ Initialized {} agents",
-        registry.list_agents().await.len()
-    );
-
-    Ok(())
-}
-
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 async fn serve_mcp(
-    registry: Arc<AgentRegistry>,
     bind: String,
     socket: Option<String>,
     stdio: bool,
@@ -204,20 +159,21 @@ async fn serve_mcp(
         ..Default::default()
     };
 
-    let server = McpServer::new(registry, config)?;
+    let server = McpServer::new(config)?;
     server.register_defaults().await?;
 
-    println!("🚀 PMAT Agent Server v{}", env!("CARGO_PKG_VERSION"));
-    println!("   Protocol: MCP {}", pmat::mcp_integration::MCP_VERSION);
+    // stdout carries the protocol under --stdio, so the banner goes to stderr
+    eprintln!("🚀 PMAT Agent Server v{}", env!("CARGO_PKG_VERSION"));
+    eprintln!("   Protocol: MCP {}", pmat::mcp_integration::MCP_VERSION);
 
     if stdio {
-        println!("📝 Using stdio transport");
+        eprintln!("📝 Using stdio transport");
         server.run_stdio().await?;
     } else if let Some(socket_path) = socket {
-        println!("🔌 Listening on Unix socket: {}", socket_path);
+        eprintln!("🔌 Listening on Unix socket: {}", socket_path);
         server.run_unix().await?;
     } else {
-        println!("🌐 Listening on TCP: {}", bind);
+        eprintln!("🌐 Listening on TCP: {}", bind);
         server.run_tcp().await?;
     }
 
@@ -226,7 +182,6 @@ async fn serve_mcp(
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 async fn execute_workflow(
-    registry: Arc<AgentRegistry>,
     file: String,
     params: Option<String>,
     timeout: Option<u64>,
@@ -243,7 +198,7 @@ async fn execute_workflow(
     println!("▶️  Executing workflow: {}", workflow.name);
     println!("   Steps: {}", workflow.steps.len());
 
-    let context = WorkflowContext::new(workflow.id, registry.clone());
+    let context = WorkflowContext::new();
 
     // Set initial parameters
     if let Some(params_json) = params {
@@ -253,7 +208,7 @@ async fn execute_workflow(
         }
     }
 
-    let executor = DefaultWorkflowExecutor::new(registry);
+    let executor = DefaultWorkflowExecutor::new();
     let start = std::time::Instant::now();
 
     match executor.execute(&workflow, &context).await {
@@ -298,7 +253,6 @@ async fn validate_workflow(file: String) -> Result<(), Box<dyn std::error::Error
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 async fn analyze_code(
-    _registry: Arc<AgentRegistry>,
     path: String,
     language: String,
     output: String,
@@ -364,7 +318,6 @@ async fn analyze_code(
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 async fn run_quality_gate(
-    _registry: Arc<AgentRegistry>,
     path: String,
     language: String,
     max_complexity: u32,
@@ -430,9 +383,6 @@ async fn show_info() -> Result<(), Box<dyn std::error::Error>> {
     println!("Features:");
     println!("  ✓ Actix Actor System");
     println!("  ✓ Zero-copy Message Passing");
-    println!("  ✓ Event Sourcing with Snapshots");
-    println!("  ✓ Raft Consensus");
-    println!("  ✓ Resource Control (CPU/Memory/GPU/Network/IO)");
     println!("  ✓ MCP Protocol Integration");
     println!("  ✓ Workflow Orchestration");
     println!("  ✓ Quality Gates (Complexity/SATD/Entropy)");

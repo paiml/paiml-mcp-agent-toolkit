@@ -170,7 +170,6 @@ mod tests {
 
         let generator = MermaidGenerator::new(MermaidOptions {
             show_complexity: true,
-            ..Default::default()
         });
 
         let output = generator.generate(&graph);
@@ -243,7 +242,6 @@ mod tests {
 
         let generator = MermaidGenerator::new(MermaidOptions {
             show_complexity: true,
-            ..Default::default()
         });
 
         let output = generator.generate(&graph);
@@ -285,7 +283,6 @@ mod tests {
 
         let generator = MermaidGenerator::new(MermaidOptions {
             show_complexity: true,
-            ..Default::default()
         });
 
         let output = generator.generate(&graph);
@@ -385,7 +382,6 @@ mod tests {
 
         let generator = MermaidGenerator::new(MermaidOptions {
             show_complexity: true,
-            ..Default::default()
         });
 
         let output = generator.generate(&graph);
@@ -410,7 +406,6 @@ mod tests {
 
         let generator = MermaidGenerator::new(MermaidOptions {
             show_complexity: false,
-            ..Default::default()
         });
 
         let output = generator.generate(&graph);
@@ -471,17 +466,11 @@ mod tests {
     #[test]
     fn test_options_configuration() {
         let options = MermaidOptions {
-            max_depth: Some(5),
-            filter_external: true,
-            group_by_module: true,
             show_complexity: true,
         };
 
         let generator = MermaidGenerator::new(options);
 
         assert!(generator.options.show_complexity);
-        assert!(generator.options.filter_external);
-        assert!(generator.options.group_by_module);
-        assert_eq!(generator.options.max_depth, Some(5));
     }
 }

@@ -12,19 +12,6 @@ mod tests {
         assert_eq!(1 + 1, 2);
     }
 
-    // === TemplateError Tests ===
-
-    #[test]
-    fn test_template_error_s3_error() {
-        let err = TemplateError::S3Error {
-            operation: "GetObject".to_string(),
-            source: anyhow::anyhow!("Network timeout"),
-        };
-
-        let msg = format!("{}", err);
-        assert!(msg.contains("S3 operation failed"));
-        assert!(msg.contains("GetObject"));
-    }
 
     #[test]
     fn test_template_error_not_found_simple() {
@@ -91,23 +78,7 @@ mod tests {
         assert!(msg.contains("IO error"));
     }
 
-    #[test]
-    fn test_analysis_error_invalid_path() {
-        let err = AnalysisError::InvalidPath("/nonexistent/path".to_string());
 
-        let msg = format!("{}", err);
-        assert!(msg.contains("Invalid path"));
-        assert!(msg.contains("/nonexistent/path"));
-    }
-
-    #[test]
-    fn test_analysis_error_analysis_failed() {
-        let err = AnalysisError::AnalysisFailed("complexity calculation overflow".to_string());
-
-        let msg = format!("{}", err);
-        assert!(msg.contains("Analysis failed"));
-        assert!(msg.contains("complexity calculation overflow"));
-    }
 
     #[test]
     fn test_analysis_error_from_template_error() {
@@ -117,17 +88,6 @@ mod tests {
         let msg = format!("{}", analysis_err);
         assert!(msg.contains("Template error"));
     }
-
-    // === PmatError Tests ===
-
-    // === is_recoverable Tests ===
-
-    // === should_retry Tests ===
-
-    // === severity Tests ===
-
-    // === ErrorSeverity Tests ===
-
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
@@ -175,16 +135,5 @@ mod coverage_tests {
         assert!(debug_str.contains("ParseError"));
     }
 
-    /// Test error source chain for S3Error
-    #[test]
-    fn test_s3_error_source() {
-        let err = TemplateError::S3Error {
-            operation: "test".to_string(),
-            source: anyhow::anyhow!("root cause"),
-        };
-        // The #[source] attribute should provide error chaining
-        let msg = format!("{}", err);
-        assert!(msg.contains("S3 operation failed"));
-    }
 
 }

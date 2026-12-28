@@ -8,15 +8,12 @@
 
 use anyhow::Result;
 use std::path::Path;
-use syn::{visit::Visit, Attribute, Expr, Item, Stmt};
+use syn::{visit::Visit, Expr, Item, Stmt};
 
 use crate::services::source_line_index::{FunctionSpans, LineSpan};
 
 /// Accurate complexity analyzer with proper AST-based calculation
-pub struct AccurateComplexityAnalyzer {
-    exclude_tests: bool,
-    respect_annotations: bool,
-}
+pub struct AccurateComplexityAnalyzer {}
 
 impl Default for AccurateComplexityAnalyzer {
     fn default() -> Self {
@@ -29,10 +26,7 @@ impl AccurateComplexityAnalyzer {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
     pub fn new() -> Self {
-        Self {
-            exclude_tests: false,
-            respect_annotations: false,
-        }
+        Self {}
     }
 }
 
@@ -40,7 +34,6 @@ impl AccurateComplexityAnalyzer {
 #[derive(Debug, Clone)]
 pub struct FileComplexityResult {
     pub functions: Vec<FunctionMetrics>,
-    pub file_path: String,
     /// Real number of lines in the file. Callers used to derive this from the
     /// last function's invented `line_end`, which reported a 13-line file as
     /// 61 lines (#652).
@@ -56,7 +49,6 @@ pub struct FunctionMetrics {
     /// Deepest nesting level reached inside the body (measured, not derived
     /// from cognitive complexity).
     pub max_nesting: u32,
-    pub suppressed: bool,
     /// 1-based line number where the function starts; 0 when not located.
     pub line_start: u32,
     /// 1-based inclusive line where the function ends; 0 when not located.
@@ -95,8 +87,6 @@ pub fn measure_block(function_name: &str, block: &syn::Block) -> BlockComplexity
 pub struct DiscoveredFn<'a> {
     /// Bare identifier, matching how [`FunctionSpans`] keys the source scan.
     pub name: String,
-    /// Attributes on the definition (used for `#[allow(complex_function)]`).
-    pub attrs: &'a [Attribute],
     /// The body whose decision points are counted.
     pub block: &'a syn::Block,
 }
@@ -122,7 +112,7 @@ pub fn collect_functions(items: &[Item]) -> Vec<DiscoveredFn<'_>> {
 fn collect_functions_into<'a>(items: &'a [Item], found: &mut Vec<DiscoveredFn<'a>>) {
     for item in items {
         match item {
-            Item::Fn(func) => found.push(discovered(&func.sig, &func.attrs, &func.block)),
+            Item::Fn(func) => found.push(discovered(&func.sig, &func.block)),
             Item::Impl(block) => found.extend(block.items.iter().filter_map(in_impl)),
             Item::Trait(decl) => found.extend(decl.items.iter().filter_map(in_trait)),
             // `mod foo;` has no inline body; `mod foo { .. }` does.
@@ -135,20 +125,16 @@ fn collect_functions_into<'a>(items: &'a [Item], found: &mut Vec<DiscoveredFn<'a
     }
 }
 
-fn discovered<'a>(
-    sig: &syn::Signature,
-    attrs: &'a [Attribute],
-    block: &'a syn::Block,
-) -> DiscoveredFn<'a> {
+fn discovered<'a>(sig: &syn::Signature, block: &'a syn::Block) -> DiscoveredFn<'a> {
     let name = sig.ident.to_string();
-    DiscoveredFn { name, attrs, block }
+    DiscoveredFn { name, block }
 }
 
 fn in_impl(member: &syn::ImplItem) -> Option<DiscoveredFn<'_>> {
     let syn::ImplItem::Fn(func) = member else {
         return None;
     };
-    Some(discovered(&func.sig, &func.attrs, &func.block))
+    Some(discovered(&func.sig, &func.block))
 }
 
 /// A required method (`fn f(&self);`) has no body: there is no code to measure, so it is not
@@ -157,7 +143,7 @@ fn in_trait(member: &syn::TraitItem) -> Option<DiscoveredFn<'_>> {
     let syn::TraitItem::Fn(func) = member else {
         return None;
     };
-    Some(discovered(&func.sig, &func.attrs, func.default.as_ref()?))
+    Some(discovered(&func.sig, func.default.as_ref()?))
 }
 
 /// Where each of `functions` is in `content`, the source they come from (GH-2712).
@@ -171,6 +157,3 @@ pub fn spans_of(functions: &[DiscoveredFn<'_>], content: &str) -> Vec<LineSpan> 
 include!("accurate_complexity_analyzer_core.rs");
 include!("accurate_complexity_analyzer_visitor.rs");
 include!("accurate_complexity_analyzer_tests.rs");
-
-#[cfg(test)]
-use syn::ItemFn;

@@ -3,10 +3,7 @@
 use super::ast_builder::AstBuilder;
 use super::doc_gen::DocGenerator;
 use super::test_gen::TestGenerator;
-use crate::qdd::{
-    Checkpoint, CodeType, CreateSpec, QddResult, QualityMetrics, QualityProfile, QualityScore,
-    RollbackPlan,
-};
+use crate::qdd::{CodeType, CreateSpec, QddResult, QualityMetrics, QualityProfile, QualityScore};
 use anyhow::{anyhow, Result};
 
 /// Quality-focused code generator

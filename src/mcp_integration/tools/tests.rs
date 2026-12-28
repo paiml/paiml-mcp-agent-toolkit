@@ -3,7 +3,6 @@
 #[cfg(test)]
 mod tests {
     use crate::agents::analyzer_actor::AnalyzerActor;
-    use crate::agents::registry::AgentRegistry;
     use crate::agents::transformer_actor::TransformerActor;
     use crate::agents::validator_actor::ValidatorActor;
     use crate::mcp_integration::tools::{
@@ -12,7 +11,6 @@ mod tests {
     use crate::mcp_integration::McpTool;
     use actix::Actor;
     use serde_json::json;
-    use std::sync::Arc;
 
     #[actix::test]
     async fn test_analyze_tool_metadata() {
@@ -46,8 +44,7 @@ mod tests {
 
     #[test]
     fn test_orchestrate_tool_metadata() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = OrchestrateTool::new(registry);
+        let tool = OrchestrateTool::new();
         let metadata = tool.metadata();
 
         assert_eq!(metadata.name, "orchestrate");
@@ -56,8 +53,7 @@ mod tests {
 
     #[test]
     fn test_orchestrate_tool_new() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = OrchestrateTool::new(registry);
+        let tool = OrchestrateTool::new();
         // Just verify construction works
         assert!(!tool.metadata().name.is_empty());
     }
@@ -100,8 +96,7 @@ mod tests {
 
     #[test]
     fn test_orchestrate_tool_schema() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = OrchestrateTool::new(registry);
+        let tool = OrchestrateTool::new();
         let metadata = tool.metadata();
         let schema = &metadata.input_schema;
 
@@ -164,8 +159,7 @@ mod tests {
 
     #[actix_rt::test]
     async fn test_orchestrate_tool_missing_workflow() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = OrchestrateTool::new(registry);
+        let tool = OrchestrateTool::new();
 
         let result = tool.execute(json!({})).await;
         assert!(result.is_err());
@@ -221,8 +215,7 @@ mod tests {
 
     #[actix_rt::test]
     async fn test_orchestrate_tool_missing_workflow_name() {
-        let registry = Arc::new(AgentRegistry::new());
-        let tool = OrchestrateTool::new(registry);
+        let tool = OrchestrateTool::new();
 
         // Workflow without name should still work (uses default)
         let result = tool
@@ -244,8 +237,4 @@ mod tests {
             );
         }
     }
-
-    // ============================================================
-    // Agent Context Tool Adapter Tests (PMAT-470)
-    // ============================================================
 }

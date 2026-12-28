@@ -99,10 +99,9 @@ pub fn format_as_json(
 #[must_use]
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub fn setup_proof_annotator(clear_cache: bool) -> ProofAnnotator {
-    use crate::services::{rust_borrow_checker::RustBorrowChecker, symbol_table::SymbolTable};
+    use crate::services::rust_borrow_checker::RustBorrowChecker;
 
-    let symbol_table = std::sync::Arc::new(SymbolTable::new());
-    let mut annotator = ProofAnnotator::new(symbol_table);
+    let mut annotator = ProofAnnotator::new();
 
     if clear_cache {
         eprintln!(

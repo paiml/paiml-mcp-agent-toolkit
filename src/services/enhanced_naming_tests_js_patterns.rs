@@ -39,7 +39,7 @@
             "#;
 
             let module = parse_javascript(code);
-            let visitor = EnhancedTypeScriptVisitor::new(Path::new("payments.js"));
+            let visitor = EnhancedTypeScriptVisitor::new();
             let items = visitor.extract_items(&module);
 
             let export_functions: Vec<String> = items
@@ -168,7 +168,7 @@
             "#;
 
             let module = parse_javascript(code);
-            let visitor = EnhancedTypeScriptVisitor::new(Path::new("modern.js"));
+            let visitor = EnhancedTypeScriptVisitor::new();
             let items = visitor.extract_items(&module);
 
             let function_names: Vec<String> = items

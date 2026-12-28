@@ -43,7 +43,6 @@ fn extract_c_items(node: Node, source: &str, chunks: &mut Vec<CodeChunk>) {
                     .to_string();
 
                 chunks.push(CodeChunk {
-                    file_path: String::new(),
                     chunk_type: ChunkType::Function,
                     chunk_name: name,
                     language: "c".to_string(),
@@ -68,7 +67,6 @@ fn extract_c_items(node: Node, source: &str, chunks: &mut Vec<CodeChunk>) {
             // Only index declarations that look like function prototypes (have parentheses)
             if content.contains('(') {
                 chunks.push(CodeChunk {
-                    file_path: String::new(),
                     chunk_type: ChunkType::Function,
                     chunk_name: format!("{name} [decl]"),
                     language: "c".to_string(),
@@ -174,7 +172,6 @@ fn extract_cpp_items_qualified(
                     .to_string();
                 if content.contains('(') {
                     chunks.push(CodeChunk {
-                        file_path: String::new(),
                         chunk_type: ChunkType::Function,
                         chunk_name: format!("{name} [decl]"),
                         language: "cpp".to_string(),

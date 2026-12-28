@@ -35,7 +35,6 @@ pub mod tdg_graph;
 pub mod formatters;
 pub mod hooks_cache;
 pub mod language_simple;
-pub mod scheduler;
 pub mod storage;
 pub mod storage_backend;
 #[cfg(feature = "http-server")]
@@ -66,7 +65,7 @@ mod gradability_unification_tests;
 
 pub use adaptive::{
     AdaptiveConfig, AdaptiveThresholdFactory, AdaptiveThresholdManager, CurrentThresholds,
-    PerformanceSample, PerformanceStatistics, PerformanceTrend, ThresholdAdjustment,
+    PerformanceSample, ThresholdAdjustment,
 };
 // Use AST analyzer by default (proper implementation)
 pub use analyzer_ast::TdgAnalyzerAst as TdgAnalyzer;
@@ -83,9 +82,7 @@ pub use formatters::{format_human, format_json, format_markdown};
 #[cfg(feature = "rust-ast")]
 pub use function_analyzer::FunctionAnalyzer;
 pub use grade::{Grade, MetricCategory, PenaltyAttribution};
-pub use hooks_config::{
-    BaselineConfig, CiCdConfig, EnforcementMode, QualityGatesConfig, TdgHooksConfig,
-};
+pub use hooks_config::{BaselineConfig, EnforcementMode, QualityGatesConfig, TdgHooksConfig};
 pub use language_simple::Language;
 pub use penalty_tracker::PenaltyTracker;
 pub use project_score::{Comparison, ProjectScore, UngradedFile};
@@ -94,10 +91,6 @@ pub use quality_gate::{
     QualityGate, RegressionGate, Severity, Violation, ViolationType,
 };
 pub use recommendation_engine::generate_recommendations;
-pub use scheduler::{
-    OperationType as SchedulerOperationType, SchedulerFactory, SchedulingStatistics,
-    SimpleFairScheduler,
-};
 pub use score::TdgScore;
 pub use storage::{
     AnalysisMetadata, ComponentScores, FileIdentity, FullTdgRecord, HotCacheEntry,
@@ -109,8 +102,7 @@ pub use storage_backend::{
 #[cfg(feature = "http-server")]
 pub use web_dashboard::{
     create_dashboard_router, start_dashboard_server, DashboardState,
-    HealthStatus as DashboardHealthStatus, PerformanceMetrics as DashboardPerformanceMetrics,
-    StorageMetrics, SystemMetrics,
+    HealthStatus as DashboardHealthStatus, StorageMetrics, SystemMetrics,
 };
 
 // CUDA-SIMD TDG exports (100-point Popper falsification scoring)

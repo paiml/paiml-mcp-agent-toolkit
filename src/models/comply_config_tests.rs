@@ -437,8 +437,6 @@ scoring:
         let parse = ConfigError::ParseError("bad yaml".to_string());
         assert_eq!(format!("{parse}"), "Parse error in .pmat.yaml: bad yaml");
 
-        let ser = ConfigError::SerializeError("non-utf8".to_string());
-        assert_eq!(format!("{ser}"), "Serialization error: non-utf8");
     }
 
     /// ConfigError implements std::error::Error so it can be boxed as dyn Error.

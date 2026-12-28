@@ -124,7 +124,6 @@ fn chunk_antt_file(source: &str) -> Result<Vec<CodeChunk>, String> {
                 let content = raw_lines[i..=end].join("\n");
                 let checksum = format!("{:x}", md5_hash(content.as_bytes()));
                 chunks.push(CodeChunk {
-                    file_path: String::new(),
                     chunk_type,
                     chunk_name: name,
                     language: "antt".to_string(),

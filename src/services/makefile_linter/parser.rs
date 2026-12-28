@@ -14,12 +14,12 @@ pub struct MakefileParser<'src> {
     errors: Vec<ParseError>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, thiserror::Error)]
 /// Error variants for parse operations.
 pub enum ParseError {
-    UnexpectedEof,
+    #[error("{0}")]
     InvalidSyntax(String),
-    InvalidTarget(String),
+    #[error("{0}")]
     InvalidVariable(String),
 }
 

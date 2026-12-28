@@ -1,11 +1,9 @@
 #[cfg(all(test, feature = "java-ast", feature = "scala-ast"))]
 mod tests {
-    use crate::agents::registry::AgentRegistry;
     use crate::mcp_integration::McpTool;
     use crate::mcp_integration::{java_tools::*, scala_tools::*};
     use serde_json::json;
     use std::path::PathBuf;
-    use std::sync::Arc;
     use tempfile::tempdir;
     use tokio::fs::File;
     use tokio::io::AsyncWriteExt;
@@ -64,8 +62,7 @@ mod tests {
         let java_path = create_test_file(&dir, "TestClass.java", java_content).await;
 
         // Create the Java analysis tool
-        let agent_registry = Arc::new(AgentRegistry::new());
-        let java_tool = JavaAnalysisTool::new(agent_registry.clone());
+        let java_tool = JavaAnalysisTool::new();
 
         // Test analysis without metrics
         let params = json!({
@@ -181,8 +178,7 @@ mod tests {
         let scala_path = create_test_file(&dir, "HelloWorld.scala", scala_content).await;
 
         // Create the Scala analysis tool
-        let agent_registry = Arc::new(AgentRegistry::new());
-        let scala_tool = ScalaAnalysisTool::new(agent_registry.clone());
+        let scala_tool = ScalaAnalysisTool::new();
 
         // Test analysis without metrics
         let params = json!({

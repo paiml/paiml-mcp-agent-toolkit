@@ -60,7 +60,6 @@ pub struct ScaffoldResult {
 pub struct GeneratedFile {
     pub path: String,
     pub content: String,
-    pub checksum: String,
 }
 
 #[derive(Debug)]

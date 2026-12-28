@@ -219,22 +219,6 @@ This is a docstring
         assert!(matches!(result.unwrap_err(), AnalysisError::Io(_)));
     }
 
-    // === UnifiedAnalysis tests ===
-
-    #[tokio::test]
-    async fn test_unified_analysis_has_timestamp() {
-        let temp_file = tempfile::NamedTempFile::with_suffix(".py").unwrap();
-        std::fs::write(temp_file.path(), "def main():\n    pass").unwrap();
-
-        let analyzer = UnifiedPythonAnalyzer::new(temp_file.path().to_path_buf());
-        let before = std::time::Instant::now();
-        let result = analyzer.analyze().await.unwrap();
-        let after = std::time::Instant::now();
-
-        // parsed_at should be between before and after
-        assert!(result.parsed_at >= before);
-        assert!(result.parsed_at <= after);
-    }
 
     // === AnalysisError tests ===
 
@@ -252,14 +236,6 @@ This is a docstring
         let error = AnalysisError::Parse("unexpected token".to_string());
         assert!(error.to_string().contains("Failed to parse Python syntax"));
     }
-
-    #[test]
-    fn test_analysis_error_analysis_display() {
-        let error = AnalysisError::Analysis("internal error".to_string());
-        assert!(error.to_string().contains("Analysis error"));
-    }
-
-    // === File path edge cases ===
 
 }
 

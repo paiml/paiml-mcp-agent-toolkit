@@ -92,19 +92,9 @@ pub struct SATDDefectAnalyzer {
 /// Adapter for dead code detection
 pub struct DeadCodeDefectAnalyzer;
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 /// Configuration for dead code.
-pub struct DeadCodeConfig {
-    pub min_confidence: f64,
-}
-
-impl Default for DeadCodeConfig {
-    fn default() -> Self {
-        Self {
-            min_confidence: 0.7,
-        }
-    }
-}
+pub struct DeadCodeConfig {}
 
 impl AnalyzerConfig for DeadCodeConfig {}
 

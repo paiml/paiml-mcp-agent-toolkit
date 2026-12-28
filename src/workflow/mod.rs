@@ -5,7 +5,7 @@ pub mod executor;
 pub mod recovery;
 
 // Re-export main types
-pub use dag::{DagAnalysis, DagEngine, DagNode};
+pub use dag::{DagEngine, DagNode};
 pub use executor::DefaultWorkflowExecutor;
 
 use async_trait::async_trait;
@@ -130,13 +130,10 @@ pub enum ErrorStrategy {
 // Workflow execution context
 /// Context for workflow operations.
 pub struct WorkflowContext {
-    pub workflow_id: Uuid,
     pub execution_id: Uuid,
     pub variables: Arc<RwLock<HashMap<String, Value>>>,
     pub step_results: Arc<RwLock<HashMap<String, StepResult>>>,
     pub state: Arc<RwLock<WorkflowState>>,
-    pub started_at: Instant,
-    pub agent_registry: Arc<crate::agents::registry::AgentRegistry>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -146,8 +143,6 @@ pub struct StepResult {
     pub status: StepStatus,
     pub output: Option<Value>,
     pub error: Option<String>,
-    #[serde(skip, default = "Instant::now")]
-    pub started_at: Instant,
     #[serde(skip)]
     pub completed_at: Option<Instant>,
     pub attempts: usize,
@@ -178,10 +173,6 @@ pub enum WorkflowState {
 #[derive(Debug, Clone, thiserror::Error)]
 /// Error variants for workflow operations.
 pub enum WorkflowError {
-    #[error("Workflow not found: {0}")]
-    NotFound(Uuid),
-    #[error("Step failed: {0}")]
-    StepFailed(String),
     #[error("Condition evaluation failed: {0}")]
     ConditionError(String),
     #[error("Timeout exceeded")]
@@ -196,8 +187,6 @@ pub enum WorkflowError {
     VariableNotFound(String),
     #[error("Maximum retries exceeded")]
     MaxRetriesExceeded,
-    #[error("Execution error: {0}")]
-    ExecutionError(String),
 }
 
 include!("workflow_context_impl.rs");

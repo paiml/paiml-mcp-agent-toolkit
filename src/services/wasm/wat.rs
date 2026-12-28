@@ -3,7 +3,6 @@
 //!
 //! This module provides parsing for WebAssembly text format files.
 
-use crate::models::unified_ast::AstDag;
 use anyhow::Result;
 
 /// WAT (WebAssembly Text) parser
@@ -21,9 +20,9 @@ impl WatParser {
         }
     }
 
-    /// Parse WAT content
+    /// Refuse content that is too large or that is not WAT. It is not parsed further.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn parse(&mut self, content: &str) -> Result<AstDag> {
+    pub fn parse(&mut self, content: &str) -> Result<()> {
         if content.len() > self.max_file_size {
             return Err(anyhow::anyhow!(
                 "Content too large: {} bytes",
@@ -36,11 +35,7 @@ impl WatParser {
             return Err(anyhow::anyhow!("Invalid WAT format: must start with '('"));
         }
 
-        // Create basic AST dag
-        let dag = AstDag::new();
-        // Create basic AST structure for WAT
-
-        Ok(dag)
+        Ok(())
     }
 }
 

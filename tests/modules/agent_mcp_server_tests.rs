@@ -11,7 +11,6 @@
 use pmat::agent::mcp_server::{
     AgentConfig, ClaudeCodeAgentMcpServer, MonitoredProject, ProjectAnalysisResult,
 };
-use std::path::PathBuf;
 
 // ============================================================================
 // RED Phase 1: AgentConfig Tests
@@ -198,16 +197,11 @@ fn test_server_creation_zero_update_interval() {
 fn test_monitored_project_creation() {
     // RED: Should create MonitoredProject with valid fields
     let project = MonitoredProject {
-        path: PathBuf::from("/tmp/test"),
         name: "test-project".to_string(),
-        watch_patterns: vec!["**/*.rs".to_string()],
-        complexity_threshold: 20,
         last_analysis: None,
-        started_at: std::time::SystemTime::now(),
     };
 
     assert_eq!(project.name, "test-project");
-    assert_eq!(project.complexity_threshold, 20);
     assert!(project.last_analysis.is_none());
 }
 
@@ -215,18 +209,13 @@ fn test_monitored_project_creation() {
 fn test_monitored_project_clone() {
     // RED: MonitoredProject should be cloneable
     let project1 = MonitoredProject {
-        path: PathBuf::from("/tmp/test"),
         name: "test".to_string(),
-        watch_patterns: vec!["**/*.rs".to_string()],
-        complexity_threshold: 15,
         last_analysis: None,
-        started_at: std::time::SystemTime::now(),
     };
 
     let project2 = project1.clone();
 
     assert_eq!(project1.name, project2.name);
-    assert_eq!(project1.complexity_threshold, project2.complexity_threshold);
 }
 
 #[test]
@@ -245,12 +234,8 @@ fn test_monitored_project_with_analysis() {
     };
 
     let project = MonitoredProject {
-        path: PathBuf::from("/tmp/test"),
         name: "test".to_string(),
-        watch_patterns: vec![],
-        complexity_threshold: 20,
         last_analysis: Some(analysis),
-        started_at: std::time::SystemTime::now(),
     };
 
     assert!(project.last_analysis.is_some());

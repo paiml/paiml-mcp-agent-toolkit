@@ -120,10 +120,9 @@ fn parse_gguf_header(buf: &[u8], file_size: u64) -> Option<ModelMetadata> {
     // but for now we just report tensor count
     Some(ModelMetadata {
         format: ModelFormat::Gguf,
-        file_size_bytes: file_size,
         tensor_count: Some(tensor_count),
-        architecture: None, // Would need full KV parse
-        has_crc: false,     // GGUF has no CRC
+        // Would need full KV parse
+        has_crc: false, // GGUF has no CRC
     })
 }
 
@@ -173,13 +172,11 @@ fn parse_apr_header(buf: &[u8], file: &mut File, file_size: u64) -> Option<Model
 
     Some(ModelMetadata {
         format: ModelFormat::Apr,
-        file_size_bytes: file_size,
         tensor_count: if tensor_count > 0 {
             Some(tensor_count)
         } else {
             None
         },
-        architecture: None,
         has_crc,
     })
 }
@@ -226,13 +223,11 @@ fn parse_safetensors_header(buf: &[u8], file: &mut File, file_size: u64) -> Opti
 
     Some(ModelMetadata {
         format: ModelFormat::SafeTensors,
-        file_size_bytes: file_size,
         tensor_count: if tensor_count > 0 {
             Some(tensor_count)
         } else {
             None
         },
-        architecture: None,
         has_crc: false,
     })
 }

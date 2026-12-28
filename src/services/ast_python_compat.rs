@@ -68,57 +68,6 @@ def another():
     return 2
 "#;
 
-    /// GH-2717: the graph showed `class_0` and `function_0`, and no edge.
-    #[tokio::test]
-    async fn the_graph_has_the_names_and_the_imports_of_the_files() {
-        let tmp = tempfile::tempdir().expect("test");
-        let shop = "import os.path as p\nfrom .helper import total, tax\nimport shop\n\n\nclass Shop:\n    \
-                    async def add(self, a):\n        return total(a)\n\n\ndef _main():\n    pass\n";
-        let mut files = Vec::new();
-        for (name, text) in [
-            ("shop.py", shop),
-            ("helper.py", "def total(a):\n    return a\n"),
-        ] {
-            write_py(&tmp, name, text);
-            let mut file = analyze_python_file(&tmp.path().join(name))
-                .await
-                .expect("test");
-            file.path = name.to_string();
-            files.push(file);
-        }
-        let names: Vec<_> = files[0]
-            .items
-            .iter()
-            .map(|item| item.display_name())
-            .collect();
-        assert_eq!(
-            names,
-            ["os.path", ".helper", "shop", "Shop", "Shop::add", "_main"]
-        );
-
-        let project = crate::services::context::ProjectContext {
-            project_type: "python".to_string(),
-            files,
-            summary: crate::services::context::ProjectSummary {
-                total_files: 2,
-                total_functions: 3,
-                total_structs: 1,
-                total_enums: 0,
-                total_traits: 0,
-                total_impls: 0,
-                dependencies: vec![],
-            },
-            graph: None,
-        };
-        let graph = crate::services::dag_builder::DagBuilder::build_from_project(&project);
-        let line = |id: &str| graph.nodes.get(id).map(|node| node.line_number);
-        assert_eq!(line("shop::Shop"), Some(6));
-        assert_eq!(line("shop::Shop::add"), Some(7));
-        assert_eq!(line("helper::total"), Some(1));
-        let edges: Vec<_> = (graph.edges.iter()).map(|e| (&*e.from, &*e.to)).collect();
-        assert_eq!(edges, [("shop", "helper")], "one edge, and none to itself");
-    }
-
     #[tokio::test]
     async fn test_analyze_python_file_returns_context() {
         let tmp = tempfile::tempdir().unwrap();

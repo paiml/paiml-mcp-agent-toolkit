@@ -27,10 +27,7 @@ pub mod state_persistence;
 
 pub use daemon::*;
 pub use mcp_server::*;
-pub use quality_monitor::{
-    FileQualityMetrics, QualityEvent, QualityMetrics as MonitorQualityMetrics,
-    QualityMonitorConfig, QualityMonitorEngine,
-};
+pub use quality_monitor::QualityMonitorConfig;
 pub use state_persistence::{
     AgentState, AgentStatistics, ProjectState, QualityMetrics as PersistentQualityMetrics,
     QualitySnapshot, QualityThresholds, StatePersistence,

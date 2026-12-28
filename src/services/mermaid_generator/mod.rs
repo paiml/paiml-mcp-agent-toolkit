@@ -20,35 +20,6 @@
 //! - **Call Graphs**: Display function call relationships
 //! - **Architecture Diagrams**: High-level system structure
 //! - **Complexity Heatmaps**: Visualize complexity distribution
-//!
-//! # Example
-//!
-//! ```no_run
-//! use pmat::services::mermaid_generator::{MermaidGenerator, MermaidOptions};
-//! use pmat::models::dag::DependencyGraph;
-//!
-//! let options = MermaidOptions {
-//!     max_depth: Some(3),
-//!     filter_external: true,
-//!     group_by_module: true,
-//!     show_complexity: true,
-//! };
-//!
-//! let generator = MermaidGenerator::new(options);
-//! let graph = DependencyGraph::new(); // Your dependency graph
-//!
-//! let mermaid_code = generator.generate(&graph);
-//! println!("```mermaid\n{}\n```", mermaid_code);
-//!
-//! // Use with fixed size configuration
-//! use pmat::services::fixed_graph_builder::{GraphConfig, GroupingStrategy};
-//! let config = GraphConfig {
-//!     max_nodes: 30,
-//!     max_edges: 200,
-//!     grouping: GroupingStrategy::Module,
-//! };
-//! let diagram = generator.generate_with_config(&graph, &config);
-//! ```
 
 mod formatters;
 mod generator;

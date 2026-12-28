@@ -19,16 +19,11 @@ mod tests {
     #[test]
     fn test_monitored_project_creation() {
         let project = MonitoredProject {
-            path: PathBuf::from("/test/project"),
             name: "test_project".to_string(),
-            watch_patterns: vec!["**/*.rs".to_string()],
-            complexity_threshold: 20,
             last_analysis: None,
-            started_at: std::time::SystemTime::now(),
         };
 
         assert_eq!(project.name, "test_project");
-        assert_eq!(project.complexity_threshold, 20);
     }
 
     #[tokio::test]
@@ -111,12 +106,8 @@ mod coverage_tests {
         };
 
         let project = MonitoredProject {
-            path: PathBuf::from("/test/project"),
             name: "test_project".to_string(),
-            watch_patterns: vec!["**/*.rs".to_string()],
-            complexity_threshold: 20,
             last_analysis: Some(analysis),
-            started_at: std::time::SystemTime::now(),
         };
 
         assert!(project.last_analysis.is_some());
@@ -128,17 +119,12 @@ mod coverage_tests {
     #[test]
     fn test_monitored_project_clone() {
         let project = MonitoredProject {
-            path: PathBuf::from("/test/project"),
             name: "cloned_project".to_string(),
-            watch_patterns: vec!["**/*.py".to_string()],
-            complexity_threshold: 25,
             last_analysis: None,
-            started_at: std::time::SystemTime::now(),
         };
 
         let cloned = project.clone();
         assert_eq!(cloned.name, project.name);
-        assert_eq!(cloned.complexity_threshold, project.complexity_threshold);
     }
 
     // === ProjectAnalysisResult Tests ===
@@ -192,12 +178,8 @@ mod coverage_tests {
     #[test]
     fn test_quality_monitor_command_start_monitoring() {
         let project = MonitoredProject {
-            path: PathBuf::from("/test/project"),
             name: "test".to_string(),
-            watch_patterns: vec![],
-            complexity_threshold: 20,
             last_analysis: None,
-            started_at: std::time::SystemTime::now(),
         };
 
         let command = QualityMonitorCommand::StartMonitoring {
@@ -229,13 +211,6 @@ mod coverage_tests {
             }
             _ => panic!("Wrong command type"),
         }
-    }
-
-    #[test]
-    fn test_quality_monitor_command_shutdown() {
-        let command = QualityMonitorCommand::Shutdown;
-
-        matches!(command, QualityMonitorCommand::Shutdown);
     }
 
     // === ClaudeCodeAgentMcpServer Tests ===
@@ -920,12 +895,8 @@ mod coverage_tests {
         };
 
         let project = MonitoredProject {
-            path: PathBuf::from("/test/project"),
             name: "test_with_analysis".to_string(),
-            watch_patterns: vec!["**/*.rs".to_string()],
-            complexity_threshold: 20,
             last_analysis: Some(analysis),
-            started_at: std::time::SystemTime::now(),
         };
 
         server
@@ -949,12 +920,8 @@ mod coverage_tests {
 
         // Manually add a monitored project without last_analysis
         let project = MonitoredProject {
-            path: PathBuf::from("/test/project"),
             name: "test_no_analysis".to_string(),
-            watch_patterns: vec!["**/*.rs".to_string()],
-            complexity_threshold: 20,
             last_analysis: None,
-            started_at: std::time::SystemTime::now(),
         };
 
         server
@@ -1250,12 +1217,8 @@ mod coverage_tests {
     #[test]
     fn test_monitored_project_debug() {
         let project = MonitoredProject {
-            path: PathBuf::from("/test/project"),
             name: "debug_test".to_string(),
-            watch_patterns: vec!["**/*.rs".to_string()],
-            complexity_threshold: 20,
             last_analysis: None,
-            started_at: std::time::SystemTime::now(),
         };
 
         let debug_str = format!("{:?}", project);
@@ -1278,13 +1241,6 @@ mod coverage_tests {
 
         let debug_str = format!("{:?}", result);
         assert!(debug_str.contains("quality_score"));
-    }
-
-    #[test]
-    fn test_quality_monitor_command_debug() {
-        let command = QualityMonitorCommand::Shutdown;
-        let debug_str = format!("{:?}", command);
-        assert!(debug_str.contains("Shutdown"));
     }
 
     #[tokio::test]
@@ -1447,26 +1403,6 @@ mod coverage_tests {
         let refactor_args = refactoring.get("arguments").unwrap();
         assert!(refactor_args.get("file_path").is_some());
         assert!(refactor_args.get("complexity_target").is_some());
-    }
-
-    #[test]
-    fn test_monitored_project_with_multiple_watch_patterns() {
-        let project = MonitoredProject {
-            path: PathBuf::from("/test/polyglot"),
-            name: "polyglot_project".to_string(),
-            watch_patterns: vec![
-                "**/*.rs".to_string(),
-                "**/*.py".to_string(),
-                "**/*.js".to_string(),
-                "**/*.ts".to_string(),
-            ],
-            complexity_threshold: 15,
-            last_analysis: None,
-            started_at: std::time::SystemTime::now(),
-        };
-
-        assert_eq!(project.watch_patterns.len(), 4);
-        assert!(project.watch_patterns.contains(&"**/*.py".to_string()));
     }
 
     #[tokio::test]

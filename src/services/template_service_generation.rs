@@ -1,7 +1,6 @@
 // Template generation and context creation functions.
 // Includes generate_template, generate_context, get_template_content, and scaffold_project.
 
-
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub async fn generate_template<T: TemplateServerTrait>(
     server: &T,
@@ -151,7 +150,6 @@ pub async fn scaffold_project<T: TemplateServerTrait>(
                 files.push(GeneratedFile {
                     path: generated.filename,
                     content: generated.content,
-                    checksum: generated.checksum,
                 });
             }
             Err(e) => {

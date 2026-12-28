@@ -121,10 +121,8 @@ impl UnifiedHelpService {
             .into_iter()
             .filter(|(_, _, score)| *score > 0.0)
             .map(|(name, doc, score)| {
-                let cmd = self.registry.find_command(&name);
                 HelpSearchResult {
                     command: name,
-                    description: cmd.map(|c| c.short_description.clone()).unwrap_or_default(),
                     relevance: (score as f32).min(1.0),
                     importance: 0.0, // Will be filled by lookup()
                     combined_score: 0.0,

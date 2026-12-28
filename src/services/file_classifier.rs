@@ -78,22 +78,7 @@ static VENDOR_RULES: LazyLock<VendorRules> = LazyLock::new(|| VendorRules {
         ".min.",
         ".bundle.",
     ],
-    file_patterns: vec![
-        r"\.min\.(js|css)$",
-        r"\.bundle\.js$",
-        r"-min\.js$",
-        r"\.packed\.js$",
-        r"\.dist\.js$",
-        r"\.production\.js$",
-    ],
     // Content signatures (first 256 bytes)
-    content_signatures: vec![
-        b"/*! jQuery" as &[u8],
-        b"/*! * Bootstrap" as &[u8],
-        b"!function(e,t){" as &[u8], // Common minification pattern
-        b"/*! For license information" as &[u8],
-        b"/** @license React" as &[u8],
-    ],
 });
 
 // ---------------------------------------------------------------------------
@@ -128,4 +113,6 @@ impl Default for FileClassifier {
 // Included implementation files
 // ---------------------------------------------------------------------------
 
-include!("file_classifier_debug_reporter.rs");
+struct VendorRules {
+    path_patterns: Vec<&'static str>,
+}

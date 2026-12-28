@@ -34,7 +34,6 @@ struct SavedIndex {
 /// Internal metadata for each embedding
 #[derive(Debug, Clone)]
 struct EmbeddingMetadata {
-    id: i64,
     file_path: String,
     chunk_name: String,
     chunk_type: String,
@@ -63,7 +62,6 @@ pub struct EmbeddingEntry {
 /// Search result with similarity score
 #[derive(Debug, Clone)]
 pub struct SearchResult {
-    pub id: i64,
     pub file_path: String,
     pub chunk_name: String,
     pub chunk_type: String,
@@ -78,5 +76,4 @@ pub struct SearchResult {
 #[derive(Debug, Clone)]
 pub struct DbStats {
     pub total_entries: usize,
-    pub unique_files: usize,
 }

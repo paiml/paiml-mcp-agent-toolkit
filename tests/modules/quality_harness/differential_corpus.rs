@@ -551,12 +551,6 @@ const ALLOWED_CONSTANTS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-#[derive(Debug, Clone, PartialEq)]
-struct Leaf {
-    path: String,
-    value: f64,
-}
-
 /// Flatten JSON to numeric leaves, recording array lengths instead of
 /// descending into them.
 ///

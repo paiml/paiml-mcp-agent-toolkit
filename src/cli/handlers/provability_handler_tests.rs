@@ -15,7 +15,6 @@ fn test_provability_config_creation() {
     let config = ProvabilityConfig {
         project_path: PathBuf::from("/test/project"),
         functions: vec!["main".to_string(), "test".to_string()],
-        analysis_depth: 5,
         format: ProvabilityOutputFormat::Json,
         high_confidence_only: true,
         include_evidence: true,
@@ -25,7 +24,6 @@ fn test_provability_config_creation() {
 
     assert_eq!(config.project_path, PathBuf::from("/test/project"));
     assert_eq!(config.functions.len(), 2);
-    assert_eq!(config.analysis_depth, 5);
     assert_eq!(config.format, ProvabilityOutputFormat::Json);
     assert!(config.high_confidence_only);
     assert!(config.include_evidence);
@@ -38,7 +36,6 @@ fn test_provability_config_debug_derive() {
     let config = ProvabilityConfig {
         project_path: PathBuf::from("/test"),
         functions: vec![],
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Summary,
         high_confidence_only: false,
         include_evidence: false,
@@ -56,7 +53,6 @@ fn test_provability_config_clone() {
     let config = ProvabilityConfig {
         project_path: PathBuf::from("/original"),
         functions: vec!["fn1".to_string()],
-        analysis_depth: 7,
         format: ProvabilityOutputFormat::Full,
         high_confidence_only: true,
         include_evidence: true,
@@ -67,7 +63,6 @@ fn test_provability_config_clone() {
     let cloned = config.clone();
     assert_eq!(cloned.project_path, config.project_path);
     assert_eq!(cloned.functions, config.functions);
-    assert_eq!(cloned.analysis_depth, config.analysis_depth);
     assert_eq!(cloned.format, config.format);
     assert_eq!(cloned.high_confidence_only, config.high_confidence_only);
     assert_eq!(cloned.include_evidence, config.include_evidence);
@@ -161,7 +156,6 @@ fn test_format_provability_output_json() {
     let config = ProvabilityConfig {
         project_path: PathBuf::from("/test"),
         functions: vec![],
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Json,
         high_confidence_only: false,
         include_evidence: true,
@@ -185,7 +179,6 @@ fn test_format_provability_output_summary() {
     let config = ProvabilityConfig {
         project_path: PathBuf::from("/test"),
         functions: vec![],
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Summary,
         high_confidence_only: false,
         include_evidence: false,
@@ -212,7 +205,6 @@ fn test_format_provability_output_full() {
     let config = ProvabilityConfig {
         project_path: PathBuf::from("/test"),
         functions: vec![],
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Full,
         high_confidence_only: false,
         include_evidence: true,
@@ -242,7 +234,6 @@ fn test_format_provability_output_sarif() {
     let config = ProvabilityConfig {
         project_path: PathBuf::from("/test"),
         functions: vec![],
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Sarif,
         high_confidence_only: false,
         include_evidence: false,
@@ -274,7 +265,6 @@ fn test_format_provability_output_markdown() {
     let config = ProvabilityConfig {
         project_path: PathBuf::from("/test"),
         functions: vec![],
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Markdown,
         high_confidence_only: false,
         include_evidence: true,
@@ -362,7 +352,6 @@ async fn test_resolve_function_targets_with_empty_functions() {
     let config = ProvabilityConfig {
         project_path: temp_dir.path().to_path_buf(),
         functions: vec![], // Empty - will discover functions
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Summary,
         high_confidence_only: false,
         include_evidence: false,
@@ -380,7 +369,6 @@ fn provability_config_for(path: &std::path::Path, functions: Vec<String>) -> Pro
     ProvabilityConfig {
         project_path: path.to_path_buf(),
         functions,
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Summary,
         high_confidence_only: false,
         include_evidence: false,

@@ -23,45 +23,6 @@ impl SimpleDeepContext {
     /// This function analyzes a Rust project to identify complexity patterns and
     /// provide refactoring recommendations. After fixing issue #33, it now uses
     /// proper AST-based complexity analysis instead of heuristic estimation.
-    ///
-    /// # Examples
-    ///
-    /// ```no_run
-    /// use pmat::services::simple_deep_context::{SimpleDeepContext, SimpleAnalysisConfig};
-    /// use std::path::PathBuf;
-    ///
-    /// # async fn example() -> anyhow::Result<()> {
-    /// let analyzer = SimpleDeepContext::new();
-    /// let config = SimpleAnalysisConfig {
-    ///     project_path: PathBuf::from("./my-rust-project"),
-    ///     include_features: vec![],
-    ///     include_patterns: vec![],
-    ///     exclude_patterns: vec![],
-    ///     enable_verbose: false,
-    /// };
-    ///
-    /// let report = analyzer.analyze(config).await?;
-    ///
-    /// // Issue #33 fix: Complexity values are now accurate, not fixed at 1.0
-    /// assert!(report.complexity_metrics.total_functions > 0);
-    /// assert!(report.complexity_metrics.avg_complexity >= 1.0);
-    ///
-    /// // High complexity functions are properly detected
-    /// if report.complexity_metrics.high_complexity_count > 0 {
-    ///     println!("Found {} high-complexity functions",
-    ///         report.complexity_metrics.high_complexity_count);
-    /// }
-    ///
-    /// // File-level complexity details are accurate
-    /// for detail in &report.file_complexity_details {
-    ///     println!("File: {} - {} functions, avg complexity: {:.2}",
-    ///         detail.file_path.display(),
-    ///         detail.function_count,
-    ///         detail.avg_complexity);
-    /// }
-    /// # Ok(())
-    /// # }
-    /// ```
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn analyze(&self, config: SimpleAnalysisConfig) -> Result<SimpleAnalysisReport> {
         let start_time = Instant::now();
@@ -204,7 +165,6 @@ impl SimpleDeepContext {
                 high_complexity_functions: metrics.high_complexity_functions,
                 avg_complexity: metrics.avg_complexity,
                 complexity_score,
-                function_names: metrics.function_names.clone(),
             });
         }
 
@@ -339,7 +299,6 @@ impl SimpleDeepContext {
             function_count,
             high_complexity_functions,
             avg_complexity,
-            function_names,
         })
     }
 
@@ -450,51 +409,6 @@ impl SimpleDeepContext {
     }
 
     /// Format report as Markdown
-    ///
-    /// # Example
-    ///
-    /// ```rust
-    /// use pmat::services::simple_deep_context::{SimpleDeepContext, SimpleAnalysisReport, ComplexityMetrics, FileComplexityDetail};
-    /// use std::path::PathBuf;
-    /// use std::time::Duration;
-    ///
-    /// let analyzer = SimpleDeepContext::new();
-    /// let report = SimpleAnalysisReport {
-    ///     file_count: 5,
-    ///     analysis_duration: Duration::from_millis(500),
-    ///     complexity_metrics: ComplexityMetrics {
-    ///         total_functions: 25,
-    ///         high_complexity_count: 3,
-    ///         avg_complexity: 4.2,
-    ///     },
-    ///     recommendations: vec!["Consider refactoring 3 high-complexity functions".to_string()],
-    ///     file_complexity_details: vec![
-    ///         FileComplexityDetail {
-    ///             file_path: PathBuf::from("src/main.rs"),
-    ///             function_count: 10,
-    ///             high_complexity_functions: 2,
-    ///             avg_complexity: 5.5,
-    ///             complexity_score: 8.5,
-    ///             function_names: vec![],
-    ///         },
-    ///         FileComplexityDetail {
-    ///             file_path: PathBuf::from("src/lib.rs"),
-    ///             function_count: 15,
-    ///             high_complexity_functions: 1,
-    ///             avg_complexity: 3.8,
-    ///             complexity_score: 7.2,
-    ///             function_names: vec![],
-    ///         },
-    ///     ],
-    /// };
-    ///
-    /// let output = analyzer.format_as_markdown(&report, 10);
-    ///
-    /// assert!(output.contains("# Deep Context Analysis Report"));
-    /// assert!(output.contains("**Files Analyzed**: 5"));
-    /// assert!(output.contains("## Top Files by Complexity"));
-    /// assert!(output.contains("1. `main.rs` - 5.5 avg complexity"));
-    /// ```
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn format_as_markdown(&self, report: &SimpleAnalysisReport, top_files: usize) -> String {
@@ -591,7 +505,6 @@ mod top_files_zero_regression_tests {
                         high_complexity_functions: 0,
                         avg_complexity: 1.0,
                         complexity_score: (files - i) as f64,
-                        function_names: vec![],
                     },
                 )
                 .collect(),
@@ -623,10 +536,8 @@ mod discovery_regression_tests {
     fn config(dir: &Path, exclude_patterns: Vec<String>) -> SimpleAnalysisConfig {
         SimpleAnalysisConfig {
             project_path: dir.to_path_buf(),
-            include_features: vec![],
             include_patterns: vec![],
             exclude_patterns,
-            enable_verbose: false,
         }
     }
 

@@ -206,8 +206,6 @@ fn test_validation_status_debug_formatting() {
         "Contradiction"
     );
     assert_eq!(format!("{:?}", ValidationStatus::Unverified), "Unverified");
-    assert_eq!(format!("{:?}", ValidationStatus::NotFound), "NotFound");
-    assert_eq!(format!("{:?}", ValidationStatus::Outdated), "Outdated");
     assert_eq!(
         format!("{:?}", ValidationStatus::Inconclusive),
         "Inconclusive"
@@ -220,7 +218,6 @@ fn test_entity_debug_formatting() {
         Entity::Language("Rust".to_string()),
         Entity::Function("main".to_string()),
         Entity::File("test.rs".to_string()),
-        Entity::Module("cli".to_string()),
         Entity::Capability("analyze".to_string()),
     ];
 

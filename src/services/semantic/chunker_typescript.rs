@@ -37,7 +37,6 @@ fn extract_ts_class(node: Node, source: &str, chunks: &mut Vec<CodeChunk>) {
         let content = source[node.byte_range()].to_string();
 
         chunks.push(CodeChunk {
-            file_path: String::new(),
             chunk_type: ChunkType::Class,
             chunk_name: name,
             language: "typescript".to_string(),
@@ -56,7 +55,6 @@ fn extract_ts_interface(node: Node, source: &str, chunks: &mut Vec<CodeChunk>) {
         let content = source[node.byte_range()].to_string();
 
         chunks.push(CodeChunk {
-            file_path: String::new(),
             chunk_type: ChunkType::Class, // Treat interface as class-like
             chunk_name: name,
             language: "typescript".to_string(),
@@ -79,7 +77,6 @@ fn extract_ts_function(node: Node, source: &str, chunks: &mut Vec<CodeChunk>) {
             .to_string();
 
         chunks.push(CodeChunk {
-            file_path: String::new(),
             chunk_type: ChunkType::Function,
             chunk_name: name,
             language: "typescript".to_string(),

@@ -1,7 +1,7 @@
 // Core analysis logic: SourceFlags pattern extraction, LightweightProvabilityAnalyzer
 // methods (new, analyze_incrementally, analyze_function_fast, read_function_source,
 // analyze_source_patterns, compute_impact_set, compute_confidence,
-// calculate_provability_factor), AbstractInterpreter impl, and Default impl.
+// calculate_provability_factor) and its Default impl.
 
 /// Extracted source pattern flags to keep cognitive complexity low.
 struct SourceFlags {
@@ -151,9 +151,6 @@ impl LightweightProvabilityAnalyzer {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn new() -> Self {
         Self {
-            abstract_interpreter: AbstractInterpreter {
-                analysis_depth: ANALYSIS_DEPTH,
-            },
             proof_cache: Arc::new(DashMap::new()),
             current_version: 1,
             project_root: None,
@@ -381,7 +378,6 @@ impl LightweightProvabilityAnalyzer {
         match state.nullability {
             NullabilityLattice::NotNull => score += 1.0,
             NullabilityLattice::MaybeNull => score += 0.5,
-            _ => {}
         }
 
         // Bounds confidence
@@ -397,7 +393,6 @@ impl LightweightProvabilityAnalyzer {
         match state.aliasing {
             AliasLattice::NoAlias => score += 1.0,
             AliasLattice::MayAlias => score += 0.3,
-            _ => {}
         }
 
         // Purity confidence

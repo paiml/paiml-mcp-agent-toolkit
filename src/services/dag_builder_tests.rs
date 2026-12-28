@@ -69,7 +69,6 @@ mod tests {
                 dependencies: vec![],
             },
             files,
-            graph: None,
         }
     }
 

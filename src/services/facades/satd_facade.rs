@@ -3,10 +3,8 @@
 //!
 //! Provides a simplified interface for SATD detection and analysis.
 
-use crate::services::service_registry::ServiceRegistry;
 use anyhow::Result;
 use serde::Serialize;
-use std::sync::Arc;
 
 /// Request for SATD analysis
 #[derive(Debug, Clone)]
@@ -56,16 +54,14 @@ pub enum SatdSeverity {
 
 /// Facade for SATD analysis operations
 #[derive(Clone)]
-pub struct SatdFacade {
-    registry: Arc<ServiceRegistry>,
-}
+pub struct SatdFacade {}
 
 impl SatdFacade {
     /// Create a new SATD facade
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn new(registry: Arc<ServiceRegistry>) -> Self {
-        Self { registry }
+    pub fn new() -> Self {
+        Self {}
     }
 
     /// Perform SATD analysis on a project
@@ -192,16 +188,9 @@ impl SatdFacade {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::services::service_registry::ServiceRegistry;
-
-    #[tokio::test]
-    async fn test_satd_facade_creation() {
-        let registry = Arc::new(ServiceRegistry::new());
-        let _facade = SatdFacade::new(registry);
-    }
 
     fn facade() -> SatdFacade {
-        SatdFacade::new(Arc::new(ServiceRegistry::new()))
+        SatdFacade::new()
     }
 
     fn crate_with_test_debt() -> tempfile::TempDir {

@@ -79,55 +79,45 @@ impl ContractProfile {
             ContractProfile::Universal => vec![RequiredTool {
                 name: "git".to_string(),
                 claim_id: "require.compiles".to_string(),
-                install_hint: "Install git from https://git-scm.com".to_string(),
             }],
             ContractProfile::Rust => vec![
                 RequiredTool {
                     name: "cargo".to_string(),
                     claim_id: "require.compiles".to_string(),
-                    install_hint: "Install Rust from https://rustup.rs".to_string(),
                 },
                 RequiredTool {
                     name: "cargo-clippy".to_string(),
                     claim_id: "invariant.lint".to_string(),
-                    install_hint: "rustup component add clippy".to_string(),
                 },
                 RequiredTool {
                     name: "cargo-llvm-cov".to_string(),
                     claim_id: "ensure.coverage".to_string(),
-                    install_hint: "cargo +nightly install cargo-llvm-cov".to_string(),
                 },
                 RequiredTool {
                     name: "cargo-audit".to_string(),
                     claim_id: "ensure.supply_chain".to_string(),
-                    install_hint: "cargo install cargo-audit".to_string(),
                 },
             ],
             ContractProfile::Pmat => vec![
                 RequiredTool {
                     name: "cargo".to_string(),
                     claim_id: "require.compiles".to_string(),
-                    install_hint: "Install Rust from https://rustup.rs".to_string(),
                 },
                 RequiredTool {
                     name: "cargo-clippy".to_string(),
                     claim_id: "invariant.lint".to_string(),
-                    install_hint: "rustup component add clippy".to_string(),
                 },
                 RequiredTool {
                     name: "cargo-llvm-cov".to_string(),
                     claim_id: "ensure.coverage".to_string(),
-                    install_hint: "cargo +nightly install cargo-llvm-cov".to_string(),
                 },
                 RequiredTool {
                     name: "cargo-audit".to_string(),
                     claim_id: "ensure.supply_chain".to_string(),
-                    install_hint: "cargo install cargo-audit".to_string(),
                 },
                 RequiredTool {
                     name: "pmat".to_string(),
                     claim_id: "invariant.satd".to_string(),
-                    install_hint: "cargo install pmat".to_string(),
                 },
             ],
             ContractProfile::Stack { .. } | ContractProfile::Custom { .. } => {
@@ -145,8 +135,6 @@ pub struct RequiredTool {
     pub name: String,
     /// Which claim needs this tool
     pub claim_id: String,
-    /// How to install the tool
-    pub install_hint: String,
 }
 
 impl RequiredTool {
@@ -164,8 +152,6 @@ pub struct MissingTool {
     pub name: String,
     /// Claim that needs it
     pub claim_id: String,
-    /// Install instructions
-    pub install_hint: String,
 }
 
 /// Check if a tool binary exists in PATH
@@ -207,7 +193,6 @@ pub fn check_toolchain(profile: &ContractProfile, _project_path: &Path) -> Vec<M
         .map(|tool| MissingTool {
             name: tool.name,
             claim_id: tool.claim_id,
-            install_hint: tool.install_hint,
         })
         .collect()
 }

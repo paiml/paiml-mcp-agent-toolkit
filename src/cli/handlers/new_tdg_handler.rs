@@ -17,7 +17,6 @@ pub struct TdgAnalysisConfig {
     pub include_components: bool,
     pub output: Option<PathBuf>,
     pub critical_only: bool,
-    pub verbose: bool,
 }
 
 /// True when `path` is test/bench/example/fuzz source rather than production code.
@@ -872,7 +871,6 @@ mod tests {
             include_components: false,
             output: Some(dir.path().join("out.txt")),
             critical_only: false,
-            verbose: false,
         })
         .await
         .expect_err("a tree with no gradable file must not report success");
@@ -903,7 +901,6 @@ mod tests {
             include_components: false,
             output: Some(dir.path().join("out.txt")),
             critical_only: false,
-            verbose: false,
         })
         .await
         .expect("a gradable tree must still succeed");
@@ -930,7 +927,6 @@ mod tests {
             include_components: false,
             output: None,
             critical_only: false,
-            verbose: false,
         };
         let result = handle_analyze_tdg(config).await;
 
@@ -991,7 +987,6 @@ mod tests {
             include_components: false,
             output: Some(dir.path().join("out.json")),
             critical_only: false,
-            verbose: false,
         };
 
         // A minimum nothing can reach must fail the build...
@@ -1040,7 +1035,6 @@ mod tests {
             include_components: false,
             output: Some(out),
             critical_only: false,
-            verbose: false,
         }
     }
 

@@ -12,7 +12,6 @@ pub struct IncrementalCoverageRequest {
     /// could ever be above threshold (GH #658).
     pub coverage_threshold: f64,
     pub changed_files_only: bool,
-    pub detailed: bool,
     pub cache_dir: Option<PathBuf>,
     pub force_refresh: bool,
     pub top_files: usize,

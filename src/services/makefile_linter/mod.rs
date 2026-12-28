@@ -21,9 +21,10 @@ pub async fn lint_makefile(path: &Path) -> Result<LintResult, AnalysisError> {
         .map_err(AnalysisError::Io)?;
 
     let mut parser = MakefileParser::new(&content);
-    let ast = parser
-        .parse()
-        .map_err(|e| AnalysisError::ParseError(format!("Makefile parse error: {e:?}")))?;
+    let ast = parser.parse().map_err(|errors| {
+        let messages: Vec<String> = errors.iter().map(ToString::to_string).collect();
+        AnalysisError::ParseError(format!("Makefile parse error: {}", messages.join("; ")))
+    })?;
 
     let registry = RuleRegistry::new();
     let violations = registry.check_all(&ast);

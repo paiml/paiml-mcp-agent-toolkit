@@ -89,7 +89,7 @@ pub(super) async fn route_tdg_analysis(cmd: AnalyzeCommands) -> Result<()> {
         include_components,
         output,
         critical_only,
-        verbose,
+        verbose: _,
         ml,
     } = cmd
     {
@@ -111,7 +111,6 @@ pub(super) async fn route_tdg_analysis(cmd: AnalyzeCommands) -> Result<()> {
             include_components,
             output,
             critical_only,
-            verbose,
         };
 
         crate::cli::handlers::new_tdg_handler::handle_analyze_tdg(config).await
@@ -211,7 +210,6 @@ pub(super) async fn route_build_tdg_analysis(cmd: AnalyzeCommands) -> Result<()>
         include_components: false,
         output,
         critical_only: false,
-        verbose: false,
     };
 
     // `build-tdg` is the gated entry point: its --threshold used to be
@@ -372,7 +370,7 @@ pub(super) async fn route_defect_prediction_analysis(cmd: AnalyzeCommands) -> Re
         include,
         exclude,
         output,
-        perf,
+        perf: _,
         top_files,
         jit,
     } = cmd
@@ -394,7 +392,6 @@ pub(super) async fn route_defect_prediction_analysis(cmd: AnalyzeCommands) -> Re
             include,
             exclude,
             output,
-            perf,
             top_files,
         };
 
@@ -431,8 +428,8 @@ pub(super) async fn route_provability_analysis(cmd: AnalyzeCommands) -> Result<(
         use crate::cli::handlers::provability_handler::ProvabilityConfig;
 
         // A KNOB WIRED TO NOTHING IS WORSE THAN NO KNOB. `--analysis-depth`
-        // documented "number of iterations"; the analyzer runs no iteration
-        // (`AbstractInterpreter::analyze_iteration` has no caller) and its depth
+        // documented "number of iterations"; the analyzer runs no iteration,
+        // and its depth
         // is the fixed `ANALYSIS_DEPTH`. Every value from 0 to 1000 produced the
         // same report. Refuse rather than accept and ignore (#920).
         if analysis_depth.is_some() {
@@ -447,7 +444,6 @@ pub(super) async fn route_provability_analysis(cmd: AnalyzeCommands) -> Result<(
         let config = ProvabilityConfig {
             project_path: path,
             functions,
-            analysis_depth: crate::services::lightweight_provability_analyzer::ANALYSIS_DEPTH,
             format,
             high_confidence_only,
             include_evidence,

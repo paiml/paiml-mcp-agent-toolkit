@@ -7,16 +7,7 @@ fn tool_start_quality_monitoring() -> Value {
         "inputSchema": {
             "type": "object",
             "properties": {
-                "project_path": { "type": "string", "description": "Path to project root" },
-                "watch_patterns": {
-                    "type": "array",
-                    "items": { "type": "string" },
-                    "description": "File patterns to monitor (optional)"
-                },
-                "complexity_threshold": {
-                    "type": "number",
-                    "description": "Complexity threshold for alerts (optional)"
-                }
+                "project_path": { "type": "string", "description": "Path to project root" }
             },
             "required": ["project_path"]
         }

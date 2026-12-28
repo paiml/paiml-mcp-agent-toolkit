@@ -8,7 +8,6 @@
         assert_eq!(chunks.len(), 1);
         let chunk = &chunks[0];
 
-        assert!(chunk.file_path.is_empty());
         assert_eq!(chunk.chunk_type, ChunkType::Function);
         assert_eq!(chunk.chunk_name, "test_func");
         assert_eq!(chunk.language, "rust");
@@ -104,7 +103,6 @@
     #[test]
     fn test_code_chunk_debug() {
         let chunk = CodeChunk {
-            file_path: "test.rs".to_string(),
             chunk_type: ChunkType::Function,
             chunk_name: "test".to_string(),
             language: "rust".to_string(),
@@ -116,13 +114,12 @@
 
         let debug_str = format!("{:?}", chunk);
         assert!(debug_str.contains("CodeChunk"));
-        assert!(debug_str.contains("test.rs"));
+        assert!(debug_str.contains("abc123"));
     }
 
     #[test]
     fn test_code_chunk_clone() {
         let chunk = CodeChunk {
-            file_path: "test.rs".to_string(),
             chunk_type: ChunkType::Function,
             chunk_name: "test".to_string(),
             language: "rust".to_string(),
@@ -133,7 +130,6 @@
         };
 
         let cloned = chunk.clone();
-        assert_eq!(chunk.file_path, cloned.file_path);
         assert_eq!(chunk.chunk_type, cloned.chunk_type);
         assert_eq!(chunk.chunk_name, cloned.chunk_name);
     }

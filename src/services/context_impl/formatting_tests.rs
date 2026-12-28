@@ -183,7 +183,6 @@ mod formatting_coverage_tests {
                 total_impls: 0,
                 dependencies: vec![],
             },
-            graph: None,
         };
         let md_empty = format_context_as_markdown(&empty);
         assert!(md_empty.contains("# Project Context: rust Project"));
@@ -214,7 +213,6 @@ mod formatting_coverage_tests {
                 total_impls: 2,
                 dependencies: vec!["serde".into(), "tokio".into()],
             },
-            graph: None,
         };
         let md_full = format_context_as_markdown(&full);
         assert!(md_full.contains("## Dependencies"));

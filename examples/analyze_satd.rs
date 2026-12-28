@@ -22,20 +22,20 @@ async fn main() -> Result<()> {
     let config = SatdAnalysisConfig {
         path: PathBuf::from("."),
         format: SatdOutputFormat::Summary,
-        severity: None,           // All severities
-        critical_only: false,     // Not critical only
-        include_tests: false,     // Exclude tests
-        strict: false,            // Not strict mode
-        evolution: false,         // No evolution tracking
-        days: 30,                 // 30 days for evolution
+        severity: None,       // All severities
+        critical_only: false, // Not critical only
+        include_tests: false, // Exclude tests
+        strict: false,        // Not strict mode
+        evolution: false,     // No evolution tracking
+        // 30 days for evolution
         metrics: true,            // Include metrics
         output: None,             // Output to stdout
         top_files: 10,            // Top 10 files
         fail_on_violation: false, // Don't fail on violation
-        timeout: 60,              // Timeout in seconds
-        include: vec![],          // No include patterns
-        exclude: vec![],          // No exclude patterns
-        extended: false,          // Standard detection only
+        // Timeout in seconds
+        include: vec![], // No include patterns
+        exclude: vec![], // No exclude patterns
+        extended: false, // Standard detection only
     };
 
     match handle_analyze_satd(config).await {
@@ -59,12 +59,10 @@ async fn main() -> Result<()> {
         include_tests: false,
         strict: false,
         evolution: false,
-        days: 30,
         metrics: true,
         output: None,
         top_files: 10,
         fail_on_violation: false,
-        timeout: 120,
         include: vec![],
         exclude: vec![],
         extended: true, // EXTENDED MODE - catches euphemisms!
@@ -87,12 +85,10 @@ async fn main() -> Result<()> {
         include_tests: false,
         strict: true, // STRICT MODE - catches all debt patterns
         evolution: false,
-        days: 30,
         metrics: true,
         output: None,
         top_files: 0,             // Check all files
         fail_on_violation: false, // Don't fail in example
-        timeout: 60,
         include: vec![],
         exclude: vec!["target/**".to_string()],
         extended: true, // Also use extended detection
@@ -117,12 +113,10 @@ async fn main() -> Result<()> {
         include_tests: false,
         strict: false,
         evolution: false,
-        days: 30,
         metrics: false,
         output: None,
         top_files: 5,
         fail_on_violation: false,
-        timeout: 60,
         include: vec![],
         exclude: vec![],
         extended: false,
@@ -145,12 +139,11 @@ async fn main() -> Result<()> {
         include_tests: false,
         strict: false,
         evolution: true, // Enable evolution tracking
-        days: 60,        // Look back 60 days
+        // Look back 60 days
         metrics: true,
         output: None,
         top_files: 10,
         fail_on_violation: false,
-        timeout: 60,
         include: vec![],
         exclude: vec![],
         extended: false,
@@ -174,12 +167,10 @@ async fn main() -> Result<()> {
         include_tests: true, // Include tests this time
         strict: true,
         evolution: false,
-        days: 30,
         metrics: true,
         output: Some(output_path.clone()),
         top_files: 0, // All files
         fail_on_violation: false,
-        timeout: 60,
         include: vec!["src/**/*.rs".to_string()], // Only Rust source files
         exclude: vec!["**/tests/**".to_string()], // Exclude test directories
         extended: true,                           // Use extended detection

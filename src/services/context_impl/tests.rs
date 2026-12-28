@@ -143,8 +143,6 @@ mod context_tests {
             line: 42,
         };
 
-        assert_eq!(item.display_name(), "process_data");
-
         if let AstItem::Function {
             name,
             visibility,
@@ -171,8 +169,6 @@ mod context_tests {
             line: 10,
         };
 
-        assert_eq!(item.display_name(), "User");
-
         if let AstItem::Struct {
             fields_count,
             derives,
@@ -193,23 +189,11 @@ mod context_tests {
             line: 20,
         };
 
-        assert_eq!(item.display_name(), "Color");
-
         if let AstItem::Enum { variants_count, .. } = &item {
             assert_eq!(*variants_count, 4);
         }
     }
 
-    #[test]
-    fn test_ast_item_trait() {
-        let item = AstItem::Trait {
-            name: "Drawable".to_string(),
-            visibility: "pub".to_string(),
-            line: 30,
-        };
-
-        assert_eq!(item.display_name(), "Drawable");
-    }
 
     #[test]
     fn test_ast_item_impl() {
@@ -218,8 +202,6 @@ mod context_tests {
             trait_name: Some("Clone".to_string()),
             line: 50,
         };
-
-        assert_eq!(item.display_name(), "User");
 
         if let AstItem::Impl { trait_name, .. } = &item {
             assert_eq!(trait_name.as_ref().unwrap(), "Clone");
@@ -234,33 +216,12 @@ mod context_tests {
             line: 60,
         };
 
-        assert_eq!(item.display_name(), "Config");
-
         if let AstItem::Impl { trait_name, .. } = &item {
             assert!(trait_name.is_none());
         }
     }
 
-    #[test]
-    fn test_ast_item_module() {
-        let item = AstItem::Module {
-            name: "utils".to_string(),
-            visibility: "pub".to_string(),
-            line: 1,
-        };
 
-        assert_eq!(item.display_name(), "utils");
-    }
-
-    #[test]
-    fn test_ast_item_use() {
-        let item = AstItem::Use {
-            path: "std::collections::HashMap".to_string(),
-            line: 3,
-        };
-
-        assert_eq!(item.display_name(), "std::collections::HashMap");
-    }
 
     #[test]
     fn test_ast_item_import() {
@@ -270,8 +231,6 @@ mod context_tests {
             alias: None,
             line: 1,
         };
-
-        assert_eq!(item.display_name(), "react");
 
         if let AstItem::Import { items, alias, .. } = &item {
             assert_eq!(items.len(), 2);
@@ -287,8 +246,6 @@ mod context_tests {
             alias: Some("np".to_string()),
             line: 2,
         };
-
-        assert_eq!(item.display_name(), "numpy");
 
         if let AstItem::Import { alias, .. } = &item {
             assert_eq!(alias.as_ref().unwrap(), "np");
@@ -339,81 +296,6 @@ mod context_tests {
     }
 
     // ============================================================================
-    // build_context_graph Tests
-    // ============================================================================
-
-    /// Pins what `build_context_graph` documents about itself: every symbol
-    /// becomes a node, no edges are produced, and PageRank therefore ranks
-    /// nothing. If a future change starts extracting edges, this test fails and
-    /// the doc comment above `build_context_graph` has to be corrected with it.
-    #[test]
-    fn test_build_context_graph_indexes_symbols_without_edges() {
-        let files = vec![FileContext {
-            path: "src/main.rs".to_string(),
-            language: "rust".to_string(),
-            items: vec![
-                AstItem::Function {
-                    name: "main".to_string(),
-                    visibility: "pub".to_string(),
-                    is_async: false,
-                    line: 1,
-                },
-                AstItem::Function {
-                    name: "helper".to_string(),
-                    visibility: "fn".to_string(),
-                    is_async: false,
-                    line: 10,
-                },
-                AstItem::Struct {
-                    name: "Config".to_string(),
-                    visibility: "pub".to_string(),
-                    fields_count: 2,
-                    derives: vec![],
-                    line: 20,
-                },
-            ],
-            complexity_metrics: None,
-        }];
-
-        let graph = build_context_graph(&files).expect("graph builds");
-
-        // Nodes: the O(1) index this function does provide.
-        assert_eq!(graph.num_nodes(), 3);
-        assert!(graph.get_item("main").is_some());
-        assert!(graph.get_item("helper").is_some());
-        assert!(graph.get_item("Config").is_some());
-
-        // Edges: none, as documented — `main` calling `helper` is invisible here
-        // because AstItem carries no call data.
-        assert_eq!(graph.num_edges(), 0, "no edge extraction happens here");
-        assert!(
-            graph.hot_symbols().is_empty(),
-            "PageRank over an edgeless graph ranks nothing"
-        );
-    }
-
-    /// Duplicate symbol names across files collapse to one node rather than erroring.
-    #[test]
-    fn test_build_context_graph_dedupes_symbol_names() {
-        let make_file = |path: &str| FileContext {
-            path: path.to_string(),
-            language: "rust".to_string(),
-            items: vec![AstItem::Function {
-                name: "new".to_string(),
-                visibility: "pub".to_string(),
-                is_async: false,
-                line: 1,
-            }],
-            complexity_metrics: None,
-        };
-
-        let graph = build_context_graph(&[make_file("a.rs"), make_file("b.rs")])
-            .expect("graph builds");
-
-        assert_eq!(graph.num_nodes(), 1);
-    }
-
-    // ============================================================================
     // ProjectContext Tests
     // ============================================================================
 
@@ -431,12 +313,10 @@ mod context_tests {
                 total_impls: 0,
                 dependencies: vec![],
             },
-            graph: None,
         };
 
         assert_eq!(ctx.project_type, "rust");
         assert!(ctx.files.is_empty());
-        assert!(ctx.graph.is_none());
     }
 
     #[test]
@@ -471,7 +351,6 @@ mod context_tests {
                 total_impls: 0,
                 dependencies: vec![],
             },
-            graph: None,
         };
 
         assert_eq!(ctx.files.len(), 2);
@@ -498,7 +377,6 @@ mod context_tests {
                 total_impls: 0,
                 dependencies: vec!["requests".to_string()],
             },
-            graph: None,
         };
 
         let json = serde_json::to_string(&ctx).unwrap();
@@ -510,7 +388,6 @@ mod context_tests {
         assert_eq!(deserialized.project_type, ctx.project_type);
         assert_eq!(deserialized.files.len(), ctx.files.len());
         // graph is skipped in serde
-        assert!(deserialized.graph.is_none());
     }
 
     #[test]
@@ -527,7 +404,6 @@ mod context_tests {
                 total_impls: 0,
                 dependencies: vec![],
             },
-            graph: None,
         };
 
         let cloned = ctx.clone();

@@ -246,7 +246,7 @@ pub enum AnalyzeCommands {
         #[arg(long)]
         include_dead_code: bool,
 
-        /// Use enhanced vectorized analysis engine
+        /// Draw a larger diagram: up to 100 nodes and 400 edges, if `--target-nodes` is not given
         #[arg(long)]
         enhanced: bool,
     },
@@ -556,7 +556,7 @@ pub enum AnalyzeCommands {
         #[arg(long)]
         evolution: bool,
 
-        /// Number of days for evolution analysis
+        /// Accepted, but changes nothing: `--evolution` is not implemented
         #[arg(long, default_value_t = 30)]
         days: u32,
 
@@ -576,7 +576,7 @@ pub enum AnalyzeCommands {
         #[arg(long)]
         fail_on_violation: bool,
 
-        /// Analysis timeout in seconds
+        /// Accepted, but changes nothing: the analysis has no time limit
         #[arg(long, default_value = "60")]
         timeout: u64,
 
@@ -726,7 +726,7 @@ pub enum AnalyzeCommands {
         #[arg(long)]
         critical_only: bool,
 
-        /// Enable verbose analysis output
+        /// Accepted, but changes nothing: use `--include-components` for details
         #[arg(long)]
         verbose: bool,
 
@@ -920,8 +920,7 @@ pub enum AnalyzeCommands {
         /// NOT IMPLEMENTED: analysis depth (number of iterations)
         ///
         /// There is no iteration to bound: `LightweightProvabilityAnalyzer`
-        /// scores each function once from source patterns, and its
-        /// `AbstractInterpreter::analyze_iteration` has no caller at all. Depth
+        /// scores each function once from source patterns. Depth
         /// 0, 1, 10, 50 and 1000 produced one identical report (same sha256 of
         /// the JSON). It carried a clap default, so the value could not be
         /// refused; it is an `Option` now and the route refuses it rather than
@@ -1855,7 +1854,7 @@ pub enum AnalyzeCommands {
         #[arg(long, value_enum)]
         language: Option<DeepWasmLanguage>,
 
-        /// Analysis focus area
+        /// Accepted, but changes nothing: the whole pipeline is always analyzed
         #[arg(long, value_enum, default_value = "full")]
         focus: DeepWasmFocus,
 

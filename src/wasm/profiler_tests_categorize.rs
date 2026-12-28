@@ -1,24 +1,7 @@
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
-mod shadow_stack_tests {
+mod categorize_tests {
     use super::*;
-
-    // ==================== ShadowStack Tests ====================
-
-    // ==================== StackFrame Tests ====================
-
-    #[test]
-    fn test_stack_frame_clone() {
-        let frame = StackFrame {
-            function_index: 42,
-            instruction_offset: 100,
-        };
-        let cloned = frame.clone();
-        assert_eq!(frame.function_index, cloned.function_index);
-        assert_eq!(frame.instruction_offset, cloned.instruction_offset);
-    }
-
-    // ==================== ProfileAggregator Tests ====================
 
     // ==================== categorize_for_profiling Tests ====================
 

@@ -249,23 +249,20 @@ mod tests {
             vec!["*.rs".to_string()],
             vec!["test_*".to_string()],
             75,
-            true,
         );
 
         assert_eq!(config.project_path, PathBuf::from("/test/project"));
         assert_eq!(config.include_patterns, vec!["*.rs".to_string()]);
         assert_eq!(config.exclude_patterns, vec!["test_*".to_string()]);
         assert_eq!(config.confidence_threshold, 75);
-        assert!(config.analyze_space_complexity);
     }
 
     #[test]
     fn test_build_analysis_config_empty_patterns() {
-        let config = build_analysis_config(PathBuf::from("."), vec![], vec![], 50, false);
+        let config = build_analysis_config(PathBuf::from("."), vec![], vec![], 50);
 
         assert!(config.include_patterns.is_empty());
         assert!(config.exclude_patterns.is_empty());
-        assert!(!config.analyze_space_complexity);
     }
 
     #[test]
@@ -275,7 +272,6 @@ mod tests {
             vec!["*.rs".to_string(), "*.py".to_string(), "*.js".to_string()],
             vec!["target/*".to_string(), "node_modules/*".to_string()],
             90,
-            true,
         );
 
         assert_eq!(config.include_patterns.len(), 3);

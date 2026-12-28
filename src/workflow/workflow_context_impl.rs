@@ -2,17 +2,12 @@ impl WorkflowContext {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
     pub fn new(
-        workflow_id: Uuid,
-        agent_registry: Arc<crate::agents::registry::AgentRegistry>,
     ) -> Self {
         Self {
-            workflow_id,
             execution_id: Uuid::new_v4(),
             variables: Arc::new(RwLock::new(HashMap::new())),
             step_results: Arc::new(RwLock::new(HashMap::new())),
             state: Arc::new(RwLock::new(WorkflowState::Created)),
-            started_at: Instant::now(),
-            agent_registry,
         }
     }
 

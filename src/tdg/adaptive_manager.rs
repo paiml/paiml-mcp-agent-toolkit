@@ -160,79 +160,6 @@ impl AdaptiveThresholdManager {
         Ok(())
     }
 
-
-    /// Get recent performance statistics
-    #[allow(clippy::cast_possible_truncation)]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn get_performance_stats(&self) -> PerformanceStatistics {
-        let history = self.performance_history.read().await;
-        let adjustments = self.adjustment_history.read().await;
-
-        if history.is_empty() {
-            return PerformanceStatistics::default();
-        }
-
-        let recent = history.iter().rev().take(10).collect::<Vec<_>>();
-
-        let avg_duration =
-            recent.iter().map(|s| s.analysis_duration_ms).sum::<u64>() as f32 / recent.len() as f32;
-
-        let avg_cache_hit =
-            recent.iter().map(|s| s.cache_hit_ratio).sum::<f32>() / recent.len() as f32;
-
-        let avg_memory =
-            recent.iter().map(|s| s.memory_usage_mb).sum::<f32>() / recent.len() as f32;
-
-        let avg_cpu = recent.iter().map(|s| s.cpu_utilization).sum::<f32>() / recent.len() as f32;
-
-        let recent_adjustments = adjustments.len().min(10); // Simplified recent count
-
-        PerformanceStatistics {
-            avg_analysis_duration_ms: avg_duration,
-            avg_cache_hit_ratio: avg_cache_hit,
-            avg_memory_usage_mb: avg_memory,
-            avg_cpu_utilization: avg_cpu,
-            total_samples: history.len(),
-            recent_adjustments_count: recent_adjustments,
-            performance_trend: self.calculate_trend(&history),
-        }
-    }
-
-    /// Calculate performance trend from recent samples
-    #[allow(clippy::cast_possible_truncation)]
-    fn calculate_trend(&self, history: &VecDeque<PerformanceSample>) -> PerformanceTrend {
-        if history.len() < 10 {
-            return PerformanceTrend::Stable;
-        }
-
-        let history_vec: Vec<_> = history.iter().collect();
-        let mid_point = history_vec.len() / 2;
-        let recent_half = &history_vec[mid_point..];
-        let older_half = &history_vec[..mid_point];
-
-        let recent_avg = recent_half
-            .iter()
-            .map(|s| s.analysis_duration_ms)
-            .sum::<u64>() as f32
-            / recent_half.len() as f32;
-
-        let older_avg = older_half
-            .iter()
-            .map(|s| s.analysis_duration_ms)
-            .sum::<u64>() as f32
-            / older_half.len() as f32;
-
-        let change_ratio = (recent_avg - older_avg) / older_avg;
-
-        if change_ratio > 0.2 {
-            PerformanceTrend::Degrading
-        } else if change_ratio < -0.2 {
-            PerformanceTrend::Improving
-        } else {
-            PerformanceTrend::Stable
-        }
-    }
-
     /// Create performance sample from current system state
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn create_sample(
@@ -278,7 +205,6 @@ impl AdaptiveThresholdManager {
     }
 
 }
-
 
 #[cfg(test)]
 impl AdaptiveThresholdManager {

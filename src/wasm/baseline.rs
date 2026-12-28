@@ -3,14 +3,12 @@
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use std::collections::VecDeque;
 
 /// Multi-point baseline system for quality assessment
 #[derive(Debug, Clone)]
 pub struct QualityBaseline {
-    release_anchor: Metrics,      // Last major release (immutable)
-    stable_anchor: Metrics,       // Last stable tag
-    rolling_window: RollingStats, // Recent 30 days
+    release_anchor: Metrics, // Last major release (immutable)
+    stable_anchor: Metrics,  // Last stable tag
 }
 
 /// Quality metrics snapshot
@@ -46,13 +44,6 @@ impl Default for Metrics {
     }
 }
 
-/// Rolling statistics for trend analysis
-#[derive(Debug, Clone)]
-pub struct RollingStats {
-    window_days: usize,
-    data_points: VecDeque<Metrics>,
-}
-
 /// Quality assessment result
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QualityAssessment {
@@ -85,10 +76,6 @@ pub enum Violation {
         baseline: u32,
         severity: Severity,
     },
-    QualityErosion {
-        slope: f64,
-        severity: Severity,
-    },
     BinarySizeIncrease {
         current: usize,
         baseline: usize,
@@ -117,6 +104,3 @@ include!("baseline_evaluation.rs");
 include!("baseline_violations.rs");
 include!("baseline_tests.rs");
 include!("baseline_tests_violations.rs");
-
-#[cfg(test)]
-use chrono::Duration;

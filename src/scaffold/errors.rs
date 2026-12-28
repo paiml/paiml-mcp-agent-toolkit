@@ -3,7 +3,6 @@
 // Extends existing ScaffoldError from agent module
 
 use std::fmt;
-use std::path::PathBuf;
 
 pub type Result<T> = std::result::Result<T, ScaffoldError>;
 
@@ -11,7 +10,6 @@ pub type Result<T> = std::result::Result<T, ScaffoldError>;
 #[derive(Debug)]
 pub enum ScaffoldError {
     InvalidProjectName(String),
-    DirectoryExists(PathBuf),
     IoError(std::io::Error),
     GitError(String),
     UnsupportedProjectType,
@@ -24,9 +22,6 @@ impl fmt::Display for ScaffoldError {
         match self {
             ScaffoldError::InvalidProjectName(name) => {
                 write!(f, "Invalid project name: {}", name)
-            }
-            ScaffoldError::DirectoryExists(path) => {
-                write!(f, "Directory already exists: {}", path.display())
             }
             ScaffoldError::IoError(e) => {
                 write!(f, "I/O error: {}", e)
@@ -80,14 +75,6 @@ mod coverage_tests {
     }
 
     #[test]
-    fn test_directory_exists_display() {
-        let path = PathBuf::from("/home/user/existing_project");
-        let err = ScaffoldError::DirectoryExists(path.clone());
-        assert!(err.to_string().contains("Directory already exists"));
-        assert!(err.to_string().contains("/home/user/existing_project"));
-    }
-
-    #[test]
     fn test_io_error_display() {
         let io_err = IoError::new(ErrorKind::PermissionDenied, "access denied");
         let err = ScaffoldError::IoError(io_err);
@@ -127,21 +114,8 @@ mod coverage_tests {
     }
 
     #[test]
-    fn test_agent_error_source() {
-        let agent_err = crate::scaffold::agent::error::ScaffoldError::UserCancelled;
-        let err = ScaffoldError::Agent(Box::new(agent_err));
-        assert!(err.source().is_some());
-    }
-
-    #[test]
     fn test_invalid_project_name_no_source() {
         let err = ScaffoldError::InvalidProjectName("test".to_string());
-        assert!(err.source().is_none());
-    }
-
-    #[test]
-    fn test_directory_exists_no_source() {
-        let err = ScaffoldError::DirectoryExists(PathBuf::from("/tmp"));
         assert!(err.source().is_none());
     }
 
@@ -166,20 +140,6 @@ mod coverage_tests {
                 assert_eq!(e.kind(), ErrorKind::AlreadyExists);
             }
             _ => panic!("Expected IoError variant"),
-        }
-    }
-
-    #[test]
-    fn test_from_agent_scaffold_error() {
-        let agent_err = crate::scaffold::agent::error::ScaffoldError::InvalidConfiguration(
-            "bad config".to_string(),
-        );
-        let scaffold_err: ScaffoldError = agent_err.into();
-        match scaffold_err {
-            ScaffoldError::Agent(e) => {
-                assert!(e.to_string().contains("Invalid agent configuration"));
-            }
-            _ => panic!("Expected Agent variant"),
         }
     }
 

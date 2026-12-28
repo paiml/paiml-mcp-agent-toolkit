@@ -36,7 +36,6 @@ fn extract_python_items(node: Node, source: &str, chunks: &mut Vec<CodeChunk>) {
             let content = source[node.byte_range()].to_string();
 
             chunks.push(CodeChunk {
-                file_path: String::new(),
                 chunk_type: ChunkType::Class,
                 chunk_name: name,
                 language: "python".to_string(),
@@ -56,7 +55,6 @@ fn extract_python_items(node: Node, source: &str, chunks: &mut Vec<CodeChunk>) {
             let content = source[node.byte_range()].to_string();
 
             chunks.push(CodeChunk {
-                file_path: String::new(),
                 chunk_type: ChunkType::Function,
                 chunk_name: name,
                 language: "python".to_string(),

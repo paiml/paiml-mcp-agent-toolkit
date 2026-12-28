@@ -8,23 +8,6 @@ use serde::{Deserialize, Serialize};
 /// This struct encapsulates various complexity measurements that help assess
 /// code maintainability and difficulty of understanding. All metrics follow
 /// industry standards for software quality measurement.
-///
-/// # Examples
-///
-/// ```rust,no_run
-/// use pmat::services::complexity::{ComplexityMetrics, HalsteadMetrics};
-///
-/// // Simple function with low complexity
-/// let simple = ComplexityMetrics::new(1, 1, 1, 5);
-/// assert_eq!(simple.cyclomatic, 1);
-/// assert!(simple.is_simple());
-///
-/// // Complex function requiring attention
-/// let complex = ComplexityMetrics::new(15, 20, 5, 100);
-/// assert_eq!(complex.cyclomatic, 15);
-/// assert!(!complex.is_simple());
-/// assert!(complex.needs_refactoring());
-/// ```
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, Default)]
 pub struct ComplexityMetrics {
     /// `McCabe` cyclomatic complexity - counts decision points + 1
@@ -82,24 +65,6 @@ impl ComplexityMetrics {
 /// These metrics were developed by Maurice Halstead in 1977 to provide
 /// objective measurements of program complexity based on the number of
 /// operators and operands in the source code.
-///
-/// # Examples
-///
-/// ```rust,no_run
-/// use pmat::services::complexity::HalsteadMetrics;
-///
-/// // Create Halstead metrics for a simple function
-/// let metrics = HalsteadMetrics::new(6, 4, 12, 8);
-/// assert_eq!(metrics.operators_unique, 6);
-/// assert_eq!(metrics.operands_unique, 4);
-/// assert_eq!(metrics.operators_total, 12);
-/// assert_eq!(metrics.operands_total, 8);
-///
-/// // Calculate derived metrics
-/// let calculated = metrics.calculate_derived();
-/// assert!(calculated.volume > 0.0);
-/// assert!(calculated.effort > 0.0);
-/// ```
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, Default)]
 pub struct HalsteadMetrics {
     /// n1: Number of distinct operators (unique operators like +, -, if, while)

@@ -8,13 +8,10 @@ impl CAstVisitor {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub fn new(file_path: &Path) -> Self {
         // Check if file is a header file
-        let is_header = file_path.extension().map(|ext| ext == "h").unwrap_or(false);
 
         Self {
             items: Vec::new(),
             _file_path: file_path.to_path_buf(),
-            current_scope: Vec::new(),
-            is_header,
         }
     }
 

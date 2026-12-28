@@ -227,8 +227,6 @@ mod validate_tiles_verdict_tests {
             format: CudaTdgOutputFormat::Terminal,
             min_score: None,
             fail_on_p0: false,
-            simd: false,
-            wgpu: false,
             output,
             quiet: true,
         }

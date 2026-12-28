@@ -37,7 +37,6 @@ async fn test_handle_analyze_provability_with_output_file() {
     let config = ProvabilityConfig {
         project_path: temp_dir.path().to_path_buf(),
         functions: vec!["main".to_string()],
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Json,
         high_confidence_only: false,
         include_evidence: true,
@@ -58,7 +57,6 @@ async fn test_handle_analyze_provability_summary_format() {
     let config = ProvabilityConfig {
         project_path: temp_dir.path().to_path_buf(),
         functions: vec!["test_func".to_string()],
-        analysis_depth: 5,
         format: ProvabilityOutputFormat::Summary,
         high_confidence_only: false,
         include_evidence: false,
@@ -79,7 +77,6 @@ async fn test_handle_analyze_provability_sarif_format() {
     let config = ProvabilityConfig {
         project_path: temp_dir.path().to_path_buf(),
         functions: vec!["main".to_string()],
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Sarif,
         high_confidence_only: false,
         include_evidence: false,
@@ -102,7 +99,6 @@ async fn test_handle_analyze_provability_full_format_with_evidence() {
     let config = ProvabilityConfig {
         project_path: temp_dir.path().to_path_buf(),
         functions: vec!["complex_fn".to_string()],
-        analysis_depth: 10,
         format: ProvabilityOutputFormat::Full,
         high_confidence_only: false,
         include_evidence: true,
@@ -123,7 +119,6 @@ async fn test_handle_analyze_provability_markdown_format() {
     let config = ProvabilityConfig {
         project_path: temp_dir.path().to_path_buf(),
         functions: vec!["test".to_string()],
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Markdown,
         high_confidence_only: false,
         include_evidence: true,
@@ -143,7 +138,6 @@ async fn test_handle_analyze_provability_high_confidence_filter() {
     let config = ProvabilityConfig {
         project_path: temp_dir.path().to_path_buf(),
         functions: vec!["fn1".to_string(), "fn2".to_string()],
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Json,
         high_confidence_only: true, // Only high confidence
         include_evidence: false,
@@ -174,7 +168,6 @@ fn test_all_output_formats_display() {
         let config = ProvabilityConfig {
             project_path: PathBuf::from("/test"),
             functions: vec![],
-            analysis_depth: 3,
             format: format.clone(),
             high_confidence_only: false,
             include_evidence: false,
@@ -203,7 +196,6 @@ fn test_format_with_empty_function_ids() {
     let config = ProvabilityConfig {
         project_path: PathBuf::from("/test"),
         functions: vec![],
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Summary,
         high_confidence_only: false,
         include_evidence: false,
@@ -226,7 +218,6 @@ fn test_format_with_zero_top_files() {
     let config = ProvabilityConfig {
         project_path: PathBuf::from("/test"),
         functions: vec![],
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Summary,
         high_confidence_only: false,
         include_evidence: false,
@@ -246,7 +237,6 @@ fn test_format_json_with_evidence() {
     let config = ProvabilityConfig {
         project_path: PathBuf::from("/test"),
         functions: vec![],
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Json,
         high_confidence_only: false,
         include_evidence: true, // Include evidence in JSON
@@ -284,7 +274,6 @@ fn test_format_json_without_evidence() {
     let config = ProvabilityConfig {
         project_path: PathBuf::from("/test"),
         functions: vec![],
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Json,
         high_confidence_only: false,
         include_evidence: false, // No evidence
@@ -315,7 +304,6 @@ fn test_sarif_output_all_score_levels() {
     let config = ProvabilityConfig {
         project_path: PathBuf::from("/test"),
         functions: vec![],
-        analysis_depth: 3,
         format: ProvabilityOutputFormat::Sarif,
         high_confidence_only: false,
         include_evidence: false,

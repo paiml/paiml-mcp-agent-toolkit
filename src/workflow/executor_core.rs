@@ -4,51 +4,18 @@
 impl DefaultWorkflowExecutor {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
-    pub fn new(agent_registry: Arc<AgentRegistry>) -> Self {
+    pub fn new() -> Self {
         Self {
-            agent_registry,
             monitor: None,
             execution_states: Arc::new(RwLock::new(HashMap::new())),
         }
     }
 
-    async fn execute_action(
-        &self,
-        agent_name: &str,
-        operation: &str,
-        params: &Value,
-        context: &WorkflowContext,
-    ) -> Result<Value, WorkflowError> {
-        // Get the agent ID from registry
-        let agent_id = self
-            .agent_registry
-            .get_agent(agent_name)
-            .await
-            .ok_or_else(|| WorkflowError::AgentError(format!("Agent not found: {}", agent_name)))?;
-
-        // Get agent spec for validation
-        let _agent_spec = self
-            .agent_registry
-            .get_agent_spec(agent_id)
-            .await
-            .ok_or_else(|| {
-                WorkflowError::AgentError(format!("Agent spec not found for: {}", agent_name))
-            })?;
-
-        // Build response with agent execution details
-        // Note: Actual agent execution will be implemented when agent actors are available
-        Ok(serde_json::json!({
-            "agent_id": agent_id.to_string(),
-            "agent_name": agent_name,
-            "operation": operation,
-            "params": params,
-            "workflow_context": {
-                "workflow_id": context.workflow_id.to_string(),
-                "execution_id": context.execution_id.to_string(),
-            },
-            "status": "agent_execution_pending",
-            "message": "Agent actor execution will be implemented in next phase"
-        }))
+    /// No agent can run an action yet, so an action step fails.
+    fn execute_action(&self, agent_name: &str) -> Result<Value, WorkflowError> {
+        Err(WorkflowError::AgentError(format!(
+            "Agent not found: {agent_name} (pmat-agent has no agents that run workflow actions)"
+        )))
     }
 
     async fn execute_parallel(
@@ -187,11 +154,7 @@ impl DefaultWorkflowExecutor {
 
         // Execute based on step type
         let result = match &step.step_type {
-            StepType::Action {
-                agent,
-                operation,
-                params,
-            } => self.execute_action(agent, operation, params, context).await,
+            StepType::Action { agent, .. } => self.execute_action(agent),
             StepType::Parallel { steps } => self.execute_parallel(steps, context).await,
             StepType::Sequence { steps } => self.execute_sequence(steps, context).await,
             StepType::Conditional {

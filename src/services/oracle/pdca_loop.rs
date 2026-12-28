@@ -15,8 +15,6 @@ pub struct PdcaIterationResult {
     pub defects_found: usize,
     pub defects_fixed: usize,
     pub defects_skipped: usize,
-    pub metrics_before: ProjectMetrics,
-    pub metrics_after: ProjectMetrics,
     pub converged: bool,
 }
 

@@ -57,22 +57,18 @@ mod tests {
         let metrics = CollectionMetrics::default();
         assert_eq!(metrics.files_processed, 0);
         assert_eq!(metrics.annotations_found, 0);
-        assert_eq!(metrics.cache_hits, 0);
-        assert_eq!(metrics.duration_ms, 0);
     }
 
     #[test]
     fn test_proof_annotator_new() {
-        let symbol_table = Arc::new(SymbolTable::new());
-        let annotator = ProofAnnotator::new(symbol_table);
+        let annotator = ProofAnnotator::new();
         assert_eq!(annotator.sources.len(), 0);
         assert_eq!(annotator.cache_stats().size, 0);
     }
 
     #[test]
     fn test_proof_annotator_cache_stats() {
-        let symbol_table = Arc::new(SymbolTable::new());
-        let annotator = ProofAnnotator::new(symbol_table);
+        let annotator = ProofAnnotator::new();
         let stats = annotator.cache_stats();
         assert_eq!(stats.size, 0);
         assert_eq!(stats.files_tracked, 0);
@@ -80,8 +76,7 @@ mod tests {
 
     #[test]
     fn test_proof_annotator_debug() {
-        let symbol_table = Arc::new(SymbolTable::new());
-        let annotator = ProofAnnotator::new(symbol_table);
+        let annotator = ProofAnnotator::new();
         let debug_str = format!("{:?}", annotator);
         assert!(debug_str.contains("ProofAnnotator"));
         assert!(debug_str.contains("sources_count"));
@@ -127,22 +122,11 @@ mod tests {
         assert!(err.to_string().contains("test.rs"));
     }
 
-    #[test]
-    fn test_proof_collection_error_invalid_metadata() {
-        let err = ProofCollectionError::InvalidMetadata("bad data".to_string());
-        assert!(err.to_string().contains("Invalid metadata"));
-    }
 
-    #[test]
-    fn test_proof_collection_error_proof_source() {
-        let err = ProofCollectionError::ProofSource("source failed".to_string());
-        assert!(err.to_string().contains("Proof source error"));
-    }
 
     #[tokio::test]
     async fn test_proof_annotator_no_sources() {
-        let symbol_table = Arc::new(SymbolTable::new());
-        let annotator = ProofAnnotator::new(symbol_table);
+        let annotator = ProofAnnotator::new();
 
         let proof_map = annotator.collect_proofs(Path::new(".")).await;
         assert!(proof_map.is_empty());

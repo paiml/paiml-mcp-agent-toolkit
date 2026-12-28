@@ -1,7 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Base service architecture per SPECIFICATION.md Section 2
 //!
-//! This module provides the foundational Service trait and `ServiceRegistry`
+//! This module provides the foundational Service trait
 //! for unified service architecture across PMAT.
 
 use anyhow::Result;
@@ -116,8 +116,6 @@ mod tests {
         assert_eq!(metrics.success_rate(), 2.0 / 3.0);
     }
 
-    // ============ ValidationError Tests ============
-
     // ============ ServiceMetrics Tests ============
 
     #[test]
@@ -206,8 +204,6 @@ mod tests {
         // Average should be 150
         assert_eq!(metrics.average_duration_ms, 150);
     }
-
-    // ============ ServiceRegistry Tests ============
 
     // ============ Service Trait Default Tests ============
 

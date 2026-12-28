@@ -76,28 +76,6 @@ pub struct ComplexityBound {
     _padding: [u8; 2],
 }
 
-/// Recurrence relation for recursive algorithms
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RecurrenceRelation {
-    /// Number of recursive calls per invocation
-    pub recursive_calls: Vec<RecursiveCall>,
-    /// Non-recursive work complexity
-    pub work_per_call: ComplexityBound,
-    /// Base case size
-    pub base_case_size: u32,
-}
-
-/// A single recursive call description
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RecursiveCall {
-    /// Factor by which input size is reduced (e.g., n/2 has factor 2)
-    pub division_factor: u32,
-    /// Constant reduction in size (e.g., n-1 has reduction 1)
-    pub size_reduction: u32,
-    /// Number of such calls
-    pub count: u32,
-}
-
 // Impl blocks for BigOClass, InputVariable, ComplexityFlags,
 // and their Display trait implementations
 include!("complexity_bound_impls.rs");

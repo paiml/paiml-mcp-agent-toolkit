@@ -257,14 +257,6 @@ impl TdgAnalyzerAst {
     fn discover_files(&self, dir: &Path) -> Result<crate::tdg::file_discovery::Discovery> {
         crate::tdg::file_discovery::discover(dir, crate::tdg::file_discovery::Policy::ast())
     }
-
-    #[cfg(test)]
-    fn should_analyze_file(&self, path: &Path) -> bool {
-        crate::tdg::file_discovery::is_gradable_path(
-            path,
-            crate::tdg::file_discovery::Policy::ast(),
-        )
-    }
 }
 
 #[cfg(test)]

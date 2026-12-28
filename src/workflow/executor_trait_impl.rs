@@ -65,7 +65,6 @@ impl WorkflowExecutor for DefaultWorkflowExecutor {
             status: StepStatus::Running,
             output: None,
             error: None,
-            started_at: Instant::now(),
             completed_at: None,
             attempts: 1,
         };
@@ -118,7 +117,7 @@ impl DefaultWorkflowExecutor {
     ) -> Result<Value, WorkflowError> {
         // Build DAG for optimal execution ordering
         let dag_engine = super::dag::DagEngine::from_workflow(workflow)?;
-        let analysis = dag_engine.analyze()?;
+        let execution_order = dag_engine.topological_sort()?;
 
         // Initialize execution state
         let execution_id = context.execution_id;
@@ -129,7 +128,7 @@ impl DefaultWorkflowExecutor {
         let mut last_output = serde_json::json!({});
 
         // Execute each parallel level
-        for (level_idx, level_step_ids) in analysis.execution_order.iter().enumerate() {
+        for (level_idx, level_step_ids) in execution_order.iter().enumerate() {
             // Check for pause/cancel
             let control_state = self.check_execution_control(execution_id)?;
             if control_state == ExecutionControl::Cancelled {
@@ -137,7 +136,7 @@ impl DefaultWorkflowExecutor {
             }
             if control_state == ExecutionControl::Paused {
                 // Save checkpoint
-                self.save_checkpoint(execution_id, level_idx, &analysis.execution_order)?;
+                self.save_checkpoint(execution_id, level_idx, &execution_order)?;
                 // Wait for resume
                 while self.check_execution_control(execution_id)? == ExecutionControl::Paused {
                     sleep(Duration::from_millis(100)).await;

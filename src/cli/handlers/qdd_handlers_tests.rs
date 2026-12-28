@@ -6,7 +6,7 @@
 mod coverage_tests {
     use super::*;
     use crate::cli::commands::{QddCodeType, QddOutputFormat, QddQualityProfile};
-    use crate::qdd::{CodeType, QddResult, QualityMetrics, QualityScore, RollbackPlan};
+    use crate::qdd::{CodeType, QddResult, QualityScore};
     use proptest::prelude::*;
     use std::fs;
     use tempfile::TempDir;
@@ -194,13 +194,6 @@ mod coverage_tests {
             quality_score: QualityScore {
                 overall: 85.0,
                 complexity: 5,
-                coverage: 90.0,
-                tdg: 2,
-            },
-            metrics: QualityMetrics::default(),
-            rollback_plan: RollbackPlan {
-                original: String::new(),
-                checkpoints: vec![],
             },
         };
 
@@ -217,13 +210,6 @@ mod coverage_tests {
             quality_score: QualityScore {
                 overall: 95.0,
                 complexity: 2,
-                coverage: 98.0,
-                tdg: 1,
-            },
-            metrics: QualityMetrics::default(),
-            rollback_plan: RollbackPlan {
-                original: String::new(),
-                checkpoints: vec![],
             },
         };
 
@@ -246,13 +232,6 @@ mod coverage_tests {
             quality_score: QualityScore {
                 overall: 80.0,
                 complexity: 3,
-                coverage: 85.0,
-                tdg: 2,
-            },
-            metrics: QualityMetrics::default(),
-            rollback_plan: RollbackPlan {
-                original: String::new(),
-                checkpoints: vec![],
             },
         };
 
@@ -286,13 +265,6 @@ mod coverage_tests {
             quality_score: QualityScore {
                 overall: 75.0,
                 complexity: 4,
-                coverage: 80.0,
-                tdg: 3,
-            },
-            metrics: QualityMetrics::default(),
-            rollback_plan: RollbackPlan {
-                original: String::new(),
-                checkpoints: vec![],
             },
         };
 

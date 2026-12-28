@@ -5,17 +5,10 @@ impl GitCloner {
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     /// Create a new instance.
-    pub fn new(cache_dir: PathBuf) -> Self {
+    pub fn new() -> Self {
         Self {
-            cache_dir,
-            progress: Arc::new(Mutex::new(CloneProgress {
-                stage: "Initializing".to_string(),
-                current: 0,
-                total: 0,
-                bytes_transferred: 0,
-            })),
-            timeout: Duration::from_secs(300), // 5 minutes default
-            max_size_bytes: 500_000_000,       // 500MB default
+            // 5 minutes default
+            // 500MB default
         }
     }
 

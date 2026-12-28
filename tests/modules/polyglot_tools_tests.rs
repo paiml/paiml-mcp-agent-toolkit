@@ -7,12 +7,10 @@
 //!
 //! Strategy: Test most complex code paths first (TDG-driven)
 
-use pmat::agents::registry::AgentRegistry;
 use pmat::mcp_integration::polyglot_tools::{LanguageBoundaryTool, PolyglotAnalysisTool};
 use pmat::mcp_integration::McpTool;
 use serde_json::json;
 use std::fs;
-use std::sync::Arc;
 use tempfile::tempdir;
 
 // ============================================================================
@@ -22,8 +20,7 @@ use tempfile::tempdir;
 #[test]
 fn test_polyglot_analysis_tool_metadata() {
     // RED: Test metadata is correctly structured
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = PolyglotAnalysisTool::new(registry);
+    let tool = PolyglotAnalysisTool;
 
     let metadata = tool.metadata();
 
@@ -47,8 +44,7 @@ fn test_polyglot_analysis_tool_metadata() {
 #[tokio::test]
 async fn test_polyglot_missing_path_parameter() {
     // RED: Should error when path parameter is missing
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = PolyglotAnalysisTool::new(registry);
+    let tool = PolyglotAnalysisTool;
 
     let params = json!({
         "languages": ["java"]
@@ -64,8 +60,7 @@ async fn test_polyglot_missing_path_parameter() {
 #[tokio::test]
 async fn test_polyglot_invalid_directory_path() {
     // RED: Should error when directory doesn't exist
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = PolyglotAnalysisTool::new(registry);
+    let tool = PolyglotAnalysisTool;
 
     let params = json!({
         "path": "/nonexistent/directory/path",
@@ -86,8 +81,7 @@ async fn test_polyglot_path_is_file_not_directory() {
     let file_path = temp_dir.path().join("file.txt");
     fs::write(&file_path, "test").unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = PolyglotAnalysisTool::new(registry);
+    let tool = PolyglotAnalysisTool;
 
     let params = json!({
         "path": file_path.to_str().unwrap()
@@ -109,8 +103,7 @@ async fn test_polyglot_valid_languages_parameter() {
     // RED: Should accept valid language array
     let temp_dir = tempdir().unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = PolyglotAnalysisTool::new(registry);
+    let tool = PolyglotAnalysisTool;
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap(),
@@ -134,8 +127,7 @@ async fn test_polyglot_empty_languages_array() {
     // RED: Empty languages array should use defaults
     let temp_dir = tempdir().unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = PolyglotAnalysisTool::new(registry);
+    let tool = PolyglotAnalysisTool;
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap(),
@@ -155,8 +147,7 @@ async fn test_polyglot_invalid_language_name() {
     // RED: Should handle unknown language names gracefully
     let temp_dir = tempdir().unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = PolyglotAnalysisTool::new(registry);
+    let tool = PolyglotAnalysisTool;
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap(),
@@ -180,8 +171,7 @@ async fn test_polyglot_max_depth_parameter() {
     // RED: Should respect max_depth parameter
     let temp_dir = tempdir().unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = PolyglotAnalysisTool::new(registry);
+    let tool = PolyglotAnalysisTool;
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap(),
@@ -201,8 +191,7 @@ async fn test_polyglot_include_graph_true() {
     // RED: Should include dependency graph when requested
     let temp_dir = tempdir().unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = PolyglotAnalysisTool::new(registry);
+    let tool = PolyglotAnalysisTool;
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap(),
@@ -222,8 +211,7 @@ async fn test_polyglot_include_graph_false() {
     // RED: Should exclude dependency graph when not requested
     let temp_dir = tempdir().unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = PolyglotAnalysisTool::new(registry);
+    let tool = PolyglotAnalysisTool;
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap(),
@@ -245,8 +233,7 @@ async fn test_polyglot_include_graph_false() {
 #[test]
 fn test_language_boundary_tool_metadata() {
     // RED: Test LanguageBoundaryTool metadata
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = LanguageBoundaryTool::new(registry);
+    let tool = LanguageBoundaryTool;
 
     let metadata = tool.metadata();
 
@@ -260,8 +247,7 @@ fn test_language_boundary_tool_metadata() {
 #[tokio::test]
 async fn test_language_boundary_missing_path() {
     // RED: Should error when path is missing
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = LanguageBoundaryTool::new(registry);
+    let tool = LanguageBoundaryTool;
 
     let params = json!({
         "source_language": "java"
@@ -277,8 +263,7 @@ async fn test_language_boundary_missing_path() {
 #[tokio::test]
 async fn test_language_boundary_invalid_path() {
     // RED: Should error for invalid directory
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = LanguageBoundaryTool::new(registry);
+    let tool = LanguageBoundaryTool;
 
     let params = json!({
         "path": "/invalid/path/to/nowhere"
@@ -298,8 +283,7 @@ async fn test_polyglot_empty_directory() {
     // RED: Should handle empty directory gracefully
     let temp_dir = tempdir().unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = PolyglotAnalysisTool::new(registry);
+    let tool = PolyglotAnalysisTool;
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap()
@@ -323,8 +307,7 @@ async fn test_polyglot_max_depth_zero() {
     // RED: Should handle max_depth=0 (no recursion)
     let temp_dir = tempdir().unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = PolyglotAnalysisTool::new(registry);
+    let tool = PolyglotAnalysisTool;
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap(),
@@ -344,8 +327,7 @@ async fn test_polyglot_very_large_max_depth() {
     // RED: Should handle very large max_depth safely
     let temp_dir = tempdir().unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = PolyglotAnalysisTool::new(registry);
+    let tool = PolyglotAnalysisTool;
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap(),
@@ -383,8 +365,7 @@ async fn test_polyglot_with_java_files() {
     )
     .unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = PolyglotAnalysisTool::new(registry);
+    let tool = PolyglotAnalysisTool;
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap(),
@@ -416,8 +397,7 @@ async fn test_polyglot_with_mixed_languages() {
     let ts_file = temp_dir.path().join("index.ts");
     fs::write(&ts_file, "function main() {}").unwrap();
 
-    let registry = Arc::new(AgentRegistry::new());
-    let tool = PolyglotAnalysisTool::new(registry);
+    let tool = PolyglotAnalysisTool;
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap()
@@ -439,12 +419,11 @@ async fn test_polyglot_with_mixed_languages() {
 async fn test_polyglot_concurrent_executions() {
     // RED: Should handle concurrent tool executions safely
     let temp_dir = tempdir().unwrap();
-    let registry = Arc::new(AgentRegistry::new());
 
     let mut handles = vec![];
 
     for _ in 0..5 {
-        let tool = PolyglotAnalysisTool::new(registry.clone());
+        let tool = PolyglotAnalysisTool;
         let path = temp_dir.path().to_str().unwrap().to_string();
 
         let handle = tokio::spawn(async move {

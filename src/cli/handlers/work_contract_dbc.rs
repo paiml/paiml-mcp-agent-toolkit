@@ -267,14 +267,10 @@ pub enum SubcontractingViolation {
     /// A postcondition from the parent was weakened
     PostconditionWeakened {
         clause: String,
-        parent_threshold: Option<ClauseThreshold>,
-        child_threshold: Option<ClauseThreshold>,
     },
     /// Thresholds are incompatible (cannot compare)
     IncompatibleThresholds {
         clause: String,
-        parent_threshold: Option<ClauseThreshold>,
-        child_threshold: Option<ClauseThreshold>,
     },
 }
 
@@ -414,15 +410,11 @@ pub fn validate_subcontracting(
                     ThresholdComparison::Weakened => {
                         return Err(SubcontractingViolation::PostconditionWeakened {
                             clause: parent_clause.id.clone(),
-                            parent_threshold: parent_clause.threshold.clone(),
-                            child_threshold: child.threshold.clone(),
                         });
                     }
                     ThresholdComparison::Incompatible => {
                         return Err(SubcontractingViolation::IncompatibleThresholds {
                             clause: parent_clause.id.clone(),
-                            parent_threshold: parent_clause.threshold.clone(),
-                            child_threshold: child.threshold.clone(),
                         });
                     }
                     ThresholdComparison::Strengthened | ThresholdComparison::Equal => {}

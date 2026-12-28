@@ -10,15 +10,11 @@ use std::collections::HashMap;
 /// Louvain detector.
 pub struct LouvainDetector {
     pub resolution: f64,
-    pub max_iterations: usize,
 }
 
 impl Default for LouvainDetector {
     fn default() -> Self {
-        LouvainDetector {
-            resolution: 1.0,
-            max_iterations: 100,
-        }
+        LouvainDetector { resolution: 1.0 }
     }
 }
 
@@ -164,7 +160,6 @@ mod tests {
     fn test_louvain_detector_default() {
         let detector = LouvainDetector::default();
         assert_eq!(detector.resolution, 1.0);
-        assert_eq!(detector.max_iterations, 100);
     }
 
     #[test]
@@ -280,7 +275,6 @@ mod tests {
         let detector = LouvainDetector::new().with_resolution(0.75);
         let cloned = detector.clone();
         assert_eq!(cloned.resolution, 0.75);
-        assert_eq!(cloned.max_iterations, 100);
     }
 
     #[test]

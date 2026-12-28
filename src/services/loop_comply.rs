@@ -13,8 +13,6 @@ use std::process::Command;
 #[derive(Debug, Clone)]
 pub struct CommandResult {
     pub exit_code: i32,
-    pub stdout: String,
-    pub stderr: String,
 }
 
 /// Side-effecting command runner trait used by LC07, HC06, and HC11.
@@ -34,8 +32,6 @@ impl CommandRunner for SystemRunner {
             .map_err(|e| format!("failed to spawn `{program}`: {e}"))?;
         Ok(CommandResult {
             exit_code: out.status.code().unwrap_or(-1),
-            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
-            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
         })
     }
 }
@@ -180,12 +176,9 @@ impl LoopReport {
 /// Parsed `loop.toml` contract.
 #[derive(Debug, Clone)]
 pub struct LoopContract {
-    pub name: String,
-    pub owner: String,
     pub cadence_secs: u64,
     pub command_timeout_secs: u64,
     pub retro_interval_secs: u64,
-    pub prompt_file: String,
     pub worker_model: String,
     pub allowed_write_kinds: HashSet<String>,
     pub per_round_write_cap: usize,
@@ -256,13 +249,14 @@ pub fn load_loop_contract(dir: &Path) -> Result<LoopContract, String> {
     let tbl = val
         .as_table()
         .ok_or_else(|| "loop.toml root must be a table".to_string())?;
+    // Nothing reads these three. A contract without them is refused all the same.
+    req_str(tbl, "name")?;
+    req_str(tbl, "owner")?;
+    req_str(tbl, "prompt_file")?;
     Ok(LoopContract {
-        name: req_str(tbl, "name")?,
-        owner: req_str(tbl, "owner")?,
         cadence_secs: req_u64(tbl, "cadence_secs")?,
         command_timeout_secs: req_u64(tbl, "command_timeout_secs")?,
         retro_interval_secs: req_u64(tbl, "retro_interval_secs")?,
-        prompt_file: req_str(tbl, "prompt_file")?,
         worker_model: req_str(tbl, "worker_model")?,
         allowed_write_kinds: req_str_vec(tbl, "allowed_write_kinds")?
             .into_iter()
@@ -755,8 +749,6 @@ mod tests {
         fn run(&self, _p: &str, _a: &[&str], _cwd: &Path) -> Result<CommandResult, String> {
             Ok(CommandResult {
                 exit_code: self.code,
-                stdout: String::new(),
-                stderr: String::new(),
             })
         }
     }

@@ -138,7 +138,6 @@ pub(crate) fn severity_to_labels(severity: FindingSeverity, source: FindingSourc
         FindingSource::Rustfmt => "rustfmt".to_string(),
         FindingSource::Comply => "comply".to_string(),
         FindingSource::Defects => "defect".to_string(),
-        FindingSource::CoverageGap => "coverage".to_string(),
         FindingSource::GitHubIssue => "triage".to_string(),
     });
     labels

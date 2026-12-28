@@ -245,7 +245,6 @@ mod unmeasured_complexity_tests {
                 dependencies: vec![],
             },
             files: vec![file],
-            graph: None,
         }
     }
 

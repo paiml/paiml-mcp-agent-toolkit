@@ -129,7 +129,6 @@ impl TemplateRegistry {
         self.builtin.get(name).map(|gen| TemplateInfo {
             name: gen.name().to_string(),
             description: gen.description().to_string(),
-            source: TemplateSource::Builtin,
         })
     }
 }
@@ -147,19 +146,6 @@ pub struct TemplateInfo {
     pub name: String,
     /// Template description.
     pub description: String,
-    /// Template source.
-    pub source: TemplateSource,
-}
-
-/// Source of a template.
-#[derive(Debug, Clone)]
-pub enum TemplateSource {
-    /// Built-in template.
-    Builtin,
-    /// Custom template from filesystem.
-    Custom(PathBuf),
-    /// Remote template from URL.
-    Remote(Url),
 }
 
 // Placeholder implementations for additional templates
@@ -376,7 +362,6 @@ mod tests {
         assert!(info.is_some());
         let info = info.unwrap();
         assert_eq!(info.name, "mcp-server");
-        assert!(matches!(info.source, TemplateSource::Builtin));
     }
 
     // --- PMAT-635 additions: cover TemplateRegistry + embedded templates ---
@@ -554,14 +539,6 @@ mod tests {
         bl.sort();
         assert_eq!(al, bl);
         assert_eq!(al.len(), 4);
-    }
-
-    #[test]
-    fn test_template_source_variants_construct() {
-        let c = TemplateSource::Custom(PathBuf::from("/p"));
-        let r = TemplateSource::Remote(Url::parse("https://x.example").unwrap());
-        assert!(matches!(c, TemplateSource::Custom(_)));
-        assert!(matches!(r, TemplateSource::Remote(_)));
     }
 
     // --- Embedded DeterministicCalculatorTemplate ---

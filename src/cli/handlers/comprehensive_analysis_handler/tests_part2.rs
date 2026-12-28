@@ -334,13 +334,6 @@ mod tests_part2 {
             },
             DeadCodeItem {
                 file_path: "test.rs".to_string(),
-                item_name: "unused_import".to_string(),
-                item_type: DeadCodeType::Import,
-                line_number: 30,
-                reason: "test".to_string(),
-            },
-            DeadCodeItem {
-                file_path: "test.rs".to_string(),
                 item_name: "unreachable".to_string(),
                 item_type: DeadCodeType::UnreachableCode,
                 line_number: 40,
@@ -358,7 +351,6 @@ mod tests_part2 {
         assert!(output.contains("Function"));
         assert!(output.contains("Class"));
         assert!(output.contains("Variable"));
-        assert!(output.contains("Import"));
         assert!(output.contains("UnreachableCode"));
     }
 

@@ -69,13 +69,6 @@ mod tests {
     }
 
     #[test]
-    fn test_help_generator_creation() {
-        let registry = sample_registry();
-        let gen = HelpGenerator::new(registry);
-        assert!(gen.width > 0);
-    }
-
-    #[test]
     fn test_generate_overview() {
         let registry = sample_registry();
         let gen = HelpGenerator::new(registry);
@@ -194,17 +187,6 @@ mod tests {
         assert!(overview.contains("OPTIONS:"));
         assert!(overview.contains("-v, --verbose"));
     }
-
-    // ── HelpGenerator builder methods ──
-
-    #[test]
-    fn test_with_width_overrides_default() {
-        let gen = HelpGenerator::new(CommandRegistry::new("1.0.0")).with_width(120);
-        // width is private; verify via overview generation succeeding.
-        let _ = gen.generate_overview();
-    }
-
-    // ── print_help dispatcher arms ──
 
     // ── format_flag ──
 

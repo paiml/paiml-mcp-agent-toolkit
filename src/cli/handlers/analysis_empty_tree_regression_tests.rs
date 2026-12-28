@@ -292,7 +292,6 @@ async fn run_provability(root: &Path, out: Option<std::path::PathBuf>) -> anyhow
     handle_analyze_provability(ProvabilityConfig {
         project_path: root.to_path_buf(),
         functions: vec![],
-        analysis_depth: crate::services::lightweight_provability_analyzer::ANALYSIS_DEPTH,
         format: crate::cli::ProvabilityOutputFormat::Json,
         high_confidence_only: false,
         include_evidence: false,

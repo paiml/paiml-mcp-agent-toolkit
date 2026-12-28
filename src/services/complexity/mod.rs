@@ -11,25 +11,6 @@
 //! - **Cognitive Complexity**: Sonar method for measuring how hard code is to understand
 //! - **Nesting Depth**: Maximum depth of nested control structures
 //! - **Halstead Metrics**: Software science metrics for program complexity
-//!
-//! ## Quick Start
-//!
-//! ```rust
-//! use pmat::services::complexity::{ComplexityMetrics, HalsteadMetrics};
-//!
-//! // Create basic complexity metrics
-//! let metrics = ComplexityMetrics::new(5, 8, 3, 42);
-//! assert_eq!(metrics.cyclomatic, 5);
-//! assert_eq!(metrics.cognitive, 8);
-//! assert_eq!(metrics.nesting_max, 3);
-//! assert_eq!(metrics.lines, 42);
-//! assert!(metrics.halstead.is_none());
-//!
-//! // Create with Halstead metrics
-//! let halstead = HalsteadMetrics::new(10, 5, 20, 8);
-//! let metrics_with_halstead = ComplexityMetrics::with_halstead(5, 8, 3, 42, halstead);
-//! assert!(metrics_with_halstead.halstead.is_some());
-//! ```
 
 pub mod aggregation;
 pub mod analysis;

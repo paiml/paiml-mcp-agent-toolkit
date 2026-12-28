@@ -55,51 +55,10 @@ mod coverage_tests {
     #[test]
     fn test_git_stats_struct_creation() {
         let stats = GitStats {
-            total_commits: 42,
-            authors: vec!["alice".to_string(), "bob".to_string()],
-            branch: "main".to_string(),
             head_commit: "abc123def456".to_string(),
         };
 
-        assert_eq!(stats.total_commits, 42);
-        assert_eq!(stats.authors.len(), 2);
-        assert_eq!(stats.branch, "main");
         assert_eq!(stats.head_commit, "abc123def456");
-    }
-
-    // =========================================================================
-    // Advanced Strategies Re-export Tests
-    // =========================================================================
-
-    // =========================================================================
-    // Orchestrator Re-export Tests
-    // =========================================================================
-
-    #[test]
-    fn test_orchestrator_config_reexport() {
-        let config = OrchestratorConfig::default();
-        // Just verify it can be created and has expected field
-        assert!(
-            config.evaluation_interval.as_secs() > 0 || config.evaluation_interval.as_millis() > 0
-        );
-    }
-
-    #[test]
-    fn test_workload_profile_reexport() {
-        // WorkloadProfile is a struct with numeric fields
-        let profile = WorkloadProfile {
-            request_rate: 100.0,
-            working_set_size: 1024,
-            temporal_locality: 0.8,
-            spatial_locality: 0.6,
-            read_write_ratio: 0.9,
-            target_hit_rate: 0.95,
-            latency_sensitivity: 0.7,
-        };
-
-        assert_eq!(profile.request_rate, 100.0);
-        assert_eq!(profile.working_set_size, 1024);
-        assert_eq!(profile.read_write_ratio, 0.9);
     }
 
     // =========================================================================
@@ -161,10 +120,6 @@ mod coverage_tests {
         // Verify SessionCacheManager type is re-exported
         let _type_id = std::any::TypeId::of::<SessionCacheManager>();
     }
-
-    // =========================================================================
-    // Persistent Cache Manager Re-export Tests
-    // =========================================================================
 
     // =========================================================================
     // Cache Entry Comprehensive Tests

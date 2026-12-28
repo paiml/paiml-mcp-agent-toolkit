@@ -8,26 +8,14 @@ pub enum DeepWasmError {
     #[error("WASM parsing error: {0}")]
     WasmParse(String),
 
-    #[error("DWARF parsing error: {0}")]
-    DwarfParse(String),
-
     #[error("Source map error: {0}")]
     SourceMap(String),
-
-    #[error("Correlation error: {0}")]
-    Correlation(String),
 
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),
 
-    #[error("Invalid WASM module: {0}")]
-    InvalidModule(String),
-
     #[error("Missing debug information")]
     MissingDebugInfo,
-
-    #[error("Unsupported WASM version: {0}")]
-    UnsupportedVersion(u32),
 
     #[error("Quality gate violation: {0}")]
     QualityGate(String),

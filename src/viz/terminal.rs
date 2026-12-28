@@ -80,8 +80,6 @@ pub struct RenderConfig {
     pub critical_threshold: f32,
     /// Maximum nodes to display (semantic zooming)
     pub max_nodes: usize,
-    /// Show labels
-    pub show_labels: bool,
 }
 
 /// Trait for types that can be visualized in the terminal

@@ -24,11 +24,7 @@ use syn::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DivGuard {
     None,
-    MaxOne,
     PositiveCheck,
-    NonZeroCheck,
-    EarlyReturnZero,
-    LoopInvariant,
 }
 
 /// Decision kernel: whether a denominator guard guarantees non-zero.
@@ -1079,10 +1075,6 @@ fn alias(xs: &[f64]) -> f64 {
     #[test]
     fn cb1228_decision_kernel_guard_lattice() {
         assert!(!is_denom_guarded(DivGuard::None));
-        assert!(is_denom_guarded(DivGuard::MaxOne));
         assert!(is_denom_guarded(DivGuard::PositiveCheck));
-        assert!(is_denom_guarded(DivGuard::NonZeroCheck));
-        assert!(is_denom_guarded(DivGuard::EarlyReturnZero));
-        assert!(is_denom_guarded(DivGuard::LoopInvariant));
     }
 }

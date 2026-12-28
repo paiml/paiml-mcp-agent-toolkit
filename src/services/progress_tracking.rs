@@ -36,16 +36,6 @@ impl ProgressTracker {
     }
 
     /// Create a spinner for an indeterminate operation
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::services::progress::ProgressTracker;
-    ///
-    /// let progress = ProgressTracker::new(false);
-    /// let spinner = progress.create_spinner("Processing...");
-    /// assert!(spinner.is_hidden());
-    /// ```
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn create_spinner(&self, message: &str) -> SimpleProgressBar {

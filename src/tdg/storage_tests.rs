@@ -1,5 +1,4 @@
 use super::*;
-use crate::tdg::Grade;
 
 fn create_test_record() -> FullTdgRecord {
     let content = b"fn test() { println!(\"hello\"); }";
@@ -57,9 +56,7 @@ async fn test_in_memory_storage() {
     storage.store(record.clone()).await.unwrap();
 
     // Check hot cache
-    let hot_entry = storage.get_hot(&hash).unwrap();
-    assert_eq!(hot_entry.total_score, 100.0); // TdgScore::default() = 100.0
-    assert_eq!(hot_entry.grade, Grade::APlus as u8);
+    assert!(storage.get_hot(&hash).is_some());
 
     // Retrieve full record
     let retrieved = storage.retrieve_full(&hash).await.unwrap().unwrap();
@@ -77,9 +74,7 @@ async fn test_store_and_retrieve() {
     storage.store(record.clone()).await.unwrap();
 
     // Check hot cache
-    let hot_entry = storage.get_hot(&hash).unwrap();
-    assert_eq!(hot_entry.total_score, 100.0); // TdgScore::default() = 100.0
-    assert_eq!(hot_entry.grade, Grade::APlus as u8);
+    assert!(storage.get_hot(&hash).is_some());
 
     // Retrieve full record
     let retrieved = storage.retrieve_full(&hash).await.unwrap().unwrap();
@@ -108,9 +103,6 @@ fn test_hot_cache_cleanup() {
     // Add some entries with old timestamps
     let old_hash = blake3::hash(b"old content");
     let old_entry = HotCacheEntry {
-        content_hash: *old_hash.as_bytes(),
-        grade: Grade::B as u8,
-        total_score: 75.0,
         timestamp: (SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
@@ -175,12 +167,9 @@ async fn test_get_hot_nonexistent() {
 }
 
 #[test]
-fn test_hot_cache_entry_from_record() {
-    let record = create_test_record();
-    let entry = HotCacheEntry::from_record(&record);
+fn test_hot_cache_entry_now() {
+    let entry = HotCacheEntry::now();
 
-    assert_eq!(entry.total_score, record.score.total);
-    assert_eq!(entry.grade, record.score.grade as u8);
     assert!(entry.timestamp > 0);
 }
 
@@ -282,9 +271,6 @@ fn test_hot_cache_cleanup_no_old_entries() {
     // Add a fresh entry
     let hash = blake3::hash(b"fresh content");
     let entry = HotCacheEntry {
-        content_hash: *hash.as_bytes(),
-        grade: Grade::A as u8,
-        total_score: 90.0,
         timestamp: SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
@@ -382,30 +368,17 @@ fn test_full_tdg_record_debug() {
 
 #[test]
 fn test_hot_cache_entry_copy() {
-    let hash = blake3::hash(b"copy test");
-    let entry = HotCacheEntry {
-        content_hash: *hash.as_bytes(),
-        grade: Grade::B as u8,
-        total_score: 80.0,
-        timestamp: 12345,
-    };
+    let entry = HotCacheEntry { timestamp: 12345 };
     let copied = entry; // Copy trait
-    assert_eq!(copied.total_score, 80.0);
     assert_eq!(copied.timestamp, 12345);
 }
 
 #[test]
 fn test_hot_cache_entry_debug() {
-    let hash = blake3::hash(b"debug test");
-    let entry = HotCacheEntry {
-        content_hash: *hash.as_bytes(),
-        grade: Grade::A as u8,
-        total_score: 95.0,
-        timestamp: 99999,
-    };
+    let entry = HotCacheEntry { timestamp: 99999 };
     let debug_str = format!("{:?}", entry);
     assert!(debug_str.contains("HotCacheEntry"));
-    assert!(debug_str.contains("95"));
+    assert!(debug_str.contains("99999"));
 }
 
 #[test]
@@ -585,24 +558,15 @@ fn test_hot_cache_cleanup_mixed_entries() {
     storage.hot.insert(
         old_hash,
         HotCacheEntry {
-            content_hash: *old_hash.as_bytes(),
-            grade: Grade::C as u8,
-            total_score: 70.0,
             timestamp: now - 7200, // 2 hours ago
         },
     );
 
     // Add fresh entry
     let fresh_hash = blake3::hash(b"fresh");
-    storage.hot.insert(
-        fresh_hash,
-        HotCacheEntry {
-            content_hash: *fresh_hash.as_bytes(),
-            grade: Grade::A as u8,
-            total_score: 95.0,
-            timestamp: now,
-        },
-    );
+    storage
+        .hot
+        .insert(fresh_hash, HotCacheEntry { timestamp: now });
 
     // Cleanup entries older than 1 hour
     let removed = storage.cleanup_hot_cache(3600);
@@ -658,32 +622,6 @@ async fn test_full_tdg_record_serialization_round_trip() {
     );
 }
 
-#[test]
-fn test_hot_cache_entry_from_record_with_different_grades() {
-    use crate::tdg::Grade;
-
-    // Test with different grades
-    for (grade, expected_score) in [
-        (Grade::APlus, 100.0),
-        (Grade::A, 90.0),
-        (Grade::B, 80.0),
-        (Grade::C, 70.0),
-        (Grade::D, 60.0),
-        (Grade::F, 50.0),
-    ] {
-        let content = format!("content for grade {:?}", grade);
-        let hash = blake3::hash(content.as_bytes());
-        let mut record = create_test_record();
-        record.identity.content_hash = hash;
-        record.score.grade = grade;
-        record.score.total = expected_score;
-
-        let entry = HotCacheEntry::from_record(&record);
-        assert_eq!(entry.grade, grade as u8);
-        assert_eq!(entry.total_score, expected_score);
-    }
-}
-
 #[tokio::test]
 async fn test_storage_overwrite_same_hash() {
     let storage = TieredStore::in_memory();
@@ -697,9 +635,11 @@ async fn test_storage_overwrite_same_hash() {
     record.score.total = 75.0;
     storage.store(record.clone()).await.unwrap();
 
-    // Hot cache should have updated value
-    let hot_entry = storage.get_hot(&hash).unwrap();
-    assert_eq!(hot_entry.total_score, 75.0);
+    let stored = storage
+        .retrieve_full(&hash)
+        .await
+        .expect("the store answers");
+    assert_eq!(stored.expect("the record is stored").score.total, 75.0);
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]

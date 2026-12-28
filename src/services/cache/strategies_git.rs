@@ -106,36 +106,6 @@ impl ChurnCacheStrategy {
 /// - **Max Size**: 10 entries
 /// - **Key**: Repository path + current branch
 /// - **Validation**: HEAD commit unchanged
-///
-/// # Examples
-///
-/// ```rust,no_run
-/// use pmat::services::cache::{GitStatsCacheStrategy, GitStats, CacheStrategy};
-/// use std::path::PathBuf;
-/// use tempfile::tempdir;
-///
-/// let strategy = GitStatsCacheStrategy;
-/// let repo_dir = tempdir().expect("tempdir");
-///
-/// // Generate cache key
-/// let cache_key = strategy.cache_key(&repo_dir.path().to_path_buf());
-/// assert!(cache_key.starts_with("git_stats:"));
-///
-/// // Create sample Git stats
-/// let stats = GitStats {
-///     total_commits: 42,
-///     authors: vec!["alice".to_string(), "bob".to_string()],
-///     branch: "main".to_string(),
-///     head_commit: "abc123".to_string(),
-/// };
-///
-/// // Validation depends on Git HEAD
-/// // let is_valid = strategy.validate(&repo_dir.path().to_path_buf(), &stats);
-///
-/// // TTL should be 15 minutes
-/// assert_eq!(strategy.ttl().expect("has ttl").as_secs(), 900);
-/// assert_eq!(strategy.max_size(), 10);
-/// ```
 impl CacheStrategy for GitStatsCacheStrategy {
     type Key = PathBuf;
     type Value = GitStats;

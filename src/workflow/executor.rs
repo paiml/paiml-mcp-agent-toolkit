@@ -1,6 +1,5 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 use super::*;
-use crate::agents::registry::AgentRegistry;
 use futures::future::join_all;
 use parking_lot::RwLock;
 use std::collections::HashMap;
@@ -10,7 +9,6 @@ use tokio::time::{sleep, timeout};
 // Default workflow executor implementation
 /// Default workflow executor.
 pub struct DefaultWorkflowExecutor {
-    agent_registry: Arc<AgentRegistry>,
     monitor: Option<Arc<dyn WorkflowMonitor>>,
     // Track execution state for pause/resume/cancel
     execution_states: Arc<RwLock<HashMap<Uuid, ExecutionState>>>,

@@ -357,7 +357,6 @@ mod annotations_tests {
         assert_eq!(t.ticket_id, "PMAT-100");
         assert_eq!(t.claims_total, 3);
         assert_eq!(t.claims_passed, 2);
-        assert!((t.baseline_tdg - 1.5).abs() < 1e-9);
     }
 
     #[test]

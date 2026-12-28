@@ -31,7 +31,6 @@ impl RrfFusion {
                         id: doc.id.clone(),
                         total_rrf: 0.0,
                         source_scores: HashMap::new(),
-                        best_metadata: doc.metadata.clone(),
                         best_score: 0.0,
                         primary_source: source.to_string(),
                     });
@@ -41,10 +40,9 @@ impl RrfFusion {
                     .source_scores
                     .insert(source.to_string(), doc.original_score);
 
-                // Track best source for metadata
+                // Remember the source with the best score
                 if doc.original_score > entry.best_score {
                     entry.best_score = doc.original_score;
-                    entry.best_metadata = doc.metadata;
                     entry.primary_source = source.to_string();
                 }
             }
@@ -56,8 +54,6 @@ impl RrfFusion {
             .map(|b| FusedResult {
                 id: b.id,
                 rrf_score: b.total_rrf,
-                source_scores: b.source_scores,
-                metadata: b.best_metadata,
                 primary_source: b.primary_source,
             })
             .collect();

@@ -22,33 +22,6 @@
 //! 3. **Edge Filtering**: Keep only edges between selected nodes
 //! 4. **Grouping**: Optionally group by module or directory
 //! 5. **Simplification**: Remove redundant edges and merge similar nodes
-//!
-//! # Example
-//!
-//! ```no_run
-//! use pmat::services::fixed_graph_builder::{FixedGraphBuilder, GraphConfig, GroupingStrategy};
-//! use pmat::models::dag::DependencyGraph;
-//!
-//! let config = GraphConfig {
-//!     max_nodes: 50,
-//!     max_edges: 400,
-//!     grouping: GroupingStrategy::Module,
-//! };
-//!
-//! let builder = FixedGraphBuilder::new(config);
-//! let full_graph = DependencyGraph::new(); // Your full dependency graph
-//!
-//! let fixed_graph = builder.build(&full_graph).unwrap();
-//!
-//! println!("Reduced from {} to {} nodes",
-//!          full_graph.nodes.len(), fixed_graph.nodes.len());
-//! println!("Reduced from {} to {} edges",
-//!          full_graph.edges.len(), fixed_graph.edges.len());
-//!
-//! // Graph is now guaranteed to be renderable
-//! assert!(fixed_graph.nodes.len() <= 50);
-//! assert!(fixed_graph.edges.len() <= 400);
-//! ```
 
 use anyhow::Result;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -61,7 +34,6 @@ use crate::services::semantic_naming::SemanticNamer;
 pub struct GraphConfig {
     pub max_nodes: usize,
     pub max_edges: usize,
-    pub grouping: GroupingStrategy,
 }
 
 impl Default for GraphConfig {
@@ -69,17 +41,8 @@ impl Default for GraphConfig {
         Self {
             max_nodes: 20,
             max_edges: 60,
-            grouping: GroupingStrategy::Module,
         }
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-/// Strategy options for grouping.
-pub enum GroupingStrategy {
-    Module,
-    Directory,
-    None,
 }
 
 /// A fixed-size graph with semantic names

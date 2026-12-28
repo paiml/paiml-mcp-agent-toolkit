@@ -5,9 +5,7 @@ pub(super) fn declared_memory(binary: &[u8]) -> Result<Option<wasmparser::Memory
 
 /// Non-blocking profiler using shadow stack instrumentation
 pub struct AsyncProfiler {
-    shadow_stacks: Arc<RwLock<Vec<ShadowStack>>>,
     
-    sample_interval: Duration,
 }
 
 impl Default for AsyncProfiler {
@@ -21,10 +19,7 @@ impl AsyncProfiler {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
     pub fn new() -> Self {
-        Self {
-            shadow_stacks: Arc::new(RwLock::new(Vec::new())),
-            sample_interval: Duration::from_millis(10), // 10ms sampling
-        }
+        Self {}
     }
 
     /// Profile a WASM module

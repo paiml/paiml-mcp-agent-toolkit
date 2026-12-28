@@ -5,13 +5,11 @@ impl TdgAnalyzerAst {
         Ok(Self {
             config: TdgConfig::default(),
             storage: None,
-            scheduler: None,
             adaptive_manager: None,
             files_at_once: Semaphore::new(FILES_AT_ONCE),
             git_context: None,
         })
     }
-
 
     /// Create an analyzer whose cache lives with the PROJECT being analysed.
     ///
@@ -46,12 +44,10 @@ impl TdgAnalyzerAst {
             given
         };
         let storage = TieredStorageFactory::create_at_path(root)?;
-        let scheduler = SchedulerFactory::create_balanced();
         let adaptive_manager = AdaptiveThresholdFactory::create_default();
         Ok(Self {
             config,
             storage: Some(storage),
-            scheduler: Some(scheduler),
             adaptive_manager: Some(adaptive_manager),
             files_at_once: Semaphore::new(FILES_AT_ONCE),
             git_context: None,
@@ -63,12 +59,10 @@ impl TdgAnalyzerAst {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn with_in_memory_storage(config: TdgConfig) -> Self {
         let storage = TieredStorageFactory::create_in_memory();
-        let scheduler = SchedulerFactory::create_balanced();
         let adaptive_manager = AdaptiveThresholdFactory::create_default();
         Self {
             config,
             storage: Some(storage),
-            scheduler: Some(scheduler),
             adaptive_manager: Some(adaptive_manager),
             files_at_once: Semaphore::new(FILES_AT_ONCE),
             git_context: None,
@@ -95,19 +89,16 @@ impl TdgAnalyzerAst {
     }
 }
 
-
 #[cfg(test)]
 impl TdgAnalyzerAst {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// With storage.
     pub fn with_storage(config: TdgConfig) -> Result<Self> {
         let storage = TieredStorageFactory::create_default()?;
-        let scheduler = SchedulerFactory::create_balanced();
         let adaptive_manager = AdaptiveThresholdFactory::create_default();
         Ok(Self {
             config,
             storage: Some(storage),
-            scheduler: Some(scheduler),
             adaptive_manager: Some(adaptive_manager),
             files_at_once: Semaphore::new(FILES_AT_ONCE),
             git_context: None,

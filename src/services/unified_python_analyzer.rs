@@ -41,9 +41,6 @@ pub struct UnifiedAnalysis {
 
     /// File-level complexity metrics
     pub file_metrics: FileComplexityMetrics,
-
-    /// Parse timestamp (for cache validation)
-    pub parsed_at: std::time::Instant,
 }
 
 /// Error type for unified analysis
@@ -54,9 +51,6 @@ pub enum AnalysisError {
 
     #[error("Failed to parse Python syntax: {0}")]
     Parse(String),
-
-    #[error("Analysis error: {0}")]
-    Analysis(String),
 }
 
 impl UnifiedPythonAnalyzer {

@@ -41,30 +41,8 @@ pub enum Language {
 /// # Examples
 ///
 /// Basic flag manipulation:
-/// ```rust,no_run
-/// use pmat::models::unified_ast::NodeFlags;
-///
-/// let mut flags = NodeFlags::new();
-/// assert!(!flags.has(NodeFlags::ASYNC));
-///
-/// flags.set(NodeFlags::ASYNC);
-/// assert!(flags.has(NodeFlags::ASYNC));
-///
-/// flags.unset(NodeFlags::ASYNC);
-/// assert!(!flags.has(NodeFlags::ASYNC));
-/// ```
 ///
 /// Combining multiple flags:
-/// ```rust,no_run
-/// use pmat::models::unified_ast::NodeFlags;
-///
-/// let mut flags = NodeFlags::new();
-/// flags.set(NodeFlags::ASYNC | NodeFlags::EXPORTED);
-///
-/// assert!(flags.has(NodeFlags::ASYNC));
-/// assert!(flags.has(NodeFlags::EXPORTED));
-/// assert!(!flags.has(NodeFlags::PRIVATE));
-/// ```
 #[derive(Debug, Clone, Copy, Default)]
 #[repr(transparent)]
 pub struct NodeFlags(u8);
@@ -76,40 +54,12 @@ impl NodeFlags {
     pub const CONTROL_FLOW: u8 = 0b1000_0000;
 
     /// Sets the specified flag(s) using bitwise OR
-    ///
-    /// # Examples
-    /// ```rust
-    /// use pmat::models::unified_ast::NodeFlags;
-    ///
-    /// let mut flags = NodeFlags::new();
-    /// flags.set(NodeFlags::ASYNC);
-    /// assert!(flags.has(NodeFlags::ASYNC));
-    ///
-    /// // Set multiple flags at once
-    /// flags.set(NodeFlags::EXPORTED | NodeFlags::CONST);
-    /// assert!(flags.has(NodeFlags::EXPORTED));
-    /// assert!(flags.has(NodeFlags::CONST));
-    /// ```
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn set(&mut self, flag: u8) {
         self.0 |= flag;
     }
 
     /// Checks if any of the specified flag(s) are set
-    ///
-    /// # Examples
-    /// ```rust
-    /// use pmat::models::unified_ast::NodeFlags;
-    ///
-    /// let mut flags = NodeFlags::new();
-    /// flags.set(NodeFlags::ASYNC);
-    ///
-    /// assert!(flags.has(NodeFlags::ASYNC));
-    /// assert!(!flags.has(NodeFlags::EXPORTED));
-    ///
-    /// // Check multiple flags (returns true if ANY are set)
-    /// assert!(flags.has(NodeFlags::ASYNC | NodeFlags::EXPORTED));
-    /// ```
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn has(&self, flag: u8) -> bool {

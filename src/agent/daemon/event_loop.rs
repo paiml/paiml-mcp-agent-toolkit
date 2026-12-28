@@ -1,18 +1,16 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Daemon event loop: main loop, health checks, quality event processing.
 
-use std::sync::Arc;
 use std::time::SystemTime;
 
 use anyhow::Result;
 use tokio::signal;
-use tokio::sync::{mpsc, RwLock};
+use tokio::sync::mpsc;
 use tokio::time::interval;
-use tracing::{debug, error, info, warn};
+use tracing::{debug, info, warn};
 
-use super::super::quality_monitor::QualityEvent;
 use super::lifecycle::AgentDaemon;
-use super::types::{DaemonState, DaemonStatus};
+use super::types::DaemonStatus;
 
 impl AgentDaemon {
     /// Run the main daemon loop
@@ -115,52 +113,6 @@ impl AgentDaemon {
                 "Health check passed: {} MB memory, {} active projects",
                 state.memory_usage_mb, state.active_projects
             );
-        }
-    }
-
-    /// Process quality events from the monitor
-    pub(super) async fn process_quality_event(
-        event: QualityEvent,
-        state: &Arc<RwLock<DaemonState>>,
-    ) {
-        debug!("Processing quality event: {:?}", event);
-
-        let mut daemon_state = state.write().await;
-        daemon_state.events_processed += 1;
-
-        match event {
-            QualityEvent::MetricsUpdated { project_id, .. } => {
-                debug!("Metrics updated for project: {}", project_id);
-            }
-            QualityEvent::ThresholdViolated {
-                project_id,
-                violation,
-            } => {
-                warn!(
-                    "Quality threshold violated in project {}: {:?}",
-                    project_id, violation
-                );
-            }
-            QualityEvent::FileAnalyzed {
-                project_id,
-                file_path,
-                ..
-            } => {
-                debug!("File analyzed: {} in project {}", file_path, project_id);
-            }
-            QualityEvent::TrendDetected { project_id, trend } => {
-                info!(
-                    "Quality trend detected in project {}: {:?}",
-                    project_id, trend
-                );
-            }
-            QualityEvent::Error { project_id, error } => {
-                error!(
-                    "Quality monitoring error in project {}: {}",
-                    project_id, error
-                );
-                daemon_state.last_error = Some(error);
-            }
         }
     }
 }

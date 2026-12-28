@@ -67,7 +67,7 @@
             "#;
 
             let module = parse_javascript(code);
-            let visitor = EnhancedTypeScriptVisitor::new(Path::new("components.js"));
+            let visitor = EnhancedTypeScriptVisitor::new();
             let items = visitor.extract_items(&module);
 
             let function_names: Vec<String> = items
@@ -171,7 +171,7 @@
             "#;
 
             let module = parse_javascript(code);
-            let visitor = EnhancedTypeScriptVisitor::new(Path::new("api.js"));
+            let visitor = EnhancedTypeScriptVisitor::new();
             let items = visitor.extract_items(&module);
 
             let async_functions: Vec<String> = items
@@ -277,7 +277,7 @@
             "#;
 
             let module = parse_javascript(code);
-            let visitor = EnhancedTypeScriptVisitor::new(Path::new("functional.js"));
+            let visitor = EnhancedTypeScriptVisitor::new();
             let items = visitor.extract_items(&module);
 
             let function_names: Vec<String> = items

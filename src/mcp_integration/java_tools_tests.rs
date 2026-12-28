@@ -7,8 +7,7 @@ mod tests {
 
     #[test]
     fn test_java_analysis_tool_metadata() {
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = JavaAnalysisTool::new(registry);
+        let tool = JavaAnalysisTool::new();
         let metadata = tool.metadata();
 
         assert_eq!(metadata.name, "analyze_java");
@@ -18,8 +17,7 @@ mod tests {
 
     #[test]
     fn test_java_analysis_tool_input_schema() {
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = JavaAnalysisTool::new(registry);
+        let tool = JavaAnalysisTool::new();
         let metadata = tool.metadata();
 
         let schema = metadata.input_schema;
@@ -131,8 +129,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_java_analysis_tool_missing_path() {
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = JavaAnalysisTool::new(registry);
+        let tool = JavaAnalysisTool::new();
 
         let params = json!({});
         let result = tool.execute(params).await;
@@ -144,8 +141,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_java_analysis_tool_nonexistent_path() {
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = JavaAnalysisTool::new(registry);
+        let tool = JavaAnalysisTool::new();
 
         let params = json!({
             "path": "/nonexistent/path/to/java"
@@ -165,8 +161,7 @@ mod tests {
         let mut file = NamedTempFile::with_suffix(".rs").unwrap();
         writeln!(file, "fn main() {{}}").unwrap();
 
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = JavaAnalysisTool::new(registry);
+        let tool = JavaAnalysisTool::new();
 
         let params = json!({
             "path": file.path().to_str().unwrap()
@@ -385,9 +380,7 @@ mod tests {
 
     #[test]
     fn test_tool_creation() {
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-
-        let analysis_tool = JavaAnalysisTool::new(Arc::clone(&registry));
+        let analysis_tool = JavaAnalysisTool::new();
 
         // Just verify they can be created without panicking
         assert_eq!(analysis_tool.metadata().name, "analyze_java");

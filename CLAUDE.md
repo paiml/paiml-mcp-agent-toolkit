@@ -35,6 +35,6 @@ Git workflow, branches, PRs: global instructions. Long reference blocks and rati
 - `pmat five-whys` (aliases `why`, `debug-whys`) **is the ONLY acceptable debugging method**; `--auto-analyze` and `--context` do nothing.
 - `pmat rust-project-score` (289 points, 11 categories); `--full` for all checks.
 - **Golden tracing (`aprender-profile`, formerly renacer) MANDATORY for transpilers, distributed systems, multi-process, cross-language work**: validate golden traces before completing (`renacer.toml`).
-- aprender-graph (formerly trueno-graph) is ACTIVE (CSR graph, PageRank): `src/services/context_graph.rs`, `src/tdg/tdg_graph.rs`.
+- aprender-graph (formerly trueno-graph) is ACTIVE (CSR graph, PageRank): `src/tdg/tdg_graph.rs`, `src/services/metric_trends.rs`.
 - Agent instructions: follow `docs/agent-instructions/` (`docs/agent-instructions/pmat-work-ux-fixes.md`, `docs/agent-instructions/pmat-work-quality-principles.md`). Stack docs: `aprender-orchestrate oracle --rag-stats`, `--rag "your question here"`.
 - Compliance CB-130 (`pmat comply check`): index `.pmat/context.idx` fresh (<24h); CLAUDE.md contains `pmat query`, `NEVER use grep`, `--faults`.

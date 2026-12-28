@@ -4,10 +4,8 @@
 //! Coordinates multiple analysis operations and provides unified results.
 
 use super::{ComplexityFacade, DeadCodeFacade, SatdFacade};
-use crate::services::service_registry::ServiceRegistry;
 use anyhow::Result;
 use serde::Serialize;
-use std::sync::Arc;
 
 /// Comprehensive analysis request
 #[derive(Debug, Clone)]
@@ -97,7 +95,6 @@ enum AnalysisTaskResult {
 
 /// Orchestrator for coordinating multiple analysis operations
 pub struct AnalysisOrchestrator {
-    registry: Arc<ServiceRegistry>,
     complexity_facade: ComplexityFacade,
     dead_code_facade: DeadCodeFacade,
     satd_facade: SatdFacade,
@@ -107,13 +104,12 @@ impl AnalysisOrchestrator {
     /// Create a new analysis orchestrator
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn new(registry: Arc<ServiceRegistry>) -> Self {
-        let complexity_facade = ComplexityFacade::new(Arc::clone(&registry));
-        let dead_code_facade = DeadCodeFacade::new(Arc::clone(&registry));
-        let satd_facade = SatdFacade::new(Arc::clone(&registry));
+    pub fn new() -> Self {
+        let complexity_facade = ComplexityFacade::new();
+        let dead_code_facade = DeadCodeFacade::new();
+        let satd_facade = SatdFacade::new();
 
         Self {
-            registry,
             complexity_facade,
             dead_code_facade,
             satd_facade,
@@ -153,9 +149,6 @@ impl AnalysisOrchestrator {
             let req = super::complexity_facade::ComplexityAnalysisRequest {
                 path: request.path.clone(),
                 language: request.language.clone(),
-                include_tests: request.include_tests,
-                max_complexity_threshold: Some(20),
-                output_format: super::complexity_facade::ComplexityOutputFormat::Detailed,
             };
 
             let task = tokio::spawn(async move {
@@ -170,9 +163,6 @@ impl AnalysisOrchestrator {
             let facade = self.dead_code_facade.clone();
             let req = super::dead_code_facade::DeadCodeAnalysisRequest {
                 path: request.path.clone(),
-                include_tests: request.include_tests,
-                include_unreachable: true,
-                min_dead_lines: 1,
             };
 
             let task = tokio::spawn(async move {
@@ -233,9 +223,6 @@ impl AnalysisOrchestrator {
             let req = super::complexity_facade::ComplexityAnalysisRequest {
                 path: request.path.clone(),
                 language: request.language.clone(),
-                include_tests: request.include_tests,
-                max_complexity_threshold: Some(20),
-                output_format: super::complexity_facade::ComplexityOutputFormat::Detailed,
             };
 
             match self.complexity_facade.analyze_project(req).await {
@@ -248,9 +235,6 @@ impl AnalysisOrchestrator {
         if request.include_dead_code {
             let req = super::dead_code_facade::DeadCodeAnalysisRequest {
                 path: request.path.clone(),
-                include_tests: request.include_tests,
-                include_unreachable: true,
-                min_dead_lines: 1,
             };
 
             match self.dead_code_facade.analyze_project(req).await {
@@ -371,12 +355,10 @@ impl AnalysisOrchestrator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::services::service_registry::ServiceRegistry;
 
     #[tokio::test]
     async fn test_orchestrator_creation() {
-        let registry = Arc::new(ServiceRegistry::new());
-        let orchestrator = AnalysisOrchestrator::new(registry);
+        let orchestrator = AnalysisOrchestrator::new();
 
         // Test that orchestrator can be created
         let request = ComprehensiveAnalysisRequest {
@@ -397,7 +379,7 @@ mod tests {
     /// GH-2722: a failed analysis was a line on stderr, and the score came from the rest.
     #[test]
     fn a_failed_analysis_is_in_the_report_and_there_is_no_score() {
-        let orchestrator = AnalysisOrchestrator::new(Arc::new(ServiceRegistry::new()));
+        let orchestrator = AnalysisOrchestrator::new();
         let complexity = || super::super::complexity_facade::ComplexityAnalysisResult {
             total_files: 3,
             violations: vec![],

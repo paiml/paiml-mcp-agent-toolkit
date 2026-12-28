@@ -3,8 +3,6 @@ impl EvidenceGatherer {
     /// Create a new instance.
     pub fn new() -> Self {
         Self {
-            git_history_window_days: 30,
-            confidence_threshold: 0.7,
         }
     }
 

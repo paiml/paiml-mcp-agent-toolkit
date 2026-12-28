@@ -91,7 +91,6 @@ impl LocalSemanticEngine {
                 self.documents.push(CodeDocument {
                     file_path: file_path.to_path_buf(),
                     content,
-                    language: language.to_string(),
                 });
             }
         }

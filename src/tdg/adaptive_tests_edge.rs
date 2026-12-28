@@ -132,59 +132,6 @@ async fn test_scale_down_high_memory() {
 }
 
 #[tokio::test]
-async fn test_maintain_excellent_performance() {
-    let config = AdaptiveConfig {
-        target_analysis_time_ms: 100,
-        max_memory_mb: 500.0,
-        sample_window_size: 12,
-        ..Default::default()
-    };
-    let manager = AdaptiveThresholdManager::new(config);
-
-    // Add samples with excellent performance
-    for _ in 0..15 {
-        let sample = create_sample_edge(40, 0.9, 200.0, 0.3, 1); // Very fast, high cache, low resource
-        manager.record_sample(sample).await.unwrap();
-    }
-
-    let stats = manager.get_performance_stats().await;
-    // Should have recorded samples without major adjustments
-    assert!(stats.total_samples > 0);
-}
-
-#[tokio::test]
-async fn test_trend_degrading() {
-    let manager = AdaptiveThresholdManager::new(AdaptiveConfig::default());
-
-    // Add degrading trend samples (getting slower)
-    for i in 0..20 {
-        let duration = 100 + (i * 10); // Getting slower over time
-        let sample = create_sample_edge(duration, 0.7, 150.0, 0.5, 2);
-        manager.record_sample(sample).await.unwrap();
-    }
-
-    let stats = manager.get_performance_stats().await;
-    assert!(matches!(
-        stats.performance_trend,
-        PerformanceTrend::Degrading
-    ));
-}
-
-#[tokio::test]
-async fn test_trend_stable() {
-    let manager = AdaptiveThresholdManager::new(AdaptiveConfig::default());
-
-    // Add stable performance samples
-    for _ in 0..20 {
-        let sample = create_sample_edge(100, 0.7, 150.0, 0.5, 2); // Same duration each time
-        manager.record_sample(sample).await.unwrap();
-    }
-
-    let stats = manager.get_performance_stats().await;
-    assert!(matches!(stats.performance_trend, PerformanceTrend::Stable));
-}
-
-#[tokio::test]
 async fn test_get_memory_usage() {
     let manager = AdaptiveThresholdManager::new(AdaptiveConfig::default());
     let memory = manager.get_memory_usage().await;
@@ -213,15 +160,6 @@ async fn test_get_cpu_usage_with_samples() {
     let cpu = manager.get_cpu_usage().await;
     // Should reflect recent activity
     assert!((0.0..=1.0).contains(&cpu));
-}
-
-#[tokio::test]
-async fn test_get_performance_stats_empty() {
-    let manager = AdaptiveThresholdManager::new(AdaptiveConfig::default());
-    let stats = manager.get_performance_stats().await;
-
-    assert_eq!(stats.total_samples, 0);
-    assert_eq!(stats.avg_analysis_duration_ms, 0.0);
 }
 
 #[tokio::test]
@@ -261,9 +199,11 @@ async fn test_adjustment_history_limit() {
         manager.record_sample(sample).await.unwrap();
     }
 
-    // Adjustment history should be limited to 100
-    let stats = manager.get_performance_stats().await;
-    assert!(stats.recent_adjustments_count <= 100);
+    let adjustments = manager.adjustment_history.read().await.len();
+    assert!(
+        (1..=100).contains(&adjustments),
+        "{adjustments} adjustments kept"
+    );
 }
 
 // =============================================================================
@@ -293,21 +233,6 @@ async fn test_insufficient_samples_for_adjustment() {
     let thresholds = manager.get_current_thresholds().await;
     // Should still be at defaults since not enough samples
     assert_eq!(thresholds.hot_cache_size, 1000);
-}
-
-#[tokio::test]
-async fn test_insufficient_samples_for_trend() {
-    let manager = AdaptiveThresholdManager::new(AdaptiveConfig::default());
-
-    // Add only 5 samples
-    for _ in 0..5 {
-        let sample = create_sample_edge(100, 0.8, 200.0, 0.5, 2);
-        manager.record_sample(sample).await.unwrap();
-    }
-
-    let stats = manager.get_performance_stats().await;
-    // Should be stable since not enough samples for trend calculation
-    assert!(matches!(stats.performance_trend, PerformanceTrend::Stable));
 }
 
 #[tokio::test]

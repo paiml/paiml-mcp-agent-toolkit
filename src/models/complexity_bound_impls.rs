@@ -67,9 +67,7 @@ impl fmt::Display for InputVariable {
 }
 
 impl ComplexityFlags {
-    pub const AMORTIZED: u8 = 0b00000001;
     pub const WORST_CASE: u8 = 0b00000010;
-    pub const AVERAGE_CASE: u8 = 0b00000100;
     pub const PROVEN: u8 = 0b01000000;
 
     #[must_use]
@@ -80,18 +78,6 @@ impl ComplexityFlags {
     }
 
     /// Adds a flag to the complexity flags
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::models::complexity_bound::ComplexityFlags;
-    ///
-    /// let flags = ComplexityFlags::new()
-    ///     .with(ComplexityFlags::WORST_CASE)
-    ///     .with(ComplexityFlags::PROVEN);
-    /// assert!(flags.has(ComplexityFlags::WORST_CASE));
-    /// assert!(flags.has(ComplexityFlags::PROVEN));
-    /// ```
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn with(mut self, flag: u8) -> Self {
@@ -99,9 +85,7 @@ impl ComplexityFlags {
         self
     }
 
-
 }
-
 
 #[cfg(test)]
 impl ComplexityFlags {

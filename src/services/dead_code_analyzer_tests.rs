@@ -290,7 +290,6 @@ name = "test_library"
                         name: name.to_string(),
                         file: "src/lib.rs".to_string(),
                         line: 10,
-                        kind: DeadCodeKind::Function,
                     });
                 }
             }
@@ -304,18 +303,6 @@ name = "test_library"
         name: String,
         file: String,
         line: usize,
-        kind: DeadCodeKind,
-    }
-
-    #[derive(Debug, Clone, PartialEq)]
-    enum DeadCodeKind {
-        Function,
-        // Used in test scenarios
-        Struct,
-        // Used in test scenarios
-        Enum,
-        // Used in test scenarios
-        Variable,
     }
 
     /// Cargo-based dead code analyzer that uses actual rustc output
@@ -349,13 +336,8 @@ name = "test_library"
             };
 
             Ok(DeadCodeAnalysisReport {
-                dead_functions: dead_items
-                    .iter()
-                    .filter(|i| i.kind == DeadCodeKind::Function)
-                    .map(|i| i.name.clone())
-                    .collect(),
+                dead_functions: dead_items.iter().map(|i| i.name.clone()).collect(),
                 percentage,
-                total_dead_items: dead_items.len(),
             })
         }
 
@@ -378,13 +360,8 @@ name = "test_library"
             let dead_items = self.parse_cargo_output(&combined_output);
 
             Ok(DeadCodeAnalysisReport {
-                dead_functions: dead_items
-                    .iter()
-                    .filter(|i| i.kind == DeadCodeKind::Function)
-                    .map(|i| i.name.clone())
-                    .collect(),
+                dead_functions: dead_items.iter().map(|i| i.name.clone()).collect(),
                 percentage: 0.0,
-                total_dead_items: dead_items.len(),
             })
         }
 
@@ -415,7 +392,6 @@ name = "test_library"
                             name: function_name.to_string(),
                             file: "src/lib.rs".to_string(),
                             line: 1,
-                            kind: DeadCodeKind::Function,
                         });
                     }
                 }
@@ -446,8 +422,6 @@ name = "test_library"
     struct DeadCodeAnalysisReport {
         dead_functions: Vec<String>,
         percentage: f64,
-        // Used for test reporting
-        total_dead_items: usize,
     }
 }
 
@@ -477,7 +451,6 @@ mod analyze_project_context_tests {
                 total_impls: 0,
                 dependencies: vec![],
             },
-            graph: None,
         }
     }
 
@@ -511,7 +484,7 @@ mod analyze_project_context_tests {
             complexity_metrics: None,
         }]);
 
-        let mut analyzer = DeadCodeAnalyzer::new(100);
+        let mut analyzer = DeadCodeAnalyzer::new();
         let report = analyzer.analyze_project_context(&ctx).unwrap();
 
         let dead_names: Vec<&str> = report
@@ -560,7 +533,7 @@ mod analyze_project_context_tests {
             complexity_metrics: None,
         }]);
 
-        let mut analyzer = DeadCodeAnalyzer::new(100);
+        let mut analyzer = DeadCodeAnalyzer::new();
         let report = analyzer.analyze_project_context(&ctx).unwrap();
 
         assert!(
@@ -583,7 +556,7 @@ mod analyze_project_context_tests {
             complexity_metrics: None,
         }]);
 
-        let mut analyzer = DeadCodeAnalyzer::new(100);
+        let mut analyzer = DeadCodeAnalyzer::new();
         let report = analyzer.analyze_project_context(&ctx).unwrap();
 
         assert!(report.dead_functions.is_empty());
@@ -626,7 +599,7 @@ mod analyze_project_context_tests {
             complexity_metrics: None,
         }]);
 
-        let mut analyzer = DeadCodeAnalyzer::new(100);
+        let mut analyzer = DeadCodeAnalyzer::new();
         let report = analyzer.analyze_project_context(&ctx).unwrap();
 
         let dead_names: Vec<&str> = report
@@ -691,7 +664,7 @@ mod analyze_project_context_tests {
             },
         ]);
 
-        let mut analyzer = DeadCodeAnalyzer::new(100);
+        let mut analyzer = DeadCodeAnalyzer::new();
         let report = analyzer.analyze_project_context(&ctx).unwrap();
 
         let dead_names: Vec<&str> = report
@@ -748,7 +721,7 @@ mod analyze_project_context_tests {
             complexity_metrics: None,
         }]);
 
-        let mut analyzer = DeadCodeAnalyzer::new(100);
+        let mut analyzer = DeadCodeAnalyzer::new();
         let report = analyzer.analyze_project_context(&ctx).unwrap();
 
         assert!(
@@ -784,7 +757,7 @@ mod analyze_project_context_tests {
             complexity_metrics: None,
         }]);
 
-        let mut analyzer = DeadCodeAnalyzer::new(100);
+        let mut analyzer = DeadCodeAnalyzer::new();
         let report = analyzer.analyze_project_context(&ctx).unwrap();
 
         let dead_names: Vec<&str> = report
@@ -840,7 +813,7 @@ mod analyze_project_context_tests {
             complexity_metrics: None,
         }]);
 
-        let mut analyzer = DeadCodeAnalyzer::new(100);
+        let mut analyzer = DeadCodeAnalyzer::new();
         let report = analyzer.analyze_project_context(&ctx).unwrap();
 
         assert_eq!(report.dead_functions.len(), 3);
@@ -851,7 +824,7 @@ mod analyze_project_context_tests {
     fn test_analyze_project_context_empty_files_list() {
         let ctx = make_project_context(vec![]);
 
-        let mut analyzer = DeadCodeAnalyzer::new(100);
+        let mut analyzer = DeadCodeAnalyzer::new();
         let report = analyzer.analyze_project_context(&ctx).unwrap();
 
         assert!(report.dead_functions.is_empty());
@@ -888,7 +861,7 @@ mod analyze_project_context_tests {
             complexity_metrics: None,
         }]);
 
-        let mut analyzer = DeadCodeAnalyzer::new(100);
+        let mut analyzer = DeadCodeAnalyzer::new();
         let report = analyzer.analyze_project_context(&ctx).unwrap();
 
         assert!(report.dead_functions.is_empty());

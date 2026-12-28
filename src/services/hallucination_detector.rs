@@ -27,10 +27,6 @@ pub enum ClaimType {
     Structure,
     /// Claims about APIs ("Function foo() accepts...")
     Api,
-    /// Claims about commands ("Run pmat xyz...")
-    Command,
-    /// External reference (link, paper, etc.)
-    ExternalRef,
 }
 
 /// Entity extracted from a claim
@@ -42,8 +38,6 @@ pub enum Entity {
     Function(String),
     /// File path
     File(String),
-    /// Module/namespace
-    Module(String),
     /// Capability/feature name
     Capability(String),
 }
@@ -74,10 +68,6 @@ pub enum ValidationStatus {
     Unverified,
     /// Claim contradicts codebase (confirmed hallucination)
     Contradiction,
-    /// Reference not found (404, missing file)
-    NotFound,
-    /// Claim is outdated
-    Outdated,
     /// Insufficient evidence to validate
     Inconclusive,
 }
@@ -130,23 +120,12 @@ pub struct CodeFactDatabase {
     functions: HashMap<String, Vec<String>>,
     /// Supported languages
     languages: Vec<String>,
-    /// Capabilities (features that exist in codebase)
-    capabilities: Vec<String>,
-}
-
-/// Calculates semantic similarity between claims and facts
-pub struct SemanticSimilarity {
-    /// Common stopwords to filter out
-    stopwords: Vec<String>,
 }
 
 /// Detects hallucinated claims in documentation
 pub struct HallucinationDetector {
     /// Code facts from codebase
     code_facts: CodeFactDatabase,
-    /// Similarity calculator
-    // Reserved for future semantic similarity Phase 2 integration
-    similarity: SemanticSimilarity,
 }
 
 /// End-to-end documentation accuracy validator
@@ -162,9 +141,6 @@ include!("hallucination_detector_extraction.rs");
 
 // CodeFactDatabase: ground truth storage and lookup
 include!("hallucination_detector_facts.rs");
-
-// SemanticSimilarity: keyword-based similarity scoring
-include!("hallucination_detector_similarity.rs");
 
 // HallucinationDetector + DocAccuracyValidator: validation logic and tests
 include!("hallucination_detector_validation.rs");

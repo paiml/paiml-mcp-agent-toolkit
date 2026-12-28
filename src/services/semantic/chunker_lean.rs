@@ -139,7 +139,6 @@ fn chunk_lean_file(source: &str) -> Result<Vec<CodeChunk>, String> {
                 let content = lines[i..=end_line].join("\n");
                 let checksum = format!("{:x}", md5_hash(content.as_bytes()));
                 chunks.push(CodeChunk {
-                    file_path: String::new(),
                     chunk_type: ChunkType::Function,
                     chunk_name: name,
                     language: "lean".to_string(),

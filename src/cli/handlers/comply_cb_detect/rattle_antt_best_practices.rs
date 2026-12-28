@@ -190,7 +190,7 @@ pub fn detect_cb1060_antt_holes(project_path: &Path) -> Vec<CbPatternViolation> 
 
 enum ProjectJsonAllowlist {
     NoneFound,
-    Parsed(PathBuf, HashSet<String>),
+    Parsed(HashSet<String>),
     Malformed(PathBuf, String),
 }
 
@@ -228,7 +228,7 @@ fn load_axiom_allowlist(file: &Path, root: &Path) -> ProjectJsonAllowlist {
                         .collect()
                 })
                 .unwrap_or_default();
-            ProjectJsonAllowlist::Parsed(cfg, set)
+            ProjectJsonAllowlist::Parsed(set)
         }
         Err(e) => ProjectJsonAllowlist::Malformed(cfg, e.to_string()),
     }
@@ -274,7 +274,7 @@ fn resolve_allowlist_for_file(
 ) -> HashSet<String> {
     match load_axiom_allowlist(path, project_path) {
         ProjectJsonAllowlist::NoneFound => HashSet::new(),
-        ProjectJsonAllowlist::Parsed(_, set) => set,
+        ProjectJsonAllowlist::Parsed(set) => set,
         ProjectJsonAllowlist::Malformed(cfg, err) => {
             if reported_malformed.insert(cfg.clone()) {
                 violations.push(CbPatternViolation {
