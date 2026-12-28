@@ -347,6 +347,7 @@ mod left_out;
 mod rustc_call;
 mod shadow;
 mod whole_program;
+pub(crate) use whole_program::listed_public_api;
 
 // Include implementation files
 include!("cargo_dead_code_analyzer/crate_root.rs");

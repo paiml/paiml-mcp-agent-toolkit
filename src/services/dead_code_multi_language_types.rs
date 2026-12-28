@@ -28,6 +28,9 @@ pub struct DeadCodeResult {
     /// [`LibraryTarget::Library`] — an undetermined verdict seeds nothing, which
     /// is the fact the disclosure exists to convey.
     pub exported_roots: usize,
+    /// `file:line name: reason` of each item that looks dead, but that something may use which
+    /// the analysis cannot see. It is not in the list of dead items.
+    pub uncertain: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -37,6 +40,11 @@ pub struct DeadFunction {
     pub file: String,
     pub line: usize,
     pub reason: String,
+    pub is_class: bool,
+    /// Is it in a test? `None` where the analyzer does not know.
+    pub in_test: Option<bool>,
+    /// The lines from the first to the last one, where the analyzer knows them.
+    pub lines: Option<usize>,
 }
 
 /// Strategy trait for language-specific dead code detection

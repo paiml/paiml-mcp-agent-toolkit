@@ -73,17 +73,20 @@ fn a_python_packages_declared_exports_are_not_dead() {
     }
 }
 
-/// The other half: rescuing the API must not rescue everything. A function that
-/// no `__all__` names and no `__init__.py` re-exports is still dead.
+/// The other half: rescuing the API must not rescue everything. Other projects can import any
+/// public function of a library, `__all__` or not (#2778). A private one is still dead.
 #[test]
-fn a_python_function_outside_the_declared_api_is_still_dead() {
+fn a_private_python_function_that_nothing_uses_is_still_dead() {
     let temp = python_package();
+    let core = temp.path().join("mypkg/core.py");
+    let text = std::fs::read_to_string(&core).expect("read core.py");
+    std::fs::write(&core, text.replace("truly_dead", "_truly_dead")).expect("write core.py");
     let result = analyze_dead_code_multi_language(temp.path()).expect("analysis runs");
     let dead = dead_names(&result);
 
     assert!(
-        dead.contains(&"truly_dead".to_string()),
-        "`truly_dead` is in no `__all__` and is re-exported by nothing; got {dead:?}"
+        dead == ["_truly_dead"],
+        "nothing uses `_truly_dead`, and its name says that it is private; got {dead:?}"
     );
 }
 

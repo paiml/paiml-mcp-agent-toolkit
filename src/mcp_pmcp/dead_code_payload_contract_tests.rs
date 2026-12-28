@@ -455,3 +455,21 @@ async fn counter_the_findings_are_unchanged_on_the_cargo_engine() {
         "{payload:#}"
     );
 }
+
+/// What may have a user outside the analysis is listed with the reason, and is in no count (#2778).
+#[cfg(feature = "python-ast")]
+#[tokio::test]
+async fn uncertain_items_are_listed_beside_the_dead_ones() {
+    let temp = TempDir::new().expect("tempdir");
+    let code = "from web import route\n\n\n@route\ndef index():\n    pass\n\n\n\
+                def forgotten():\n    pass\n";
+    std::fs::write(temp.path().join("app.py"), code).expect("write app.py");
+    let payload = analyze(&temp).await;
+    let results = results_of(&payload);
+    assert_eq!(results["total_dead_code"], 1, "{payload:#}");
+    let uncertain = results["paths"][0]["uncertain"].to_string();
+    assert!(
+        uncertain.contains("index: the decorator `@route`"),
+        "{payload:#}"
+    );
+}

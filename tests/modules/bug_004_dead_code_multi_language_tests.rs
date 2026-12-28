@@ -1,15 +1,4 @@
-//! BUG-004: Dead Code Multi-Language Tests (RED Phase)
-//!
-//! These tests define expected behavior for dead code analysis
-//! across multiple programming languages without requiring Cargo.toml.
-//!
-//! Current Status: 🔴 RED - These tests will FAIL until implementation complete
-//!
-//! Test Strategy (Extreme TDD):
-//! 1. RED: Write failing tests that define expected behavior
-//! 2. GREEN: Implement minimum code to make tests pass
-//! 3. REFACTOR: Clean up implementation
-//! 4. COMMIT: Single atomic commit with fix
+//! BUG-004: dead code in projects of several languages, without a Cargo.toml.
 
 use tempfile::TempDir;
 
@@ -21,7 +10,6 @@ use pmat::services::dead_code_multi_language::analyze_dead_code_multi_language;
 // =============================================================================
 
 #[test]
-#[ignore = "BUG-004: RED test - will fail until multi-language dead code implemented"]
 fn test_c_project_dead_code_without_cargo_toml() {
     // Arrange: Create C project (no Cargo.toml)
     let project = create_c_project_with_dead_code();
@@ -50,7 +38,6 @@ fn test_c_project_dead_code_without_cargo_toml() {
 }
 
 #[test]
-#[ignore = "BUG-004: RED test - will fail until C++ support implemented"]
 fn test_cpp_project_dead_code_with_cmake() {
     // Arrange: Create C++ project with CMakeLists.txt
     let project = create_cpp_project_with_dead_code();
@@ -74,7 +61,7 @@ fn test_cpp_project_dead_code_with_cmake() {
 // =============================================================================
 
 #[test]
-#[ignore = "BUG-004: RED test - will fail until Python support implemented"]
+
 fn test_python_project_dead_code_without_cargo_toml() {
     // Arrange: Create Python project (no Cargo.toml)
     let project = create_python_project_with_dead_code();
@@ -114,7 +101,6 @@ fn test_python_project_dead_code_without_cargo_toml() {
 // =============================================================================
 
 #[test]
-#[ignore = "BUG-004: RED test - ensure Rust still works after refactor"]
 fn test_rust_project_dead_code_still_works() {
     // Arrange: Create Rust project with Cargo.toml
     let project = create_rust_project_with_dead_code();
@@ -138,7 +124,6 @@ fn test_rust_project_dead_code_still_works() {
 // =============================================================================
 
 #[test]
-#[ignore = "BUG-004: RED test - will fail until error handling implemented"]
 fn test_unsupported_language_returns_error() {
     // Arrange: Create project with unsupported language (e.g., Fortran)
     let project = create_fortran_project();
@@ -164,7 +149,6 @@ fn test_unsupported_language_returns_error() {
 // =============================================================================
 
 #[test]
-#[ignore = "BUG-004: RED test - integration with enhanced_language_detection"]
 fn test_uses_enhanced_language_detection() {
     // Arrange: Create polyglot project (C++ primary, Python secondary)
     let project = create_polyglot_project();
@@ -188,26 +172,25 @@ fn test_uses_enhanced_language_detection() {
 // =============================================================================
 
 #[test]
-#[ignore = "BUG-004: RED test - percentage calculation"]
 fn test_dead_code_percentage_calculation() {
-    // Arrange: Project with known dead code ratio (1 dead out of 3 functions)
+    // Arrange: Project with known dead code ratio (1 dead out of 4 functions)
     let project = create_project_with_known_ratio();
 
     // Act: Analyze dead code
     let result = analyze_dead_code_multi_language(project.path()).unwrap();
 
     // Assert: Should calculate percentage correctly
-    assert_eq!(result.total_functions, 3, "Should find 3 total functions");
+    assert_eq!(result.total_functions, 4, "`main` counts as well");
     assert_eq!(
         result.dead_functions.len(),
         1,
         "Should find 1 dead function"
     );
 
-    let expected_percentage = (1.0 / 3.0) * 100.0;
+    let expected_percentage = 25.0;
     assert!(
         (result.dead_code_percentage - expected_percentage).abs() < 0.1,
-        "Dead code percentage should be ~33.3%, got {}",
+        "Dead code percentage should be 25%, got {}",
         result.dead_code_percentage
     );
 }
@@ -354,7 +337,8 @@ def unused_function():
     .unwrap();
 
     // pyproject.toml
-    fs::write(base.join("pyproject.toml"), "[project]\nname = \"test\"\n").unwrap();
+    // It configures a tool and makes no package, so nobody else can import the code.
+    fs::write(base.join("pyproject.toml"), "[tool.black]\n").unwrap();
 
     temp
 }
@@ -476,7 +460,42 @@ if __name__ == "__main__":
     )
     .unwrap();
 
-    fs::write(base.join("pyproject.toml"), "[project]\nname = \"test\"\n").unwrap();
+    // It configures a tool and makes no package, so nobody else can import the code.
+    fs::write(base.join("pyproject.toml"), "[tool.black]\n").unwrap();
 
     temp
+}
+
+/// The command itself: what is planted is found, and what only looks dead is no finding (#2778).
+#[cfg(feature = "python-ast")]
+#[test]
+fn the_command_finds_planted_python_and_lists_look_alikes_as_uncertain() {
+    let project = TempDir::new().expect("a directory");
+    let write = |name: &str, text: &str| {
+        std::fs::write(project.path().join(name), text).expect("a file");
+    };
+    write(
+        "setup.cfg",
+        "[metadata]\nname = app\n[options]\npackages = app\n",
+    );
+    write(
+        "app.py",
+        "import sys\n\n\nclass Walker:\n    def walk(self, kind):\n        \
+         return getattr(self, '_visit_' + kind)()\n\n    def _visit_leaf(self):\n        \
+         return 1\n\n    def _planted_method(self):\n        return 2\n\n\n\
+         def _planted():\n    return 3\n\n\ndef main():\n    \
+         Walker().walk(sys.argv[1])\n\n\nif __name__ == '__main__':\n    main()\n",
+    );
+    let output = super::pmat_cmd::pmat()
+        .args(["analyze", "dead-code", "--format", "json", "--path"])
+        .arg(project.path())
+        .output()
+        .expect("spawn pmat");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON");
+    let items = report["files"][0]["items"].as_array().expect("items");
+    let mut names: Vec<_> = items.iter().filter_map(|i| i["name"].as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["_planted", "_planted_method"], "{report:#}");
+    let uncertain = report["uncertain"].to_string();
+    assert!(uncertain.contains("app.py:8 _visit_leaf"), "{uncertain}");
 }

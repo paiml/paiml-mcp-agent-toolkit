@@ -124,7 +124,7 @@ impl Package {
             folder: folder.to_path_buf(),
             workspace: PathBuf::from(workspace),
             public_because: why_public(&targets, &users),
-            public_api: listed_public_api(folder),
+            public_api: listed_public_api(folder).unwrap_or_default(),
             targets,
         })
     }
@@ -258,13 +258,14 @@ fn why_public(targets: &[Value], users: &[&str]) -> Option<String> {
     }
 }
 
-/// `public_api` in the section `[dead_code]` of `.pmat-gates.toml`.
-fn listed_public_api(folder: &Path) -> Vec<String> {
+/// `public_api` in the section `[dead_code]` of `.pmat-gates.toml`. An empty list says that nothing
+/// is public, no list says nothing.
+pub(crate) fn listed_public_api(folder: &Path) -> Option<Vec<String>> {
     let text = std::fs::read_to_string(folder.join(".pmat-gates.toml")).unwrap_or_default();
     let table: toml::Table = text.parse().unwrap_or_default();
     let listed = table.get("dead_code").and_then(|t| t.get("public_api"));
-    let names = listed.and_then(toml::Value::as_array).into_iter().flatten();
-    names.filter_map(|n| n.as_str().map(String::from)).collect()
+    let names = listed?.as_array()?.iter();
+    Some(names.filter_map(|n| n.as_str().map(String::from)).collect())
 }
 
 struct Run<'a> {

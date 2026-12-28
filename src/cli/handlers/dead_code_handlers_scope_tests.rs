@@ -74,6 +74,7 @@ fn narrowed_result() -> DeadCodeResult {
         library_target: None,
         compiler_scan: None,
         cache: None,
+        uncertain: Vec::new(),
     }
 }
 

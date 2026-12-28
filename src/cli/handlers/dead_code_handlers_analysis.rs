@@ -355,6 +355,7 @@ dead-code lint ran, so it cannot be relied on as a full scan"
             // and "nothing was ADMITTED to be dead"; see #1076.
             compiler_scan,
             cache,
+            uncertain: Vec::new(),
         },
         project_dead_percentage,
         scope: DeadCodeReportScope {
@@ -486,7 +487,10 @@ fn group_dead_functions_by_file<'a>(
     for dead_fn in ml_result
         .dead_functions
         .iter()
-        .filter(|dead_fn| filters.include_tests || !is_test_path(&dead_fn.file))
+        .filter(|dead_fn| {
+            let in_test = dead_fn.in_test.unwrap_or_else(|| is_test_path(&dead_fn.file));
+            filters.include_tests || !in_test
+        })
     {
         file_map
             .entry(dead_fn.file.clone())
@@ -523,11 +527,18 @@ fn run_multi_language_dead_code(
             metrics.total_lines = total_lines;
             for dead_fn in &dead_fns {
                 metrics.add_item(DeadCodeItem {
-                    item_type: DeadCodeType::Function,
+                    item_type: match dead_fn.is_class {
+                        true => DeadCodeType::Class,
+                        false => DeadCodeType::Function,
+                    },
                     name: dead_fn.name.clone(),
                     line: dead_fn.line as u32,
                     reason: dead_fn.reason.clone(),
                 });
+            }
+            let measured: Option<usize> = dead_fns.iter().map(|dead_fn| dead_fn.lines).sum();
+            if let Some(lines) = measured {
+                metrics.dead_lines = lines;
             }
             // `add_item` bills a flat 10 lines per dead function, which is an
             // estimate, while `total_lines` above is measured. Unbounded, the
@@ -626,6 +637,7 @@ fn run_multi_language_dead_code(
             // here would claim a compile that never happened.
             compiler_scan: None,
             cache: None,
+            uncertain: ml_result.uncertain,
         },
         // The multi-language analyzer never counts the project's total lines,
         // only the lines of the files it flagged, so there is no project-wide

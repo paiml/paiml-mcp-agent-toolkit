@@ -971,6 +971,7 @@ fn the_json_report_publishes_both_counts_under_the_canonical_names() {
         library_target: None,
         compiler_scan: None,
         cache: None,
+        uncertain: Vec::new(),
     };
 
     let rendered = format_dead_code_result(

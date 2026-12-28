@@ -913,7 +913,7 @@ mod tests {
             .iter()
             .map(|d| (d.line_start, d.message.as_str()))
             .collect();
-        let message = "Dead function 'never_called': Function is defined but never called";
+        let message = "Dead function 'never_called': No code uses it";
         assert_eq!(found, [(5, message)]);
     }
 

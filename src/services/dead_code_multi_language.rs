@@ -75,7 +75,8 @@ mod tests {
         let result = analyze_dead_code_multi_language(temp.path()).unwrap();
 
         assert_eq!(result.language, "python");
-        assert!(!result.dead_functions.is_empty());
+        let dead: Vec<_> = result.dead_functions.iter().map(|f| &f.name).collect();
+        assert_eq!(dead, ["_unused_function"]);
     }
 
     /// #720: `total_files` must be a FILE count. The caller used to report
@@ -91,11 +92,9 @@ mod tests {
             "one .py file was walked, but total_files reported {}",
             result.total_files
         );
-        // `main` is deliberately skipped by the extractor, leaving
-        // used_function + unused_function.
         assert_eq!(
-            result.total_functions, 2,
-            "sanity: the fixture yields 2 counted functions"
+            result.total_functions, 3,
+            "sanity: the fixture has 3 functions, `main` among them"
         );
         assert_ne!(
             result.total_files, result.total_functions,
@@ -197,7 +196,7 @@ mod tests {
         let temp = TempDir::new().unwrap();
         std::fs::write(
             temp.path().join("main.py"),
-            "def main():\n    used_function()\n\ndef used_function():\n    pass\n\ndef unused_function():\n    pass\n",
+            "def main():\n    used_function()\n\ndef used_function():\n    pass\n\ndef _unused_function():\n    pass\n",
         ).unwrap();
         std::fs::write(
             temp.path().join("pyproject.toml"),

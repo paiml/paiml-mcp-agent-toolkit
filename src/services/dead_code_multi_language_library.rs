@@ -166,131 +166,68 @@ fn detect_rust_library_target(path: &Path) -> LibraryTarget {
 
 // ── Python ──────────────────────────────────────────────────────────────────
 
-/// The names a Python tree DECLARES as its public API.
-///
-/// Two declarations, both explicit, both machine-readable:
-///
-/// * `__all__ = [...]` — the module's own statement of what it exports.
-/// * `from .core import public_api` inside a package `__init__.py` — a
-///   re-export, which is how a package presents a submodule's function as its
-///   own.
-///
-/// Deliberately NOT "every module-level `def` whose name lacks a leading
-/// underscore". That is the language's convention for *privacy*, not a
-/// declaration of an API, and treating it as one would make almost every
-/// function in every package a root — an analyzer that reports nothing is no
-/// more useful than one that reports everything.
-fn python_declared_exports(files: &[std::path::PathBuf]) -> HashSet<String> {
-    let mut exports = HashSet::new();
-    for file in files {
-        let Ok(content) = std::fs::read_to_string(file) else {
-            continue;
-        };
-        collect_dunder_all_names(&content, &mut exports);
-        if file.file_name().and_then(|n| n.to_str()) == Some("__init__.py") {
-            collect_init_reexports(&content, &mut exports);
-        }
+/// Can other projects import this Python code, and does it say what they may use?
+#[cfg(feature = "python-ast")]
+fn python_library_target(
+    report: &crate::services::reference_graph::python_project::Report,
+) -> LibraryTarget {
+    let named = |program: bool| {
+        let packages = report.packages.iter().filter(move |p| p.program == program);
+        let manifests = packages.map(|package| package.manifest.display().to_string());
+        manifests.collect::<Vec<_>>().join(", ")
+    };
+    let api = match report.exported {
+        0 => "no `__all__` and no `__init__.py` names a public API".to_string(),
+        n => format!("{n} definition(s) are public API"),
+    };
+    let (libraries, programs) = (named(false), named(true));
+    if !programs.is_empty() {
+        let listed = report.packages.iter().any(|package| package.listed);
+        return python_program_target(&programs, &libraries, listed, &api);
     }
-    exports
-}
-
-/// Names inside an `__all__` list, across however many lines it spans.
-fn collect_dunder_all_names(content: &str, out: &mut HashSet<String>) {
-    let mut lines = content.lines();
-    while let Some(line) = lines.next() {
-        if !PY_DUNDER_ALL_REGEX.is_match(line) {
-            continue;
-        }
-        // Accumulate until the list closes, so a multi-line `__all__` is read
-        // whole rather than yielding only whatever sat on the first line.
-        let mut block = line.to_string();
-        while !block.contains(']') && !block.contains(')') {
-            match lines.next() {
-                Some(next) => {
-                    block.push('\n');
-                    block.push_str(next);
-                }
-                None => break,
-            }
-        }
-        for cap in PY_NAME_LITERAL_REGEX.captures_iter(&block) {
-            if let Some(name) = cap.get(1) {
-                out.insert(name.as_str().to_string());
-            }
-        }
-    }
-}
-
-/// Names an `__init__.py` re-exports with `from … import a, b as c`.
-///
-/// The name kept is the one on the LEFT of an `as`: that is the name the
-/// function is defined under, and therefore the name the reachability set is
-/// keyed by.
-fn collect_init_reexports(content: &str, out: &mut HashSet<String>) {
-    for line in content.lines() {
-        let Some(cap) = PY_FROM_IMPORT_REGEX.captures(line) else {
-            continue;
-        };
-        let Some(imported) = cap.get(1) else { continue };
-        for part in imported.as_str().split(',') {
-            let name = part
-                .trim()
-                .trim_start_matches('(')
-                .trim_end_matches(')')
-                .trim_end_matches('\\')
-                // No `.trim()` here: `split_whitespace` already skips leading
-                // whitespace, and clippy's `trim_split_whitespace` denies the
-                // pair. The earlier `.trim()` calls are load-bearing — they feed
-                // the `trim_*_matches` below, which do not skip whitespace.
-                .split_whitespace()
-                .next()
-                .unwrap_or_default();
-            if !name.is_empty() && name != "*" {
-                out.insert(name.to_string());
-            }
-        }
-    }
-}
-
-/// Is the Python tree at `path` a library whose exports this analyzer can name?
-///
-/// `declared` is the output of [`python_declared_exports`]; the verdict turns on
-/// it because Python has no other place to look. There is no `pub`, no export
-/// table and no linker: every module is importable, so "is this a library" and
-/// "which of these functions are its API" are the same question, and only the
-/// source can answer it.
-fn detect_python_library_target(path: &Path, declared: &HashSet<String>) -> LibraryTarget {
-    if !declared.is_empty() {
-        return LibraryTarget::Library {
-            evidence: format!(
-                "{} name(s) declared as this package's public API by `__all__` \
-                 and/or re-exported by an `__init__.py`",
-                declared.len()
-            ),
-        };
-    }
-
-    let packaged = ["pyproject.toml", "setup.py", "setup.cfg"]
-        .iter()
-        .find(|manifest| path.join(manifest).exists());
-    match packaged {
-        Some(manifest) => LibraryTarget::Undetermined {
+    if libraries.is_empty() {
+        return LibraryTarget::Undetermined {
             reason: format!(
-                "{manifest} declares a distributable package here, but no `__all__` and \
-                 no `from … import` re-export names its public API. Python has no export \
-                 keyword, so an exported-but-un-called function cannot be told from a dead \
-                 one: the functions below are reported as dead because nothing calls them, \
-                 not because they are known to be private"
+                "no pyproject.toml, setup.py or setup.cfg makes this code a package, so an \
+                 unused public function counts as dead; {api}"
             ),
-        },
-        None => LibraryTarget::Undetermined {
-            reason: "no packaging manifest (pyproject.toml / setup.py / setup.cfg) and no \
-                     `__all__` under this path. Every Python module is importable, so a \
-                     loose .py tree may equally be a script or a library; the functions \
-                     below are reported as dead because nothing calls them, not because \
-                     they are known to be private"
-                .to_string(),
-        },
+        };
+    }
+    LibraryTarget::Library {
+        evidence: format!(
+            "{libraries} makes a package without a command, so other projects may use \
+             every public name in it and only private ones can be dead; {api}"
+        ),
+    }
+}
+
+/// A Python package that installs a command. Others can import it all the same.
+#[cfg(feature = "python-ast")]
+fn python_program_target(
+    programs: &str,
+    libraries: &str,
+    listed: bool,
+    api: &str,
+) -> LibraryTarget {
+    let mixed = match libraries {
+        "" => String::new(),
+        _ => format!(" ({libraries} installs none, so there every public name counts as used)"),
+    };
+    if listed {
+        return LibraryTarget::NotLibrary {
+            evidence: format!(
+                "{programs} installs a command, so an unused public function counts as dead \
+                 unless the public API lists it{mixed}; {api}"
+            ),
+        };
+    }
+    LibraryTarget::Undetermined {
+        reason: format!(
+            "{programs} installs a command, but other projects can import the code too, so \
+             an unused public function counts as uncertain{mixed}. List what others may use \
+             as `public_api` under `[dead_code]` in .pmat-gates.toml, or an empty list, and \
+             the rest counts as dead; {api}"
+        ),
     }
 }
 
