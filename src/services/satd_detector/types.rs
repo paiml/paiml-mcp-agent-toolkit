@@ -1,9 +1,7 @@
-#![allow(unused)]
 //! Types, enums, and structs for the SATD detection system.
 
 use regex::RegexSet;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 /// Self-Admitted Technical Debt detector with pattern matching
@@ -46,25 +44,6 @@ pub struct SATDSummary {
     pub by_category: std::collections::HashMap<String, usize>,
     pub files_with_satd: usize,
     pub avg_age_days: f64,
-}
-
-/// Test-only structures for SATD metrics
-#[cfg(test)]
-#[derive(Debug, Clone)]
-pub(crate) struct DebtFileMetrics {
-    pub(crate) file: PathBuf,
-    pub(crate) count: usize,
-    pub(crate) critical_count: usize,
-    pub(crate) categories: Vec<String>,
-    pub(crate) lines: Vec<usize>,
-}
-
-#[cfg(test)]
-#[derive(Debug, Clone)]
-pub(crate) struct DebtCategoryMetrics {
-    pub(crate) count: usize,
-    pub(crate) critical_count: usize,
-    pub(crate) files: Vec<PathBuf>,
 }
 
 /// Categories of technical debt
@@ -195,33 +174,6 @@ pub(crate) struct DebtPattern {
     pub(crate) severity: Severity,
 
     pub(crate) description: String,
-}
-
-/// Evolution tracking for technical debt
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DebtEvolution {
-    pub total_introduced: usize,
-    pub total_resolved: usize,
-    pub current_debt_age_p50: f64,
-    pub debt_velocity: f64,
-}
-
-/// Project-wide SATD metrics
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SATDMetrics {
-    pub total_debts: usize,
-    pub debt_density_per_kloc: f64,
-    pub by_category: BTreeMap<String, CategoryMetrics>,
-    pub critical_debts: Vec<TechnicalDebt>,
-    pub debt_age_distribution: Vec<f64>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-/// Category metrics.
-pub struct CategoryMetrics {
-    pub count: usize,
-    pub files: BTreeSet<String>,
-    pub avg_severity: f64,
 }
 
 /// Tracks test block boundaries in Rust files to exclude test-only technical debt

@@ -38,14 +38,6 @@ impl CorrelationEngine {
             confidence_threshold: 0.7, // 70% confidence minimum
         }
     }
-
-    /// Create correlation engine with custom confidence threshold
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn with_confidence_threshold(threshold: f64) -> Self {
-        Self {
-            confidence_threshold: threshold.clamp(0.0, 1.0),
-        }
-    }
 }
 
 impl Default for CorrelationEngine {
@@ -56,6 +48,4 @@ impl Default for CorrelationEngine {
 
 // --- Submodule includes (semantic split) ---
 include!("correlation_engine_correlate.rs");
-include!("correlation_engine_line_programs.rs");
-include!("correlation_engine_lookups.rs");
 include!("correlation_engine_unit_tests.rs");

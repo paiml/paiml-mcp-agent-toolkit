@@ -45,16 +45,6 @@ pub fn detect_toolchain(path: &Path) -> Option<String> {
     super::detect_primary_language(path)
 }
 
-#[must_use]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-/// Build complexity thresholds.
-pub fn build_complexity_thresholds(
-    max_cyclomatic: Option<u16>,
-    max_cognitive: Option<u16>,
-) -> (u16, u16) {
-    (max_cyclomatic.unwrap_or(10), max_cognitive.unwrap_or(15))
-}
-
 /// Analyzes project files for complexity metrics using a systematic approach.
 ///
 /// This function walks through a project directory, filtering files based on toolchain
@@ -233,43 +223,6 @@ pub fn get_file_extensions(toolchain: Option<&str>) -> Vec<&'static str> {
     }
 }
 
-/// Check if a file should be analyzed based on extension, patterns, and exclusions.
-///
-/// This function implements the filtering logic for determining whether a file
-/// should be included in complexity analysis, based on file extension,
-/// include patterns, and standard exclusions.
-///
-/// # Arguments
-///
-/// * `path` - The file path to evaluate
-/// * `project_path` - Root project directory
-/// * `extensions` - Allowed file extensions
-/// * `include` - Include patterns (if empty, uses default exclusions)
-///
-/// # Returns
-///
-/// `true` if the file should be analyzed, `false` otherwise
-#[must_use]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn should_analyze_file(
-    path: &Path,
-    project_path: &Path,
-    extensions: &[&str],
-    include: &[String],
-) -> bool {
-    let extension = path.extension().and_then(|ext| ext.to_str()).unwrap_or("");
-
-    if !extensions.contains(&extension) {
-        return false;
-    }
-
-    if include.is_empty() {
-        !is_excluded_path(path)
-    } else {
-        matches_include_patterns(path, project_path, include)
-    }
-}
-
 /// Check if path matches any of the include patterns
 fn matches_include_patterns(path: &Path, project_path: &Path, include: &[String]) -> bool {
     use glob::Pattern;
@@ -282,22 +235,6 @@ fn matches_include_patterns(path: &Path, project_path: &Path, include: &[String]
         Ok(glob_pattern) => glob_pattern.matches(&relative_str) || glob_pattern.matches(&path_str),
         Err(_) => path_str.contains(pattern),
     })
-}
-
-/// Check if path should be excluded from analysis
-fn is_excluded_path(path: &Path) -> bool {
-    let path_str = path.to_string_lossy();
-
-    if is_excluded_directory(&path_str) {
-        return true;
-    }
-
-    if let Some(file_name) = path.file_name() {
-        let fname = file_name.to_string_lossy();
-        is_excluded_filename(&fname)
-    } else {
-        false
-    }
 }
 
 /// Check if path contains excluded directories
@@ -484,30 +421,6 @@ async fn analyze_file_complexity_async(
     _cognitive_threshold: u16,
 ) -> Result<crate::services::complexity::FileComplexityMetrics> {
     crate::cli::language_analyzer::analyze_file_complexity(path, content).await
-}
-
-#[must_use]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-/// Add top files ranking.
-pub fn add_top_files_ranking(
-    files: Vec<crate::services::complexity::FileComplexityMetrics>,
-    top_files: usize,
-) -> Vec<crate::services::complexity::FileComplexityMetrics> {
-    if top_files == 0 {
-        files
-    } else {
-        files.into_iter().take(top_files).collect()
-    }
-}
-
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-/// Format dead code output.
-pub fn format_dead_code_output(
-    format: DeadCodeOutputFormat,
-    dead_code_result: &crate::models::dead_code::DeadCodeResult,
-    _output: Option<PathBuf>,
-) -> Result<()> {
-    crate::cli::dead_code_formatter::format_and_output_dead_code(format, dead_code_result, _output)
 }
 
 include!("quality_checks_part4_tests.rs");

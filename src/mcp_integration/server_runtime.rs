@@ -139,9 +139,4 @@ impl McpServer {
         handle_session(session, self.config.clone()).await
     }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Shutdown.
-    pub fn shutdown(&self) {
-        self.shutdown.notify_waiters();
-    }
 }

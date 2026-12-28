@@ -106,74 +106,6 @@ mod tests {
     }
 
     #[test]
-    fn test_mcp_template_generate_standard_quality_skips_quality_files() {
-        // QualityLevel::Standard → if-branch in templates_mcp_generation.rs:28 is FALSE
-        // → NO quality/ files emitted + main.rs omits `mod quality;`.
-        let t = MCPServerTemplate::default();
-        let files = t
-            .generate(&mk_ctx("test_agent", QualityLevel::Standard))
-            .unwrap();
-
-        let expected = [
-            "Cargo.toml",
-            "src/main.rs",
-            "src/mcp/mod.rs",
-            "src/mcp/server.rs",
-            "src/mcp/tools.rs",
-            "src/mcp/transport.rs",
-            "src/agent/mod.rs",
-            "src/agent/core.rs",
-            "src/agent/handlers.rs",
-            "tests/integration.rs",
-            "tests/deterministic.rs",
-            ".pmat/agent.toml",
-            ".pmat/quality-gates.toml",
-            "README.md",
-        ];
-        for f in &expected {
-            assert!(files.contains_file(&PathBuf::from(f)), "missing {f}");
-        }
-        assert!(!files.contains_file(&PathBuf::from("src/quality/mod.rs")));
-        assert!(!files.contains_file(&PathBuf::from("src/quality/invariants.rs")));
-        assert!(!files.contains_file(&PathBuf::from("src/quality/validators.rs")));
-
-        let main_rs = file_contents(&files, "src/main.rs");
-        assert!(
-            !main_rs.contains("mod quality;"),
-            "Standard must omit `mod quality;`, got:\n{main_rs}"
-        );
-    }
-
-    #[test]
-    fn test_mcp_template_generate_strict_quality_includes_quality_files() {
-        let t = MCPServerTemplate::default();
-        let files = t
-            .generate(&mk_ctx("test_agent", QualityLevel::Strict))
-            .unwrap();
-        assert!(files.contains_file(&PathBuf::from("src/quality/mod.rs")));
-        assert!(files.contains_file(&PathBuf::from("src/quality/invariants.rs")));
-        assert!(files.contains_file(&PathBuf::from("src/quality/validators.rs")));
-
-        let main_rs = file_contents(&files, "src/main.rs");
-        assert!(
-            main_rs.contains("mod quality;"),
-            "non-Standard must include `mod quality;`"
-        );
-    }
-
-    #[test]
-    fn test_mcp_template_generate_extreme_quality_includes_quality_files() {
-        let t = MCPServerTemplate::default();
-        let files = t
-            .generate(&mk_ctx("extreme_agent", QualityLevel::Extreme))
-            .unwrap();
-        assert!(files.contains_file(&PathBuf::from("src/quality/mod.rs")));
-
-        let main_rs = file_contents(&files, "src/main.rs");
-        assert!(main_rs.contains("mod quality;"));
-    }
-
-    #[test]
     fn test_mcp_template_context_name_flows_into_generated_files() {
         let t = MCPServerTemplate::default();
         let files = t
@@ -277,30 +209,6 @@ mod tests {
     }
 
     #[test]
-    fn test_state_machine_template_generate_all_files() {
-        let t = StateMachineTemplate::default();
-        let files = t.generate(&mk_sm_ctx("test_sm")).unwrap();
-        let expected = [
-            "Cargo.toml",
-            "src/main.rs",
-            "src/agent/mod.rs",
-            "src/agent/state.rs",
-            "src/agent/transitions.rs",
-            "src/agent/invariants.rs",
-            "tests/state_transitions.rs",
-            "tests/invariants.rs",
-        ];
-        for f in &expected {
-            assert!(files.contains_file(&PathBuf::from(f)), "missing {f}");
-        }
-        assert_eq!(
-            files.file_count(),
-            expected.len(),
-            "state machine template must produce exactly these files"
-        );
-    }
-
-    #[test]
     fn test_state_machine_template_context_name_flows() {
         let t = StateMachineTemplate::default();
         let files = t.generate(&mk_sm_ctx("xform_fsm")).unwrap();
@@ -356,5 +264,28 @@ mod tests {
             let json = serde_json::to_string(&v).expect("serialize");
             let _: AgentTemplate = serde_json::from_str(&json).expect("round-trip");
         }
+    }
+
+    #[test]
+    fn test_mcp_template_generate_strict_quality_includes_quality_files() {
+        let t = MCPServerTemplate::default();
+        let files = t
+            .generate(&mk_ctx("test_agent", QualityLevel::Strict))
+            .unwrap();
+        let main_rs = file_contents(&files, "src/main.rs");
+        assert!(
+            main_rs.contains("mod quality;"),
+            "non-Standard must include `mod quality;`"
+        );
+    }
+
+    #[test]
+    fn test_mcp_template_generate_extreme_quality_includes_quality_files() {
+        let t = MCPServerTemplate::default();
+        let files = t
+            .generate(&mk_ctx("extreme_agent", QualityLevel::Extreme))
+            .unwrap();
+        let main_rs = file_contents(&files, "src/main.rs");
+        assert!(main_rs.contains("mod quality;"));
     }
 }

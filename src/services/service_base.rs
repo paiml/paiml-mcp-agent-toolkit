@@ -5,27 +5,8 @@
 //! for unified service architecture across PMAT.
 
 use anyhow::Result;
-use dashmap::DashMap;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use std::any::{Any, TypeId};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
-
-/// Validation errors for service inputs
-#[derive(Debug, thiserror::Error)]
-pub enum ValidationError {
-    #[error("Missing required field: {field}")]
-    MissingField { field: String },
-
-    #[error("Invalid value for field {field}: {reason}")]
-    InvalidValue { field: String, reason: String },
-
-    #[error("Input size exceeds limit: {size} > {limit}")]
-    SizeLimit { size: usize, limit: usize },
-
-    #[error("Invalid format: {0}")]
-    InvalidFormat(String),
-}
 
 /// Service metrics for monitoring and performance tracking
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -54,16 +35,6 @@ impl ServiceMetrics {
         self.average_duration_ms = self.total_duration_ms / self.request_count;
         self.last_request_time = Some(Instant::now());
     }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Success rate.
-    pub fn success_rate(&self) -> f64 {
-        if self.request_count == 0 {
-            return 0.0;
-        }
-        self.success_count as f64 / self.request_count as f64
-    }
 }
 
 /// Core service trait - all services implement this
@@ -76,12 +47,6 @@ pub trait Service: Send + Sync {
     /// Process the input and return output
     async fn process(&self, input: Self::Input) -> Result<Self::Output, Self::Error>;
 
-    /// Validate input before processing
-    fn validate_input(&self, _input: &Self::Input) -> Result<(), ValidationError> {
-        // Default validation - can be overridden
-        Ok(())
-    }
-
     /// Get service metrics
     fn metrics(&self) -> ServiceMetrics {
         ServiceMetrics::default()
@@ -93,137 +58,16 @@ pub trait Service: Send + Sync {
     }
 }
 
-/// Service registry for dependency injection
-pub struct ServiceRegistry {
-    services: DashMap<TypeId, Arc<dyn Any + Send + Sync>>,
-    metrics: DashMap<TypeId, ServiceMetrics>,
-}
-
-impl ServiceRegistry {
+#[cfg(test)]
+impl ServiceMetrics {
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Create a new instance.
-    pub fn new() -> Self {
-        Self {
-            services: DashMap::new(),
-            metrics: DashMap::new(),
+    /// Success rate.
+    pub fn success_rate(&self) -> f64 {
+        if self.request_count == 0 {
+            return 0.0;
         }
-    }
-
-    /// Register a service in the registry
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn register<S>(&self, service: S)
-    where
-        S: Service + 'static,
-    {
-        let id = TypeId::of::<S>();
-        self.services.insert(id, Arc::new(service));
-        self.metrics.insert(id, ServiceMetrics::default());
-    }
-
-    /// Get a service from the registry
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn get<S>(&self) -> Option<Arc<S>>
-    where
-        S: Service + 'static,
-    {
-        let id = TypeId::of::<S>();
-        self.services
-            .get(&id)
-            .and_then(|s| s.clone().downcast::<S>().ok())
-    }
-
-    /// Get metrics for a service
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn get_metrics<S>(&self) -> Option<ServiceMetrics>
-    where
-        S: Service + 'static,
-    {
-        let id = TypeId::of::<S>();
-        self.metrics.get(&id).map(|m| m.clone())
-    }
-
-    /// Update metrics for a service
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn update_metrics<S>(&self, duration: Duration, success: bool)
-    where
-        S: Service + 'static,
-    {
-        let id = TypeId::of::<S>();
-        if let Some(mut metrics) = self.metrics.get_mut(&id) {
-            metrics.record_request(duration, success);
-        }
-    }
-
-    /// List all registered service names
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn list_services(&self) -> Vec<String> {
-        self.services
-            .iter()
-            .map(|entry| format!("{:?}", entry.key()))
-            .collect()
-    }
-}
-
-impl Default for ServiceRegistry {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// Services can be composed for complex operations
-pub struct CompositeService<A, B>
-where
-    A: Service,
-    B: Service,
-{
-    pub first: A,
-    pub second: B,
-    pub adapter: Box<dyn Fn(A::Output) -> B::Input + Send + Sync>,
-}
-
-#[async_trait::async_trait]
-impl<A, B> Service for CompositeService<A, B>
-where
-    A: Service + Send + Sync,
-    B: Service + Send + Sync,
-    A::Output: Send + Sync,
-    B::Input: Send + Sync,
-{
-    type Input = A::Input;
-    type Output = B::Output;
-    type Error = anyhow::Error;
-
-    async fn process(&self, input: Self::Input) -> Result<Self::Output, Self::Error> {
-        // Process through first service
-        let intermediate = self
-            .first
-            .process(input)
-            .await
-            .map_err(std::convert::Into::into)?;
-
-        // Adapt output to input for second service
-        let adapted = (self.adapter)(intermediate);
-
-        // Process through second service
-        let output = self
-            .second
-            .process(adapted)
-            .await
-            .map_err(std::convert::Into::into)?;
-
-        Ok(output)
-    }
-
-    fn validate_input(&self, input: &Self::Input) -> Result<(), ValidationError> {
-        self.first.validate_input(input)
-    }
-
-    fn name(&self) -> &'static str {
-        "CompositeService"
+        self.success_count as f64 / self.request_count as f64
     }
 }
 
@@ -257,17 +101,6 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn test_service_registry() {
-        let registry = ServiceRegistry::new();
-        let service = TestService;
-
-        registry.register(service);
-
-        let retrieved = registry.get::<TestService>();
-        assert!(retrieved.is_some());
-    }
-
     #[test]
     fn test_service_metrics() {
         let mut metrics = ServiceMetrics::default();
@@ -284,57 +117,6 @@ mod tests {
     }
 
     // ============ ValidationError Tests ============
-
-    #[test]
-    fn test_validation_error_missing_field() {
-        let err = ValidationError::MissingField {
-            field: "name".to_string(),
-        };
-        let msg = err.to_string();
-        assert!(msg.contains("Missing required field"));
-        assert!(msg.contains("name"));
-    }
-
-    #[test]
-    fn test_validation_error_invalid_value() {
-        let err = ValidationError::InvalidValue {
-            field: "age".to_string(),
-            reason: "must be positive".to_string(),
-        };
-        let msg = err.to_string();
-        assert!(msg.contains("Invalid value"));
-        assert!(msg.contains("age"));
-        assert!(msg.contains("must be positive"));
-    }
-
-    #[test]
-    fn test_validation_error_size_limit() {
-        let err = ValidationError::SizeLimit {
-            size: 10000,
-            limit: 1000,
-        };
-        let msg = err.to_string();
-        assert!(msg.contains("exceeds limit"));
-        assert!(msg.contains("10000"));
-        assert!(msg.contains("1000"));
-    }
-
-    #[test]
-    fn test_validation_error_invalid_format() {
-        let err = ValidationError::InvalidFormat("expected JSON".to_string());
-        let msg = err.to_string();
-        assert!(msg.contains("Invalid format"));
-        assert!(msg.contains("expected JSON"));
-    }
-
-    #[test]
-    fn test_validation_error_debug() {
-        let err = ValidationError::MissingField {
-            field: "test".to_string(),
-        };
-        let debug = format!("{:?}", err);
-        assert!(debug.contains("MissingField"));
-    }
 
     // ============ ServiceMetrics Tests ============
 
@@ -427,44 +209,7 @@ mod tests {
 
     // ============ ServiceRegistry Tests ============
 
-    #[test]
-    fn test_service_registry_new() {
-        let registry = ServiceRegistry::new();
-        assert!(registry.list_services().is_empty());
-    }
-
-    #[test]
-    fn test_service_registry_default() {
-        let registry = ServiceRegistry::default();
-        assert!(registry.list_services().is_empty());
-    }
-
-    #[test]
-    fn test_service_registry_get_not_found() {
-        let registry = ServiceRegistry::new();
-        let service = registry.get::<TestService>();
-        assert!(service.is_none());
-    }
-
-    #[tokio::test]
-    async fn test_service_registry_list_services() {
-        let registry = ServiceRegistry::new();
-        let service = TestService;
-        registry.register(service);
-
-        let list = registry.list_services();
-        assert!(!list.is_empty());
-    }
-
     // ============ Service Trait Default Tests ============
-
-    #[tokio::test]
-    async fn test_service_validate_input_default() {
-        let service = TestService;
-        let input = TestInput { value: 42 };
-        let result = service.validate_input(&input);
-        assert!(result.is_ok());
-    }
 
     #[tokio::test]
     async fn test_service_metrics_from_trait() {

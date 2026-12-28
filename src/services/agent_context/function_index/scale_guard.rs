@@ -149,6 +149,7 @@ fn open_readonly(db_path: &Path) -> Result<rusqlite::Connection, rusqlite::Error
 /// branch merely returned `Err`, so the CLI self-healed and MCP's
 /// `IndexManager`, which propagates that `Err`, answered
 /// `-32603 … rebuild required` on every default call forever.
+#[cfg(test)]
 pub(crate) fn discard_stale_index(index_path: &Path) {
     let _ = std::fs::remove_file(index_path.with_extension("db"));
     let _ = std::fs::remove_dir_all(index_path);

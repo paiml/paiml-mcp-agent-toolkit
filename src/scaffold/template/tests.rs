@@ -3,76 +3,9 @@
 use super::*;
 
 #[test]
-fn test_template_creation() {
-    let template = Template::from_string("Hello World");
-    assert!(template.is_ok());
-}
-
-#[test]
-fn test_template_render_simple() {
-    let template = Template::from_string("Hello {{name}}!").unwrap();
-    let mut vars = HashMap::new();
-    vars.insert("name".to_string(), "World".to_string());
-
-    let result = template.render(&vars).unwrap();
-    assert_eq!(result, "Hello World!");
-}
-
-#[test]
-fn test_template_render_multiple_vars() {
-    let template = Template::from_string("{{greeting}} {{name}}!").unwrap();
-    let mut vars = HashMap::new();
-    vars.insert("greeting".to_string(), "Hello".to_string());
-    vars.insert("name".to_string(), "Alice".to_string());
-
-    let result = template.render(&vars).unwrap();
-    assert_eq!(result, "Hello Alice!");
-}
-
-#[test]
-fn test_template_render_same_var_twice() {
-    let template = Template::from_string("{{name}} and {{name}}").unwrap();
-    let mut vars = HashMap::new();
-    vars.insert("name".to_string(), "Bob".to_string());
-
-    let result = template.render(&vars).unwrap();
-    assert_eq!(result, "Bob and Bob");
-}
-
-#[test]
-fn test_template_render_unreplaced_var_error() {
-    let template = Template::from_string("Hello {{name}}!").unwrap();
-    let vars = HashMap::new(); // Empty vars
-
-    let result = template.render(&vars);
-    assert!(result.is_err());
-}
-
-#[test]
-fn test_template_registry_register() {
-    let mut registry = TemplateRegistry::new();
-    let template = Template::from_string("test").unwrap();
-
-    registry.register("test".into(), template);
-    assert!(registry.get("test").is_ok());
-}
-
-#[test]
 fn test_template_registry_get_not_found() {
     let registry = TemplateRegistry::new();
     assert!(registry.get("nonexistent").is_err());
-}
-
-#[test]
-fn test_template_registry_list() {
-    let mut registry = TemplateRegistry::new();
-    registry.register("t1".into(), Template::from_string("a").unwrap());
-    registry.register("t2".into(), Template::from_string("b").unwrap());
-
-    let list = registry.list();
-    assert_eq!(list.len(), 2);
-    assert!(list.contains(&"t1".to_string()));
-    assert!(list.contains(&"t2".to_string()));
 }
 
 #[test]
@@ -150,12 +83,6 @@ fn test_template_registry_with_pforge_templates() {
 
     let list = registry.list();
     assert_eq!(list.len(), 4);
-}
-
-#[test]
-fn test_template_named() {
-    let template = Template::new("test.txt", "content").unwrap();
-    assert_eq!(template.name(), "test.txt");
 }
 
 // WASM template tests (TICKET-PMAT-5003)

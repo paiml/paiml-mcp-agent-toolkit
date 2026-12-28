@@ -42,37 +42,6 @@ mod cb060_falsification {
     }
 
     #[test]
-    fn tp_033_wgsl_barrier_in_if() {
-        let wgsl = r#"
-            if (local_id.x < 16u) {
-                workgroupBarrier();
-            }
-        "#;
-        let violations = detect_wgsl_barrier_divergence_in_str(wgsl);
-        assert!(
-            !violations.is_empty(),
-            "FALSIFIED: Missed WGSL barrier in if"
-        );
-    }
-
-    #[test]
-    fn tp_034_wgsl_barrier_in_else() {
-        // Adversarial: Barrier in else branch only
-        let wgsl = r#"
-            if (condition) {
-                // no barrier
-            } else {
-                workgroupBarrier();
-            }
-        "#;
-        let violations = detect_wgsl_barrier_divergence_in_str(wgsl);
-        assert!(
-            !violations.is_empty(),
-            "FALSIFIED: Missed WGSL barrier in else"
-        );
-    }
-
-    #[test]
     fn tn_035_ptx_barrier_before_branch() {
         // Barrier BEFORE branch is safe
         let ptx = r#"
@@ -84,23 +53,6 @@ mod cb060_falsification {
         assert!(
             violations.is_empty(),
             "FALSIFIED (FP): Barrier before branch flagged"
-        );
-    }
-
-    #[test]
-    fn tn_036_wgsl_barrier_outside_control_flow() {
-        // Barrier not in divergent control flow
-        let wgsl = r#"
-            workgroupBarrier();
-            if (condition) {
-                // no barrier here
-            }
-            workgroupBarrier();
-        "#;
-        let violations = detect_wgsl_barrier_divergence_in_str(wgsl);
-        assert!(
-            violations.is_empty(),
-            "FALSIFIED (FP): Non-divergent barrier flagged"
         );
     }
 
@@ -132,38 +84,6 @@ mod cb060_falsification {
         assert!(
             !violations.is_empty(),
             "FALSIFIED: Missed nested predicate divergence"
-        );
-    }
-
-    #[test]
-    fn edge_039_wgsl_barrier_in_loop() {
-        // Barrier in loop that all threads execute is OK
-        let wgsl = r#"
-            for (var i = 0u; i < 4u; i++) {
-                workgroupBarrier();
-            }
-        "#;
-        let violations = detect_wgsl_barrier_divergence_in_str(wgsl);
-        // Uniform loop - all threads execute same iterations
-        assert!(
-            violations.is_empty(),
-            "FALSIFIED (FP): Barrier in uniform loop flagged"
-        );
-    }
-
-    #[test]
-    fn edge_040_wgsl_barrier_in_divergent_loop() {
-        // Barrier in loop with thread-dependent bounds
-        let wgsl = r#"
-            for (var i = 0u; i < local_id.x; i++) {
-                workgroupBarrier();
-            }
-        "#;
-        let violations = detect_wgsl_barrier_divergence_in_str(wgsl);
-        // Divergent loop - threads execute different iterations
-        assert!(
-            !violations.is_empty(),
-            "FALSIFIED: Missed barrier in divergent loop"
         );
     }
 

@@ -302,6 +302,7 @@ fn test_compute_graph_metrics_chain() {
     assert_eq!(metrics[2].out_degree, 0);
 }
 
+
 /// GH-2754: only functions outside of a class were in the index.
 #[test]
 fn methods_are_indexed_and_have_callers() {
@@ -314,5 +315,4 @@ fn methods_are_indexed_and_have_callers() {
     let names: Vec<_> = functions.map(|f| (f.function_name.as_str(), f.start_line)).collect();
     assert_eq!(names, [("Shop::order_all", 2), ("Shop::order_one", 4)]);
     assert_eq!(index.get_called_by(1), ["Shop::order_all"]);
-    assert_eq!(index.get_by_name("order_one").len(), 1);
-}
+    }

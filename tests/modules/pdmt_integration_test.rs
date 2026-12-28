@@ -1,7 +1,6 @@
 //! Integration tests for PDMT deterministic todo generation with quality enforcement
 
-use pmat::models::pdmt::{PdmtQualityConfig, PdmtTodo, TodoPriority};
-use pmat::services::pdmt_quality_integration::PdmtQualityEnforcer;
+use pmat::models::pdmt::{PdmtQualityConfig, TodoPriority};
 use pmat::services::pdmt_service::PdmtService;
 
 #[test]
@@ -139,62 +138,6 @@ fn test_pdmt_priority_detection() {
             // This is also acceptable as long as priorities are assigned
         }
     }
-}
-
-#[tokio::test]
-async fn test_pdmt_quality_enforcement_strict_mode() {
-    let enforcer = PdmtQualityEnforcer::new();
-
-    // Create a todo with good quality settings
-    let good_todo = PdmtTodo::new(
-        "Implement secure user authentication".to_string(),
-        TodoPriority::High,
-    );
-
-    let todo_list = pmat::models::pdmt::PdmtTodoList {
-        project_name: "test_project".to_string(),
-        todos: vec![good_todo],
-        quality_config: PdmtQualityConfig {
-            coverage_threshold: 80.0,
-            max_complexity: 8,
-            require_doctests: true,
-            require_property_tests: true,
-            require_examples: true,
-        },
-        generated_at: chrono::Utc::now().to_rfc3339(),
-        deterministic_seed: 42,
-    };
-
-    let result = enforcer
-        .enforce_quality_standards(&todo_list)
-        .await
-        .unwrap();
-    assert!(result.overall_passed);
-}
-
-#[tokio::test]
-async fn test_pdmt_quality_enforcement_failures() {
-    let enforcer = PdmtQualityEnforcer::new();
-
-    // Create a todo with poor quality settings (will fail validation)
-    let mut bad_todo = PdmtTodo::new("x".to_string(), TodoPriority::Low); // Too short
-    bad_todo.quality_gates.coverage_requirement = 50.0; // Too low
-    bad_todo.quality_gates.satd_tolerance = true; // Should be false
-
-    let todo_list = pmat::models::pdmt::PdmtTodoList {
-        project_name: "test_project".to_string(),
-        todos: vec![bad_todo],
-        quality_config: PdmtQualityConfig::default(),
-        generated_at: chrono::Utc::now().to_rfc3339(),
-        deterministic_seed: 42,
-    };
-
-    let result = enforcer
-        .enforce_quality_standards(&todo_list)
-        .await
-        .unwrap();
-    assert!(!result.overall_passed);
-    assert!(!result.recommendations.is_empty());
 }
 
 #[test]

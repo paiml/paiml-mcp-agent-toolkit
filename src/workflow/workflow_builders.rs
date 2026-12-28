@@ -1,82 +1,13 @@
-// Workflow builder for programmatic workflow creation
-/// Builder for constructing workflow instances.
-pub struct WorkflowBuilder {
-    workflow: Workflow,
-}
 
-impl WorkflowBuilder {
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Create a new instance.
-    pub fn new(name: impl Into<String>) -> Self {
-        Self {
-            workflow: Workflow {
-                id: Uuid::new_v4(),
-                name: name.into(),
-                description: None,
-                version: "1.0.0".to_string(),
-                steps: Vec::new(),
-                error_strategy: ErrorStrategy::FailFast,
-                timeout: None,
-                metadata: HashMap::new(),
-            },
-        }
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Description.
-    pub fn description(mut self, desc: impl Into<String>) -> Self {
-        self.workflow.description = Some(desc.into());
-        self
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Version.
-    pub fn version(mut self, version: impl Into<String>) -> Self {
-        self.workflow.version = version.into();
-        self
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Add step.
-    pub fn add_step(mut self, step: WorkflowStep) -> Self {
-        self.workflow.steps.push(step);
-        self
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Error strategy.
-    pub fn error_strategy(mut self, strategy: ErrorStrategy) -> Self {
-        self.workflow.error_strategy = strategy;
-        self
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Timeout.
-    pub fn timeout(mut self, timeout: Duration) -> Self {
-        self.workflow.timeout = Some(timeout);
-        self
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Metadata.
-    pub fn metadata(mut self, key: impl Into<String>, value: Value) -> Self {
-        self.workflow.metadata.insert(key.into(), value);
-        self
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Build and return the final result.
-    pub fn build(self) -> Workflow {
-        self.workflow
-    }
-}
 
 // Step builder
 /// Builder for constructing step instances.
+#[cfg(test)]
 pub struct StepBuilder {
     step: WorkflowStep,
 }
 
+#[cfg(test)]
 impl StepBuilder {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Action.
@@ -152,5 +83,78 @@ impl StepBuilder {
     /// Build and return the final result.
     pub fn build(self) -> WorkflowStep {
         self.step
+    }
+}
+
+#[cfg(test)]
+pub struct WorkflowBuilder {
+    workflow: Workflow,
+}
+
+#[cfg(test)]
+impl WorkflowBuilder {
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    /// Create a new instance.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            workflow: Workflow {
+                id: Uuid::new_v4(),
+                name: name.into(),
+                description: None,
+                version: "1.0.0".to_string(),
+                steps: Vec::new(),
+                error_strategy: ErrorStrategy::FailFast,
+                timeout: None,
+                metadata: HashMap::new(),
+            },
+        }
+    }
+
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    /// Description.
+    pub fn description(mut self, desc: impl Into<String>) -> Self {
+        self.workflow.description = Some(desc.into());
+        self
+    }
+
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    /// Version.
+    pub fn version(mut self, version: impl Into<String>) -> Self {
+        self.workflow.version = version.into();
+        self
+    }
+
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    /// Add step.
+    pub fn add_step(mut self, step: WorkflowStep) -> Self {
+        self.workflow.steps.push(step);
+        self
+    }
+
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    /// Error strategy.
+    pub fn error_strategy(mut self, strategy: ErrorStrategy) -> Self {
+        self.workflow.error_strategy = strategy;
+        self
+    }
+
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    /// Timeout.
+    pub fn timeout(mut self, timeout: Duration) -> Self {
+        self.workflow.timeout = Some(timeout);
+        self
+    }
+
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    /// Metadata.
+    pub fn metadata(mut self, key: impl Into<String>, value: Value) -> Self {
+        self.workflow.metadata.insert(key.into(), value);
+        self
+    }
+
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    /// Build and return the final result.
+    pub fn build(self) -> Workflow {
+        self.workflow
     }
 }

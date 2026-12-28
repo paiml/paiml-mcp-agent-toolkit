@@ -1297,65 +1297,6 @@ fn test_barrier_convergence() {{
     }
 
     #[test]
-    fn test_reproducibility_score_total() {
-        let score = ReproducibilityScore {
-            deterministic_output: 8.0,
-            version_pinning: 5.0,
-            hardware_specification: 5.0,
-            benchmark_harness: 4.0,
-            ci_cd_integration: 3.0,
-        };
-        assert_eq!(score.total(), 25.0);
-        assert_eq!(ReproducibilityScore::MAX, 25.0);
-    }
-
-    #[test]
-    fn test_transparency_score_total() {
-        let score = TransparencyScore {
-            ptx_inspection: 6.0,
-            register_allocation: 5.0,
-            occupancy_calculation: 5.0,
-            memory_layout: 4.0,
-        };
-        assert_eq!(score.total(), 20.0);
-        assert_eq!(TransparencyScore::MAX, 20.0);
-    }
-
-    #[test]
-    fn test_statistical_rigor_score_total() {
-        let score = StatisticalRigorScore {
-            warmup_iterations: 4.0,
-            sample_count: 4.0,
-            outlier_analysis: 4.0,
-            confidence_intervals: 3.0,
-        };
-        assert_eq!(score.total(), 15.0);
-        assert_eq!(StatisticalRigorScore::MAX, 15.0);
-    }
-
-    #[test]
-    fn test_historical_integrity_score_total() {
-        let score = HistoricalIntegrityScore {
-            fault_lineage: 4.0,
-            regression_tests: 3.0,
-            root_cause_documentation: 3.0,
-        };
-        assert_eq!(score.total(), 10.0);
-        assert_eq!(HistoricalIntegrityScore::MAX, 10.0);
-    }
-
-    #[test]
-    fn test_gpu_simd_specific_score_total() {
-        let score = GpuSimdSpecificScore {
-            warp_efficiency: 2.0,
-            memory_throughput: 2.0,
-            instruction_mix: 1.0,
-        };
-        assert_eq!(score.total(), 5.0);
-        assert_eq!(GpuSimdSpecificScore::MAX, 5.0);
-    }
-
-    #[test]
     fn test_popper_score_calculate() {
         let falsifiability = FalsifiabilityScore {
             barrier_safety: 5.0,
@@ -1441,6 +1382,60 @@ fn test_barrier_convergence() {{
         assert!(config.analyze_wgpu);
         assert_eq!(config.shared_memory_limit, 49152);
         assert_eq!(config.register_limit, 64);
+    }
+
+    #[test]
+    fn test_reproducibility_score_total() {
+        let score = ReproducibilityScore {
+            deterministic_output: 8.0,
+            version_pinning: 5.0,
+            hardware_specification: 5.0,
+            benchmark_harness: 4.0,
+            ci_cd_integration: 3.0,
+        };
+        assert_eq!(score.total(), 25.0);
+    }
+
+    #[test]
+    fn test_transparency_score_total() {
+        let score = TransparencyScore {
+            ptx_inspection: 6.0,
+            register_allocation: 5.0,
+            occupancy_calculation: 5.0,
+            memory_layout: 4.0,
+        };
+        assert_eq!(score.total(), 20.0);
+    }
+
+    #[test]
+    fn test_statistical_rigor_score_total() {
+        let score = StatisticalRigorScore {
+            warmup_iterations: 4.0,
+            sample_count: 4.0,
+            outlier_analysis: 4.0,
+            confidence_intervals: 3.0,
+        };
+        assert_eq!(score.total(), 15.0);
+    }
+
+    #[test]
+    fn test_historical_integrity_score_total() {
+        let score = HistoricalIntegrityScore {
+            fault_lineage: 4.0,
+            regression_tests: 3.0,
+            root_cause_documentation: 3.0,
+        };
+        assert_eq!(score.total(), 10.0);
+    }
+
+    #[test]
+    fn test_gpu_simd_specific_score_total() {
+        let score = GpuSimdSpecificScore {
+            warp_efficiency: 2.0,
+            memory_throughput: 2.0,
+            instruction_mix: 1.0,
+        };
+        assert_eq!(score.total(), 5.0);
     }
 }
 

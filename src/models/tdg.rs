@@ -1,6 +1,5 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
 
 /// Technical Debt Gradient (TDG) - Primary code quality metric
 /// Replaces defect probability throughout the system

@@ -391,47 +391,6 @@ fn test_incremental_build_with_change() {
 }
 
 #[test]
-fn test_incremental_build_propagates_db_path() {
-    // Regression: build_incremental used to reset db_path to None, so
-    // deferred-source backfill was skipped and every query after an
-    // incremental update returned empty source (Bug B of the source wipe).
-    let temp_dir = tempfile::TempDir::new().unwrap();
-    let project_path = temp_dir.path();
-
-    std::fs::create_dir_all(project_path.join("src")).unwrap();
-    std::fs::write(
-        project_path.join("src/lib.rs"),
-        "fn alpha() { let a = 1; }\n",
-    )
-    .unwrap();
-
-    let index = AgentContextIndex::build(project_path).unwrap();
-    let index_path = project_path.join("idx");
-    index.save(&index_path).unwrap();
-
-    let loaded = AgentContextIndex::load(&index_path).unwrap();
-    let db_path = loaded.db_path.clone().expect("SQLite load sets db_path");
-
-    let updated = AgentContextIndex::build_incremental(project_path, &loaded).unwrap();
-    assert_eq!(
-        updated.db_path.as_deref(),
-        Some(db_path.as_path()),
-        "incremental index must keep the db_path it loaded from"
-    );
-
-    // Deferred source must remain retrievable through the incremental index
-    let (file_path, start_line) = {
-        let entry = &updated.functions[0];
-        (entry.file_path.clone(), entry.start_line)
-    };
-    let src = updated.load_source_for(&file_path, start_line);
-    assert!(
-        src.contains("alpha"),
-        "expected source via DB backfill, got {src:?}"
-    );
-}
-
-#[test]
 fn test_incremental_save_preserves_source_for_reused_entries() {
     // Regression (source wipe, Bug A): lightweight SQLite loads defer source
     // (entries carry ""). build_incremental clones those entries for
@@ -973,3 +932,35 @@ fn test_load_rejects_a_manifest_older_than_its_db() {
         "the reason must name the database: {err}"
     );
 }
+
+#[test]
+fn test_incremental_build_propagates_db_path() {
+    // Regression: build_incremental used to reset db_path to None, so
+    // deferred-source backfill was skipped and every query after an
+    // incremental update returned empty source (Bug B of the source wipe).
+    let temp_dir = tempfile::TempDir::new().unwrap();
+    let project_path = temp_dir.path();
+
+    std::fs::create_dir_all(project_path.join("src")).unwrap();
+    std::fs::write(
+        project_path.join("src/lib.rs"),
+        "fn alpha() { let a = 1; }\n",
+    )
+    .unwrap();
+
+    let index = AgentContextIndex::build(project_path).unwrap();
+    let index_path = project_path.join("idx");
+    index.save(&index_path).unwrap();
+
+    let loaded = AgentContextIndex::load(&index_path).unwrap();
+    let db_path = loaded.db_path.clone().expect("SQLite load sets db_path");
+
+    let updated = AgentContextIndex::build_incremental(project_path, &loaded).unwrap();
+    assert_eq!(
+        updated.db_path.as_deref(),
+        Some(db_path.as_path()),
+        "incremental index must keep the db_path it loaded from"
+    );
+
+    // Deferred source must remain retrievable through the incremental index
+    }

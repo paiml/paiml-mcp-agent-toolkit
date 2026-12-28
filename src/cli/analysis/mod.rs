@@ -17,14 +17,11 @@
 //! - commands.rs (6,273 lines)
 //! - tools.rs (6,111 lines)
 
-pub mod defect_prediction;
 pub mod duplicates;
 pub mod graph_metrics;
 pub mod name_similarity;
 pub mod symbol_table;
 
-// Re-export the handlers
-pub use defect_prediction::handle_analyze_defect_prediction;
 pub use duplicates::handle_analyze_duplicates;
 pub use graph_metrics::handle_analyze_graph_metrics;
 pub use name_similarity::handle_analyze_name_similarity;

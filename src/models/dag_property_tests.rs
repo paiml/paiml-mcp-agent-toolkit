@@ -4,11 +4,10 @@ mod tests {
     use super::super::dag::*;
     use proptest::prelude::*;
     use proptest::strategy::Strategy;
-    use rustc_hash::{FxHashMap, FxHashSet};
+    use rustc_hash::FxHashMap;
 
     use crate::services::context::{AstItem, FileContext, ProjectContext, ProjectSummary};
     use crate::services::dag_builder::DagBuilder;
-    use std::collections::HashMap;
 
     // Strategy for generating valid node IDs
     prop_compose! {
@@ -136,67 +135,6 @@ mod tests {
                     "Edge references non-existent 'from' node: {}", edge.from);
                 prop_assert!(graph.nodes.contains_key(&edge.to),
                     "Edge references non-existent 'to' node: {}", edge.to);
-            }
-        });
-    }
-
-    #[test]
-    fn test_dag_filter_by_edge_type_preserves_structure() {
-        proptest!(|(
-            nodes in prop::collection::vec(arb_node_info(), 2..10),
-            edge_types in prop::collection::vec(
-                prop::sample::select(vec![
-                    EdgeType::Calls,
-                    EdgeType::Imports,
-                    EdgeType::Inherits,
-                    EdgeType::Implements,
-                    EdgeType::Uses,
-                ]),
-                5..20
-            )
-        )| {
-            let mut graph = DependencyGraph::new();
-
-            // Add nodes
-            for node in &nodes {
-                graph.add_node(node.clone());
-            }
-
-            // Add edges with various types
-            let node_ids: Vec<String> = nodes.iter().map(|n| n.id.clone()).collect();
-            for (i, edge_type) in edge_types.into_iter().enumerate() {
-                if node_ids.len() >= 2 {
-                    let from_idx = i % node_ids.len();
-                    let to_idx = (i + 1) % node_ids.len();
-                    if from_idx != to_idx {
-                        graph.add_edge(Edge {
-                            from: node_ids[from_idx].clone(),
-                            to: node_ids[to_idx].clone(),
-                            edge_type,
-                            weight: 1,
-                        });
-                    }
-                }
-            }
-
-            // Test filtering for each edge type
-            for filter_type in &[EdgeType::Calls, EdgeType::Imports, EdgeType::Inherits] {
-                let filtered = graph.filter_by_edge_type(filter_type.clone());
-
-                // All edges in filtered graph should have the correct type
-                for edge in &filtered.edges {
-                    prop_assert_eq!(&edge.edge_type, filter_type);
-                }
-
-                // Filtered graph should only contain nodes connected by filtered edges
-                let connected_nodes: FxHashSet<String> = filtered.edges.iter()
-                    .flat_map(|e| vec![e.from.clone(), e.to.clone()])
-                    .collect();
-
-                for node_id in filtered.nodes.keys() {
-                    prop_assert!(connected_nodes.contains(node_id),
-                        "Node {} not connected by any edge of type {:?}", node_id, filter_type);
-                }
             }
         });
     }
@@ -356,67 +294,6 @@ mod tests {
     }
 
     #[test]
-    fn test_dag_edge_type_distribution() {
-        proptest!(|(
-            edges in prop::collection::vec(
-                (0usize..20, 0usize..20, 0usize..5),
-                10..50
-            )
-        )| {
-            let mut graph = DependencyGraph::new();
-
-            // Create nodes
-            for i in 0..20 {
-                graph.add_node(NodeInfo {
-                    id: format!("node_{}", i),
-                    label: format!("Node {}", i),
-                    node_type: NodeType::Function,
-                    file_path: "test.rs".to_string(),
-                    line_number: i + 1,
-                    complexity: 1,
-                    metadata: FxHashMap::default(),
-                });
-            }
-
-            let edge_types = [
-                EdgeType::Calls,
-                EdgeType::Imports,
-                EdgeType::Inherits,
-                EdgeType::Implements,
-                EdgeType::Uses,
-            ];
-
-            // Track edge type counts
-            let mut type_counts = HashMap::new();
-
-            // Add edges
-            for (from, to, type_idx) in edges {
-                if from != to && from < 20 && to < 20 {
-                    let edge_type = edge_types[type_idx % edge_types.len()].clone();
-                    type_counts.entry(edge_type.clone())
-                        .and_modify(|e| *e += 1)
-                        .or_insert(1);
-
-                    graph.add_edge(Edge {
-                        from: format!("node_{}", from),
-                        to: format!("node_{}", to),
-                        edge_type,
-                        weight: 1,
-                    });
-                }
-            }
-
-            // Verify each filter returns the correct subset
-            for (edge_type, expected_count) in type_counts {
-                let filtered = graph.filter_by_edge_type(edge_type.clone());
-                prop_assert_eq!(filtered.edges.len(), expected_count,
-                    "Filter for {:?} returned {} edges, expected {}",
-                    edge_type, filtered.edges.len(), expected_count);
-            }
-        });
-    }
-
-    #[test]
     fn test_dag_serialization_roundtrip() {
         proptest!(|(graph in arb_dependency_graph(5, 10))| {
             // Serialize to JSON
@@ -447,25 +324,6 @@ mod tests {
                     e.edge_type == edge.edge_type
                 ), "Edge {:?} missing after roundtrip", edge);
             }
-        });
-    }
-
-    #[test]
-    fn test_dag_empty_graph_valid() {
-        proptest!(|(_dummy in 0u8..1)| {
-            let graph = DependencyGraph::new();
-
-            prop_assert_eq!(graph.nodes.len(), 0);
-            prop_assert_eq!(graph.edges.len(), 0);
-
-            // Empty graph should handle all operations gracefully
-            let filtered = graph.filter_by_edge_type(EdgeType::Calls);
-            prop_assert_eq!(filtered.nodes.len(), 0);
-            prop_assert_eq!(filtered.edges.len(), 0);
-
-            // Serialization should work
-            let serialized = serde_json::to_string(&graph);
-            prop_assert!(serialized.is_ok());
         });
     }
 

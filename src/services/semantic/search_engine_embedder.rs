@@ -97,11 +97,6 @@ impl LocalEmbedder {
         words
     }
 
-    /// Get embedding dimension
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn dimension(&self) -> usize {
-        self.dimension
-    }
 }
 
 impl Default for LocalEmbedder {

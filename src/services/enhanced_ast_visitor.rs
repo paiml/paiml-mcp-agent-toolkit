@@ -1,4 +1,3 @@
-#![allow(unused)]
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Enhanced AST visitor that preserves real source locations and qualified names
 //!
@@ -9,7 +8,6 @@
 use crate::services::context::AstItem;
 use crate::services::source_line_index::FunctionSpans;
 use std::path::{Path, PathBuf};
-use syn::spanned::Spanned;
 use syn::visit::Visit;
 use syn::{ItemEnum, ItemFn, ItemImpl, ItemMod, ItemStruct, ItemTrait, ItemUse, Visibility};
 

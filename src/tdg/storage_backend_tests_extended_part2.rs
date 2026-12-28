@@ -7,14 +7,6 @@
     }
 
     #[test]
-    fn test_factory_create_default() {
-        let temp_dir = TempDir::new().unwrap();
-        let db_path = temp_dir.path().join("default.db");
-        let backend = StorageBackendFactory::create_default(&db_path).unwrap();
-        assert_eq!(backend.backend_name(), "libsql");
-    }
-
-    #[test]
     fn test_factory_create_libsql() {
         let temp_dir = TempDir::new().unwrap();
         let db_path = temp_dir.path().join("test.db");
@@ -194,77 +186,6 @@
     }
 
     #[test]
-    fn test_storage_trait_via_box_dyn() {
-        // Test using trait object
-        let backend: Box<dyn StorageBackend> = Box::new(InMemoryBackend::new());
-
-        backend.put(b"key", b"value").unwrap();
-        assert!(backend.contains(b"key").unwrap());
-        assert_eq!(backend.backend_name(), "in-memory");
-
-        let retrieved = backend.get(b"key").unwrap().unwrap();
-        assert_eq!(retrieved, b"value");
-    }
-
-    #[test]
-    fn test_storage_backend_with_empty_key_value() {
-        let backend = InMemoryBackend::new();
-
-        // Empty key
-        backend.put(b"", b"value").unwrap();
-        assert!(backend.contains(b"").unwrap());
-        assert_eq!(backend.get(b"").unwrap().unwrap(), b"value");
-
-        // Empty value
-        backend.put(b"key", b"").unwrap();
-        assert!(backend.contains(b"key").unwrap());
-        assert_eq!(backend.get(b"key").unwrap().unwrap(), b"");
-    }
-
-    #[test]
-    fn test_libsql_backend_with_empty_key_value() {
-        let backend = LibsqlBackend::new_temporary().unwrap();
-
-        // Empty key
-        backend.put(b"", b"value").unwrap();
-        assert!(backend.contains(b"").unwrap());
-        assert_eq!(backend.get(b"").unwrap().unwrap(), b"value");
-
-        // Empty value
-        backend.put(b"key", b"").unwrap();
-        assert!(backend.contains(b"key").unwrap());
-        assert_eq!(backend.get(b"key").unwrap().unwrap(), b"");
-    }
-
-    #[test]
-    fn test_in_memory_backend_concurrent_access() {
-        use std::thread;
-
-        let backend = Arc::new(InMemoryBackend::new());
-        let mut handles = vec![];
-
-        for i in 0..10 {
-            let backend_clone = Arc::clone(&backend);
-            let handle = thread::spawn(move || {
-                let key = format!("key{}", i);
-                let value = format!("value{}", i);
-                backend_clone.put(key.as_bytes(), value.as_bytes()).unwrap();
-            });
-            handles.push(handle);
-        }
-
-        for handle in handles {
-            handle.join().unwrap();
-        }
-
-        // Verify all keys were written
-        for i in 0..10 {
-            let key = format!("key{}", i);
-            assert!(backend.contains(key.as_bytes()).unwrap());
-        }
-    }
-
-    #[test]
     fn test_key_value_pair_type_alias() {
         let pair: KeyValuePair = (vec![1, 2, 3], vec![4, 5, 6]);
         assert_eq!(pair.0, vec![1, 2, 3]);
@@ -384,4 +305,42 @@
         assert!(keys.contains(&b"a".to_vec()));
         assert!(keys.contains(&b"m".to_vec()));
         assert!(keys.contains(&b"z".to_vec()));
+    }
+
+#[test]
+    fn test_storage_trait_via_box_dyn() {
+        // Test using trait object
+        let backend: Box<dyn StorageBackend> = Box::new(InMemoryBackend::new());
+
+        backend.put(b"key", b"value").unwrap();
+        assert_eq!(backend.backend_name(), "in-memory");
+
+        let retrieved = backend.get(b"key").unwrap().unwrap();
+        assert_eq!(retrieved, b"value");
+    }
+
+#[test]
+    fn test_storage_backend_with_empty_key_value() {
+        let backend = InMemoryBackend::new();
+
+        // Empty key
+        backend.put(b"", b"value").unwrap();
+        assert_eq!(backend.get(b"").unwrap().unwrap(), b"value");
+
+        // Empty value
+        backend.put(b"key", b"").unwrap();
+        assert_eq!(backend.get(b"key").unwrap().unwrap(), b"");
+    }
+
+#[test]
+    fn test_libsql_backend_with_empty_key_value() {
+        let backend = LibsqlBackend::new_temporary().unwrap();
+
+        // Empty key
+        backend.put(b"", b"value").unwrap();
+        assert_eq!(backend.get(b"").unwrap().unwrap(), b"value");
+
+        // Empty value
+        backend.put(b"key", b"").unwrap();
+        assert_eq!(backend.get(b"key").unwrap().unwrap(), b"");
     }

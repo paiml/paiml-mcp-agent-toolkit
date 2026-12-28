@@ -271,7 +271,6 @@ mod property_tests {
 #[cfg(test)]
 mod integration_tests {
     use super::*;
-    use crate::cli::handlers::unified_context_builder::UnifiedContextBuilder;
 
     #[tokio::test]
     async fn test_full_context_generation_with_all_annotations() {
@@ -307,24 +306,5 @@ mod integration_tests {
 
         assert!(result.is_ok());
         assert!(elapsed.as_secs() < 60, "Should complete within 60 seconds");
-    }
-
-    #[test]
-    fn test_incremental_annotation_addition() {
-        // Test that we can add annotations incrementally
-        let test_path = std::path::Path::new("test_project");
-        let mut context = UnifiedContextBuilder::new(test_path);
-
-        context.add_basic_structure();
-        assert!(context.to_string().contains("Project Structure"));
-
-        context.add_big_o_analysis();
-        assert!(context.to_string().contains("Big-O"));
-
-        context.add_entropy_analysis();
-        assert!(context.to_string().contains("Entropy"));
-
-        context.add_tdg_analysis();
-        assert!(context.to_string().contains("TDG"));
     }
 }

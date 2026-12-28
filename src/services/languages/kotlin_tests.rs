@@ -215,23 +215,6 @@ class AsyncProcessor {
     }
 
     #[test]
-    fn test_kotlin_coroutine_complexity_analysis() {
-        let mut analyzer = KotlinComplexityAnalyzer::new();
-        let coroutine_complexity = analyzer
-            .analyze_coroutine_complexity(KOTLIN_COROUTINE_EXAMPLE)
-            .expect("Should analyze Kotlin coroutine complexity");
-
-        assert!(
-            coroutine_complexity >= 1,
-            "Should have coroutine complexity for suspend functions"
-        );
-        assert!(
-            coroutine_complexity <= 10,
-            "Should maintain coroutine complexity ≤10"
-        );
-    }
-
-    #[test]
     fn test_kotlin_package_name_extraction() {
         let visitor = KotlinAstVisitor::new(Path::new("test.kt"));
         let items = visitor

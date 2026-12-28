@@ -153,48 +153,6 @@ mod tests {
     }
 
     #[test]
-    fn test_validate_consistency_success() {
-        let registry = sample_registry_with_mcp();
-        let gen = McpSchemaGenerator::new(registry);
-
-        // Note: scaffold has explicit schema but no arguments, so validation passes
-        // analyze has auto-generated schema, so validation passes
-        let result = gen.validate_consistency();
-        assert!(result.is_ok());
-    }
-
-    #[test]
-    fn test_validate_consistency_duplicate_tool() {
-        let mut registry = CommandRegistry::new("1.0.0");
-
-        registry.register(
-            CommandMetadata::builder("cmd1")
-                .mcp(McpToolMetadata {
-                    tool_name: "duplicate_tool".to_string(),
-                    ..Default::default()
-                })
-                .build(),
-        );
-        registry.register(
-            CommandMetadata::builder("cmd2")
-                .mcp(McpToolMetadata {
-                    tool_name: "duplicate_tool".to_string(),
-                    ..Default::default()
-                })
-                .build(),
-        );
-
-        let gen = McpSchemaGenerator::new(registry);
-        let result = gen.validate_consistency();
-
-        assert!(result.is_err());
-        let errors = result.unwrap_err();
-        assert!(errors
-            .iter()
-            .any(|e| matches!(e, SchemaError::DuplicateToolName { .. })));
-    }
-
-    #[test]
     fn test_arg_to_property_name() {
         let registry = CommandRegistry::new("1.0.0");
         let gen = McpSchemaGenerator::new(registry);
@@ -202,33 +160,6 @@ mod tests {
         assert_eq!(gen.arg_to_property_name("project-path"), "project_path");
         assert_eq!(gen.arg_to_property_name("output"), "output");
         assert_eq!(gen.arg_to_property_name("include-tests"), "include_tests");
-    }
-
-    #[test]
-    fn test_generate_openapi_schema() {
-        let registry = sample_registry_with_mcp();
-        let gen = McpSchemaGenerator::new(registry);
-        let openapi = gen.generate_openapi_schema();
-
-        assert_eq!(openapi.get("openapi").unwrap(), "3.0.0");
-        assert!(openapi
-            .get("paths")
-            .unwrap()
-            .as_object()
-            .unwrap()
-            .contains_key("/tools/pmat_analyze"));
-    }
-
-    #[test]
-    fn test_generate_docs() {
-        let registry = sample_registry_with_mcp();
-        let gen = McpSchemaGenerator::new(registry);
-        let docs = gen.generate_docs();
-
-        assert!(docs.contains("# PMAT MCP Tools"));
-        assert!(docs.contains("## pmat_analyze"));
-        assert!(docs.contains("## pmat_scaffold"));
-        assert!(docs.contains("### Input Schema"));
     }
 
     #[test]

@@ -1,4 +1,3 @@
-#![allow(unused)]
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! C Language Support for PMAT
 //!

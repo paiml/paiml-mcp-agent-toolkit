@@ -1,5 +1,5 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
-use super::{ModuleError, PmatModule};
+use super::ModuleError;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -9,7 +9,6 @@ use std::sync::Arc;
 /// Module interface for analyzer operations.
 pub trait AnalyzerModule: Send + Sync {
     async fn analyze(&self, input: &str) -> Result<Metrics, ModuleError>;
-    async fn analyze_file(&self, path: &std::path::Path) -> Result<Metrics, ModuleError>;
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -93,38 +92,6 @@ impl AnalyzerModule for AnalyzerImpl {
 
         let metrics = self.core.lock().analyze_ast(&ast);
         Ok(metrics)
-    }
-
-    async fn analyze_file(&self, path: &std::path::Path) -> Result<Metrics, ModuleError> {
-        let content = tokio::fs::read_to_string(path)
-            .await
-            .map_err(|e| ModuleError::ExecutionFailed(e.to_string()))?;
-
-        self.analyze(&content).await
-    }
-}
-
-#[async_trait]
-impl PmatModule for AnalyzerImpl {
-    type Input = String;
-    type Output = Metrics;
-
-    fn name(&self) -> &'static str {
-        "AnalyzerModule"
-    }
-
-    async fn initialize(&mut self) -> Result<(), ModuleError> {
-        // Any initialization logic
-        Ok(())
-    }
-
-    async fn process(&self, input: Self::Input) -> Result<Self::Output, ModuleError> {
-        self.analyze(&input).await
-    }
-
-    async fn shutdown(&mut self) -> Result<(), ModuleError> {
-        // Cleanup if needed
-        Ok(())
     }
 }
 

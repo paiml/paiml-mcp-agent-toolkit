@@ -8,28 +8,6 @@ use super::metrics::{
 use super::*;
 
 #[test]
-fn test_real_codebase_graph_metrics_and_action_ranking() {
-    let tmp = tempfile::tempdir().expect("tempdir");
-    let hub = tmp.path().join("core_hub.rs");
-    let debt = tmp.path().join("debt_monster.rs");
-    std::fs::write(&hub, "pub fn shared() -> usize { 1 }\n").expect("write hub");
-    let mut heavy = String::from("use core_hub;\n// TODO: fix debt\n");
-    for i in 0..140 {
-        heavy.push_str(&format!("if x == {i} && y > 0 {{ }}\n"));
-    }
-    std::fs::write(&debt, heavy).expect("write debt");
-
-    let graph = build_real_codebase_graph_3d(tmp.path(), &[hub, debt]);
-    assert_eq!(graph.total_files, 2);
-    assert_eq!(graph.total_edges, 1);
-    assert_eq!(graph.top_actions[0], 1, "debt_monster.rs must rank #1");
-    assert!(graph.nodes_insights[1].tdg_ascii >= b'C');
-    assert!(graph.nodes_insights[1]
-        .action_cmd
-        .contains("debt_monster.rs"));
-}
-
-#[test]
 fn test_empty_graph_and_degrees() {
     assert_eq!(run_sovereign_graph_algos(0, &[]), (vec![], vec![], 0));
     let (fi, fo) = compute_degrees(3, &[(0, 1), (0, 2), (1, 2)]);

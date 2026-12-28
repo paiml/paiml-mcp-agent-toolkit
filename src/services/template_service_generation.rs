@@ -1,17 +1,6 @@
 // Template generation and context creation functions.
 // Includes generate_template, generate_context, get_template_content, and scaffold_project.
 
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub async fn get_template_content<T: TemplateServerTrait>(
-    server: &T,
-    uri: &str,
-) -> Result<String, TemplateError> {
-    server
-        .get_template_content(uri)
-        .await
-        .map(|arc_str| arc_str.to_string())
-        .map_err(|_| TemplateError::NotFound(format!("Template content not found: {uri}")))
-}
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub async fn generate_template<T: TemplateServerTrait>(
@@ -176,3 +165,17 @@ pub async fn scaffold_project<T: TemplateServerTrait>(
 
     Ok(ScaffoldResult { files, errors })
 }
+
+#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+#[cfg(test)]
+pub async fn get_template_content<T: TemplateServerTrait>(
+    server: &T,
+    uri: &str,
+) -> Result<String, TemplateError> {
+    server
+        .get_template_content(uri)
+        .await
+        .map(|arc_str| arc_str.to_string())
+        .map_err(|_| TemplateError::NotFound(format!("Template content not found: {uri}")))
+}
+

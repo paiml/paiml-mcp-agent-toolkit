@@ -83,13 +83,23 @@ pub(super) fn end_of_group(code: &[u8], open: usize) -> usize {
 /// The last byte of what follows an attribute: an item, a statement, a field or a variant.
 pub(super) fn end_of_item(code: &[u8], start: usize) -> usize {
     let mut at = start;
+    // The comma in `Result<A, B>` ends nothing.
+    let mut generics = 0_usize;
     while at < code.len() {
         match code[at] {
-            b'(' | b'[' => at = end_of_group(code, at),
+            b'(' | b'[' => {
+                at = end_of_group(code, at);
+                continue;
+            }
             b'{' => return end_of_group(code, at) - 1,
+            b',' if generics > 0 => {}
             b';' | b',' | b'}' | b')' => return at,
-            _ => at += 1,
+            b'<' => generics += 1,
+            b'>' if code[..at].ends_with(b"=") => generics = 0,
+            b'>' if !code[..at].ends_with(b"-") => generics = generics.saturating_sub(1),
+            _ => {}
         }
+        at += 1;
     }
     code.len().saturating_sub(1)
 }
@@ -110,6 +120,17 @@ mod tests {
             "#[cfg(feature = \"off\")]\n#[inline]\nfn a(x: [u8; 2]) {\n  b;\n}\nfn c() {}\n\
             #[cfg(test)]\nmod t;\nfn d() {}\n";
         assert_eq!(lines(source), [(1, 5), (7, 8)]);
+    }
+
+    #[test]
+    fn a_comma_between_types_ends_nothing() {
+        let off = "#[cfg(windows)]\n";
+        let function = "fn a<T, U>(t: T) -> Result<fn(T) -> U, U>\n{\n  b\n}\nfn c() {}\n";
+        assert_eq!(lines(&format!("{off}{function}")), [(1, 5)]);
+        let fields = "struct S {\n#[cfg(windows)]\na: Map<A, B>,\nb: u8,\n}\n";
+        assert_eq!(lines(fields), [(2, 3)]);
+        let arms = "match x {\n#[cfg(windows)]\nn if n < 2 => 1,\n_ => 2,\n}\n";
+        assert_eq!(lines(arms), [(2, 3)]);
     }
 
     #[test]

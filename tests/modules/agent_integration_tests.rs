@@ -6,16 +6,12 @@
 
 #[cfg(test)]
 mod agent_tests {
-    use pmat::agent::{
-        AgentConfig, AgentDaemon, ClaudeCodeAgentMcpServer, DaemonConfig, ProjectState,
-        QualityThresholds, StatePersistence,
-    };
+    use pmat::agent::{AgentConfig, AgentDaemon, ClaudeCodeAgentMcpServer, DaemonConfig};
     use pmat::services::quality_gate_service::{
         QualityCheck, QualityGateInput, QualityGateService,
     };
     use pmat::services::service_base::Service;
     use std::path::PathBuf;
-    use tempfile::TempDir;
     use tokio::time::{sleep, Duration};
 
     #[tokio::test]
@@ -48,40 +44,6 @@ mod agent_tests {
     }
 
     #[tokio::test]
-    async fn test_state_persistence() {
-        let temp_dir = TempDir::new().unwrap();
-
-        // Create persistence manager
-        let persistence = StatePersistence::new(temp_dir.path()).unwrap();
-
-        // Add a project
-        let project = ProjectState {
-            id: "test_project".to_string(),
-            path: PathBuf::from("/test/path"),
-            started_at: chrono::Utc::now(),
-            last_analyzed: None,
-            current_metrics: Default::default(),
-            watch_patterns: vec!["*.rs".to_string()],
-            thresholds: QualityThresholds::default(),
-        };
-
-        persistence.add_project(project.clone()).await.unwrap();
-
-        // Save state
-        persistence.save().await.unwrap();
-
-        // Create new persistence instance and verify state was loaded
-        let persistence2 = StatePersistence::new(temp_dir.path()).unwrap();
-        let state = persistence2.get_state().await;
-
-        assert!(state.monitored_projects.contains_key("test_project"));
-        assert_eq!(
-            state.monitored_projects["test_project"].path,
-            PathBuf::from("/test/path")
-        );
-    }
-
-    #[tokio::test]
     async fn test_quality_gate_integration() {
         // Create quality gate service
         let service = QualityGateService::new();
@@ -102,72 +64,6 @@ mod agent_tests {
         // Verify result structure
         assert!(!result.results.is_empty());
         assert!(result.summary.total_checks > 0);
-    }
-
-    #[tokio::test]
-    async fn test_metrics_update() {
-        let temp_dir = TempDir::new().unwrap();
-        let persistence = StatePersistence::new(temp_dir.path()).unwrap();
-
-        // Add project
-        let project = ProjectState {
-            id: "metrics_test".to_string(),
-            path: PathBuf::from("/test"),
-            started_at: chrono::Utc::now(),
-            last_analyzed: None,
-            current_metrics: Default::default(),
-            watch_patterns: vec![],
-            thresholds: QualityThresholds::default(),
-        };
-
-        persistence.add_project(project).await.unwrap();
-
-        // Update metrics
-        let metrics = pmat::agent::PersistentQualityMetrics {
-            avg_complexity: 5.5,
-            max_complexity: 15,
-            satd_count: 0,
-            dead_code_percentage: 2.5,
-            quality_score: 92.0,
-            files_analyzed: 100,
-            total_violations: 0,
-        };
-
-        persistence
-            .update_metrics("metrics_test", metrics)
-            .await
-            .unwrap();
-
-        // Verify metrics were updated
-        let state = persistence.get_state().await;
-        assert_eq!(
-            state.monitored_projects["metrics_test"]
-                .current_metrics
-                .avg_complexity,
-            5.5
-        );
-        assert!(!state.quality_history.is_empty());
-    }
-
-    #[tokio::test]
-    async fn test_statistics_tracking() {
-        let temp_dir = TempDir::new().unwrap();
-        let persistence = StatePersistence::new(temp_dir.path()).unwrap();
-
-        // Update statistics
-        persistence
-            .update_statistics(|stats| {
-                stats.sessions_count += 1;
-                stats.analyses_performed += 10;
-                stats.violations_detected += 5;
-            })
-            .await
-            .unwrap();
-
-        let state = persistence.get_state().await;
-        assert_eq!(state.statistics.sessions_count, 1);
-        assert_eq!(state.statistics.analyses_performed, 10);
-        assert_eq!(state.statistics.violations_detected, 5);
     }
 
     #[tokio::test]

@@ -186,17 +186,6 @@
         }
 
         #[test]
-        fn prop_trait_methods_return_none_for_cache_and_s3(_seed in 0u32..100) {
-            let server = StatelessTemplateServer::new().unwrap();
-            let trait_server: &dyn TemplateServerTrait = &server;
-
-            prop_assert!(trait_server.get_metadata_cache().is_none());
-            prop_assert!(trait_server.get_content_cache().is_none());
-            prop_assert!(trait_server.get_s3_client().is_none());
-            prop_assert!(trait_server.get_bucket_name().is_none());
-        }
-
-        #[test]
         fn prop_content_is_deterministic(uri in valid_uri_strategy()) {
             let rt = tokio::runtime::Runtime::new().unwrap();
 

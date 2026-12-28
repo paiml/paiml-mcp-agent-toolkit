@@ -6,27 +6,6 @@ mod tests {
     // === UnifiedPythonAnalyzer tests ===
 
     #[test]
-    fn test_analyzer_creation() {
-        let path = PathBuf::from("test.py");
-        let analyzer = UnifiedPythonAnalyzer::new(path.clone());
-        assert_eq!(analyzer.file_path(), path.as_path());
-    }
-
-    #[test]
-    fn test_analyzer_creation_absolute_path() {
-        let path = PathBuf::from("/home/user/project/main.py");
-        let analyzer = UnifiedPythonAnalyzer::new(path.clone());
-        assert_eq!(analyzer.file_path(), path.as_path());
-    }
-
-    #[test]
-    fn test_analyzer_creation_relative_path() {
-        let path = PathBuf::from("src/app.py");
-        let analyzer = UnifiedPythonAnalyzer::new(path.clone());
-        assert_eq!(analyzer.file_path(), Path::new("src/app.py"));
-    }
-
-    #[test]
     fn test_initial_parse_count_is_zero() {
         let analyzer = UnifiedPythonAnalyzer::new(PathBuf::from("test.py"));
         assert_eq!(analyzer.parse_count(), 0);
@@ -282,18 +261,5 @@ This is a docstring
 
     // === File path edge cases ===
 
-    #[test]
-    fn test_file_path_with_spaces() {
-        let path = PathBuf::from("path with spaces/file.py");
-        let analyzer = UnifiedPythonAnalyzer::new(path.clone());
-        assert_eq!(analyzer.file_path(), path.as_path());
-    }
-
-    #[test]
-    fn test_file_path_with_unicode() {
-        let path = PathBuf::from("проект/файл.py");
-        let analyzer = UnifiedPythonAnalyzer::new(path.clone());
-        assert_eq!(analyzer.file_path(), path.as_path());
-    }
 }
 

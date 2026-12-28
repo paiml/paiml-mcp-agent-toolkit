@@ -116,11 +116,10 @@ lint-main:
 # `--all-features` cannot reach, and the command above now exits 0. The named
 # set stays anyway, for a different and still-valid reason: `--all-features`
 # turns on experimental features no release advertises (`mcp-integration` drags
-# in sysinfo, which outranks our MSRV; `gpu` needs hardware no runner has), so
-# testing under it would measure a configuration nobody installs. These three
-# names match the legs in feature-matrix.yml that the unrun-tests ledger
+# in sysinfo, which outranks our MSRV), so testing under it would measure a
+# configuration nobody installs. These two names match the legs in feature-matrix.yml that the unrun-tests ledger
 # consults.
-TEST_FEATURES := full,mcp-integration,unified-protocol
+TEST_FEATURES := full,mcp-integration
 
 # Type check all projects: (1) the lib under every feature, (2) every target
 # under the default set. Since #1023 retired the `broken-tests` feature in

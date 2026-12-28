@@ -44,54 +44,6 @@
         let _ = renderer;
     }
 
-    #[test]
-    fn test_trait_get_metadata_cache_returns_none() {
-        let server = create_test_server();
-        let trait_server: &dyn TemplateServerTrait = &server;
-
-        let cache = trait_server.get_metadata_cache();
-        assert!(
-            cache.is_none(),
-            "Stateless server should not have metadata cache"
-        );
-    }
-
-    #[test]
-    fn test_trait_get_content_cache_returns_none() {
-        let server = create_test_server();
-        let trait_server: &dyn TemplateServerTrait = &server;
-
-        let cache = trait_server.get_content_cache();
-        assert!(
-            cache.is_none(),
-            "Stateless server should not have content cache"
-        );
-    }
-
-    #[test]
-    fn test_trait_get_s3_client_returns_none() {
-        let server = create_test_server();
-        let trait_server: &dyn TemplateServerTrait = &server;
-
-        let client = trait_server.get_s3_client();
-        assert!(
-            client.is_none(),
-            "Stateless server should not have S3 client"
-        );
-    }
-
-    #[test]
-    fn test_trait_get_bucket_name_returns_none() {
-        let server = create_test_server();
-        let trait_server: &dyn TemplateServerTrait = &server;
-
-        let bucket = trait_server.get_bucket_name();
-        assert!(
-            bucket.is_none(),
-            "Stateless server should not have bucket name"
-        );
-    }
-
     // ============================================================================
     // Concurrent Access Tests
     // ============================================================================

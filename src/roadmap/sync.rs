@@ -177,81 +177,6 @@ fn status_spelling(status: crate::models::roadmap::ItemStatus) -> String {
         .to_string()
 }
 
-/// Parse `- id: / title: / status:` triples from a roadmap.yaml body.
-///
-/// #1371: NOT the read path any more — [`read_work_store_rows`] parses
-/// strictly. Kept because it is public API of the published 3.40.x and a
-/// patch release does not remove public items; it performs no validation.
-///
-/// Only `- id:` list entries at the *item-list* indentation (that of the
-/// first such entry) start a new row; more-deeply-indented `- id:` inside a
-/// `subtasks:`/`phases:` block are ignored, so nested ids never masquerade as
-/// top-level roadmap items (adversarial-review fix). `title:`/`status:` are
-/// only read while inside a top-level item and at a deeper indent than it.
-pub fn parse_rows(text: &str) -> Vec<RoadmapRow> {
-    let mut rows = Vec::new();
-    let mut cur: Option<RoadmapRow> = None;
-    let mut item_indent: Option<usize> = None;
-    for line in text.lines() {
-        let indent = line.len() - line.trim_start().len();
-        let trimmed = line.trim_start();
-        if let Some(rest) = trimmed.strip_prefix("- id:") {
-            if is_top_level_item(indent, &mut item_indent) {
-                if let Some(row) = cur.take() {
-                    rows.push(row);
-                }
-                cur = Some(RoadmapRow {
-                    id: unquote(rest.trim()),
-                    title: String::new(),
-                    status: String::new(),
-                });
-            }
-            continue;
-        }
-        // Field lines belong to the current top-level item only when nested
-        // beneath it (strictly deeper than the item-list indent).
-        if item_indent.is_some_and(|base| indent > base) {
-            apply_field(cur.as_mut(), trimmed);
-        }
-    }
-    if let Some(row) = cur.take() {
-        rows.push(row);
-    }
-    rows.retain(|r| !r.id.is_empty());
-    rows
-}
-
-/// Establish the item-list indent from the first `- id:`; only entries at
-/// that exact indent are top-level items (nested subtask ids are ignored).
-fn is_top_level_item(indent: usize, item_indent: &mut Option<usize>) -> bool {
-    match *item_indent {
-        None => {
-            *item_indent = Some(indent);
-            true
-        }
-        Some(base) => indent == base,
-    }
-}
-
-/// Fill a top-level item's title/status from a nested field line (first wins).
-fn apply_field(row: Option<&mut RoadmapRow>, trimmed: &str) {
-    let Some(row) = row else { return };
-    if let Some(rest) = trimmed.strip_prefix("title:") {
-        if row.title.is_empty() {
-            row.title = unquote(rest.trim());
-        }
-    } else if let Some(rest) = trimmed.strip_prefix("status:") {
-        if row.status.is_empty() {
-            row.status = unquote(rest.trim());
-        }
-    }
-}
-
-fn unquote(s: &str) -> String {
-    let s = s.trim();
-    s.trim_matches('\'').trim_matches('"').to_string()
-}
-
 /// `pmat roadmap sync` (MACS-013).
 pub fn handle_roadmap_sync(
     project_path: &Path,
@@ -372,27 +297,6 @@ mod tests {
         // Same snapshot -> same hash (pinned, not live).
         let pinned2 = RoadmapSources::new(rows(), Some("abc123".into()));
         assert_eq!(pinned.content_hash(), pinned2.content_hash());
-    }
-
-    #[test]
-    fn parse_rows_reads_roadmap_yaml() {
-        let text = "roadmap:\n- id: MACS-001\n  title: 'types'\n  status: completed\n- id: MACS-002\n  title: capture\n  status: inprogress\n";
-        let parsed = parse_rows(text);
-        assert_eq!(parsed.len(), 2);
-        assert_eq!(parsed[0].id, "MACS-001");
-        assert_eq!(parsed[0].title, "types");
-        assert_eq!(parsed[1].status, "inprogress");
-    }
-
-    #[test]
-    fn parse_rows_ignores_nested_subtask_ids() {
-        // ADVERSARIAL-REVIEW regression: nested `- id:` under subtasks/phases
-        // must not be promoted to top-level roadmap items.
-        let text = "roadmap:\n- id: MACS-016\n  title: capstone\n  status: inprogress\n  subtasks:\n    - id: SUB-1\n      title: nested\n      status: planned\n- id: MACS-017\n  title: next\n  status: planned\n";
-        let rows = parse_rows(text);
-        let ids: Vec<&str> = rows.iter().map(|r| r.id.as_str()).collect();
-        assert_eq!(ids, vec!["MACS-016", "MACS-017"], "nested SUB-1 excluded");
-        assert_eq!(rows[0].title, "capstone", "nested title did not overwrite");
     }
 
     // ── #1371: sync must refuse what `work validate` refuses ─────────────────

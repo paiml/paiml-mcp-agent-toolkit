@@ -1,4 +1,3 @@
-#![allow(unused)]
 // Provable Contracts compliance checks (CB-1200)
 //
 // Detects if a project uses provable-contracts YAML contract files

@@ -71,7 +71,6 @@ mod tests { #[test] fn t() { super::dead_only_tests(); } fn dead_test_helper() {
 "#;
 
 const PROGRAM: &str = r#"//! Doc.
-#![allow(unused)]
 mod shared;
 mod tool { pub mod deep; }
 use my_planted::a::{LiveE, LiveS};

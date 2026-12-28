@@ -185,64 +185,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_daemon_get_status() {
-        // TDD: Test that get_status returns a valid DaemonState
-        let status = DaemonManager::get_status().await;
-        assert!(status.is_ok());
-
-        let state = status.expect("internal error");
-        assert_eq!(state.status, DaemonStatus::Stopped);
-        assert_eq!(state.active_projects, 0);
-        assert_eq!(state.memory_usage_mb, 0);
-        assert_eq!(state.events_processed, 0);
-    }
-
-    #[tokio::test]
-    async fn test_daemon_send_command_get_status() {
-        // TDD: Test that send_command handles GetStatus command
-        let result = DaemonManager::send_command(DaemonCommand::GetStatus).await;
-        assert!(result.is_ok());
-    }
-
-    #[tokio::test]
-    async fn test_daemon_send_command_start_monitoring() {
-        // TDD: Test that send_command handles StartMonitoring command
-        let result = DaemonManager::send_command(DaemonCommand::StartMonitoring {
-            project_path: "test-project".to_string(),
-        })
-        .await;
-        assert!(result.is_ok());
-    }
-
-    #[tokio::test]
-    async fn test_daemon_send_command_all_variants() {
-        // TDD: Test all DaemonCommand variants
-        let commands = vec![
-            DaemonCommand::GetStatus,
-            DaemonCommand::StartMonitoring {
-                project_path: "proj1".to_string(),
-            },
-            DaemonCommand::StopMonitoring {
-                project_id: "proj2".to_string(),
-            },
-            DaemonCommand::ReloadConfig,
-            DaemonCommand::Shutdown,
-        ];
-
-        for command in commands {
-            let result = DaemonManager::send_command(command).await;
-            assert!(result.is_ok(), "Command should be handled successfully");
-        }
-    }
-
-    #[tokio::test]
-    async fn test_daemon_send_command_health_check() {
-        // TDD: Test HealthCheck command variant
-        let result = DaemonManager::send_command(DaemonCommand::HealthCheck).await;
-        assert!(result.is_ok());
-    }
-
-    #[tokio::test]
     async fn test_daemon_manager_shutdown() {
         let result = DaemonManager::shutdown().await;
         assert!(result.is_ok());
@@ -355,38 +297,6 @@ mod tests {
     }
 
     #[test]
-    fn test_daemon_command_serialization() {
-        let commands = vec![
-            DaemonCommand::GetStatus,
-            DaemonCommand::StartMonitoring {
-                project_path: "/path/to/project".to_string(),
-            },
-            DaemonCommand::StopMonitoring {
-                project_id: "proj-123".to_string(),
-            },
-            DaemonCommand::ReloadConfig,
-            DaemonCommand::HealthCheck,
-            DaemonCommand::Shutdown,
-        ];
-
-        for cmd in commands {
-            let json = serde_json::to_string(&cmd).expect("should serialize command");
-            let _deserialized: DaemonCommand =
-                serde_json::from_str(&json).expect("should deserialize command");
-        }
-    }
-
-    #[test]
-    fn test_daemon_command_debug_format() {
-        let cmd = DaemonCommand::StartMonitoring {
-            project_path: "/test/path".to_string(),
-        };
-        let debug_str = format!("{:?}", cmd);
-        assert!(debug_str.contains("StartMonitoring"));
-        assert!(debug_str.contains("/test/path"));
-    }
-
-    #[test]
     fn test_daemon_config_serialization() {
         let config = DaemonConfig::default();
         let json = serde_json::to_string(&config).expect("should serialize config");
@@ -406,19 +316,6 @@ mod tests {
 
         assert_eq!(deserialized.max_memory_mb, 500);
         assert!(deserialized.auto_restart);
-    }
-
-    #[tokio::test]
-    async fn test_daemon_stop_without_start() {
-        let config = DaemonConfig::default();
-        let mut daemon = AgentDaemon::new(config);
-
-        // Stop should work even without starting (graceful no-op for shutdown_tx)
-        let result = daemon.stop().await;
-        assert!(result.is_ok());
-
-        let state = daemon.get_state().await;
-        assert_eq!(state.status, DaemonStatus::Stopped);
     }
 
     #[tokio::test]
@@ -615,40 +512,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_daemon_shutdown_components() {
-        let config = DaemonConfig::default();
-        let mut daemon = AgentDaemon::new(config);
-
-        // Set up mock components
-        daemon.quality_monitor = Some(crate::agent::quality_monitor::QualityMonitorEngine::new(
-            Default::default(),
-        ));
-        daemon.mcp_server = Some(crate::agent::mcp_server::ClaudeCodeAgentMcpServer::new(
-            Default::default(),
-        ));
-
-        let result = daemon.shutdown_components().await;
-        assert!(result.is_ok());
-
-        assert!(daemon.quality_monitor.is_none());
-        assert!(daemon.mcp_server.is_none());
-    }
-
-    #[tokio::test]
-    async fn test_daemon_stop_with_timeout() {
-        let mut config = DaemonConfig::default();
-        config.daemon.shutdown_timeout = Duration::from_millis(100);
-
-        let mut daemon = AgentDaemon::new(config);
-
-        let result = daemon.stop().await;
-        assert!(result.is_ok());
-
-        let state = daemon.get_state().await;
-        assert_eq!(state.status, DaemonStatus::Stopped);
-    }
-
-    #[tokio::test]
     async fn test_daemon_state_transitions() {
         let config = DaemonConfig::default();
         let daemon = AgentDaemon::new(config);
@@ -759,21 +622,6 @@ mod tests {
         assert_eq!(state.active_projects, cloned.active_projects);
         assert_eq!(state.events_processed, cloned.events_processed);
         assert_eq!(state.last_error, cloned.last_error);
-    }
-
-    #[test]
-    fn test_daemon_command_clone() {
-        let cmd = DaemonCommand::StartMonitoring {
-            project_path: "/test/path".to_string(),
-        };
-        let cloned = cmd.clone();
-
-        match cloned {
-            DaemonCommand::StartMonitoring { project_path } => {
-                assert_eq!(project_path, "/test/path");
-            }
-            _ => panic!("Wrong command type after clone"),
-        }
     }
 
     #[test]

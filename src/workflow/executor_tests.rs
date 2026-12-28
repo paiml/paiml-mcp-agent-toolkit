@@ -8,14 +8,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use uuid::Uuid;
 
-#[actix_rt::test]
-async fn test_executor_creation() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry);
-
-    assert!(executor.monitor.is_none());
-}
-
 #[test]
 fn test_backoff_calculation() {
     let registry = Arc::new(AgentRegistry::new());
@@ -61,222 +53,6 @@ fn test_backoff_calculation() {
         executor.calculate_backoff(&linear, 3),
         Duration::from_secs(5)
     );
-}
-
-#[actix_rt::test]
-async fn test_dag_integration_parallel_execution() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-
-    // Create workflow with steps that can run in parallel
-    let workflow = WorkflowBuilder::new("parallel_test")
-        .add_step(StepBuilder::action("step1", "Init", "agent1", "init").build())
-        .add_step(StepBuilder::action("step2", "Process A", "agent2", "process").build())
-        .add_step(StepBuilder::action("step3", "Process B", "agent3", "process").build())
-        .build();
-
-    let context = WorkflowContext::new(workflow.id, registry);
-
-    // Execute workflow - DAG engine should detect parallel opportunities
-    let result = executor.execute(&workflow, &context).await;
-    // Note: Agents don't exist, so execution will fail with AgentError
-    // The test validates that DAG integration works, errors are expected
-    assert!(result.is_err()); // Should fail due to nonexistent agents
-    match result {
-        Err(WorkflowError::AgentError(_)) => {
-            // Expected - agents not registered
-        }
-        other => panic!("Expected AgentError, got: {:?}", other),
-    }
-}
-
-#[actix_rt::test]
-async fn test_pause_resume_workflow() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = Arc::new(DefaultWorkflowExecutor::new(registry.clone()));
-
-    let workflow = WorkflowBuilder::new("pause_test")
-        .add_step(StepBuilder::action("step1", "Step 1", "agent1", "op1").build())
-        .add_step(StepBuilder::action("step2", "Step 2", "agent2", "op2").build())
-        .build();
-
-    let context = WorkflowContext::new(workflow.id, registry);
-    let _execution_id = context.execution_id;
-
-    // Start workflow in background
-    let executor_clone = executor.clone();
-    let workflow_clone = workflow.clone();
-    let context_clone = WorkflowContext::new(workflow_clone.id, context.agent_registry.clone());
-    let context_clone_id = context_clone.execution_id;
-
-    tokio::spawn(async move {
-        let _ = executor_clone
-            .execute(&workflow_clone, &context_clone)
-            .await;
-    });
-
-    // Give it time to start
-    tokio::time::sleep(Duration::from_millis(50)).await;
-
-    // Pause execution
-    let pause_result = executor.pause(context_clone_id).await;
-    assert!(pause_result.is_ok());
-
-    // Verify paused state
-    let control = executor
-        .check_execution_control(context_clone_id)
-        .expect("internal error");
-    assert_eq!(control, ExecutionControl::Paused);
-
-    // Resume execution
-    let resume_result = executor.resume(context_clone_id).await;
-    assert!(resume_result.is_ok());
-}
-
-#[actix_rt::test]
-async fn test_cancel_workflow() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = Arc::new(DefaultWorkflowExecutor::new(registry.clone()));
-
-    let workflow = WorkflowBuilder::new("cancel_test")
-        .add_step(StepBuilder::action("step1", "Step 1", "agent1", "op1").build())
-        .build();
-
-    let context = WorkflowContext::new(workflow.id, registry);
-    let _execution_id = context.execution_id;
-
-    // Start workflow in background
-    let executor_clone = executor.clone();
-    let workflow_clone = workflow.clone();
-    let context_clone = WorkflowContext::new(workflow_clone.id, context.agent_registry.clone());
-    let context_clone_id = context_clone.execution_id;
-
-    tokio::spawn(async move {
-        let _ = executor_clone
-            .execute(&workflow_clone, &context_clone)
-            .await;
-    });
-
-    // Give it time to start
-    tokio::time::sleep(Duration::from_millis(50)).await;
-
-    // Cancel execution
-    let cancel_result = executor.cancel(context_clone_id).await;
-    assert!(cancel_result.is_ok());
-
-    // Verify cancelled state
-    let control = executor
-        .check_execution_control(context_clone_id)
-        .expect("internal error");
-    assert_eq!(control, ExecutionControl::Cancelled);
-}
-
-#[actix_rt::test]
-async fn test_workflow_with_retry() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-
-    let workflow = WorkflowBuilder::new("retry_test")
-        .add_step(
-            StepBuilder::action("step1", "Flaky Step", "agent1", "flaky_op")
-                .retry(
-                    3,
-                    BackoffStrategy::Exponential {
-                        initial: Duration::from_millis(10),
-                        multiplier: 2.0,
-                        max: Duration::from_millis(100),
-                    },
-                )
-                .build(),
-        )
-        .build();
-
-    let context = WorkflowContext::new(workflow.id, registry);
-
-    // Execute workflow with retry
-    let result = executor.execute(&workflow, &context).await;
-    // Note: Agent doesn't exist, so will fail but retry logic is tested
-    assert!(result.is_err());
-    match result {
-        Err(WorkflowError::AgentError(_)) => {
-            // Expected - agent not registered
-        }
-        other => panic!("Expected AgentError, got: {:?}", other),
-    }
-}
-
-#[actix_rt::test]
-async fn test_workflow_error_strategies() {
-    let registry = Arc::new(AgentRegistry::new());
-
-    // Test Continue strategy
-    let executor_continue = DefaultWorkflowExecutor::new(registry.clone());
-    let workflow_continue = WorkflowBuilder::new("continue_test")
-        .error_strategy(ErrorStrategy::Continue)
-        .add_step(StepBuilder::action("step1", "Step 1", "nonexistent_agent", "op1").build())
-        .build();
-
-    let context_continue = WorkflowContext::new(workflow_continue.id, registry.clone());
-    let result_continue = executor_continue
-        .execute(&workflow_continue, &context_continue)
-        .await;
-    // Should not fail fast with Continue strategy
-    assert!(result_continue.is_ok());
-
-    // Test FailFast strategy
-    let executor_failfast = DefaultWorkflowExecutor::new(registry.clone());
-    let workflow_failfast = WorkflowBuilder::new("failfast_test")
-        .error_strategy(ErrorStrategy::FailFast)
-        .add_step(StepBuilder::action("step1", "Step 1", "nonexistent_agent", "op1").build())
-        .build();
-
-    let context_failfast = WorkflowContext::new(workflow_failfast.id, registry);
-    let result_failfast = executor_failfast
-        .execute(&workflow_failfast, &context_failfast)
-        .await;
-    // Should fail with FailFast strategy
-    assert!(result_failfast.is_err());
-}
-
-#[actix_rt::test]
-async fn test_workflow_monitoring() {
-    let registry = Arc::new(AgentRegistry::new());
-    let monitor = Arc::new(super::super::monitoring::DefaultWorkflowMonitor::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone()).with_monitor(monitor.clone());
-
-    let workflow = WorkflowBuilder::new("monitor_test")
-        .add_step(StepBuilder::action("step1", "Step 1", "agent1", "op1").build())
-        .build();
-
-    let context = WorkflowContext::new(workflow.id, registry);
-    let execution_id = context.execution_id;
-
-    let _result = executor.execute(&workflow, &context).await;
-    // Note: Will fail due to nonexistent agent, but monitoring should still work
-
-    // Check metrics were recorded
-    let metrics = monitor.get_metrics(execution_id).await;
-    assert_eq!(metrics.execution_id, execution_id);
-    assert!(metrics.total_steps > 0); // Monitor should track step attempts
-}
-
-#[actix_rt::test]
-async fn test_checkpoint_creation() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-
-    let workflow = WorkflowBuilder::new("checkpoint_test")
-        .add_step(StepBuilder::action("step1", "Step 1", "agent1", "op1").build())
-        .add_step(StepBuilder::action("step2", "Step 2", "agent2", "op2").build())
-        .build();
-
-    let context = WorkflowContext::new(workflow.id, registry);
-    let execution_id = context.execution_id;
-
-    // Create checkpoint manually
-    let execution_order = vec![vec!["step1".to_string()], vec!["step2".to_string()]];
-    let checkpoint_result = executor.save_checkpoint(execution_id, 1, &execution_order);
-    assert!(checkpoint_result.is_ok());
 }
 
 #[actix_rt::test]
@@ -360,15 +136,6 @@ fn test_executor_new() {
 
     assert!(executor.monitor.is_none());
     assert!(executor.execution_states.read().is_empty());
-}
-
-#[actix_rt::test]
-async fn test_executor_with_monitor() {
-    let registry = Arc::new(AgentRegistry::new());
-    let monitor = Arc::new(super::super::monitoring::DefaultWorkflowMonitor::new());
-    let executor = DefaultWorkflowExecutor::new(registry).with_monitor(monitor.clone());
-
-    assert!(executor.monitor.is_some());
 }
 
 // ===== execute_action tests =====
@@ -1056,94 +823,6 @@ fn test_resolve_variable_step_result_output() {
 
 // ===== WorkflowExecutor trait tests =====
 
-#[actix_rt::test]
-async fn test_pause_not_found() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry);
-
-    let result = executor.pause(Uuid::new_v4()).await;
-
-    assert!(result.is_err());
-    match result {
-        Err(WorkflowError::NotFound(_)) => {}
-        _ => panic!("Expected NotFound error"),
-    }
-}
-
-#[actix_rt::test]
-async fn test_resume_not_found() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry);
-
-    let result = executor.resume(Uuid::new_v4()).await;
-
-    assert!(result.is_err());
-    match result {
-        Err(WorkflowError::NotFound(_)) => {}
-        _ => panic!("Expected NotFound error"),
-    }
-}
-
-#[actix_rt::test]
-async fn test_resume_not_paused() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry);
-
-    let execution_id = Uuid::new_v4();
-    executor
-        .execution_states
-        .write()
-        .insert(execution_id, ExecutionState::default());
-
-    let result = executor.resume(execution_id).await;
-
-    assert!(result.is_err());
-    match result {
-        Err(WorkflowError::ExecutionError(msg)) => {
-            assert!(msg.contains("not paused"));
-        }
-        _ => panic!("Expected ExecutionError"),
-    }
-}
-
-#[actix_rt::test]
-async fn test_cancel_not_found() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry);
-
-    let result = executor.cancel(Uuid::new_v4()).await;
-
-    assert!(result.is_err());
-    match result {
-        Err(WorkflowError::NotFound(_)) => {}
-        _ => panic!("Expected NotFound error"),
-    }
-}
-
-#[actix_rt::test]
-async fn test_cancel_success() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry);
-
-    let execution_id = Uuid::new_v4();
-    executor
-        .execution_states
-        .write()
-        .insert(execution_id, ExecutionState::default());
-
-    let result = executor.cancel(execution_id).await;
-
-    assert!(result.is_ok());
-    let state = executor
-        .execution_states
-        .read()
-        .get(&execution_id)
-        .unwrap()
-        .control
-        .clone();
-    assert_eq!(state, ExecutionControl::Cancelled);
-}
-
 // ===== handle_workflow_error tests =====
 
 #[actix_rt::test]
@@ -1275,72 +954,6 @@ fn test_save_checkpoint_no_execution_state() {
 // ===== execute workflow tests =====
 
 #[actix_rt::test]
-async fn test_execute_workflow_with_timeout() {
-    let (executor, registry) = setup_executor_with_agent().await;
-
-    let workflow = WorkflowBuilder::new("timeout_test")
-        .timeout(Duration::from_millis(5))
-        .add_step(WorkflowStep {
-            id: "slow_step".to_string(),
-            name: "Slow Step".to_string(),
-            step_type: StepType::Wait {
-                duration: Duration::from_millis(100),
-            },
-            condition: None,
-            retry: None,
-            timeout: None,
-            on_error: None,
-            metadata: HashMap::new(),
-        })
-        .build();
-
-    let context = WorkflowContext::new(workflow.id, registry);
-    let result = executor.execute(&workflow, &context).await;
-
-    assert!(result.is_err());
-    match result {
-        Err(WorkflowError::Timeout) => {}
-        _ => panic!("Expected Timeout error"),
-    }
-}
-
-#[actix_rt::test]
-async fn test_execute_workflow_state_transitions() {
-    let (executor, registry) = setup_executor_with_agent().await;
-
-    let workflow = WorkflowBuilder::new("state_test")
-        .add_step(StepBuilder::action("step1", "Step 1", "test_agent", "op").build())
-        .build();
-
-    let context = WorkflowContext::new(workflow.id, registry);
-
-    assert_eq!(context.get_state(), WorkflowState::Created);
-
-    let _result = executor.execute(&workflow, &context).await;
-
-    // After successful execution, state should be Completed
-    assert_eq!(context.get_state(), WorkflowState::Completed);
-}
-
-#[actix_rt::test]
-async fn test_execute_workflow_failed_state() {
-    let registry = Arc::new(AgentRegistry::new());
-    let executor = DefaultWorkflowExecutor::new(registry.clone());
-
-    let workflow = WorkflowBuilder::new("fail_test")
-        .error_strategy(ErrorStrategy::FailFast)
-        .add_step(StepBuilder::action("step1", "Step 1", "nonexistent", "op").build())
-        .build();
-
-    let context = WorkflowContext::new(workflow.id, registry);
-
-    let _result = executor.execute(&workflow, &context).await;
-
-    // After failed execution, state should be Failed
-    assert_eq!(context.get_state(), WorkflowState::Failed);
-}
-
-#[actix_rt::test]
 async fn test_execute_step_records_result() {
     let (executor, registry) = setup_executor_with_agent().await;
     let context = WorkflowContext::new(Uuid::new_v4(), registry);
@@ -1410,6 +1023,187 @@ async fn test_execute_nested_parallel_in_sequence() {
     let result = executor.execute_sequence(&sequence_steps, &context).await;
 
     assert!(result.is_ok());
+}
+
+#[actix_rt::test]
+async fn test_dag_integration_parallel_execution() {
+    let registry = Arc::new(AgentRegistry::new());
+    let executor = DefaultWorkflowExecutor::new(registry.clone());
+
+    // Create workflow with steps that can run in parallel
+    let workflow = WorkflowBuilder::new("parallel_test")
+        .add_step(StepBuilder::action("step1", "Init", "agent1", "init").build())
+        .add_step(StepBuilder::action("step2", "Process A", "agent2", "process").build())
+        .add_step(StepBuilder::action("step3", "Process B", "agent3", "process").build())
+        .build();
+
+    let context = WorkflowContext::new(workflow.id, registry);
+
+    // Execute workflow - DAG engine should detect parallel opportunities
+    let result = executor.execute(&workflow, &context).await;
+    // Note: Agents don't exist, so execution will fail with AgentError
+    // The test validates that DAG integration works, errors are expected
+    assert!(result.is_err()); // Should fail due to nonexistent agents
+    match result {
+        Err(WorkflowError::AgentError(_)) => {
+            // Expected - agents not registered
+        }
+        other => panic!("Expected AgentError, got: {:?}", other),
+    }
+}
+
+#[actix_rt::test]
+async fn test_workflow_with_retry() {
+    let registry = Arc::new(AgentRegistry::new());
+    let executor = DefaultWorkflowExecutor::new(registry.clone());
+
+    let workflow = WorkflowBuilder::new("retry_test")
+        .add_step(
+            StepBuilder::action("step1", "Flaky Step", "agent1", "flaky_op")
+                .retry(
+                    3,
+                    BackoffStrategy::Exponential {
+                        initial: Duration::from_millis(10),
+                        multiplier: 2.0,
+                        max: Duration::from_millis(100),
+                    },
+                )
+                .build(),
+        )
+        .build();
+
+    let context = WorkflowContext::new(workflow.id, registry);
+
+    // Execute workflow with retry
+    let result = executor.execute(&workflow, &context).await;
+    // Note: Agent doesn't exist, so will fail but retry logic is tested
+    assert!(result.is_err());
+    match result {
+        Err(WorkflowError::AgentError(_)) => {
+            // Expected - agent not registered
+        }
+        other => panic!("Expected AgentError, got: {:?}", other),
+    }
+}
+
+#[actix_rt::test]
+async fn test_workflow_error_strategies() {
+    let registry = Arc::new(AgentRegistry::new());
+
+    // Test Continue strategy
+    let executor_continue = DefaultWorkflowExecutor::new(registry.clone());
+    let workflow_continue = WorkflowBuilder::new("continue_test")
+        .error_strategy(ErrorStrategy::Continue)
+        .add_step(StepBuilder::action("step1", "Step 1", "nonexistent_agent", "op1").build())
+        .build();
+
+    let context_continue = WorkflowContext::new(workflow_continue.id, registry.clone());
+    let result_continue = executor_continue
+        .execute(&workflow_continue, &context_continue)
+        .await;
+    // Should not fail fast with Continue strategy
+    assert!(result_continue.is_ok());
+
+    // Test FailFast strategy
+    let executor_failfast = DefaultWorkflowExecutor::new(registry.clone());
+    let workflow_failfast = WorkflowBuilder::new("failfast_test")
+        .error_strategy(ErrorStrategy::FailFast)
+        .add_step(StepBuilder::action("step1", "Step 1", "nonexistent_agent", "op1").build())
+        .build();
+
+    let context_failfast = WorkflowContext::new(workflow_failfast.id, registry);
+    let result_failfast = executor_failfast
+        .execute(&workflow_failfast, &context_failfast)
+        .await;
+    // Should fail with FailFast strategy
+    assert!(result_failfast.is_err());
+}
+
+#[actix_rt::test]
+async fn test_checkpoint_creation() {
+    let registry = Arc::new(AgentRegistry::new());
+    let executor = DefaultWorkflowExecutor::new(registry.clone());
+
+    let workflow = WorkflowBuilder::new("checkpoint_test")
+        .add_step(StepBuilder::action("step1", "Step 1", "agent1", "op1").build())
+        .add_step(StepBuilder::action("step2", "Step 2", "agent2", "op2").build())
+        .build();
+
+    let context = WorkflowContext::new(workflow.id, registry);
+    let execution_id = context.execution_id;
+
+    // Create checkpoint manually
+    let execution_order = vec![vec!["step1".to_string()], vec!["step2".to_string()]];
+    let checkpoint_result = executor.save_checkpoint(execution_id, 1, &execution_order);
+    assert!(checkpoint_result.is_ok());
+}
+
+// ===== execute workflow tests =====
+
+#[actix_rt::test]
+async fn test_execute_workflow_with_timeout() {
+    let (executor, registry) = setup_executor_with_agent().await;
+
+    let workflow = WorkflowBuilder::new("timeout_test")
+        .timeout(Duration::from_millis(5))
+        .add_step(WorkflowStep {
+            id: "slow_step".to_string(),
+            name: "Slow Step".to_string(),
+            step_type: StepType::Wait {
+                duration: Duration::from_millis(100),
+            },
+            condition: None,
+            retry: None,
+            timeout: None,
+            on_error: None,
+            metadata: HashMap::new(),
+        })
+        .build();
+
+    let context = WorkflowContext::new(workflow.id, registry);
+    let result = executor.execute(&workflow, &context).await;
+
+    assert!(result.is_err());
+    match result {
+        Err(WorkflowError::Timeout) => {}
+        _ => panic!("Expected Timeout error"),
+    }
+}
+
+#[actix_rt::test]
+async fn test_execute_workflow_state_transitions() {
+    let (executor, registry) = setup_executor_with_agent().await;
+
+    let workflow = WorkflowBuilder::new("state_test")
+        .add_step(StepBuilder::action("step1", "Step 1", "test_agent", "op").build())
+        .build();
+
+    let context = WorkflowContext::new(workflow.id, registry);
+
+    assert_eq!(context.get_state(), WorkflowState::Created);
+
+    let _result = executor.execute(&workflow, &context).await;
+
+    // After successful execution, state should be Completed
+    assert_eq!(context.get_state(), WorkflowState::Completed);
+}
+
+#[actix_rt::test]
+async fn test_execute_workflow_failed_state() {
+    let registry = Arc::new(AgentRegistry::new());
+    let executor = DefaultWorkflowExecutor::new(registry.clone());
+
+    let workflow = WorkflowBuilder::new("fail_test")
+        .error_strategy(ErrorStrategy::FailFast)
+        .add_step(StepBuilder::action("step1", "Step 1", "nonexistent", "op").build())
+        .build();
+
+    let context = WorkflowContext::new(workflow.id, registry);
+
+    let _result = executor.execute(&workflow, &context).await;
+
+    // After failed execution, state should be Failed
+    assert_eq!(context.get_state(), WorkflowState::Failed);
 }
 
 #[actix_rt::test]

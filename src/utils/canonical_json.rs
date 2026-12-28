@@ -36,17 +36,6 @@ pub fn canonicalize_json(value: Value) -> Value {
     attach_meta(normalized, meta)
 }
 
-/// Return a canonicalized JSON value with the volatile `"meta"` block removed,
-/// suitable for byte-for-byte differential invariance comparisons.
-#[must_use]
-pub fn canonical_payload_without_meta(value: Value) -> Value {
-    let mut canonical = canonicalize_json(value);
-    if let Value::Object(ref mut map) = canonical {
-        map.remove("meta");
-    }
-    canonical
-}
-
 /// Pretty-print a canonicalized JSON value.
 pub fn to_canonical_json_pretty(value: Value) -> Result<String, serde_json::Error> {
     serde_json::to_string_pretty(&canonicalize_json(value))
@@ -90,6 +79,18 @@ fn attach_meta(mut value: Value, meta: BTreeMap<String, Value>) -> Value {
         obj.insert("meta".to_string(), Value::Object(meta_obj));
     }
     value
+}
+
+/// Return a canonicalized JSON value with the volatile `"meta"` block removed,
+/// suitable for byte-for-byte differential invariance comparisons.
+#[must_use]
+#[cfg(test)]
+pub fn canonical_payload_without_meta(value: Value) -> Value {
+    let mut canonical = canonicalize_json(value);
+    if let Value::Object(ref mut map) = canonical {
+        map.remove("meta");
+    }
+    canonical
 }
 
 #[cfg(test)]

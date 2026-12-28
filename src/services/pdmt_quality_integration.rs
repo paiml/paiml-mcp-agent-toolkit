@@ -2,9 +2,8 @@
 use crate::models::pdmt::{
     PdmtTodo, PdmtTodoList, QualityResults, QualityValidationResult, ValidationOutcome,
 };
-use crate::models::proxy::{ProxyMode, ProxyOperation, ProxyRequest, ProxyResponse};
 use crate::services::quality_proxy::QualityProxyService;
-use anyhow::{Context, Result};
+use anyhow::Result;
 use tracing::{debug, info, warn};
 
 /// Quality enforcement pipeline for PDMT-generated todos
@@ -311,35 +310,6 @@ impl Default for PdmtQualityEnforcer {
     fn default() -> Self {
         Self::new()
     }
-}
-
-/// Integration with existing quality proxy for code validation
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub async fn validate_generated_code_with_proxy(
-    proxy: &QualityProxyService,
-    code: &str,
-    file_path: &str,
-    todo: &PdmtTodo,
-) -> Result<ProxyResponse> {
-    let request = ProxyRequest {
-        operation: ProxyOperation::Write,
-        file_path: file_path.to_string(),
-        content: Some(code.to_string()),
-        old_content: None,
-        new_content: None,
-        mode: ProxyMode::Strict,
-        quality_config: crate::models::proxy::QualityConfig {
-            max_complexity: todo.quality_gates.complexity_limit,
-            allow_satd: todo.quality_gates.satd_tolerance,
-            require_docs: todo.quality_gates.doctest_requirement,
-            auto_format: true,
-        },
-    };
-
-    proxy
-        .proxy_operation(request)
-        .await
-        .context("Failed to validate generated code with quality proxy")
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]

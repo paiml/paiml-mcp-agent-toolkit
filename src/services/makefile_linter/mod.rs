@@ -63,7 +63,6 @@ fn calculate_quality_score(violations: &[Violation]) -> f32 {
 mod tests {
     use super::*;
     use crate::services::makefile_linter::ast::SourceSpan;
-    use std::path::PathBuf;
 
     #[test]
     fn test_calculate_quality_score_perfect() {
@@ -108,36 +107,6 @@ mod tests {
             });
         }
         assert_eq!(calculate_quality_score(&violations), 0.0);
-    }
-
-    #[test]
-    fn test_lint_result_methods() {
-        let violations = vec![
-            Violation {
-                rule: "error_rule".to_string(),
-                severity: Severity::Error,
-                span: SourceSpan::file_level(),
-                message: "Error".to_string(),
-                fix_hint: None,
-            },
-            Violation {
-                rule: "warning_rule".to_string(),
-                severity: Severity::Warning,
-                span: SourceSpan::file_level(),
-                message: "Warning".to_string(),
-                fix_hint: None,
-            },
-        ];
-
-        let result = LintResult {
-            path: PathBuf::from("test.mk"),
-            violations: violations.clone(),
-            quality_score: 0.6,
-        };
-
-        assert!(result.has_errors());
-        assert_eq!(result.error_count(), 1);
-        assert_eq!(result.max_severity(), Some(&Severity::Error));
     }
 
     #[tokio::test]

@@ -18,8 +18,5 @@ struct GroupedItems<'a> {
 // ProjectContext formatting: format_context_as_markdown and helpers
 include!("formatting_core.rs");
 
-// DeepContext formatting: format_deep_context_as_markdown and helpers
-include!("formatting_deep.rs");
-
 // Unit tests for visitor and formatting functions
 include!("formatting_tests.rs");

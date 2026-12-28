@@ -65,17 +65,6 @@ impl CommitInfo {
     }
 }
 
-/// Result of incremental sync operation
-#[derive(Debug, Clone)]
-pub struct SyncResult {
-    /// Number of commits added to index
-    pub commits_added: usize,
-    /// Number of commits skipped (non-indexable or already present)
-    pub commits_skipped: usize,
-    /// Hash of the last indexed commit
-    pub last_commit: Option<String>,
-}
-
 /// Error type for git history operations
 #[derive(Debug, thiserror::Error)]
 pub enum GitHistoryError {

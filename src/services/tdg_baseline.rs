@@ -93,7 +93,7 @@ use std::path::Path;
 
 /// The floor CB-200 measures against. Not a knob: the ratchet exists so that
 /// this stays where it is.
-pub const FLOOR: &str = "A";
+pub(crate) const FLOOR: &str = "A";
 
 /// Every exclude glob CB-200 honours, as committed today — the union of
 /// `.pmat.yaml`'s `tdg_exclude_paths` and `.pmat-gates.toml`'s `[tdg].exclude`.
@@ -101,7 +101,7 @@ pub const FLOOR: &str = "A";
 /// A glob added to either file shrinks the population CB-200 measures, which
 /// lowers the count without a single grade improving. Pinning the set here
 /// makes that edit fail a test instead of arriving as a quiet improvement.
-pub const COMMITTED_EXCLUDES: &[&str] = &[
+pub(crate) const COMMITTED_EXCLUDES: &[&str] = &[
     // .pmat.yaml -> comply.thresholds.tdg_exclude_paths
     "examples/*",
     "src/tdg/analyzer_ast/analyzer_impl2_heuristics_lean.rs",
@@ -116,7 +116,7 @@ pub const COMMITTED_EXCLUDES: &[&str] = &[
 ];
 
 /// A completed measurement.
-pub struct Measurement {
+pub(crate) struct Measurement {
     /// Definitions CB-200 counted below the floor, after its own filters.
     pub below_floor: usize,
     /// Definitions the index holds at all. A below-floor count of 0 means one
@@ -141,7 +141,7 @@ pub struct Measurement {
 /// are byte-identical at the count, and this repository has been bitten by
 /// exactly that: a `git grep` pathspec that no longer matches anything prints
 /// `0` just like a genuine zero does.
-pub enum Measured {
+pub(crate) enum Measured {
     /// CB-200 answered, over an index that holds something.
     Ok(Measurement),
     /// Nothing was measured, and this is why.
@@ -198,7 +198,7 @@ fn reported_baseline_from_verdict(message: &str) -> Option<usize> {
 /// implementation of the scope predicate. The number is the thing a
 /// transcription can corrupt; the scope is the thing a re-implementation can
 /// corrupt. This guards the first, and calling CB-200 guards the second.
-pub fn recorded_baseline(project_path: &Path) -> Option<usize> {
+pub(crate) fn recorded_baseline(project_path: &Path) -> Option<usize> {
     let text = std::fs::read_to_string(project_path.join(".pmat-gates.toml")).ok()?;
     let table: toml::Table = text.parse().ok()?;
     let raw = table.get("tdg")?.get("baseline")?.as_integer()?;
@@ -232,7 +232,7 @@ fn indexed_definitions(db_path: &Path) -> Option<usize> {
 /// ever run under in production. Measuring under `ComplyConfig::default()`
 /// instead silently drops `.pmat.yaml`'s excludes and answers a different
 /// question.
-pub fn measure_below_floor(project_path: &Path) -> Measured {
+pub(crate) fn measure_below_floor(project_path: &Path) -> Measured {
     let db_path = project_path.join(".pmat").join("context.db");
     // The project's own index, and deliberately not the one CB-200 will build
     // for itself outside the tree (#1008).

@@ -13,19 +13,6 @@ pub struct Template {
 }
 
 impl Template {
-    /// Create template from string content
-    ///
-    /// # Complexity
-    /// - Time: O(1) - simple construction
-    /// - Cyclomatic: 1
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn from_string(content: impl Into<String>) -> Result<Self> {
-        Ok(Self {
-            content: content.into(),
-            name: String::new(),
-        })
-    }
-
     /// Create named template
     ///
     /// # Complexity
@@ -70,12 +57,6 @@ impl Template {
         }
 
         Ok(result)
-    }
-
-    /// Get template name
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn name(&self) -> &str {
-        &self.name
     }
 
     /// pforge.yaml template

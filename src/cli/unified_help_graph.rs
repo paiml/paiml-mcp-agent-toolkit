@@ -90,17 +90,17 @@ impl CommandGraph {
         self.importance_scores.get(command).copied().unwrap_or(0.0)
     }
 
-    /// Rank commands by importance
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn rank_by_importance(&self, commands: &[String]) -> Vec<(String, f32)> {
-        let mut ranked: Vec<_> = commands
-            .iter()
-            .map(|c| (c.clone(), self.importance(c)))
-            .collect();
-        ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-        ranked
-    }
+}
 
+impl Default for CommandGraph {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+
+#[cfg(test)]
+impl CommandGraph {
     /// Get top-k most important commands
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn top_k_important(&self, k: usize) -> Vec<(String, f32)> {
@@ -115,8 +115,3 @@ impl CommandGraph {
     }
 }
 
-impl Default for CommandGraph {
-    fn default() -> Self {
-        Self::new()
-    }
-}

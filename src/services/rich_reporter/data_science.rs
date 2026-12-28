@@ -1,4 +1,3 @@
-#![allow(unused)]
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Data Science Integration for PMAT-REPORT-V1
 //!

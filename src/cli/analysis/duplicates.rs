@@ -570,47 +570,6 @@ mod tests {
         assert!(json.contains("\"duplication_percentage\": 10.0"));
     }
 
-    #[test]
-    fn test_format_human_output() {
-        let report = DuplicateReport {
-            total_duplicates: 2,
-            duplicate_lines: 20,
-            total_lines: 100,
-            duplication_percentage: 20.0,
-            duplicate_blocks: vec![DuplicateBlock {
-                hash: "hash1".to_string(),
-                locations: vec![
-                    DuplicateLocation {
-                        file: "file1.rs".to_string(),
-                        start_line: 10,
-                        end_line: 20,
-                        content_preview: "fn test() {".to_string(),
-                    },
-                    DuplicateLocation {
-                        file: "file2.rs".to_string(),
-                        start_line: 30,
-                        end_line: 40,
-                        content_preview: "fn test() {".to_string(),
-                    },
-                ],
-                lines: 10,
-                tokens: 20,
-                similarity: 1.0,
-                clone_type: CloneType::Exact,
-            }],
-            file_statistics: BTreeMap::new(),
-        };
-
-        let result = format_human_output(&report);
-        assert!(result.is_ok());
-        let output = strip_ansi(&result.unwrap());
-        assert!(output.contains("Duplicate Code Analysis"));
-        assert!(output.contains("Total duplicate blocks:"));
-        assert!(output.contains("2"));
-        assert!(output.contains("Block 1"));
-        assert!(output.contains("10 lines, 2 locations"));
-    }
-
     // ─────────────────────────────────────────────────────────────────────
     // duplicates_output.rs: format_output dispatcher + sarif/csv +
     // write_top_files_section + write_remaining_blocks_count + extract_filename
@@ -746,84 +705,6 @@ mod tests {
         let out = format_csv_output(&r, 0).unwrap();
         // Header only — single-location block dropped.
         assert_eq!(out, "Type,File1,Start1,End1,File2,Start2,End2\n");
-    }
-
-    #[test]
-    fn test_human_output_with_file_stats_emits_top_files() {
-        let r = populated_report_with_blocks(1);
-        let out = strip_ansi(&format_human_output(&r).unwrap());
-        // file_statistics non-empty → "Top Files by Duplication" section emitted.
-        assert!(out.contains("Top Files by Duplication"));
-        // Filenames extracted from full paths.
-        assert!(out.contains("x.rs"));
-        assert!(out.contains("y.rs"));
-    }
-
-    #[test]
-    fn test_human_output_skips_top_files_when_stats_empty() {
-        let mut r = populated_report_with_blocks(0);
-        r.file_statistics.clear();
-        let out = strip_ansi(&format_human_output(&r).unwrap());
-        assert!(!out.contains("Top Files by Duplication"));
-    }
-
-    #[test]
-    fn test_human_output_with_more_than_20_blocks_shows_remaining_count() {
-        let r = populated_report_with_blocks(25);
-        let out = strip_ansi(&format_human_output(&r).unwrap());
-        // First 20 emitted; remainder shown as "... and 5 more blocks".
-        assert!(out.contains("... and 5 more blocks"));
-    }
-
-    #[test]
-    fn test_human_output_no_remaining_count_when_blocks_le_20() {
-        let r = populated_report_with_blocks(15);
-        let out = strip_ansi(&format_human_output(&r).unwrap());
-        assert!(!out.contains("more blocks"));
-    }
-
-    /// Regression: "Top Files by Duplication" printed `Path::file_name()`, so
-    /// this repo's two `core_tests_properties.rs` files rendered as the SAME
-    /// row twice — identical name, identical counts, identical percentage —
-    /// occupying two of the ten slots with no way to tell them apart.
-    #[test]
-    fn test_top_files_distinguishes_files_sharing_a_basename() {
-        let mut r = populated_report_with_blocks(0);
-        r.file_statistics.clear();
-        r.file_statistics.insert(
-            "./src/ast/core_tests_properties.rs".to_string(),
-            FileStats {
-                duplicate_lines: 292,
-                total_lines: 292,
-                duplication_percentage: 100.0,
-            },
-        );
-        r.file_statistics.insert(
-            "./src/ast/core/core_tests_properties.rs".to_string(),
-            FileStats {
-                duplicate_lines: 292,
-                total_lines: 292,
-                duplication_percentage: 100.0,
-            },
-        );
-
-        let out = strip_ansi(&format_human_output(&r).unwrap());
-        let rows: Vec<&str> = out
-            .lines()
-            .filter(|l| l.contains("core_tests_properties.rs"))
-            .collect();
-        assert_eq!(rows.len(), 2, "both files listed:\n{out}");
-        assert_ne!(
-            rows[0].trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ' '),
-            rows[1].trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ' '),
-            "two different files must not render as the same row:\n{out}"
-        );
-        assert!(
-            out.contains("src/ast/core/core_tests_properties.rs"),
-            "{out}"
-        );
-        // The leading "./" of the analyzer's key is trimmed, nothing else.
-        assert!(!out.contains("./src/ast"), "{out}");
     }
 
     #[test]
@@ -1125,5 +1006,124 @@ mod tests {
                 Some(expected) => assert_eq!(*expected, current, "run {run} differed"),
             }
         }
+    }
+
+    #[test]
+    fn test_format_human_output() {
+        let report = DuplicateReport {
+            total_duplicates: 2,
+            duplicate_lines: 20,
+            total_lines: 100,
+            duplication_percentage: 20.0,
+            duplicate_blocks: vec![DuplicateBlock {
+                hash: "hash1".to_string(),
+                locations: vec![
+                    DuplicateLocation {
+                        file: "file1.rs".to_string(),
+                        start_line: 10,
+                        end_line: 20,
+                        content_preview: "fn test() {".to_string(),
+                    },
+                    DuplicateLocation {
+                        file: "file2.rs".to_string(),
+                        start_line: 30,
+                        end_line: 40,
+                        content_preview: "fn test() {".to_string(),
+                    },
+                ],
+                lines: 10,
+                tokens: 20,
+                similarity: 1.0,
+                clone_type: CloneType::Exact,
+            }],
+            file_statistics: BTreeMap::new(),
+        };
+
+        let result = format_human_output_with_limit(&report, 10);
+        assert!(result.is_ok());
+        let output = strip_ansi(&result.unwrap());
+        assert!(output.contains("Duplicate Code Analysis"));
+        assert!(output.contains("Total duplicate blocks:"));
+        assert!(output.contains("2"));
+        assert!(output.contains("Block 1"));
+        assert!(output.contains("10 lines, 2 locations"));
+    }
+
+    #[test]
+    fn test_human_output_with_file_stats_emits_top_files() {
+        let r = populated_report_with_blocks(1);
+        let out = strip_ansi(&format_human_output_with_limit(&r, 10).unwrap());
+        // file_statistics non-empty → "Top Files by Duplication" section emitted.
+        assert!(out.contains("Top Files by Duplication"));
+        // Filenames extracted from full paths.
+        assert!(out.contains("x.rs"));
+        assert!(out.contains("y.rs"));
+    }
+
+    #[test]
+    fn test_human_output_skips_top_files_when_stats_empty() {
+        let mut r = populated_report_with_blocks(0);
+        r.file_statistics.clear();
+        let out = strip_ansi(&format_human_output_with_limit(&r, 10).unwrap());
+        assert!(!out.contains("Top Files by Duplication"));
+    }
+
+    #[test]
+    fn test_human_output_with_more_than_20_blocks_shows_remaining_count() {
+        let r = populated_report_with_blocks(25);
+        let out = strip_ansi(&format_human_output_with_limit(&r, 10).unwrap());
+        // First 20 emitted; remainder shown as "... and 5 more blocks".
+        assert!(out.contains("... and 5 more blocks"));
+    }
+
+    #[test]
+    fn test_human_output_no_remaining_count_when_blocks_le_20() {
+        let r = populated_report_with_blocks(15);
+        let out = strip_ansi(&format_human_output_with_limit(&r, 10).unwrap());
+        assert!(!out.contains("more blocks"));
+    }
+
+    /// Regression: "Top Files by Duplication" printed `Path::file_name()`, so
+    /// this repo's two `core_tests_properties.rs` files rendered as the SAME
+    /// row twice — identical name, identical counts, identical percentage —
+    /// occupying two of the ten slots with no way to tell them apart.
+    #[test]
+    fn test_top_files_distinguishes_files_sharing_a_basename() {
+        let mut r = populated_report_with_blocks(0);
+        r.file_statistics.clear();
+        r.file_statistics.insert(
+            "./src/ast/core_tests_properties.rs".to_string(),
+            FileStats {
+                duplicate_lines: 292,
+                total_lines: 292,
+                duplication_percentage: 100.0,
+            },
+        );
+        r.file_statistics.insert(
+            "./src/ast/core/core_tests_properties.rs".to_string(),
+            FileStats {
+                duplicate_lines: 292,
+                total_lines: 292,
+                duplication_percentage: 100.0,
+            },
+        );
+
+        let out = strip_ansi(&format_human_output_with_limit(&r, 10).unwrap());
+        let rows: Vec<&str> = out
+            .lines()
+            .filter(|l| l.contains("core_tests_properties.rs"))
+            .collect();
+        assert_eq!(rows.len(), 2, "both files listed:\n{out}");
+        assert_ne!(
+            rows[0].trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ' '),
+            rows[1].trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ' '),
+            "two different files must not render as the same row:\n{out}"
+        );
+        assert!(
+            out.contains("src/ast/core/core_tests_properties.rs"),
+            "{out}"
+        );
+        // The leading "./" of the analyzer's key is trimmed, nothing else.
+        assert!(!out.contains("./src/ast"), "{out}");
     }
 }

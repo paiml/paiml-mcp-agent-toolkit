@@ -161,42 +161,6 @@ fn has_low_word_uniqueness(words: &[&str]) -> bool {
     (unique_words.len() as f64) / (words.len() as f64) < 0.4
 }
 
-/// Suggest improvements for generic descriptions
-///
-/// Returns suggested improvements if a description is generic.
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn suggest_improvements(desc: &str) -> Vec<String> {
-    let mut suggestions = Vec::new();
-
-    if desc.len() < 15 {
-        suggestions
-            .push("Make description at least 15 characters with specific details".to_string());
-    }
-
-    if desc.split_whitespace().count() < 3 {
-        suggestions.push("Add more context - aim for at least 3 words with details".to_string());
-    }
-
-    if !desc.contains("(") && !desc.contains("[") && !desc.contains(":") {
-        suggestions.push("Add examples, defaults, or constraints: '(default: ...)', '[required]', 'level: A, B, C'".to_string());
-    }
-
-    // Check for common patterns we can suggest fixes for
-    if desc.starts_with("The ") && desc.ends_with(" parameter") {
-        suggestions.push(format!(
-            "Instead of '{}', explain what it does and any constraints",
-            desc
-        ));
-    }
-
-    if desc.split_whitespace().count() < 5 {
-        suggestions
-            .push("Explain: What is it? What does it do? What are valid values?".to_string());
-    }
-
-    suggestions
-}
-
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tests {
@@ -285,18 +249,5 @@ mod tests {
         assert!(!is_generic_description(
             "SATD annotation pattern (e.g., TODO, FIXME, HACK)"
         ));
-    }
-
-    #[test]
-    fn test_suggest_improvements() {
-        let suggestions = suggest_improvements("Name");
-        assert!(!suggestions.is_empty());
-        assert!(suggestions.iter().any(|s| s.contains("15 characters")));
-    }
-
-    #[test]
-    fn test_suggest_improvements_for_the_parameter() {
-        let suggestions = suggest_improvements("The name parameter");
-        assert!(suggestions.iter().any(|s| s.contains("Instead of")));
     }
 }

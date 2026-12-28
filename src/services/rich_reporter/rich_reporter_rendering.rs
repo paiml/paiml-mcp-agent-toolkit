@@ -338,26 +338,10 @@ impl RichReporter {
         output
     }
 
-    /// Render based on configured format
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn render(&self) -> String {
-        match self.config.format {
-            OutputFormat::Text | OutputFormat::Plain => self.render_text(),
-            OutputFormat::Json => self.render_json(),
-            OutputFormat::Markdown => self.render_markdown(),
-            _ => self.render_text(),
-        }
-    }
-
     /// Get the report data
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn report(&self) -> &RichReport {
         &self.report
     }
 
-    /// Get mutable report data
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn report_mut(&mut self) -> &mut RichReport {
-        &mut self.report
-    }
 }

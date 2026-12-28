@@ -225,7 +225,7 @@ fn this_repos_workflows_yield_the_one_in_repo_test_leg() {
         legs,
         vec![(
             "feature-matrix.yml:feature-tests".to_string(),
-            "full,mcp-integration,unified-protocol".to_string()
+            "full,mcp-integration".to_string()
         )],
         "the in-repo leg is exactly the job feature-tests; \
          `ci / test` lives in paiml/.github and is supplied with --executed"
@@ -516,7 +516,7 @@ fn the_analysis_resolves_legs_and_walks_the_whole_lib() {
     // own, and a leg that nobody runs makes tests read as executed.
     assert_eq!(r.legs, ["feature-matrix.yml:feature-tests"]);
     assert!(
-        r.total_tests > 20_000,
+        r.total_tests > 15_000,
         "only {} tests walked",
         r.total_tests
     );
@@ -529,7 +529,7 @@ fn the_analysis_resolves_legs_and_walks_the_whole_lib() {
 fn the_tests_that_do_run_are_not_flagged() {
     let r = this_repo();
     assert!(
-        r.executed > 20_000,
+        r.executed > 15_000,
         "{} executed — the analysis has stopped seeing the tests that run",
         r.executed
     );

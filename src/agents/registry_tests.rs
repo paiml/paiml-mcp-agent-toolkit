@@ -111,74 +111,7 @@ mod agent_registry_red_tests {
 
     // ===== Routing by Capability =====
 
-    #[tokio::test]
-    async fn red_must_route_to_agent_by_capability() {
-        let registry = AgentRegistry::new();
-        let analyzer_id = Uuid::new_v4();
-
-        registry
-            .register_agent_with_capability("analyze", analyzer_id)
-            .await;
-
-        let found = registry.find_agent_for_capability("analyze").await;
-        assert_eq!(found, Some(analyzer_id));
-    }
-
-    #[tokio::test]
-    async fn red_must_return_none_for_unknown_capability() {
-        let registry = AgentRegistry::new();
-
-        let found = registry
-            .find_agent_for_capability("unknown_capability")
-            .await;
-        assert_eq!(found, None);
-    }
-
     // ===== Agent Removal Tests =====
 
-    #[tokio::test]
-    async fn red_must_remove_agent_from_registry() {
-        let registry = AgentRegistry::new();
-        let agent_id = Uuid::new_v4();
-
-        registry
-            .register_agent_with_name("analyzer", agent_id)
-            .await;
-        assert!(registry.get_agent("analyzer").await.is_some());
-
-        registry.remove_agent("analyzer").await;
-        assert_eq!(registry.get_agent("analyzer").await, None);
-    }
-
     // ===== Agent Status Tests =====
-
-    #[tokio::test]
-    async fn red_must_track_agent_health_status() {
-        let registry = AgentRegistry::new();
-        let agent_id = Uuid::new_v4();
-
-        registry
-            .register_agent_with_name("analyzer", agent_id)
-            .await;
-        registry.mark_agent_healthy("analyzer").await;
-
-        let is_healthy = registry.is_agent_healthy("analyzer").await;
-        assert!(is_healthy, "Must track agent as healthy");
-    }
-
-    #[tokio::test]
-    async fn red_must_track_agent_unhealthy_status() {
-        let registry = AgentRegistry::new();
-        let agent_id = Uuid::new_v4();
-
-        registry
-            .register_agent_with_name("analyzer", agent_id)
-            .await;
-        registry
-            .mark_agent_unhealthy("analyzer", "test error")
-            .await;
-
-        let is_healthy = registry.is_agent_healthy("analyzer").await;
-        assert!(!is_healthy, "Must track agent as unhealthy");
-    }
 }

@@ -453,15 +453,6 @@ impl AgentContextIndex {
         &self.manifest
     }
 
-    /// Get function by exact name
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn get_by_name(&self, name: &str) -> Vec<&FunctionEntry> {
-        self.name_index
-            .get(name)
-            .map(|indices| indices.iter().map(|&i| &self.functions[i]).collect())
-            .unwrap_or_default()
-    }
-
     /// Get functions in a file
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn get_by_file(&self, file_path: &str) -> Vec<&FunctionEntry> {
@@ -476,18 +467,6 @@ impl AgentContextIndex {
     pub fn all_functions(&self) -> &[FunctionEntry] {
         &self.functions
     }
-
-    /// Get corpus for search
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn corpus(&self) -> &[String] {
-        &self.corpus
-    }
-
-    /// Get project root
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn project_root(&self) -> &Path {
-        &self.project_root
-    }
 }
 
 include!("build_workspace.rs");
@@ -495,6 +474,15 @@ include!("build_persistence.rs");
 include!("build_incremental.rs");
 include!("build_accessors.rs");
 include!("build_helpers.rs");
+
+#[cfg(test)]
+impl AgentContextIndex {
+    /// Get corpus for search
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    pub fn corpus(&self) -> &[String] {
+        &self.corpus
+    }
+}
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]

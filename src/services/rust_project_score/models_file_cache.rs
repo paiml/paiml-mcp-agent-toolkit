@@ -35,11 +35,6 @@ impl FileCache {
         }
     }
 
-    /// Insert a file into the cache (useful for testing)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn insert(&mut self, path: PathBuf, content: String) {
-        self.files.insert(path, content);
-    }
 
     /// Populate cache by walking project directory once
     ///
@@ -219,11 +214,6 @@ impl FileCache {
         (file_count, total_bytes)
     }
 
-    /// Get cache age in milliseconds
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn age_ms(&self) -> u128 {
-        self.created_at.elapsed().as_millis()
-    }
 }
 
 impl Default for FileCache {
@@ -231,3 +221,14 @@ impl Default for FileCache {
         Self::new()
     }
 }
+
+
+#[cfg(test)]
+impl FileCache {
+    /// Insert a file into the cache (useful for testing)
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+    pub fn insert(&mut self, path: PathBuf, content: String) {
+        self.files.insert(path, content);
+    }
+}
+

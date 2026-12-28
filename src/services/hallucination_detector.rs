@@ -1,4 +1,3 @@
-#![allow(unused)]
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Hallucination Detection Service - Sprint 37
 //!

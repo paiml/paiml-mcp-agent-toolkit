@@ -159,39 +159,6 @@ impl TdgAnalyzerAst {
         Ok(())
     }
 
-    /// Analyze file with commit priority (for git hooks, CI/CD)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn analyze_file_commit(&self, path: &Path) -> Result<TdgScore> {
-        let _guard = if let Some(scheduler) = &self.scheduler {
-            Some(
-                scheduler
-                    .schedule_commit(path.to_path_buf())
-                    .await
-                    .map_err(|e| anyhow::anyhow!("Scheduling failed: {e}"))?,
-            )
-        } else {
-            None
-        };
-
-        self.analyze_file(path).await
-    }
-
-    /// Analyze file with background priority (for daemon, IDE plugins)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn analyze_file_background(&self, path: &Path) -> Result<TdgScore> {
-        let _guard = if let Some(scheduler) = &self.scheduler {
-            Some(
-                scheduler
-                    .schedule_background(path.to_path_buf())
-                    .await
-                    .map_err(|e| anyhow::anyhow!("Scheduling failed: {e}"))?,
-            )
-        } else {
-            None
-        };
-
-        self.analyze_file(path).await
-    }
 }
 
 /// Regression tests for the hot-cache score reconstruction.

@@ -1,4 +1,3 @@
-#![allow(unused)]
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! ASCII Visualization Primitives for PMAT-REPORT-V1
 //!
@@ -7,8 +6,6 @@
 //! - Box drawing for structured output
 //! - Sparklines for trends
 //! - Tables for data presentation
-
-use super::types::{Severity, TrendDirection};
 
 // Widget primitives: ProgressBar, Sparkline, StatusIndicator
 include!("ascii_viz_widgets.rs");

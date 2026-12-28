@@ -8,71 +8,6 @@ mod tests {
     use std::path::PathBuf;
     use tempfile::TempDir;
 
-    #[tokio::test]
-    async fn test_proof_annotator_basic() {
-        let symbol_table = Arc::new(SymbolTable::new());
-        let mut annotator = ProofAnnotator::new(symbol_table);
-
-        // Add a mock source
-        annotator.add_source(MockProofSource::new("test".to_string(), 10, 2));
-
-        let project_root = PathBuf::from(".");
-        let proof_map = annotator.collect_proofs(&project_root).await;
-
-        assert_eq!(proof_map.len(), 2);
-    }
-
-    #[tokio::test]
-    #[ignore = "Flaky timing assertion fails in coverage builds"]
-    async fn test_proof_annotator_parallel_sources() {
-        let symbol_table = Arc::new(SymbolTable::new());
-        let mut annotator = ProofAnnotator::new(symbol_table);
-
-        // Add multiple mock sources with different file names to avoid conflicts
-        annotator.add_source(MockProofSource::new("source1".to_string(), 50, 1));
-        annotator.add_source(MockProofSource::new("source2".to_string(), 30, 1));
-        annotator.add_source(MockProofSource::new("source3".to_string(), 20, 1));
-
-        let start = Instant::now();
-        let project_root = PathBuf::from(".");
-        let proof_map = annotator.collect_proofs(&project_root).await;
-        let elapsed = start.elapsed();
-
-        // Should complete in roughly the time of the slowest source (50ms)
-        // rather than the sum of all sources (100ms)
-        assert!(elapsed.as_millis() < 100);
-
-        // Each source generates 1 annotation with unique file names, so no conflicts
-        assert_eq!(proof_map.len(), 3, "Should have 3 unique annotations");
-    }
-
-    #[tokio::test]
-    async fn test_proof_cache() {
-        let mut cache = ProofCache::new();
-
-        let annotations = vec![ProofAnnotation {
-            annotation_id: uuid::Uuid::new_v4(),
-            property_proven: PropertyType::MemorySafety,
-            specification_id: None,
-            method: VerificationMethod::BorrowChecker,
-            tool_name: "test".to_string(),
-            tool_version: "1.0.0".to_string(),
-            confidence_level: ConfidenceLevel::High,
-            assumptions: vec![],
-            evidence_type: crate::models::unified_ast::EvidenceType::ImplicitTypeSystemGuarantee,
-            evidence_location: None,
-            date_verified: chrono::Utc::now(),
-        }];
-
-        cache.insert("test_key".to_string(), annotations.clone());
-
-        assert_eq!(cache.get("test_key"), Some(&annotations));
-        assert_eq!(cache.size(), 1);
-
-        cache.clear();
-        assert_eq!(cache.size(), 0);
-    }
-
     #[test]
     fn test_proof_cache_new_is_empty() {
         let cache = ProofCache::new();
@@ -127,48 +62,11 @@ mod tests {
     }
 
     #[test]
-    fn test_mock_proof_source_new() {
-        let source = MockProofSource::new("test".to_string(), 100, 5);
-        assert_eq!(source.name, "test");
-        assert_eq!(source.delay_ms, 100);
-        assert_eq!(source.annotation_count, 5);
-    }
-
-    #[test]
-    fn test_mock_proof_source_clone() {
-        let source = MockProofSource::new("test".to_string(), 50, 3);
-        let cloned = source.clone();
-        assert_eq!(cloned.name, source.name);
-        assert_eq!(cloned.delay_ms, source.delay_ms);
-        assert_eq!(cloned.annotation_count, source.annotation_count);
-    }
-
-    #[test]
-    fn test_mock_proof_source_clone_box() {
-        let source = MockProofSource::new("boxtest".to_string(), 10, 2);
-        let _boxed = source.clone_box();
-        // Just verify it doesn't panic
-    }
-
-    #[test]
     fn test_proof_annotator_new() {
         let symbol_table = Arc::new(SymbolTable::new());
         let annotator = ProofAnnotator::new(symbol_table);
         assert_eq!(annotator.sources.len(), 0);
         assert_eq!(annotator.cache_stats().size, 0);
-    }
-
-    #[test]
-    fn test_proof_annotator_add_source() {
-        let symbol_table = Arc::new(SymbolTable::new());
-        let mut annotator = ProofAnnotator::new(symbol_table);
-        assert_eq!(annotator.sources.len(), 0);
-
-        annotator.add_source(MockProofSource::new("s1".to_string(), 0, 0));
-        assert_eq!(annotator.sources.len(), 1);
-
-        annotator.add_source(MockProofSource::new("s2".to_string(), 0, 0));
-        assert_eq!(annotator.sources.len(), 2);
     }
 
     #[test]
@@ -178,19 +76,6 @@ mod tests {
         let stats = annotator.cache_stats();
         assert_eq!(stats.size, 0);
         assert_eq!(stats.files_tracked, 0);
-    }
-
-    #[test]
-    fn test_proof_annotator_clear_cache() {
-        let symbol_table = Arc::new(SymbolTable::new());
-        let annotator = ProofAnnotator::new(symbol_table);
-
-        // Insert something into cache
-        annotator.cache.write().insert("key".to_string(), vec![]);
-        assert_eq!(annotator.cache_stats().size, 1);
-
-        annotator.clear_cache();
-        assert_eq!(annotator.cache_stats().size, 0);
     }
 
     #[test]
@@ -263,20 +148,5 @@ mod tests {
         assert!(proof_map.is_empty());
     }
 
-    #[tokio::test]
-    async fn test_mock_proof_source_collect() {
-        let source = MockProofSource::new("collect_test".to_string(), 1, 3);
-        let cache = Arc::new(RwLock::new(ProofCache::new()));
-        let symbol_table = Arc::new(SymbolTable::new());
-
-        let result = source
-            .collect(Path::new("."), &cache, &symbol_table)
-            .await
-            .unwrap();
-
-        assert_eq!(result.annotations.len(), 3);
-        assert_eq!(result.metrics.annotations_found, 3);
-        assert!(result.errors.is_empty());
-    }
 }
 

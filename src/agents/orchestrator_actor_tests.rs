@@ -95,50 +95,6 @@ mod tests {
     // AgentState Trait Implementation Tests
     // ========================================
 
-    #[test]
-    fn test_agent_state_last_event_id() {
-        let state = OrchestratorState {
-            last_event_id: 123,
-            events_since_snapshot: 0,
-            time_since_snapshot: Duration::ZERO,
-        };
-        assert_eq!(state.last_event_id(), 123);
-    }
-
-    #[test]
-    fn test_agent_state_events_since_snapshot() {
-        let state = OrchestratorState {
-            last_event_id: 0,
-            events_since_snapshot: 42,
-            time_since_snapshot: Duration::ZERO,
-        };
-        assert_eq!(state.events_since_snapshot(), 42);
-    }
-
-    #[test]
-    fn test_agent_state_time_since_snapshot() {
-        let state = OrchestratorState {
-            last_event_id: 0,
-            events_since_snapshot: 0,
-            time_since_snapshot: Duration::from_secs(120),
-        };
-        assert_eq!(state.time_since_snapshot(), Duration::from_secs(120));
-    }
-
-    #[test]
-    fn test_agent_state_trait_all_methods() {
-        let state = OrchestratorState {
-            last_event_id: 999,
-            events_since_snapshot: 50,
-            time_since_snapshot: Duration::from_millis(5000),
-        };
-
-        // Test that trait methods work correctly
-        assert_eq!(state.last_event_id(), 999);
-        assert_eq!(state.events_since_snapshot(), 50);
-        assert_eq!(state.time_since_snapshot(), Duration::from_millis(5000));
-    }
-
     // ========================================
     // OrchestratorActor Tests
     // ========================================
@@ -168,30 +124,6 @@ mod tests {
     // ========================================
     // Edge Case Tests
     // ========================================
-
-    #[test]
-    fn test_orchestrator_state_max_values() {
-        let state = OrchestratorState {
-            last_event_id: u64::MAX,
-            events_since_snapshot: usize::MAX,
-            time_since_snapshot: Duration::MAX,
-        };
-        assert_eq!(state.last_event_id(), u64::MAX);
-        assert_eq!(state.events_since_snapshot(), usize::MAX);
-        assert_eq!(state.time_since_snapshot(), Duration::MAX);
-    }
-
-    #[test]
-    fn test_orchestrator_state_min_values() {
-        let state = OrchestratorState {
-            last_event_id: 0,
-            events_since_snapshot: 0,
-            time_since_snapshot: Duration::ZERO,
-        };
-        assert_eq!(state.last_event_id(), 0);
-        assert_eq!(state.events_since_snapshot(), 0);
-        assert_eq!(state.time_since_snapshot(), Duration::ZERO);
-    }
 
     #[test]
     fn test_orchestrator_state_clone_independence() {

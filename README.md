@@ -2,7 +2,7 @@
 schema_version: "1.0"
 kind: cli
 entrypoints: [src/bin/pmat.rs]
-contract_count: 194
+contract_count: 190
 ---
 
 <h1 align="center">PMAT</h1>
@@ -552,8 +552,6 @@ PMAT is built on the PAIML Sovereign Stack, a set of Rust libraries. [`Cargo.tom
 | [aprender-present-scene3d](https://crates.io/crates/aprender-present-scene3d) | 3D view of `pmat showcase` |
 | [aprender-contracts](https://crates.io/crates/aprender-contracts) | Provable contracts (with `aprender-contracts-macros`) |
 | [aprender-compute](https://crates.io/crates/aprender-compute) | SIMD and GPU compute (lib `trueno`, optional) |
-| [aprender-db](https://crates.io/crates/aprender-db) | Columnar analytics database (lib `trueno_db`, optional) |
-| [aprender-zram-core](https://crates.io/crates/aprender-zram-core) | SIMD LZ4/ZSTD compression (optional) |
 | [pmcp](https://crates.io/crates/pmcp) | MCP protocol SDK (streamable HTTP transport) |
 
 ## Documentation
@@ -587,7 +585,7 @@ The test suite reads this file too: `src/cli/readme_commands_tests.rs` gives eve
 
 ## Contracts
 
-`pmat` carries <!-- CONTRACT_COUNT_START -->194<!-- CONTRACT_COUNT_END --> contract files under [`contracts/`](contracts/) in its repository. `pv-readme --write` renders that number by walking the directory for regular `*.yaml` files; the frontmatter `contract_count:` is `contracts/census.json` `n_files`.
+`pmat` carries <!-- CONTRACT_COUNT_START -->190<!-- CONTRACT_COUNT_END --> contract files under [`contracts/`](contracts/) in its repository. `pv-readme --write` renders that number by walking the directory for regular `*.yaml` files; the frontmatter `contract_count:` is `contracts/census.json` `n_files`.
 
 ## License
 

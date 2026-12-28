@@ -366,11 +366,6 @@ fn in_crates(
 }
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub(crate) fn check_rust_best_practices(project_path: &Path) -> ComplianceCheck {
-    check_rust_best_practices_with_config(project_path, None)
-}
-
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_rust_best_practices_with_config(
     project_path: &Path,
     comply_config: Option<&ComplyConfig>,
@@ -564,11 +559,6 @@ pub(crate) fn check_rust_best_practices_with_config(
 }
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub(crate) fn check_lua_best_practices(project_path: &Path) -> ComplianceCheck {
-    check_lua_best_practices_with_config(project_path, None)
-}
-
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_lua_best_practices_with_config(
     project_path: &Path,
     comply_config: Option<&ComplyConfig>,
@@ -672,10 +662,6 @@ pub(crate) fn check_lua_best_practices_with_config(
 }
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub(crate) fn check_sql_best_practices(project_path: &Path) -> ComplianceCheck {
-    check_sql_best_practices_with_config(project_path, None)
-}
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_sql_best_practices_with_config(
     project_path: &Path,
     comply_config: Option<&ComplyConfig>,
@@ -723,10 +709,6 @@ pub(crate) fn check_sql_best_practices_with_config(
 }
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub(crate) fn check_markdown_best_practices(project_path: &Path) -> ComplianceCheck {
-    check_markdown_best_practices_with_config(project_path, None)
-}
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_markdown_best_practices_with_config(
     project_path: &Path,
     comply_config: Option<&ComplyConfig>,
@@ -770,10 +752,6 @@ pub(crate) fn check_markdown_best_practices_with_config(
 }
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub(crate) fn check_yaml_best_practices(project_path: &Path) -> ComplianceCheck {
-    check_yaml_best_practices_with_config(project_path, None)
-}
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_yaml_best_practices_with_config(
     project_path: &Path,
     comply_config: Option<&ComplyConfig>,
@@ -816,10 +794,6 @@ pub(crate) fn check_yaml_best_practices_with_config(
     )
 }
 
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub(crate) fn check_model_quality(project_path: &Path) -> ComplianceCheck {
-    check_model_quality_with_config(project_path, None)
-}
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_model_quality_with_config(
     project_path: &Path,
@@ -876,10 +850,6 @@ pub(crate) fn check_model_quality_with_config(
 }
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub(crate) fn check_scala_best_practices(project_path: &Path) -> ComplianceCheck {
-    check_scala_best_practices_with_config(project_path, None)
-}
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_scala_best_practices_with_config(
     project_path: &Path,
     comply_config: Option<&ComplyConfig>,
@@ -926,10 +896,6 @@ pub(crate) fn check_scala_best_practices_with_config(
     )
 }
 
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub(crate) fn check_lean_best_practices(project_path: &Path) -> ComplianceCheck {
-    check_lean_best_practices_with_config(project_path, None)
-}
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_lean_best_practices_with_config(
     project_path: &Path,
@@ -1212,6 +1178,12 @@ pub(crate) fn check_cb1228_float_div_zero_with_config(
         comply_config,
         false,
     )
+}
+
+#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+#[cfg(test)]
+pub(crate) fn check_rust_best_practices(project_path: &Path) -> ComplianceCheck {
+    check_rust_best_practices_with_config(project_path, None)
 }
 
 #[cfg(test)]

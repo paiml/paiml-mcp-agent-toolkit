@@ -30,10 +30,6 @@ include!("readme_scorer_structure.rs");
 
 #[async_trait]
 impl Scorer for ReadmeScorer {
-    fn category_name(&self) -> &str {
-        "Documentation"
-    }
-
     fn max_score(&self) -> f64 {
         15.0
     }

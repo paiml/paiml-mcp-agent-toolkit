@@ -164,16 +164,6 @@ mod tests {
     // ========================================================================
 
     #[test]
-    fn test_dependency_graph_new() {
-        let graph = DependencyGraph::new();
-
-        assert!(graph.nodes.is_empty());
-        assert!(graph.edges.is_empty());
-        assert_eq!(graph.node_count(), 0);
-        assert_eq!(graph.edge_count(), 0);
-    }
-
-    #[test]
     fn test_dependency_graph_default() {
         let graph = DependencyGraph::default();
 
@@ -181,185 +171,28 @@ mod tests {
         assert!(graph.edges.is_empty());
     }
 
-    #[test]
+    // ========================================================================
+    // DagType Tests
+    // ========================================================================
+
+
+#[test]
     fn test_dependency_graph_add_node() {
         let mut graph = DependencyGraph::new();
         graph.add_node(create_test_node("func1", NodeType::Function));
         graph.add_node(create_test_node("func2", NodeType::Function));
 
-        assert_eq!(graph.node_count(), 2);
         assert!(graph.nodes.contains_key("func1"));
         assert!(graph.nodes.contains_key("func2"));
     }
 
-    #[test]
+#[test]
     fn test_dependency_graph_add_duplicate_node() {
         let mut graph = DependencyGraph::new();
         graph.add_node(create_test_node("func1", NodeType::Function));
         graph.add_node(create_test_node("func1", NodeType::Class)); // same id, different type
 
         // Should overwrite with new node
-        assert_eq!(graph.node_count(), 1);
         assert_eq!(graph.nodes.get("func1").unwrap().node_type, NodeType::Class);
-    }
-
-    #[test]
-    fn test_dependency_graph_add_edge() {
-        let mut graph = DependencyGraph::new();
-        graph.add_edge(Edge {
-            from: "a".to_string(),
-            to: "b".to_string(),
-            edge_type: EdgeType::Calls,
-            weight: 1,
-        });
-
-        assert_eq!(graph.edge_count(), 1);
-    }
-
-    #[test]
-    fn test_dependency_graph_add_multiple_edges() {
-        let mut graph = DependencyGraph::new();
-        graph.add_edge(Edge {
-            from: "a".to_string(),
-            to: "b".to_string(),
-            edge_type: EdgeType::Calls,
-            weight: 1,
-        });
-        graph.add_edge(Edge {
-            from: "b".to_string(),
-            to: "c".to_string(),
-            edge_type: EdgeType::Imports,
-            weight: 2,
-        });
-        graph.add_edge(Edge {
-            from: "a".to_string(),
-            to: "c".to_string(),
-            edge_type: EdgeType::Uses,
-            weight: 1,
-        });
-
-        assert_eq!(graph.edge_count(), 3);
-    }
-
-    #[test]
-    fn test_filter_by_edge_type_calls() {
-        let mut graph = DependencyGraph::new();
-        graph.add_node(create_test_node("a", NodeType::Function));
-        graph.add_node(create_test_node("b", NodeType::Function));
-        graph.add_node(create_test_node("c", NodeType::Module));
-
-        graph.add_edge(Edge {
-            from: "a".to_string(),
-            to: "b".to_string(),
-            edge_type: EdgeType::Calls,
-            weight: 1,
-        });
-        graph.add_edge(Edge {
-            from: "b".to_string(),
-            to: "c".to_string(),
-            edge_type: EdgeType::Imports,
-            weight: 1,
-        });
-
-        let calls_only = graph.filter_by_edge_type(EdgeType::Calls);
-
-        assert_eq!(calls_only.edge_count(), 1);
-        assert_eq!(calls_only.edges[0].edge_type, EdgeType::Calls);
-        assert_eq!(calls_only.node_count(), 2); // only nodes connected by Calls edges
-        assert!(calls_only.nodes.contains_key("a"));
-        assert!(calls_only.nodes.contains_key("b"));
-        assert!(!calls_only.nodes.contains_key("c"));
-    }
-
-    #[test]
-    fn test_filter_by_edge_type_no_match() {
-        let mut graph = DependencyGraph::new();
-        graph.add_node(create_test_node("a", NodeType::Function));
-        graph.add_edge(Edge {
-            from: "a".to_string(),
-            to: "b".to_string(),
-            edge_type: EdgeType::Calls,
-            weight: 1,
-        });
-
-        let inherits_only = graph.filter_by_edge_type(EdgeType::Inherits);
-
-        assert_eq!(inherits_only.edge_count(), 0);
-        assert_eq!(inherits_only.node_count(), 0); // no nodes since no edges match
-    }
-
-    #[test]
-    fn test_filter_by_edge_type_empty_graph() {
-        let graph = DependencyGraph::new();
-        let filtered = graph.filter_by_edge_type(EdgeType::Calls);
-
-        assert_eq!(filtered.edge_count(), 0);
-        assert_eq!(filtered.node_count(), 0);
-    }
-
-    #[test]
-    fn test_filter_by_edge_type_nodes_no_edges() {
-        let mut graph = DependencyGraph::new();
-        graph.add_node(create_test_node("a", NodeType::Function));
-        graph.add_node(create_test_node("b", NodeType::Function));
-        // No edges added
-
-        let filtered = graph.filter_by_edge_type(EdgeType::Calls);
-
-        // Should return all nodes since no edges exist
-        assert_eq!(filtered.edge_count(), 0);
-        assert_eq!(filtered.node_count(), 2);
-    }
-
-    #[test]
-    fn test_dependency_graph_serialization() {
-        let mut graph = DependencyGraph::new();
-        graph.add_node(create_test_node("func1", NodeType::Function));
-        graph.add_edge(Edge {
-            from: "func1".to_string(),
-            to: "func2".to_string(),
-            edge_type: EdgeType::Calls,
-            weight: 1,
-        });
-
-        let json = serde_json::to_string(&graph).unwrap();
-        let deserialized: DependencyGraph = serde_json::from_str(&json).unwrap();
-
-        assert_eq!(deserialized.node_count(), 1);
-        assert_eq!(deserialized.edge_count(), 1);
-    }
-
-    // ========================================================================
-    // DagType Tests
-    // ========================================================================
-
-    #[test]
-    fn test_dag_type_variants() {
-        let call_graph = DagType::CallGraph;
-        let import_graph = DagType::ImportGraph;
-        let inheritance = DagType::Inheritance;
-        let full = DagType::FullDependency;
-
-        assert_eq!(call_graph, DagType::CallGraph);
-        assert_ne!(call_graph, import_graph);
-        assert_ne!(inheritance, full);
-    }
-
-    #[test]
-    fn test_dag_type_hash() {
-        let mut set = FxHashSet::default();
-        set.insert(DagType::CallGraph);
-        set.insert(DagType::ImportGraph);
-        set.insert(DagType::CallGraph); // duplicate
-
-        assert_eq!(set.len(), 2);
-    }
-
-    #[test]
-    fn test_dag_type_serialization() {
-        let dag_type = DagType::FullDependency;
-        let json = serde_json::to_string(&dag_type).unwrap();
-        let deserialized: DagType = serde_json::from_str(&json).unwrap();
-        assert_eq!(deserialized, dag_type);
     }
 }

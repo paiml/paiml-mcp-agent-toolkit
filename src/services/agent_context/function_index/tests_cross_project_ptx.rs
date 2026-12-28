@@ -119,17 +119,6 @@ fn test_stats_empty_index() {
 }
 
 #[test]
-fn test_get_by_name() {
-    let index = make_test_index();
-    let funcs = index.get_by_name("main");
-    // "main" exists in test fixture
-    // "main" may or may not exist depending on test fixture
-    let _ = funcs;
-    let missing = index.get_by_name("nonexistent_function_xyz");
-    assert!(missing.is_empty());
-}
-
-#[test]
 fn test_get_by_file() {
     let index = make_test_index();
     let missing = index.get_by_file("nonexistent/path.rs");
@@ -141,13 +130,6 @@ fn test_corpus_accessor() {
     let index = make_test_index();
     let corpus = index.corpus();
     assert_eq!(corpus.len(), index.all_functions().len());
-}
-
-#[test]
-fn test_project_root_accessor() {
-    let index = make_test_index();
-    let root = index.project_root();
-    assert!(!root.as_os_str().is_empty());
 }
 
 #[test]

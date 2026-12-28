@@ -23,7 +23,6 @@
 
 pub(crate) mod bounded_command;
 pub mod canonical_json;
-pub mod command_suggestions;
 pub(crate) mod csv;
 pub mod file_filter;
 pub mod glance;
@@ -36,12 +35,9 @@ pub mod path_validator;
 pub mod pattern_helpers;
 pub mod pmat_cache_dir;
 pub mod scratch;
-pub mod sovereign_compression;
-pub mod stage_profiler;
 pub mod string_truncate;
 pub(crate) mod toml_text;
 pub mod verdict_hygiene;
-pub mod verifying_cache;
 #[cfg(feature = "standard-deps")]
 pub mod yaml;
 

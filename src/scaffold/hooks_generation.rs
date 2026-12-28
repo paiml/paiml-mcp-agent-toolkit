@@ -95,6 +95,7 @@ exit 0
 /// - Time: O(1)
 /// - Cyclomatic: 1
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+#[cfg(test)]
 pub fn generate_post_commit_hook() -> String {
     r#"#!/bin/bash
 # Post-commit hook for roadmap updates

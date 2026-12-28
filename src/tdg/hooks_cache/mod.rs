@@ -20,8 +20,7 @@ mod manager;
 use std::path::{Path, PathBuf};
 
 pub use types::{
-    CacheCheckResult, CacheMissReason, CacheResult, GateCacheEntry, GateCheckResult,
-    GateDefinition, GateRunResult, HooksCacheMetrics, ParallelGateResults, SmartGateResults,
+    CacheCheckResult, CacheMissReason, CacheResult, GateCacheEntry, HooksCacheMetrics,
     TreeHashCache,
 };
 

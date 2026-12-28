@@ -1,4 +1,3 @@
-#![allow(unused)]
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Lightweight provability analysis using abstract interpretation
 //!
@@ -184,10 +183,6 @@ pub struct AbstractInterpreter {
 /// accept any number and change nothing; it is refused now, and this const is
 /// the one place the number lives.
 pub const ANALYSIS_DEPTH: usize = 10;
-
-// Lattice join/meet/widen operations for PropertyDomain, NullabilityLattice,
-// IntervalLattice, AliasLattice, and PurityLattice
-include!("lightweight_provability_analyzer_lattice.rs");
 
 // Core analysis: SourceFlags, LightweightProvabilityAnalyzer impl,
 // AbstractInterpreter impl, Default impl

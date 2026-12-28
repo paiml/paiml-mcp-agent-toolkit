@@ -2,7 +2,7 @@
 //! Integration tests for handle_analyze_defects async handler
 
 use super::handler::{analyze_defects_to, handle_analyze_defects, EXIT_NOTHING_MEASURED};
-use super::output::print_text_report;
+use super::output::text_report;
 use super::types::*;
 use crate::services::defect_detector::Severity;
 use tempfile::TempDir;
@@ -295,6 +295,10 @@ async fn test_handle_analyze_defects_multiple_files_with_defects() {
 // print_text_report with all severity levels
 // =========================================================================
 
+// =========================================================================
+// print_text_report with all severity levels
+// =========================================================================
+
 #[test]
 fn test_print_text_report_with_high_and_medium() {
     use crate::services::defect_detector::{DefectInstance, DefectPattern, Severity};
@@ -350,7 +354,11 @@ fn test_print_text_report_with_high_and_medium() {
     };
 
     // Just ensure it doesn't panic
-    print_text_report(&report);
+    let text = text_report(&report);
+    assert!(text.contains("Known Defects Report"), "{text}");
+    for defect in &report.defects {
+        assert!(text.contains(&defect.id), "{text}");
+    }
 }
 
 #[test]
@@ -395,7 +403,11 @@ fn test_print_text_report_many_instances() {
     };
 
     // Tests the truncation logic (shows first 10, then "... (N more)")
-    print_text_report(&report);
+    let text = text_report(&report);
+    assert!(text.contains("Known Defects Report"), "{text}");
+    for defect in &report.defects {
+        assert!(text.contains(&defect.id), "{text}");
+    }
 }
 
 #[test]
@@ -484,6 +496,11 @@ fn test_print_text_report_all_severity_levels() {
         has_critical_defects: true,
     };
 
-    // Should print all severity levels (Critical, High, Medium - Low is not printed separately)
-    print_text_report(&report);
+    // Low has no section of its own.
+    let text = text_report(&report);
+    assert!(text.contains("Known Defects Report"), "{text}");
+    for defect in &report.defects {
+        let shown = text.contains(&defect.id);
+        assert_eq!(shown, defect.severity != Severity::Low, "{text}");
+    }
 }

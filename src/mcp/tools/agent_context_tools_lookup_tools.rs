@@ -12,43 +12,10 @@ impl GetFunctionTool {
         Self { manager }
     }
 
-    /// Schema.
-    pub fn schema() -> Value {
-        json!({
-            "name": "pmat_get_function",
-            "description": "Get detailed information about a specific function by its ID. Returns full function metadata including source code, quality metrics, and SATD markers.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "function_id": {
-                        "type": "string",
-                        "description": "Function ID from pmat_query_code results (e.g., 'src/handlers/auth.rs::handle_login'). When a file has several functions of that name, add the line where the one you mean starts: 'src/handlers/auth.rs::new#L120'"
-                    },
-                    "include_source": {
-                        "type": "boolean",
-                        "description": "Include full source code (default: true)",
-                        "default": true
-                    },
-                    "project_path": {
-                        "type": "string",
-                        "description": "Workspace root directory to query (default: the server's configured root). Must be an existing directory inside the configured workspace root; paths outside it are rejected unless the server was started with PMAT_ALLOWED_WORKSPACES listing that root (platform path-list)."
-                    }
-                },
-                "required": ["function_id"]
-            }
-        })
-    }
 }
 
 #[async_trait]
 impl McpTool for GetFunctionTool {
-    fn name(&self) -> &str {
-        "pmat_get_function"
-    }
-
-    fn schema(&self) -> Value {
-        Self::schema()
-    }
 
     async fn execute(&self, params: Value) -> Result<Value, ToolError> {
         let function_id = params["function_id"]
@@ -140,52 +107,10 @@ impl FindSimilarTool {
         Self { manager }
     }
 
-    /// Schema.
-    pub fn schema() -> Value {
-        json!({
-            "name": "pmat_find_similar",
-            "description": "Find functions similar to a reference function. Useful for finding related code, potential duplicates, or implementations of similar patterns.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "function_id": {
-                        "type": "string",
-                        "description": "Function ID to find similar functions for (e.g., 'src/handlers/auth.rs::handle_login', or 'src/handlers/auth.rs::new#L120' when a file has several functions of that name)"
-                    },
-                    "limit": {
-                        "type": "integer",
-                        "description": "Maximum number of similar functions (default: 5, max: 20)",
-                        "minimum": 1,
-                        "maximum": 20,
-                        "default": 5
-                    },
-                    "min_similarity": {
-                        "type": "number",
-                        "description": "Minimum similarity score (0.0-1.0, default: 0.3)",
-                        "minimum": 0.0,
-                        "maximum": 1.0,
-                        "default": 0.3
-                    },
-                    "project_path": {
-                        "type": "string",
-                        "description": "Workspace root directory to query (default: the server's configured root). Must be an existing directory inside the configured workspace root; paths outside it are rejected unless the server was started with PMAT_ALLOWED_WORKSPACES listing that root (platform path-list)."
-                    }
-                },
-                "required": ["function_id"]
-            }
-        })
-    }
 }
 
 #[async_trait]
 impl McpTool for FindSimilarTool {
-    fn name(&self) -> &str {
-        "pmat_find_similar"
-    }
-
-    fn schema(&self) -> Value {
-        Self::schema()
-    }
 
     async fn execute(&self, params: Value) -> Result<Value, ToolError> {
         let start = Instant::now();
@@ -257,34 +182,10 @@ impl IndexStatsTool {
         Self { manager }
     }
 
-    /// Schema.
-    pub fn schema() -> Value {
-        json!({
-            "name": "pmat_index_stats",
-            "description": "Get statistics about the code index including function counts, quality distribution, and index health.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "rebuild": {
-                        "type": "boolean",
-                        "description": "Rebuild the index before returning stats (default: false)",
-                        "default": false
-                    }
-                }
-            }
-        })
-    }
 }
 
 #[async_trait]
 impl McpTool for IndexStatsTool {
-    fn name(&self) -> &str {
-        "pmat_index_stats"
-    }
-
-    fn schema(&self) -> Value {
-        Self::schema()
-    }
 
     async fn execute(&self, params: Value) -> Result<Value, ToolError> {
         // `rebuild: "yes"` used to read as `false`: the caller asked for a fresh

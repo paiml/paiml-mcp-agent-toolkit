@@ -5,67 +5,6 @@ pub struct ShadowStack {
     pub timestamp: std::time::Instant,
 }
 
-impl ShadowStack {
-    /// Create from raw bytes (from shared memory)
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn from_bytes(bytes: Vec<u8>) -> Self {
-        let mut frames = Vec::new();
-
-        // Parse stack frames from bytes (simplified)
-        for chunk in bytes.chunks(4) {
-            if chunk.len() == 4 {
-                let func_idx = u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
-                if func_idx > 0 {
-                    frames.push(StackFrame {
-                        function_index: func_idx,
-                        instruction_offset: 0,
-                    });
-                }
-            }
-        }
-
-        Self {
-            frames,
-            timestamp: std::time::Instant::now(),
-        }
-    }
-
-    /// Sample current shadow stack (simulation)
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn sample() -> Self {
-        // This would read from actual shadow memory in production
-        Self {
-            frames: vec![
-                StackFrame {
-                    function_index: 1,
-                    instruction_offset: 10,
-                },
-                StackFrame {
-                    function_index: 5,
-                    instruction_offset: 42,
-                },
-            ],
-            timestamp: std::time::Instant::now(),
-        }
-    }
-
-    /// Get call stack depth
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn depth(&self) -> usize {
-        self.frames.len()
-    }
-
-    /// Check if function is in stack
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn contains_function(&self, func_idx: u32) -> bool {
-        self.frames.iter().any(|f| f.function_index == func_idx)
-    }
-}
-
 /// Individual stack frame
 #[derive(Debug, Clone)]
 pub struct StackFrame {

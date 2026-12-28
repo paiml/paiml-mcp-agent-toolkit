@@ -6,16 +6,12 @@ pub use async_trait::async_trait;
 pub use serde::{Deserialize, Serialize};
 pub use serde_json::Value;
 pub mod ast_item_helpers;
-#[cfg(feature = "deep-wasm")]
-pub mod deep_wasm_tools;
 pub mod hallucination_detection_tools;
 pub mod prompts;
 pub mod resources;
 pub mod server;
-pub mod service_registry;
 pub mod tdg_tools;
 pub mod tools;
-pub mod transport;
 
 // JVM language support (Sprint 51)
 #[cfg(feature = "java-ast")]

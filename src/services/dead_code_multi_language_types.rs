@@ -44,8 +44,6 @@ pub trait DeadCodeStrategy {
     /// Analyze dead code in the given project
     fn analyze(&self, path: &Path) -> Result<DeadCodeResult>;
 
-    /// Get the language this strategy handles
-    fn language(&self) -> &str;
 }
 
 /// Languages with a dead-code strategy, and the extensions that identify them.

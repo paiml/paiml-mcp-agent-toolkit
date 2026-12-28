@@ -13,12 +13,9 @@ pub mod hybrid_search;
 pub mod search_engine;
 pub mod turso_vector_db;
 
-pub use chunker::{
-    chunk_code, chunk_text_fixed, chunk_text_recursive, chunk_text_with_overlap, ChunkType,
-    CodeChunk, Language,
-};
+pub use chunker::{chunk_code, ChunkType, CodeChunk, Language};
 pub use hybrid_search::{
-    Bm25SearchEngine, HybridSearchEngine, HybridSearchMode, HybridSearchQuery, HybridSearchResult,
+    HybridSearchEngine, HybridSearchMode, HybridSearchQuery, HybridSearchResult,
 };
 pub(crate) use search_engine::indexed_language;
 pub use search_engine::SearchResult; // Primary search result type

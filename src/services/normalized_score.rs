@@ -171,62 +171,6 @@ impl fmt::Display for Grade {
     }
 }
 
-/// Helper struct for creating normalized scores from raw values.
-#[derive(Debug, Clone, Copy)]
-pub struct SimpleScore {
-    raw: f64,
-    max: f64,
-    name: &'static str,
-}
-
-impl SimpleScore {
-    /// Create a new simple score.
-    ///
-    /// # Panics
-    /// Panics if max <= 0.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn new(raw: f64, max: f64, name: &'static str) -> Self {
-        assert!(max > 0.0, "max must be positive");
-        Self {
-            raw: raw.max(0.0),
-            max,
-            name,
-        }
-    }
-
-    /// Create from a percentage (0-100).
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn from_percentage(pct: f64, name: &'static str) -> Self {
-        Self {
-            raw: pct.clamp(0.0, 100.0),
-            max: 100.0,
-            name,
-        }
-    }
-}
-
-impl NormalizedScore for SimpleScore {
-    fn raw(&self) -> f64 {
-        self.raw
-    }
-
-    fn max_raw(&self) -> f64 {
-        self.max
-    }
-}
-
-impl fmt::Display for SimpleScore {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{}: {:.1}/100 ({})",
-            self.name,
-            self.normalized(),
-            self.grade()
-        )
-    }
-}
-
 // Aggregate scoring: AggregateScore, NormalizedScoreClone trait
 include!("normalized_score_aggregate.rs");
 

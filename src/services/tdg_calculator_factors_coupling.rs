@@ -2,42 +2,8 @@
 // Split from tdg_calculator_factors.rs for complexity budget
 
 impl TDGCalculator {
-    /// Analyze coupling metrics for a file
-    fn analyze_coupling(&self, _file: &Path, ast: &UnifiedAstNode) -> CouplingMetrics {
-        let mut imports = Vec::new();
-        let mut exports = Vec::new();
-        self.extract_dependencies(ast, &mut imports, &mut exports);
-
-        let efferent = imports.len();
-        let afferent = exports.len();
-
-        let instability = if afferent + efferent == 0 {
-            0.0
-        } else {
-            efferent as f64 / (afferent + efferent) as f64
-        };
-
-        CouplingMetrics {
-            afferent,
-            efferent,
-            instability,
-        }
-    }
 
     
-    fn extract_dependencies(
-        &self,
-        node: &UnifiedAstNode,
-        imports: &mut Vec<String>,
-        exports: &mut Vec<String>,
-    ) {
-        match &node.kind {
-            AstKind::Import(_) => imports.push("import".to_string()),
-            AstKind::Function(_) => exports.push("function".to_string()),
-            AstKind::Class(_) => exports.push("class".to_string()),
-            _ => {}
-        }
-    }
 
     async fn calculate_coupling_factor(&self, path: &Path) -> Result<f64> {
         let content = tokio::fs::read_to_string(path).await?;

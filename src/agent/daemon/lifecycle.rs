@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::SystemTime;
 use tokio::sync::{mpsc, RwLock};
-use tracing::{info, warn};
+use tracing::info;
 
 use super::super::mcp_server::ClaudeCodeAgentMcpServer;
 use super::super::quality_monitor::QualityMonitorEngine;
@@ -92,53 +92,6 @@ impl AgentDaemon {
         self.run_daemon_loop(shutdown_rx).await
     }
 
-    /// Stop the daemon gracefully
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn stop(&mut self) -> Result<()> {
-        info!("Stopping Claude Code Agent Daemon");
-
-        // Update state
-        {
-            let mut state = self.state.write().await;
-            state.status = DaemonStatus::Stopping;
-        }
-
-        // Send shutdown signal
-        if let Some(sender) = &self.shutdown_tx {
-            let _ = sender.send(()).await;
-        }
-
-        // Wait for graceful shutdown with timeout
-        let timeout = self.config.daemon.shutdown_timeout;
-        let shutdown_future = self.shutdown_components();
-
-        match tokio::time::timeout(timeout, shutdown_future).await {
-            Ok(result) => {
-                if let Err(e) = result {
-                    warn!("Error during graceful shutdown: {}", e);
-                }
-            }
-            Err(_) => {
-                warn!("Shutdown timeout exceeded, forcing stop");
-            }
-        }
-
-        // Update state
-        {
-            let mut state = self.state.write().await;
-            state.status = DaemonStatus::Stopped;
-        }
-
-        info!("Claude Code Agent Daemon stopped");
-        Ok(())
-    }
-
-    /// Get current daemon state
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn get_state(&self) -> DaemonState {
-        self.state.read().await.clone()
-    }
-
     /// Initialize daemon components
     async fn initialize_components(&mut self) -> Result<()> {
         info!("Initializing daemon components");
@@ -180,26 +133,13 @@ impl AgentDaemon {
 
         Ok(())
     }
+}
 
-    /// Shutdown daemon components gracefully
-    pub(super) async fn shutdown_components(&mut self) -> Result<()> {
-        info!("Shutting down daemon components");
-
-        // Stop quality monitoring
-        if let Some(_quality_monitor) = &mut self.quality_monitor {
-            info!("Stopping quality monitor");
-            // Graceful shutdown for quality monitor via command channel
-        }
-
-        // Stop MCP server
-        if let Some(_mcp_server) = &mut self.mcp_server {
-            info!("Stopping MCP server");
-            // Graceful shutdown for MCP server via protocol termination
-        }
-
-        self.quality_monitor = None;
-        self.mcp_server = None;
-
-        Ok(())
+#[cfg(test)]
+impl AgentDaemon {
+    /// Get current daemon state
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    pub async fn get_state(&self) -> DaemonState {
+        self.state.read().await.clone()
     }
 }

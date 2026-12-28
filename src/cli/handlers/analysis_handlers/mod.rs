@@ -412,3 +412,6 @@ mod tests;
 mod dispatch_totality_tests;
 
 include!("diagnostics_routes.rs");
+
+#[cfg(test)]
+mod route_tests;

@@ -83,11 +83,6 @@ pub(crate) struct CrossFileDuplication {
 }
 
 impl CrossFileDuplication {
-    /// True when the detector ran over every file the score covers.
-    pub(crate) fn is_complete(&self) -> bool {
-        self.ratio.is_some() && self.files_measured == self.files_total
-    }
-
     /// A verdict the detector could not reach, carrying the reason.
     ///
     /// The reason is not optional. "Unmeasured" without a cause is the same
@@ -432,19 +427,6 @@ mod tests {
         assert!(clone_language(Path::new("a.rs")).is_some());
     }
 
-    /// A tree of languages the clone engine cannot tokenize must come back
-    /// UNMEASURED, never as a clean 0.0 ratio.
-    #[test]
-    fn a_tree_the_engine_cannot_read_is_unmeasured_not_clean() {
-        let measured = measure(&[PathBuf::from("a.go"), PathBuf::from("b.lua")]);
-        assert!(measured.ratio.is_none(), "must not report a ratio");
-        assert!(!measured.is_complete());
-        assert_eq!(measured.files_total, 2);
-        assert_eq!(measured.files_measured, 0);
-        let reason = measured.unmeasured_reason.expect("a reason");
-        assert!(reason.contains("clone tokenizer"), "got {reason}");
-    }
-
     /// An unmeasured result must leave every component exactly as it found it —
     /// it must not invent a penalty any more than it may award full marks.
     #[test]
@@ -485,5 +467,17 @@ mod tests {
             "the within-file penalty was the worse one and must stand, got {}",
             scores[0].duplication_ratio
         );
+    }
+
+    /// A tree of languages the clone engine cannot tokenize must come back
+    /// UNMEASURED, never as a clean 0.0 ratio.
+    #[test]
+    fn a_tree_the_engine_cannot_read_is_unmeasured_not_clean() {
+        let measured = measure(&[PathBuf::from("a.go"), PathBuf::from("b.lua")]);
+        assert!(measured.ratio.is_none(), "must not report a ratio");
+        assert_eq!(measured.files_total, 2);
+        assert_eq!(measured.files_measured, 0);
+        let reason = measured.unmeasured_reason.expect("a reason");
+        assert!(reason.contains("clone tokenizer"), "got {reason}");
     }
 }

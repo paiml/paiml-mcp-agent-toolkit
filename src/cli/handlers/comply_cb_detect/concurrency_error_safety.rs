@@ -114,52 +114,6 @@ fn scan_single_file_combined(
     (v1.violations, v2.violations, v3.violations)
 }
 
-/// Scan production Rust files under `project_path` for `CB-1222` lock-guard hazards.
-#[must_use]
-pub fn detect_cb1222_lock_guard_hazards(project_path: &Path) -> Vec<CbPatternViolation> {
-    scan_rust_files(project_path, detect_cb1222_in_source)
-}
-
-/// Scan production Rust files under `project_path` for `CB-1223` blocking-in-async calls.
-#[must_use]
-pub fn detect_cb1223_blocking_in_async(project_path: &Path) -> Vec<CbPatternViolation> {
-    scan_rust_files(project_path, detect_cb1223_in_source)
-}
-
-/// Scan production Rust files under `project_path` for `CB-1224` error-handler swallowing.
-#[must_use]
-pub fn detect_cb1224_error_swallowing(project_path: &Path) -> Vec<CbPatternViolation> {
-    scan_rust_files(project_path, detect_cb1224_in_source)
-}
-
-fn scan_rust_files<F>(project_path: &Path, detector: F) -> Vec<CbPatternViolation>
-where
-    F: Fn(&str, &str) -> Vec<CbPatternViolation>,
-{
-    let src_dir = project_path.join("src");
-    let root = if src_dir.is_dir() {
-        src_dir
-    } else {
-        project_path.to_path_buf()
-    };
-    let mut files = Vec::new();
-    collect_prod_rs_files(&root, &mut files);
-    files.sort();
-    let mut out = Vec::new();
-    for path in files {
-        let Ok(content) = fs::read_to_string(&path) else {
-            continue;
-        };
-        let rel = path
-            .strip_prefix(project_path)
-            .unwrap_or(&path)
-            .to_string_lossy()
-            .to_string();
-        out.extend(detector(&rel, &content));
-    }
-    out
-}
-
 fn collect_prod_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
@@ -219,53 +173,6 @@ fn has_test_attr(attrs: &[Attribute]) -> bool {
         }
         false
     })
-}
-
-/// Detect `CB-1222` lock-guard hazards in a single Rust source string.
-#[must_use]
-pub fn detect_cb1222_in_source(file: &str, source: &str) -> Vec<CbPatternViolation> {
-    let Ok(ast) = syn::parse_file(source) else {
-        return Vec::new();
-    };
-    let mut visitor = LockGuardVisitor {
-        file: file.to_string(),
-        source,
-        violations: Vec::new(),
-    };
-    visitor.visit_file(&ast);
-    visitor.violations
-}
-
-/// Detect `CB-1223` blocking calls inside `async fn` in a single Rust source string.
-#[must_use]
-pub fn detect_cb1223_in_source(file: &str, source: &str) -> Vec<CbPatternViolation> {
-    let Ok(ast) = syn::parse_file(source) else {
-        return Vec::new();
-    };
-    let mut visitor = BlockingInAsyncVisitor {
-        file: file.to_string(),
-        source,
-        in_async: false,
-        in_spawn_blocking: false,
-        violations: Vec::new(),
-    };
-    visitor.visit_file(&ast);
-    visitor.violations
-}
-
-/// Detect `CB-1224` error-handler swallowing in a single Rust source string.
-#[must_use]
-pub fn detect_cb1224_in_source(file: &str, source: &str) -> Vec<CbPatternViolation> {
-    let Ok(ast) = syn::parse_file(source) else {
-        return Vec::new();
-    };
-    let mut visitor = ErrorSwallowVisitor {
-        file: file.to_string(),
-        source,
-        violations: Vec::new(),
-    };
-    visitor.visit_file(&ast);
-    visitor.violations
 }
 
 fn find_line_for_needle(source: &str, needle: &str) -> usize {
@@ -707,6 +614,15 @@ impl<'ast, 'a> Visit<'ast> for ErrorSwallowVisitor<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// What the combined scan reports for `id` in a project of this one file.
+    fn found(id: &str, file: &str, source: &str) -> Vec<CbPatternViolation> {
+        let dir = tempfile::tempdir().expect("tempdir");
+        fs::create_dir(dir.path().join("src")).expect("src");
+        fs::write(dir.path().join("src").join(file), source).expect("write");
+        let (a, b, c) = detect_cb1222_1224_combined(dir.path());
+        let all: Vec<_> = a.into_iter().chain(b).chain(c).collect();
+        all.into_iter().filter(|v| v.pattern_id == id).collect()
+    }
 
     #[test]
     fn cb1222_flags_temp_lock_nested_acquisition_and_skips_safe() {
@@ -725,8 +641,8 @@ mod tests {
                 }
             }
         "#;
-        assert_eq!(detect_cb1222_in_source("bad.rs", bad).len(), 1);
-        assert!(detect_cb1222_in_source("good.rs", good).is_empty());
+        assert_eq!(found("CB-1222", "bad.rs", bad).len(), 1);
+        assert!(found("CB-1222", "good.rs", good).is_empty());
     }
 
     #[test]
@@ -747,8 +663,8 @@ mod tests {
                 });
             }
         "#;
-        assert_eq!(detect_cb1223_in_source("bad.rs", bad).len(), 2);
-        assert!(detect_cb1223_in_source("good.rs", good).is_empty());
+        assert_eq!(found("CB-1223", "bad.rs", bad).len(), 2);
+        assert!(found("CB-1223", "good.rs", good).is_empty());
     }
 
     #[test]
@@ -759,7 +675,7 @@ mod tests {
             "#[cfg(test)] mod tests { fn t(r: Result<(), &str>) { match r { Ok(()) => {} Err(_) => {} } } }\n",
         );
         let ok = "fn p(r: Result<(), &str>) { /* IGNORE_ERR: cleanup */ match r { Ok(()) => {} Err(_) => {} } }";
-        assert_eq!(detect_cb1224_in_source("bad.rs", bad).len(), 2);
-        assert!(detect_cb1224_in_source("ok.rs", ok).is_empty());
+        assert_eq!(found("CB-1224", "bad.rs", bad).len(), 2);
+        assert!(found("CB-1224", "ok.rs", ok).is_empty());
     }
 }

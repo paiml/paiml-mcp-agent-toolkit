@@ -8,12 +8,6 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-/// Contract binding status for a function or file.
-#[derive(Debug, Clone)]
-pub struct ContractBinding {
-    pub binding_names: Vec<String>,
-}
-
 /// Index of file→contract bindings, loaded from .pmat/binding-index.json.
 #[derive(Debug)]
 pub struct ContractIndex {
@@ -98,14 +92,6 @@ impl ContractIndex {
             .iter()
             .filter(|f| !self.file_bindings.contains_key(f.as_str()))
             .collect()
-    }
-
-    /// Get all files WITH bindings.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn bound_files(&self) -> impl Iterator<Item = (&str, &[String])> {
-        self.file_bindings
-            .iter()
-            .map(|(k, v)| (k.as_str(), v.as_slice()))
     }
 }
 

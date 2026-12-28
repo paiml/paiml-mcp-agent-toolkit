@@ -116,19 +116,6 @@ fn test_effective_severity_suppressed() {
 }
 
 #[test]
-fn test_is_suppressed() {
-    let mut config = LintConfig::default();
-    config.suppress.push("DBC-AUD-002".to_string());
-    config
-        .rules
-        .insert("DBC-SCR-002".to_string(), "off".to_string());
-
-    assert!(config.is_suppressed("DBC-AUD-002"));
-    assert!(config.is_suppressed("DBC-SCR-002"));
-    assert!(!config.is_suppressed("DBC-VAL-001"));
-}
-
-#[test]
 fn test_apply_lint_config_suppress() {
     let report = LintReport {
         findings: vec![
@@ -228,13 +215,6 @@ fn test_lint_config_load_missing_file() {
     let config = LintConfig::load(tmp.path());
     assert_eq!(config.min_score, 0.0);
     assert!(!config.strict);
-}
-
-#[test]
-fn test_changed_contracts_since_empty_repo() {
-    let tmp = tempfile::tempdir().unwrap();
-    let result = changed_contracts_since(tmp.path(), "HEAD~1");
-    assert!(result.is_empty());
 }
 
 #[test]

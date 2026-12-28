@@ -50,8 +50,6 @@
 //! # }
 //! ```
 
-use crate::models::dag::DependencyGraph;
-use crate::services::dag_builder::DagBuilder;
 use crate::services::file_discovery::ProjectFileDiscovery;
 use anyhow::Result;
 use std::path::{Path, PathBuf};
@@ -82,23 +80,6 @@ impl Project {
         })
     }
 
-    /// Get the project root path
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::services::project_analyzer::Project;
-    /// use std::path::Path;
-    ///
-    /// let project = Project::new(Path::new("/home/user/myproject")).unwrap();
-    /// assert_eq!(project.root(), Path::new("/home/user/myproject"));
-    /// ```
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn root(&self) -> &Path {
-        &self.root
-    }
-
     /// Get all source files in the project
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
@@ -109,31 +90,6 @@ impl Project {
             .into_iter()
             .filter(|f| self.is_source_file(f))
             .collect()
-    }
-
-    /// Build a dependency graph for the project
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn build_dependency_graph(&self) -> Result<DependencyGraph> {
-        use crate::services::context::{ProjectContext, ProjectSummary};
-
-        // Create a project context for the DAG builder
-        let files = self.source_files();
-        let project_context = ProjectContext {
-            project_type: "rust".to_string(), // Project type detection implemented elsewhere
-            files: vec![],                    // Files converted via FileContext::from_path
-            graph: None,
-            summary: ProjectSummary {
-                total_files: files.len(),
-                total_functions: 0,
-                total_structs: 0,
-                total_enums: 0,
-                total_traits: 0,
-                total_impls: 0,
-                dependencies: vec![],
-            },
-        };
-
-        Ok(DagBuilder::build_from_project(&project_context))
     }
 
     /// Check if a file is a source file

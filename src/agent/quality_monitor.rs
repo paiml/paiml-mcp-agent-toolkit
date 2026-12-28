@@ -4,16 +4,12 @@
 //! PMAT-7002: Real-time complexity tracking, file change event processing,
 //! basic notification system, and metrics collection and storage.
 
-use anyhow::Result;
-use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use notify::RecommendedWatcher;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use tokio::sync::{mpsc, RwLock};
-use tokio::time::interval;
-use tracing::{debug, error, info, warn};
 
 /// Quality monitoring engine for continuous code quality tracking
 pub struct QualityMonitorEngine {
@@ -224,8 +220,6 @@ pub enum QualityTrend {
 
 // --- Implementation split into include files ---
 include!("quality_monitor_engine.rs");
-include!("quality_monitor_events.rs");
-include!("quality_monitor_analysis.rs");
 
 // Tests extracted to quality_monitor_tests.rs for file health compliance (CB-040)
 #[cfg(test)]

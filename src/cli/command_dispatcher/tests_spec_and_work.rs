@@ -255,36 +255,11 @@
 
     #[test]
     fn test_command_handler_trait_is_send_sync() {
-        fn assert_send_sync<T: Send + Sync>() {}
         // This is a compile-time check that the trait has correct bounds
         // The actual handlers that implement this trait need to be Send + Sync
     }
 
     // Test: quality gate check type conversions
-
-    #[tokio::test]
-    async fn test_quality_gate_unknown_check_filtered() {
-        use tempfile::TempDir;
-        let temp_dir = TempDir::new().expect("internal error");
-
-        // Unknown check types should be filtered out
-        let result = CommandDispatcher::execute_quality_gate_command(
-            Some(temp_dir.path().to_path_buf()),
-            None,
-            OutputFormat::Table,
-            false,
-            vec!["unknown_check_type".to_string(), "complexity".to_string()],
-            None,
-            None,
-            None,
-            false,
-            None,
-            false,
-        )
-        .await;
-        // Should still work with just "complexity"
-        assert!(result.is_ok(), "{:?}", result.err());
-    }
 
     // Test: report analysis type conversions
     //

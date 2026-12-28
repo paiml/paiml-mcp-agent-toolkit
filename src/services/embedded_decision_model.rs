@@ -107,14 +107,6 @@ pub enum CalibrationOutcome {
 }
 
 impl CalibrationOutcome {
-    /// Access the underlying logistic model regardless of calibration outcome.
-    #[must_use]
-    pub fn model(&self) -> &EmbeddedLogisticModel {
-        match self {
-            Self::Calibrated(m) | Self::Prior { model: m, .. } => m,
-        }
-    }
-
     /// Consume the outcome and return the underlying model.
     #[must_use]
     pub fn into_model(self) -> EmbeddedLogisticModel {

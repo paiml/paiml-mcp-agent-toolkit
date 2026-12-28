@@ -1,11 +1,9 @@
-#![allow(unused)]
 //! CLI commands for roadmap management
 
 #![cfg_attr(coverage_nightly, coverage(off))]
 
 use super::{
-    generator, parser, HashMap, Path, Priority, Roadmap, RoadmapConfig, Sprint, Task, TaskStatus,
-    Utc,
+    generator, parser, Path, Priority, Roadmap, RoadmapConfig, Sprint, Task, TaskStatus, Utc,
 };
 use crate::cli::OutputFormat;
 use crate::services::git_snapshot::{Snapshot, ALL_FILES};

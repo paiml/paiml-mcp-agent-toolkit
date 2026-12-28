@@ -23,17 +23,8 @@ pub struct PhpScriptAnalyzer {
     method_count: usize,
 }
 
-/// PHP complexity analyzer for PHP-specific metrics
-pub struct PhpComplexityAnalyzer {
-    cyclomatic_complexity: u32,
-    cognitive_complexity: u32,
-}
-
 // PhpScriptAnalyzer implementation: new(), analyze, extract_*, get_qualified_name
 include!("php_analysis.rs");
-
-// PhpComplexityAnalyzer implementation: Default, new(), analyze_complexity
-include!("php_complexity.rs");
 
 // Unit tests
 include!("php_tests.rs");

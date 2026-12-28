@@ -36,8 +36,5 @@ include!("registry_impl.rs");
 // ─── CommandMetadataBuilder ──────────────────────────────────────────────────
 include!("registry_builder.rs");
 
-// ─── RegistryError enum + Display/Error impls ────────────────────────────────
-include!("registry_error.rs");
-
 // ─── Tests ───────────────────────────────────────────────────────────────────
 include!("registry_tests.rs");

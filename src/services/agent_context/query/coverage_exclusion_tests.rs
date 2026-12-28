@@ -60,17 +60,6 @@ mod tests {
     }
 
     #[test]
-    fn test_coverage_exclusion_labels() {
-        assert_eq!(CoverageExclusion::None.label(), "testable");
-        assert_eq!(CoverageExclusion::CoverageOff.label(), "coverage(off)");
-        assert_eq!(CoverageExclusion::DeadCode.label(), "dead code");
-        assert_eq!(
-            CoverageExclusion::MakefileExcluded.label(),
-            "Makefile pattern"
-        );
-    }
-
-    #[test]
     fn test_coverage_exclusion_is_none() {
         assert!(CoverageExclusion::None.is_none());
         assert!(!CoverageExclusion::CoverageOff.is_none());

@@ -66,13 +66,6 @@ mod tests {
     }
 
     #[test]
-    fn test_analyzer_with_config() {
-        let config = TdgConfig::default();
-        let analyzer = TdgAnalyzer::with_config(config);
-        assert!(analyzer.is_ok());
-    }
-
-    #[test]
     fn test_analyze_empty_source() {
         let analyzer = TdgAnalyzer::new().unwrap();
         let result = analyzer.analyze_source("", Language::Rust, None);

@@ -36,13 +36,6 @@
     }
 
     #[test]
-    fn test_recommendation_low_factory() {
-        let rec = Recommendation::low("Refactor for readability".to_string(), None);
-
-        assert_eq!(rec.priority, Priority::Low);
-    }
-
-    #[test]
     fn test_recommendation_without_file() {
         let rec = Recommendation::new(Priority::Medium, "General improvement".to_string(), None);
 

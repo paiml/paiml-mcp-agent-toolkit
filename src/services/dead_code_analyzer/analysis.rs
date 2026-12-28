@@ -1,4 +1,3 @@
-#![allow(unused)]
 //! Core analysis logic for dead code detection.
 //!
 //! Contains the main `DeadCodeAnalyzer` struct, classification functions,
@@ -9,10 +8,9 @@ use super::types::{
     CoverageData, CrossLangReferenceGraph, DeadCodeItem, DeadCodeReport, DeadCodeSummary,
     DeadCodeType, HierarchicalBitSet, VTableResolver,
 };
-use crate::models::dag::DependencyGraph;
-use crate::models::unified_ast::{AstDag, NodeKey};
+use crate::models::unified_ast::NodeKey;
 use parking_lot::RwLock;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -37,20 +35,11 @@ pub struct DeadCodeAnalyzer {
 // Constructor, with_coverage, analyze, analyze_dependency_graph
 include!("analysis_core.rs");
 
-// classify_dead_code, classify_dead_code_from_dep_graph
-include!("analysis_classification.rs");
-
 // analyze_project_context
 include!("analysis_project_context.rs");
 
 // analyze_with_ranking, aggregate_by_file
 include!("analysis_ranking.rs");
-
-// Pure functions: compute_reachability, find_containing_function,
-// find_calls_in_line, detect_function_calls_in_lines,
-// classify_dead_functions_pure, collect_functions_from_context,
-// calculate_dead_percentage
-include!("analysis_pure_functions.rs");
 
 // Unit tests, pure function tests, property tests
 include!("analysis_tests.rs");

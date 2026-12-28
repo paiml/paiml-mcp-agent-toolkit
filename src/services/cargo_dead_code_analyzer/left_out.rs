@@ -217,7 +217,7 @@ mod tests {
     #[test]
     fn an_item_that_other_platforms_use_is_uncertain_with_all_that_it_uses() {
         let source =
-            "fn from_cfg() { deeper() }\nfn deeper() {}\nfn from_file() {}\nfn dead() {}\n\
+            "fn from_cfg() -> Result<u8, u8> { deeper() }\nfn deeper() {}\nfn from_file() {}\nfn dead() {}\n\
             #[cfg(windows)]\nfn w() { from_cfg() }\n#[cfg(unix)]\nfn u() { dead() }\n";
         let items = [
             ("from_cfg", 1),

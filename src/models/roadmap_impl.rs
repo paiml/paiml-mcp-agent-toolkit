@@ -94,23 +94,6 @@ impl Roadmap {
         }
     }
 
-    /// Get items without GitHub sync
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn yaml_only_items(&self) -> Vec<&RoadmapItem> {
-        self.roadmap
-            .iter()
-            .filter(|item| item.github_issue.is_none())
-            .collect()
-    }
-
-    /// Get epic items
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn epic_items(&self) -> Vec<&RoadmapItem> {
-        self.roadmap
-            .iter()
-            .filter(|item| item.item_type == ItemType::Epic)
-            .collect()
-    }
 }
 
 impl RoadmapItem {

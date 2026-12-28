@@ -144,30 +144,6 @@ impl ConfigManager {
 
         Ok(())
     }
-
-    /// Gets a setting value - demonstrates unwrap usage
-    pub fn get_setting(&self, key: &str) -> Option<&String> {
-        self.settings.get(key)
-    }
-
-    /// Saves configuration to file - demonstrates various issues
-    pub fn save_to_file(&self, path: &str) -> io::Result<()> {
-        let mut file = fs::File::create(path)?;
-
-        // Intentional clippy::needless_collect and format issues
-        let lines: Vec<String> = self
-            .settings
-            .iter()
-            .map(|(k, v)| format!("{}={}", k, v))
-            .collect();
-
-        for line in lines {
-            // Intentional clippy::uninlined_format_args
-            writeln!(file, "{}", line)?;
-        }
-
-        Ok(())
-    }
 }
 
 /// Logger implementation with intentional issues

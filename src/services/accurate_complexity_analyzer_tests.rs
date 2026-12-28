@@ -179,65 +179,6 @@ mod unit_tests {
     }
 
     #[test]
-    fn test_analyzer_builder_exclude_tests() {
-        let analyzer = AccurateComplexityAnalyzer::new().exclude_tests(true);
-        assert!(analyzer.exclude_tests);
-    }
-
-    #[test]
-    fn test_analyzer_builder_respect_annotations() {
-        let analyzer = AccurateComplexityAnalyzer::new().respect_annotations(true);
-        assert!(analyzer.respect_annotations);
-    }
-
-    #[test]
-    fn test_analyzer_builder_chaining() {
-        let analyzer = AccurateComplexityAnalyzer::new()
-            .exclude_tests(true)
-            .respect_annotations(true);
-        assert!(analyzer.exclude_tests);
-        assert!(analyzer.respect_annotations);
-    }
-
-    #[test]
-    fn test_is_test_file_test_suffix() {
-        let analyzer = AccurateComplexityAnalyzer::new().exclude_tests(true);
-        let path = Path::new("src/foo_test.rs");
-        assert!(analyzer.is_test_file(path));
-    }
-
-    #[test]
-    fn test_is_test_file_tests_suffix() {
-        let analyzer = AccurateComplexityAnalyzer::new().exclude_tests(true);
-        let path = Path::new("src/foo_tests.rs");
-        assert!(analyzer.is_test_file(path));
-    }
-
-    #[test]
-    fn test_is_test_file_tests_dir() {
-        let analyzer = AccurateComplexityAnalyzer::new().exclude_tests(true);
-        // Need full path with /tests/ to match
-        let path = Path::new("src/tests/integration.rs");
-        assert!(analyzer.is_test_file(path));
-    }
-
-    #[test]
-    fn test_is_test_file_regular_file() {
-        let analyzer = AccurateComplexityAnalyzer::new().exclude_tests(true);
-        let path = Path::new("src/lib.rs");
-        assert!(!analyzer.is_test_file(path));
-    }
-
-    #[test]
-    fn test_is_test_file_always_checks() {
-        let analyzer = AccurateComplexityAnalyzer::new().exclude_tests(false);
-        let path = Path::new("src/foo_test.rs");
-        // is_test_file always checks the path, regardless of exclude_tests flag
-        // The flag is only used in analyze_project to skip files
-        assert!(analyzer.is_test_file(path));
-    }
-
-    #[test]
     fn test_default_impl() {
         let analyzer = AccurateComplexityAnalyzer::default();
         assert!(!analyzer.exclude_tests);
@@ -253,49 +194,6 @@ mod unit_tests {
 
     fn parse_fn(src: &str) -> ItemFn {
         syn::parse_str::<ItemFn>(src).expect("parse fn")
-    }
-
-    #[test]
-    fn test_analyze_function_suppressed_when_both_true() {
-        // respect_annotations=true AND #[allow(complex_function)] → suppressed=true.
-        let func = parse_fn("#[allow(complex_function)] fn f() { if true {} else {} }");
-        let analyzer = AccurateComplexityAnalyzer::new().respect_annotations(true);
-        let metrics = analyzer.analyze_function(&func, LineSpan { start: 1, end: 1 });
-        assert_eq!(metrics.name, "f");
-        assert!(metrics.suppressed, "both sides true: must be suppressed");
-    }
-
-    #[test]
-    fn test_analyze_function_not_suppressed_when_only_flag_true() {
-        // Kills `&&`→`||`: flag true but no attribute → suppressed must be false.
-        let func = parse_fn("fn f() { if true {} else {} }");
-        let analyzer = AccurateComplexityAnalyzer::new().respect_annotations(true);
-        let metrics = analyzer.analyze_function(&func, LineSpan { start: 1, end: 1 });
-        assert!(
-            !metrics.suppressed,
-            "respect_annotations alone must not suppress"
-        );
-    }
-
-    #[test]
-    fn test_analyze_function_not_suppressed_when_only_attr_true() {
-        // Kills `&&`→`||`: attribute present but respect_annotations=false → suppressed=false.
-        let func = parse_fn("#[allow(complex_function)] fn f() { if true {} else {} }");
-        let analyzer = AccurateComplexityAnalyzer::new(); // respect_annotations defaults to false
-        let metrics = analyzer.analyze_function(&func, LineSpan { start: 1, end: 1 });
-        assert!(
-            !metrics.suppressed,
-            "attr alone must not suppress without respect_annotations=true"
-        );
-    }
-
-    #[test]
-    fn test_analyze_function_not_suppressed_when_both_false() {
-        let func = parse_fn("fn f() {}");
-        let analyzer = AccurateComplexityAnalyzer::new();
-        let metrics = analyzer.analyze_function(&func, LineSpan { start: 42, end: 44 });
-        assert!(!metrics.suppressed);
-        assert_eq!(metrics.line_start, 42, "line_start must be propagated");
     }
 
     #[test]

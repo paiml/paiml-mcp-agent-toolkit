@@ -1,6 +1,5 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 use serde::{Deserialize, Serialize};
-use std::path::Path;
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 /// Configuration for deep context.
@@ -84,9 +83,6 @@ fn default_cognitive_warning() -> u32 {
 fn default_cognitive_error() -> u32 {
     30
 }
-
-// Validation, detection, merge, and file I/O methods for DeepContextConfig
-include!("deep_context_config_methods.rs");
 
 // Unit tests and property tests
 include!("deep_context_config_tests.rs");

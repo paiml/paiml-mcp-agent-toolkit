@@ -34,7 +34,7 @@ pub(crate) use formatting::{
 pub(crate) use quality_gates::regression_since;
 #[cfg(test)]
 #[allow(unused_imports)]
-pub(crate) use quality_gates::{execute_tdg_analysis, validate_minimum_grade};
+pub(crate) use quality_gates::validate_minimum_grade;
 
 /// Discover git working directory from a path (shell fallback when git-lib disabled)
 fn discover_git_workdir(path: &Path) -> Option<PathBuf> {

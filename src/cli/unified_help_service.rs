@@ -155,23 +155,6 @@ impl UnifiedHelpService {
         }
     }
 
-    /// Get top important commands (for suggestions)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn get_important_commands(&self, k: usize) -> Vec<(String, f32)> {
-        self.graph.top_k_important(k)
-    }
-
-    /// Get commands by tag
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn get_by_tag(&self, tag: &str) -> Vec<&CommandMetadata> {
-        self.registry.find_by_tag(tag)
-    }
-
-    /// Get commands by category
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn get_by_category(&self, category: &str) -> Vec<&CommandMetadata> {
-        self.registry.find_by_category(category)
-    }
 }
 
 /// Simple Levenshtein distance

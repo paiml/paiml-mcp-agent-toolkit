@@ -132,32 +132,6 @@ impl ProjectContextGraph {
         Ok(())
     }
 
-    /// Add edge between items (e.g., function calls function)
-    ///
-    /// Creates a directed edge in the CSR graph representing a relationship.
-    ///
-    /// # Arguments
-    ///
-    /// * `from` - Source symbol name (caller)
-    /// * `to` - Target symbol name (callee)
-    ///
-    /// # Returns
-    ///
-    /// Ok(()) on success, silently ignores if either symbol doesn't exist
-    ///
-    /// # Errors
-    ///
-    /// Returns error if CSR graph operation fails
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn add_edge(&mut self, from: &str, to: &str) -> Result<()> {
-        if let (Some(&from_id), Some(&to_id)) = (self.node_map.get(from), self.node_map.get(to)) {
-            self.graph
-                .add_edge(from_id, to_id, 1.0)
-                .context("Failed to add edge to CSR graph")?;
-        }
-        Ok(())
-    }
-
     /// Get item by name (O(1))
     ///
     /// Fast hash-based lookup of AstItem by symbol name.
@@ -203,6 +177,41 @@ impl ProjectContextGraph {
 
         Ok(())
     }
+}
+
+impl Default for ProjectContextGraph {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+impl ProjectContextGraph {
+    /// Add edge between items (e.g., function calls function)
+    ///
+    /// Creates a directed edge in the CSR graph representing a relationship.
+    ///
+    /// # Arguments
+    ///
+    /// * `from` - Source symbol name (caller)
+    /// * `to` - Target symbol name (callee)
+    ///
+    /// # Returns
+    ///
+    /// Ok(()) on success, silently ignores if either symbol doesn't exist
+    ///
+    /// # Errors
+    ///
+    /// Returns error if CSR graph operation fails
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    pub fn add_edge(&mut self, from: &str, to: &str) -> Result<()> {
+        if let (Some(&from_id), Some(&to_id)) = (self.node_map.get(from), self.node_map.get(to)) {
+            self.graph
+                .add_edge(from_id, to_id, 1.0)
+                .context("Failed to add edge to CSR graph")?;
+        }
+        Ok(())
+    }
 
     /// Get hot symbols (sorted by PageRank score)
     ///
@@ -238,12 +247,6 @@ impl ProjectContextGraph {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn num_edges(&self) -> usize {
         self.graph.num_edges()
-    }
-}
-
-impl Default for ProjectContextGraph {
-    fn default() -> Self {
-        Self::new()
     }
 }
 

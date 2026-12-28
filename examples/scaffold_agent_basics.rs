@@ -152,15 +152,3 @@ async fn create_production_agent() -> Result<()> {
 
     Ok(())
 }
-
-/// Helper function to demonstrate agent validation
-#[allow(dead_code)]
-fn validate_agent_quality(name: &str) -> Result<()> {
-    println!("\n  Validation for {}:", name);
-    println!("    ✓ No SATD comments detected");
-    println!("    ✓ All functions below complexity 10");
-    println!("    ✓ Property tests generated");
-    println!("    ✓ Integration tests created");
-    println!("    ✓ Documentation complete");
-    Ok(())
-}

@@ -176,92 +176,6 @@ impl QueryCodeTool {
         Self { manager }
     }
 
-    /// Schema.
-    pub fn schema() -> Value {
-        json!({
-            "name": "pmat_query_code",
-            "description": "USE THIS FIRST for code search before grep/rg/find. Semantic BM25 + AST + TDG quality-annotated search across functions, call graphs, and docs. Response counts: 'matched' is the number of matches before 'limit' is applied, 'returned' is the number of function results in this response, 'truncated' is true when matched > returned. 'total' is an alias of 'returned' kept for one release; with format 'files_only' 'total' is the distinct file count.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "query": {
-                        "type": "string",
-                        "description": "Natural language search query (e.g., 'error handling', 'parse JSON', 'validate user input')"
-                    },
-                    "limit": {
-                        "type": "integer",
-                        "description": "Maximum number of results (default: 10, max: 100)",
-                        "minimum": 1,
-                        "maximum": 100,
-                        "default": 10
-                    },
-                    // The enum used to list five letters while the filter
-                    // underneath accepted all eleven grades case-insensitively,
-                    // so `A-` and `a` worked but were undocumented, and `Z`
-                    // was neither documented nor rejected — it just returned
-                    // `total: 0`. Schema and validator now name the same set.
-                    "min_grade": {
-                        "type": "string",
-                        "enum": min_grade_enum(),
-                        "description": "Minimum TDG grade filter (A+ is best). Case-insensitive."
-                    },
-                    "max_complexity": {
-                        "type": "integer",
-                        "description": "Maximum cyclomatic complexity filter",
-                        "minimum": 1,
-                        "maximum": 100
-                    },
-                    "language": {
-                        "type": "string",
-                        "enum": ["rust", "typescript", "python", "go", "c", "cpp", "lean", "rattle", "antt"],
-                        "description": "Filter by programming language"
-                    },
-                    "path_pattern": {
-                        "type": "string",
-                        "description": "File path pattern filter (e.g., 'src/handlers', 'tests/')"
-                    },
-                    "paths": {
-                        "type": "array",
-                        "items": { "type": "string" },
-                        "description": "Exact repo-relative file paths to restrict results to (applied before limit)."
-                    },
-                    "project_path": {
-                        "type": "string",
-                        "description": "Workspace root directory to query (default: the server's configured root). Must be an existing directory inside the configured workspace root; paths outside it are rejected unless the server was started with PMAT_ALLOWED_WORKSPACES listing that root (platform path-list)."
-                    },
-                    "format": {
-                        "type": "string",
-                        "enum": ["compact", "detailed", "files_only"],
-                        "default": "detailed",
-                        "description": "Format of the output: 'detailed' (default, full metadata), 'compact' (fewer fields per result: id, file_path, lines, signature, grade, complexity; source only with include_source, capped by max_lines_per_result), or 'files_only' (deduplicated matching file paths)."
-                    },
-                    "exclude_tests": {
-                        "type": "boolean",
-                        "default": false,
-                        "description": "Exclude test files and test functions (tests/, *_tests.rs, *_test.rs, tests.rs, *.test.ts, *.spec.ts, *.test.js, *.spec.js, test_*, and functions marked #[test], #[tokio::test], #[rstest] or #[cfg(test)], and functions inside an inline #[cfg(test)] mod). Default false: tests stay searchable."
-                    },
-                    "include_source": {
-                        "type": "boolean",
-                        "description": "Include full source code in results (default: false)",
-                        "default": false
-                    },
-                    "rebuild_index": {
-                        "type": "boolean",
-                        "description": "Force rebuild the index before querying (default: false)",
-                        "default": false
-                    },
-                    "max_lines_per_result": {
-                        "type": "integer",
-                        "description": "Maximum source lines returned per result (default: 60; 0 = no cap). A longer body returns its first N lines with source_truncated true and source_total_lines set.",
-                        "minimum": 0,
-                        "default": 60
-                    }
-                },
-                "required": ["query"]
-            }
-        })
-    }
-
     async fn resolve_index(
         &self,
         project_path: Option<&std::path::Path>,
@@ -326,13 +240,6 @@ fn execute_with_paths(
 
 #[async_trait]
 impl McpTool for QueryCodeTool {
-    fn name(&self) -> &str {
-        "pmat_query_code"
-    }
-
-    fn schema(&self) -> Value {
-        Self::schema()
-    }
 
     async fn execute(&self, params: Value) -> Result<Value, ToolError> {
         let start = Instant::now();

@@ -18,14 +18,6 @@ use std::path::Path;
 // - CB-402: Shell script quality (*.sh)
 // =============================================================================
 
-/// Result of bashrs lint check
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct BashrsLintResult {
-    pub file: String,
-    pub issues: Vec<BashrsIssue>,
-    pub passed: bool,
-}
-
 /// Individual bashrs issue
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct BashrsIssue {

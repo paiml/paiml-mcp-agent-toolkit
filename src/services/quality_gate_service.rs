@@ -6,7 +6,7 @@
 use super::analysis_service::{
     AnalysisInput, AnalysisOperation, AnalysisOptions, AnalysisResults, AnalysisService,
 };
-use super::service_base::{Service, ServiceMetrics, ValidationError};
+use super::service_base::{Service, ServiceMetrics};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -528,23 +528,6 @@ impl Service for QualityGateService {
         })
     }
 
-    fn validate_input(&self, input: &Self::Input) -> Result<(), ValidationError> {
-        if !input.path.exists() {
-            return Err(ValidationError::InvalidValue {
-                field: "path".to_string(),
-                reason: "Path does not exist".to_string(),
-            });
-        }
-
-        if input.checks.is_empty() {
-            return Err(ValidationError::MissingField {
-                field: "checks".to_string(),
-            });
-        }
-
-        Ok(())
-    }
-
     fn metrics(&self) -> ServiceMetrics {
         self.metrics.blocking_read().clone()
     }
@@ -578,43 +561,6 @@ mod quality_gate_service_tests {
     fn test_quality_gate_service_default_matches_new() {
         let svc = QualityGateService::default();
         assert_eq!(svc.name(), "QualityGateService");
-    }
-
-    #[test]
-    fn test_validate_input_missing_path_errors() {
-        let svc = QualityGateService::new();
-        let input = QualityGateInput {
-            path: PathBuf::from("/tmp/pmat_nope_quality_xyz_0xC0FFEE"),
-            checks: vec![QualityCheck::Lint],
-            strict: false,
-        };
-        let err = svc.validate_input(&input).unwrap_err();
-        assert!(matches!(err, ValidationError::InvalidValue { .. }));
-    }
-
-    #[test]
-    fn test_validate_input_empty_checks_errors() {
-        let tmp = tempfile::tempdir().unwrap();
-        let svc = QualityGateService::new();
-        let input = QualityGateInput {
-            path: tmp.path().to_path_buf(),
-            checks: vec![],
-            strict: false,
-        };
-        let err = svc.validate_input(&input).unwrap_err();
-        assert!(matches!(err, ValidationError::MissingField { .. }));
-    }
-
-    #[test]
-    fn test_validate_input_existing_path_with_checks_ok() {
-        let tmp = tempfile::tempdir().unwrap();
-        let svc = QualityGateService::new();
-        let input = QualityGateInput {
-            path: tmp.path().to_path_buf(),
-            checks: vec![QualityCheck::Lint, QualityCheck::Documentation],
-            strict: true,
-        };
-        assert!(svc.validate_input(&input).is_ok());
     }
 
     #[test]

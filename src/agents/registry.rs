@@ -41,75 +41,13 @@ impl AgentRegistry {
     }
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn spawn_agent(&self, spec: AgentSpec) -> Result<AgentId, super::AgentError> {
-        let id = spec.id;
-        let entry = AgentEntry { spec };
-
-        self.agents.insert(id, entry);
-        Ok(id)
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn get_agent(&self, name: &str) -> Option<AgentId> {
         self.agents_by_name.get(name).map(|entry| *entry.value())
     }
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn register_agent_with_name(&self, name: &str, agent_id: AgentId) {
-        self.agents_by_name.insert(name.to_string(), agent_id);
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn register_agent_with_capability(&self, capability: &str, agent_id: AgentId) {
-        self.agents_by_capability
-            .insert(capability.to_string(), agent_id);
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn find_agent_for_capability(&self, capability: &str) -> Option<AgentId> {
-        self.agents_by_capability
-            .get(capability)
-            .map(|entry| *entry.value())
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn get_agent_spec(&self, agent_id: AgentId) -> Option<AgentSpec> {
         self.agents.get(&agent_id).map(|entry| entry.spec.clone())
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn remove_agent(&self, name: &str) {
-        self.agents_by_name.remove(name);
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn mark_agent_healthy(&self, name: &str) {
-        self.agent_health.insert(
-            name.to_string(),
-            AgentHealth {
-                healthy: true,
-                last_error: None,
-            },
-        );
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn mark_agent_unhealthy(&self, name: &str, error: &str) {
-        self.agent_health.insert(
-            name.to_string(),
-            AgentHealth {
-                healthy: false,
-                last_error: Some(error.to_string()),
-            },
-        );
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn is_agent_healthy(&self, name: &str) -> bool {
-        self.agent_health
-            .get(name)
-            .map(|entry| entry.healthy)
-            .unwrap_or(false)
     }
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -125,6 +63,22 @@ impl AgentRegistry {
             .iter()
             .map(|entry| entry.key().clone())
             .collect()
+    }
+}
+
+#[cfg(test)]
+impl AgentRegistry {
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    pub async fn spawn_agent(&self, spec: AgentSpec) -> Result<AgentId, super::AgentError> {
+        let id = spec.id;
+        let entry = AgentEntry { spec };
+        self.agents.insert(id, entry);
+        Ok(id)
+    }
+
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    pub async fn register_agent_with_name(&self, name: &str, agent_id: AgentId) {
+        self.agents_by_name.insert(name.to_string(), agent_id);
     }
 }
 
@@ -190,28 +144,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_register_agent_with_capability() {
-        let registry = AgentRegistry::new();
-        let agent_id = Uuid::new_v4();
-
-        registry
-            .register_agent_with_capability("analyze", agent_id)
-            .await;
-
-        let found = registry.find_agent_for_capability("analyze").await;
-        assert!(found.is_some());
-        assert_eq!(found.unwrap(), agent_id);
-    }
-
-    #[tokio::test]
-    async fn test_find_capability_not_found() {
-        let registry = AgentRegistry::new();
-
-        let found = registry.find_agent_for_capability("nonexistent").await;
-        assert!(found.is_none());
-    }
-
-    #[tokio::test]
     async fn test_get_agent_spec() {
         let registry = AgentRegistry::new();
         let (expected_id, spec) = create_test_spec();
@@ -229,48 +161,6 @@ mod tests {
 
         let found = registry.get_agent_spec(Uuid::new_v4()).await;
         assert!(found.is_none());
-    }
-
-    #[tokio::test]
-    async fn test_remove_agent() {
-        let registry = AgentRegistry::new();
-        let agent_id = Uuid::new_v4();
-
-        registry
-            .register_agent_with_name("to_remove", agent_id)
-            .await;
-        assert!(registry.get_agent("to_remove").await.is_some());
-
-        registry.remove_agent("to_remove").await;
-        assert!(registry.get_agent("to_remove").await.is_none());
-    }
-
-    #[tokio::test]
-    async fn test_mark_agent_healthy() {
-        let registry = AgentRegistry::new();
-
-        registry.mark_agent_healthy("healthy_agent").await;
-
-        assert!(registry.is_agent_healthy("healthy_agent").await);
-    }
-
-    #[tokio::test]
-    async fn test_mark_agent_unhealthy() {
-        let registry = AgentRegistry::new();
-
-        registry
-            .mark_agent_unhealthy("unhealthy_agent", "connection failed")
-            .await;
-
-        assert!(!registry.is_agent_healthy("unhealthy_agent").await);
-    }
-
-    #[tokio::test]
-    async fn test_is_agent_healthy_unknown() {
-        let registry = AgentRegistry::new();
-
-        // Unknown agents are considered unhealthy
-        assert!(!registry.is_agent_healthy("unknown").await);
     }
 
     #[tokio::test]

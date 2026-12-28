@@ -6,7 +6,6 @@
 // Design: docs/design/repo-score-implementation.md
 
 pub mod aggregator;
-pub mod bonus;
 pub mod error;
 pub mod models;
 pub mod scorers;

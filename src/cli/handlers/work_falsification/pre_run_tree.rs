@@ -91,20 +91,6 @@ pub(crate) fn read_porcelain_status(project_path: &Path) -> Option<String> {
     Some(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Count files with uncommitted changes in porcelain output.
-///
-/// Two exclusions: untracked `??` entries are not uncommitted *changes*
-/// (GH #224), and pmat-owned state is not the user's work (PMAT-154). The
-/// leading `## branch...upstream` header line is skipped.
-pub(crate) fn count_dirty_files(status: &str) -> usize {
-    status
-        .lines()
-        .skip(1)
-        .filter(|l| !l.is_empty() && !l.starts_with("??"))
-        .filter(|l| !super::pmat_owned_state::is_pmat_owned_state(l))
-        .count()
-}
-
 /// The paths behind [`count_dirty_files`], for reporting.
 ///
 /// The claim used to say only "1 uncommitted file(s)". With no path attached, a
@@ -183,6 +169,21 @@ pub(crate) fn parse_ahead_count(status: &str) -> usize {
         .map(|n| n.trim_matches(|c: char| !c.is_ascii_digit()))
         .and_then(|n| n.parse::<usize>().ok())
         .unwrap_or(0)
+}
+
+/// Count files with uncommitted changes in porcelain output.
+///
+/// Two exclusions: untracked `??` entries are not uncommitted *changes*
+/// (GH #224), and pmat-owned state is not the user's work (PMAT-154). The
+/// leading `## branch...upstream` header line is skipped.
+#[cfg(test)]
+pub(crate) fn count_dirty_files(status: &str) -> usize {
+    status
+        .lines()
+        .skip(1)
+        .filter(|l| !l.is_empty() && !l.starts_with("??"))
+        .filter(|l| !super::pmat_owned_state::is_pmat_owned_state(l))
+        .count()
 }
 
 #[cfg(test)]

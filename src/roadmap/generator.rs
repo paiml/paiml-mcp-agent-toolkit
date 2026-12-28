@@ -1,27 +1,12 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! PDMT todo generation from roadmap tasks
 
-use super::{Complexity, Priority, QualityGateConfig, Sprint, Task, TaskStatus};
+use super::{QualityGateConfig, Sprint, Task, TaskStatus};
 use crate::models::pdmt::{PdmtQualityConfig, PdmtTodo};
 use crate::services::pdmt_service::PdmtService;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::time::Duration;
-
-/// Roadmap task for todo generation
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RoadmapTask {
-    pub id: String,
-    pub title: String,
-    pub description: String,
-    pub status: TaskStatus,
-    pub priority: Priority,
-    pub estimated_hours: f64,
-    pub assigned_to: Option<String>,
-    pub dependencies: Vec<String>,
-    pub tags: Vec<String>,
-}
 
 /// Quality-enforced todo with validation
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -75,3 +60,8 @@ include!("generator_formatting.rs");
 
 // Unit tests and property tests
 include!("generator_tests.rs");
+
+#[cfg(test)]
+use super::Complexity;
+#[cfg(test)]
+use super::Priority;

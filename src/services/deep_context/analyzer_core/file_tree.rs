@@ -131,11 +131,6 @@ impl DeepContextAnalyzer {
         FileScope::from_config(&self.config)
     }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub(crate) fn should_exclude_path(&self, path: &std::path::Path) -> bool {
-        self.file_scope().is_excluded(path)
-    }
-
     /// Enrich the file tree with centrality scores from the dependency graph
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub(crate) fn enrich_file_tree_with_centrality(

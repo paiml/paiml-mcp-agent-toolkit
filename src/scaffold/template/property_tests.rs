@@ -15,44 +15,6 @@ fn valid_author() -> impl Strategy<Value = String> {
 
 proptest! {
     #[test]
-    fn prop_template_render_deterministic(
-        name in valid_project_name(),
-        author in valid_author()
-    ) {
-        let template = Template::from_string("{{name}} by {{author}}").unwrap();
-        let mut vars = HashMap::new();
-        vars.insert("name".into(), name.clone());
-        vars.insert("author".into(), author.clone());
-
-        let result1 = template.render(&vars).unwrap();
-        let result2 = template.render(&vars).unwrap();
-
-        // Property: Deterministic rendering
-        prop_assert_eq!(result1, result2);
-    }
-
-    #[test]
-    fn prop_template_variables_substituted(
-        name in valid_project_name(),
-        author in valid_author()
-    ) {
-        let template = Template::from_string("Project: {{name}}, Author: {{author}}").unwrap();
-        let mut vars = HashMap::new();
-        vars.insert("name".into(), name.clone());
-        vars.insert("author".into(), author.clone());
-
-        let result = template.render(&vars).unwrap();
-
-        // Property: Variables substituted (no {{ remaining)
-        prop_assert!(!result.contains("{{name}}"));
-        prop_assert!(!result.contains("{{author}}"));
-
-        // Property: Values present in output
-        prop_assert!(result.contains(&name));
-        prop_assert!(result.contains(&author));
-    }
-
-    #[test]
     fn prop_pforge_yaml_valid(
         name in valid_project_name(),
         author in valid_author()
@@ -117,33 +79,6 @@ proptest! {
         prop_assert!(rendered.contains("#[cfg(test)]"));
         prop_assert!(rendered.contains("#[tokio::test]"));
     }
-
-    #[test]
-    fn prop_template_never_panics(content in ".*", key in "[a-z]{1,10}", value in ".*") {
-        let template = Template::from_string(content).unwrap();
-        let mut vars = HashMap::new();
-        vars.insert(key, value);
-
-        // Property: Rendering never panics
-        let _result = template.render(&vars);
-        // If it returns, we're good (error or success, no panic)
-    }
-
-    #[test]
-    fn prop_registry_idempotent(name in valid_project_name()) {
-        let mut registry = TemplateRegistry::new();
-        let template1 = Template::from_string("content").unwrap();
-        let template2 = Template::from_string("content").unwrap();
-
-        registry.register(name.clone(), template1);
-        registry.register(name.clone(), template2);
-
-        // Property: Second register overwrites first
-        let retrieved = registry.get(&name);
-        prop_assert!(retrieved.is_ok());
-    }
-
-    // WASM template property tests (TICKET-PMAT-5003)
 
     #[test]
     fn prop_wasm_cargo_has_cdylib(name in valid_project_name(), author in valid_author()) {

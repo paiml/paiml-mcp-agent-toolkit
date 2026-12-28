@@ -1,4 +1,3 @@
-#![allow(unused)]
 // Rust-specific analysis functions - extracted for file health (CB-040)
 
 use super::metrics::RUST_UNIFIED_CACHE;
@@ -21,16 +20,4 @@ pub async fn analyze_rust_language(
     RUST_UNIFIED_CACHE.insert(file_path.to_path_buf(), analysis.file_metrics.clone());
 
     Ok(analysis.ast_items)
-}
-
-/// Simple Rust file analysis
-pub(super) async fn analyze_rust_file(
-    file_path: &std::path::Path,
-) -> anyhow::Result<Vec<crate::services::context::AstItem>> {
-    use crate::services::ast_rust::analyze_rust_file as analyze_rust;
-
-    match analyze_rust(file_path).await {
-        Ok(file_context) => Ok(file_context.items),
-        Err(_) => Ok(Vec::new()), // Return empty vec on parse error
-    }
 }

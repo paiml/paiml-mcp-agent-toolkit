@@ -142,23 +142,6 @@ pub struct PerformanceConfig {
 
 impl AnalyzerConfig for PerformanceConfig {}
 
-/// Adapter for architecture issues detection
-pub struct ArchitectureDefectAnalyzer;
-
-#[derive(Clone)]
-/// Configuration for architecture.
-pub struct ArchitectureConfig {
-    pub max_coupling: usize,
-}
-
-impl Default for ArchitectureConfig {
-    fn default() -> Self {
-        Self { max_coupling: 10 }
-    }
-}
-
-impl AnalyzerConfig for ArchitectureConfig {}
-
 // --- Include files with trait impls and helper methods ---
 
 // ComplexityDefectAnalyzer trait impl and TDG-based complexity detection helpers

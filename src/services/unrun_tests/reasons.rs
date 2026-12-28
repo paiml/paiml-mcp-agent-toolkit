@@ -44,26 +44,10 @@ pub const REASONS: &[(&str, &str)] = &[
          as 'clippy state unremeasured since the mcp-integration fix'.",
     ),
     (
-        "agents-md",
-        "reachable from neither `default` nor `full`; orphan-ledger excludes it \
-         as 'clippy state unremeasured since the mcp-integration fix' and already \
-         records '+247 lib tests never run'.",
-    ),
-    (
         "csharp-ast",
         "Sprint 46 removed the dependency and kept the flag so the surviving \
          `#[cfg]` guards compile; `csharp-ast` is in neither `default` nor `full`.",
     ),
-    (
-        "dap",
-        "Debug Adapter Protocol; orphan-ledger has it 'lib-test delta unmeasured; \
-         compile-checked only'. This ledger measures the delta: 231 tests.",
-    ),
-    (
-        "dap,tui",
-        "the DAP timeline terminal UI; both flags are compile-checked only.",
-    ),
-    ("git-lib", "orphan-ledger has it 'compile-checked only'."),
     (
         "java-ast",
         "Sprint 46 removed the dependency and kept the flag; in neither \

@@ -289,17 +289,6 @@ mod coverage_tests {
     }
 
     #[test]
-    fn test_resource_registry_register_single() {
-        let mut registry = ResourceRegistry::new();
-        let resource = Arc::new(MockResource::new("file:///{}", "files"));
-
-        registry.register(resource);
-
-        assert_eq!(registry.list().len(), 1);
-        assert!(registry.get("file:///{}").is_some());
-    }
-
-    #[test]
     fn test_resource_registry_register_multiple() {
         let mut registry = ResourceRegistry::new();
 
@@ -308,12 +297,6 @@ mod coverage_tests {
         registry.register(Arc::new(MockResource::new("http:///{}", "http")));
 
         assert_eq!(registry.list().len(), 3);
-    }
-
-    #[test]
-    fn test_resource_registry_get_nonexistent() {
-        let registry = ResourceRegistry::new();
-        assert!(registry.get("nonexistent").is_none());
     }
 
     #[test]
@@ -484,15 +467,6 @@ mod coverage_tests {
     // ============================================================
     // Error Codes Tests
     // ============================================================
-
-    #[test]
-    fn test_error_codes_values() {
-        assert_eq!(error_codes::PARSE_ERROR, -32700);
-        assert_eq!(error_codes::INVALID_REQUEST, -32600);
-        assert_eq!(error_codes::METHOD_NOT_FOUND, -32601);
-        assert_eq!(error_codes::INVALID_PARAMS, -32602);
-        assert_eq!(error_codes::INTERNAL_ERROR, -32603);
-    }
 
     // ============================================================
     // McpRequest Tests

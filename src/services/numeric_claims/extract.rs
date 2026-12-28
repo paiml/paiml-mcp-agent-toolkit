@@ -20,8 +20,6 @@
 use regex::Regex;
 use std::sync::LazyLock;
 
-use super::CorpusFile;
-
 /// Relative tolerance for "these two numbers are the same number".
 pub const TOL: f64 = 0.02;
 
@@ -679,12 +677,4 @@ pub fn extract_file(path: &str, text: &str) -> Vec<Mention> {
         }
     }
     out
-}
-
-/// Extract every mention from a corpus.
-pub fn extract_all(files: &[CorpusFile]) -> Vec<Mention> {
-    files
-        .iter()
-        .flat_map(|f| extract_file(&f.path, &f.text))
-        .collect()
 }

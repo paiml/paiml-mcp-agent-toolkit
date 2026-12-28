@@ -185,103 +185,7 @@ mod tests {
 
     // === extract_visibility Tests ===
 
-    #[test]
-    fn test_extract_visibility_function() {
-        let item = create_function("test", "pub(crate)", false, 1);
-        assert_eq!(extract_visibility(&item), "pub(crate)");
-    }
-
-    #[test]
-    fn test_extract_visibility_struct() {
-        let item = create_struct("Test", "private", 0, 1);
-        assert_eq!(extract_visibility(&item), "private");
-    }
-
-    #[test]
-    fn test_extract_visibility_enum() {
-        let item = create_enum("Test", "pub", 1);
-        assert_eq!(extract_visibility(&item), "pub");
-    }
-
-    #[test]
-    fn test_extract_visibility_trait() {
-        let item = create_trait("Test", "pub", 1);
-        assert_eq!(extract_visibility(&item), "pub");
-    }
-
-    #[test]
-    fn test_extract_visibility_module() {
-        let item = create_module("test", "pub(super)", 1);
-        assert_eq!(extract_visibility(&item), "pub(super)");
-    }
-
-    #[test]
-    fn test_extract_visibility_impl() {
-        let item = create_impl("Test", None, 1);
-        assert_eq!(extract_visibility(&item), "public");
-    }
-
-    #[test]
-    fn test_extract_visibility_use() {
-        let item = create_use("std::io", 1);
-        assert_eq!(extract_visibility(&item), "public");
-    }
-
-    #[test]
-    fn test_extract_visibility_import() {
-        let item = create_import("crate1", 1);
-        assert_eq!(extract_visibility(&item), "public");
-    }
-
     // === extract_line Tests ===
-
-    #[test]
-    fn test_extract_line_function() {
-        let item = create_function("test", "pub", false, 42);
-        assert_eq!(extract_line(&item), 42);
-    }
-
-    #[test]
-    fn test_extract_line_struct() {
-        let item = create_struct("Test", "pub", 0, 100);
-        assert_eq!(extract_line(&item), 100);
-    }
-
-    #[test]
-    fn test_extract_line_enum() {
-        let item = create_enum("Test", "pub", 200);
-        assert_eq!(extract_line(&item), 200);
-    }
-
-    #[test]
-    fn test_extract_line_trait() {
-        let item = create_trait("Test", "pub", 300);
-        assert_eq!(extract_line(&item), 300);
-    }
-
-    #[test]
-    fn test_extract_line_impl() {
-        let item = create_impl("Test", None, 400);
-        assert_eq!(extract_line(&item), 400);
-    }
-
-    #[test]
-    fn test_extract_line_use() {
-        let item = create_use("std::io", 500);
-        assert_eq!(extract_line(&item), 500);
-    }
-
-    #[test]
-    fn test_extract_line_module() {
-        let item = create_module("test", "pub", 600);
-        assert_eq!(extract_line(&item), 600);
-    }
-
-    #[test]
-    fn test_extract_line_import() {
-        let item = create_import("crate1", 700);
-        assert_eq!(extract_line(&item), 700);
-    }
 
     // === extract_complexity Tests ===
 
@@ -335,128 +239,18 @@ mod tests {
 
     // === extract_all_info Tests ===
 
-    #[test]
-    fn test_extract_all_info_function() {
-        let item = create_function("my_func", "pub", false, 42);
-        let (name, kind, vis, line, complexity) = extract_all_info(&item);
-        assert_eq!(name, "my_func");
-        assert_eq!(kind, "function");
-        assert_eq!(vis, "pub");
-        assert_eq!(line, 42);
-        assert_eq!(complexity, 5);
-    }
-
-    #[test]
-    fn test_extract_all_info_struct() {
-        let item = create_struct("MyStruct", "private", 3, 100);
-        let (name, kind, vis, line, complexity) = extract_all_info(&item);
-        assert_eq!(name, "MyStruct");
-        assert_eq!(kind, "struct");
-        assert_eq!(vis, "private");
-        assert_eq!(line, 100);
-        assert_eq!(complexity, 2);
-    }
-
     // === is_function Tests ===
-
-    #[test]
-    fn test_is_function() {
-        let func = AstItem::Function {
-            name: "test".to_string(),
-            visibility: "pub".to_string(),
-            is_async: false,
-            line: 1,
-        };
-        assert!(is_function(&func));
-
-        let struct_item = AstItem::Struct {
-            name: "Test".to_string(),
-            visibility: "pub".to_string(),
-            fields_count: 0,
-            derives: vec![],
-            line: 1,
-        };
-        assert!(!is_function(&struct_item));
-    }
 
     // === is_struct Tests ===
 
-    #[test]
-    fn test_is_struct() {
-        let struct_item = create_struct("Test", "pub", 0, 1);
-        assert!(is_struct(&struct_item));
-
-        let func = create_function("test", "pub", false, 1);
-        assert!(!is_struct(&func));
-    }
-
     // === is_enum Tests ===
-
-    #[test]
-    fn test_is_enum() {
-        let enum_item = create_enum("Test", "pub", 1);
-        assert!(is_enum(&enum_item));
-
-        let func = create_function("test", "pub", false, 1);
-        assert!(!is_enum(&func));
-    }
 
     // === is_trait Tests ===
 
-    #[test]
-    fn test_is_trait() {
-        let trait_item = create_trait("Test", "pub", 1);
-        assert!(is_trait(&trait_item));
-
-        let func = create_function("test", "pub", false, 1);
-        assert!(!is_trait(&func));
-    }
-
     // === is_impl Tests ===
-
-    #[test]
-    fn test_is_impl() {
-        let impl_item = create_impl("Test", None, 1);
-        assert!(is_impl(&impl_item));
-
-        let func = create_function("test", "pub", false, 1);
-        assert!(!is_impl(&func));
-    }
 
     // === is_module Tests ===
 
-    #[test]
-    fn test_is_module() {
-        let module_item = create_module("test", "pub", 1);
-        assert!(is_module(&module_item));
-
-        let func = create_function("test", "pub", false, 1);
-        assert!(!is_module(&func));
-    }
-
     // === is_async Tests ===
 
-    #[test]
-    fn test_is_async_true() {
-        let async_func = create_function("test", "pub", true, 1);
-        assert!(is_async(&async_func));
-    }
-
-    #[test]
-    fn test_is_async_false() {
-        let sync_func = create_function("test", "pub", false, 1);
-        assert!(!is_async(&sync_func));
-    }
-
-    #[test]
-    fn test_is_async_non_function() {
-        let struct_item = create_struct("Test", "pub", 0, 1);
-        assert!(!is_async(&struct_item));
-
-        let enum_item = create_enum("Test", "pub", 1);
-        assert!(!is_async(&enum_item));
-
-        let trait_item = create_trait("Test", "pub", 1);
-        assert!(!is_async(&trait_item));
-    }
 }

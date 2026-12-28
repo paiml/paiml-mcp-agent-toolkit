@@ -157,10 +157,6 @@ fn body_cyclomatic_complexity(body: &wasmparser::FunctionBody<'_>) -> u32 {
 }
 
 impl ModuleInfo {
-    fn from_validator(_validator: Validator) -> Self {
-        Self::default()
-    }
-
     /// The smallest complexity that `percent` of the functions do not exceed; 0 without functions.
     fn complexity_percentile(&self, percent: usize) -> u32 {
         let mut sorted = self.complexities.clone();

@@ -46,7 +46,6 @@ same change; do not edit counts by hand.
 | `test_exclude.rs` | deleted-gh2778-used-by-nothing | 0 | 20 |
 | `tests/fixtures/admin_semantic.rs` | deleted-gh2778-used-by-nothing | 0 | 58 |
 | `tests/fixtures/auth_duplicate.rs` | deleted-gh2778-used-by-nothing | 0 | 35 |
-| `tests/fixtures/complex.rs` | registered-text | 0 | 40 |
 | `tests/fixtures/numeric_claims/innocent/derivations.rs` | registered-text | 0 | 14 |
 | `tests/fixtures/numeric_claims/innocent/site0.rs` | registered-text | 0 | 6 |
 | `tests/fixtures/numeric_claims/innocent/site1.rs` | registered-text | 0 | 6 |
@@ -57,7 +56,6 @@ same change; do not edit counts by hand.
 | `tests/fixtures/numeric_claims/innocent/site6.rs` | registered-text | 0 | 6 |
 | `tests/fixtures/numeric_claims/innocent/site7.rs` | registered-text | 0 | 6 |
 | `tests/fixtures/numeric_claims/planted/binary_size.rs` | registered-text | 0 | 9 |
-| `tests/fixtures/sample.rs` | registered-text | 0 | 14 |
 | `tests/fixtures/test.rs` | registered-text | 0 | 9 |
 | `tests/fixtures/test_artifacts.rs` | deleted-gh2778-used-by-nothing | 0 | 854 |
 | `tests/fixtures/user_similar.rs` | deleted-gh2778-used-by-nothing | 0 | 41 |

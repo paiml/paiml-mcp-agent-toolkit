@@ -4,16 +4,14 @@
 //! This service orchestrates the collection of proof annotations from multiple sources
 //! including Rust borrow checker, companion files, and inline code annotations.
 
-use crate::models::unified_ast::{
-    ConfidenceLevel, Location, ProofAnnotation, ProofMap, PropertyType, VerificationMethod,
-};
+use crate::models::unified_ast::{Location, ProofAnnotation, ProofMap, VerificationMethod};
 use crate::services::symbol_table::SymbolTable;
 use parking_lot::RwLock;
 use std::future::Future;
 use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use thiserror::Error;
 use tokio::task::JoinSet;
 use tracing::{debug, error, info, warn};
@@ -108,16 +106,7 @@ pub struct CacheStats {
     pub files_tracked: usize,
 }
 
-/// Mock proof source for testing
-#[derive(Debug, Clone)]
-pub struct MockProofSource {
-    pub name: String,
-    pub delay_ms: u64,
-    pub annotation_count: usize,
-}
-
 // --- Implementation files ---
 include!("proof_annotator_cache.rs");
 include!("proof_annotator_core.rs");
-include!("proof_annotator_mock.rs");
 include!("proof_annotator_tests.rs");

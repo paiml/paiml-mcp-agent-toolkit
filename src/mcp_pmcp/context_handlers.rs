@@ -15,14 +15,10 @@ pub use self::{ContextGenerateTool as GenerateContextTool, GitStatusTool as GitT
 
 // --- Struct definitions ---
 
-/// Git clone tool.
-pub struct GitCloneTool;
 /// Git status tool.
 pub struct GitStatusTool;
 /// Context generate tool.
 pub struct ContextGenerateTool;
-/// Context analyze tool.
-pub struct ContextAnalyzeTool;
 /// Context summary tool.
 pub struct ContextSummaryTool;
 

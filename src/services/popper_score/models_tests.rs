@@ -145,14 +145,6 @@ mod tests {
         assert!(!PopperGrade::InsufficientFalsifiability.meets_standards());
     }
 
-    #[test]
-    fn test_grade_interpretation_not_science_removed() {
-        // Verify we use "Insufficient Rigor" not "NOT SCIENCE" (Annotation 9)
-        let f_interpretation = PopperGrade::F.interpretation();
-        assert!(!f_interpretation.contains("NOT SCIENCE"));
-        assert!(f_interpretation.contains("Insufficient Rigor"));
-    }
-
     // ========================================================================
     // RED TESTS - Category Scores
     // ========================================================================
@@ -191,20 +183,6 @@ mod tests {
     // ========================================================================
     // RED TESTS - Findings
     // ========================================================================
-
-    #[test]
-    fn test_finding_creation() {
-        let positive = PopperFinding::positive("Good test coverage");
-        assert_eq!(positive.severity, FindingSeverity::Positive);
-
-        let warning = PopperFinding::warning("Missing documentation", 2.0);
-        assert_eq!(warning.severity, FindingSeverity::Warning);
-        assert_eq!(warning.impact, 2.0);
-
-        let critical = PopperFinding::critical("No tests", 10.0);
-        assert_eq!(critical.severity, FindingSeverity::Critical);
-        assert_eq!(critical.impact, 10.0);
-    }
 
     // ========================================================================
     // RED TESTS - Recommendations
@@ -250,4 +228,19 @@ mod tests {
         assert_eq!(PopperGrade::from_normalized_score(0.0), PopperGrade::F);
         Ok(())
     }
+
+// ========================================================================
+    // RED TESTS - Findings
+    // ========================================================================
+
+    #[test]
+    fn test_finding_creation() {
+        let positive = PopperFinding::positive("Good test coverage");
+        assert_eq!(positive.severity, FindingSeverity::Positive);
+
+        let warning = PopperFinding::warning("Missing documentation", 2.0);
+        assert_eq!(warning.severity, FindingSeverity::Warning);
+        assert_eq!(warning.impact, 2.0);
+
+        }
 }

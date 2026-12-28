@@ -8,12 +8,6 @@ impl RrfFusion {
         Self { k: 60.0 }
     }
 
-    /// Create with custom k value
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn with_k(k: f32) -> Self {
-        Self { k }
-    }
-
     /// Fuse multiple ranked lists using RRF
     ///
     /// # Arguments
@@ -78,67 +72,4 @@ impl RrfFusion {
         results
     }
 
-    /// Calculate RRF improvement over single-source search
-    /// Returns: (improvement_ratio, baseline_mrr, fused_mrr)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn calculate_improvement(
-        &self,
-        fused_results: &[FusedResult],
-        primary_results: &[RankedDocument],
-        ground_truth_ids: &[String],
-    ) -> (f32, f32, f32) {
-        let primary_mrr = Self::mean_reciprocal_rank(
-            &primary_results
-                .iter()
-                .map(|d| d.id.clone())
-                .collect::<Vec<_>>(),
-            ground_truth_ids,
-        );
-
-        let fused_mrr = Self::mean_reciprocal_rank(
-            &fused_results
-                .iter()
-                .map(|r| r.id.clone())
-                .collect::<Vec<_>>(),
-            ground_truth_ids,
-        );
-
-        let improvement = if primary_mrr > 0.0 {
-            (fused_mrr - primary_mrr) / primary_mrr
-        } else if fused_mrr > 0.0 {
-            1.0 // Infinite improvement
-        } else {
-            0.0
-        };
-
-        debug_assert!((0.0..=1.0).contains(&primary_mrr), "MRR out of range: {}", primary_mrr);
-        debug_assert!((0.0..=1.0).contains(&fused_mrr), "MRR out of range: {}", fused_mrr);
-        (improvement, primary_mrr, fused_mrr)
-    }
-
-    /// Calculate Mean Reciprocal Rank (MRR)
-    fn mean_reciprocal_rank(results: &[String], ground_truth: &[String]) -> f32 {
-        if results.is_empty() || ground_truth.is_empty() {
-            return 0.0;
-        }
-
-        let mut total_rr = 0.0;
-        let mut count = 0;
-
-        for truth in ground_truth {
-            for (rank, result) in results.iter().enumerate() {
-                if result == truth {
-                    total_rr += 1.0 / (rank as f32 + 1.0);
-                    count += 1;
-                    break;
-                }
-            }
-        }
-
-        if count > 0 {
-            total_rr / count as f32
-        } else {
-            0.0
-        }
-    }
 }

@@ -1,5 +1,4 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
-use std::collections::HashMap;
 use syn::{self, visit::Visit};
 
 /// Complexity analyzer.
@@ -58,28 +57,6 @@ impl ComplexityAnalyzer {
             cyclomatic: self.calculate_cyclomatic(&ast),
             cognitive: self.calculate_cognitive(&ast),
         })
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "score_range")]
-    /// Calculate shannon entropy.
-    pub fn calculate_shannon_entropy(&self, code: &str) -> f64 {
-        let mut char_counts = HashMap::new();
-        // Not `len()`: that counts bytes, and the shares of the characters must add up to 1.
-        let total = code.chars().count() as f64;
-
-        for ch in code.chars() {
-            *char_counts.entry(ch).or_insert(0) += 1;
-        }
-
-        let mut entropy = 0.0;
-        for count in char_counts.values() {
-            let probability = *count as f64 / total;
-            if probability > 0.0 {
-                entropy -= probability * probability.log2();
-            }
-        }
-
-        entropy
     }
 }
 
@@ -199,14 +176,6 @@ mod coverage_tests {
     fn test_complexity_analyzer_default() {
         let analyzer = ComplexityAnalyzer::default();
         let _ = analyzer;
-    }
-
-    #[test]
-    fn entropy_counts_characters_and_not_bytes() {
-        let analyzer = ComplexityAnalyzer::new();
-        let ascii = analyzer.calculate_shannon_entropy("abab");
-        assert_eq!(ascii, 1.0);
-        assert_eq!(analyzer.calculate_shannon_entropy("äöäö"), ascii);
     }
 
     #[test]
@@ -358,29 +327,6 @@ mod coverage_tests {
         let code = "this is not valid rust code {{{{";
         let result = analyzer.analyze_string(code);
         assert!(result.is_err());
-    }
-
-    #[test]
-    fn test_calculate_shannon_entropy_uniform() {
-        let analyzer = ComplexityAnalyzer::new();
-        let code = "aaaa"; // All same characters
-        let entropy = analyzer.calculate_shannon_entropy(code);
-        assert_eq!(entropy, 0.0); // Zero entropy for uniform distribution
-    }
-
-    #[test]
-    fn test_calculate_shannon_entropy_diverse() {
-        let analyzer = ComplexityAnalyzer::new();
-        let code = "fn calculate_prime(n: u64) -> bool { if n <= 1 { false } else { true } }";
-        let entropy = analyzer.calculate_shannon_entropy(code);
-        assert!(entropy > 3.0); // High entropy for diverse code
-    }
-
-    #[test]
-    fn test_calculate_shannon_entropy_empty() {
-        let analyzer = ComplexityAnalyzer::new();
-        let entropy = analyzer.calculate_shannon_entropy("");
-        assert!(entropy.is_nan() || entropy == 0.0); // Handle empty string
     }
 
     // ComplexityMetrics tests

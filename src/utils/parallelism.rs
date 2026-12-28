@@ -20,12 +20,6 @@ pub fn logical_parallelism() -> usize {
     })
 }
 
-/// Clamp a reported physical core count so `physical <= logical` even inside cgroup containers.
-#[must_use]
-pub fn clamp_physical_cores(raw_physical: usize, logical: usize) -> usize {
-    raw_physical.min(logical.max(1)).max(1)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -36,13 +30,5 @@ mod tests {
         let b = logical_parallelism();
         assert!(a >= 1);
         assert_eq!(a, b);
-    }
-
-    #[test]
-    fn clamp_physical_cores_respects_cgroup_quota() {
-        // Host has 32 physical cores, container quota allows 4 logical cores -> clamped to 4.
-        assert_eq!(clamp_physical_cores(32, 4), 4);
-        assert_eq!(clamp_physical_cores(0, 4), 1);
-        assert_eq!(clamp_physical_cores(8, 16), 8);
     }
 }

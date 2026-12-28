@@ -427,26 +427,6 @@ async fn test_analyze_tdg_with_threshold() {
     }
 }
 
-#[tokio::test]
-async fn test_tdg_health_check() {
-    // RED: Health check should always succeed
-    let result = tdg_health_check().await;
-
-    assert!(result.is_ok());
-    let output = result.unwrap();
-    assert!(output.is_object());
-}
-
-#[tokio::test]
-async fn test_tdg_performance_metrics() {
-    // RED: Performance metrics should always succeed
-    let result = tdg_performance_metrics().await;
-
-    assert!(result.is_ok());
-    let output = result.unwrap();
-    assert!(output.is_object());
-}
-
 // ============================================================================
 // RED Phase 8: Git Operation Tests
 // ============================================================================

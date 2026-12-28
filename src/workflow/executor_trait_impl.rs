@@ -108,41 +108,6 @@ impl WorkflowExecutor for DefaultWorkflowExecutor {
         }
     }
 
-    async fn pause(&self, execution_id: Uuid) -> Result<(), WorkflowError> {
-        let mut states = self.execution_states.write();
-        if let Some(state) = states.get_mut(&execution_id) {
-            state.control = ExecutionControl::Paused;
-            Ok(())
-        } else {
-            Err(WorkflowError::NotFound(execution_id))
-        }
-    }
-
-    async fn resume(&self, execution_id: Uuid) -> Result<(), WorkflowError> {
-        let mut states = self.execution_states.write();
-        if let Some(state) = states.get_mut(&execution_id) {
-            if state.control == ExecutionControl::Paused {
-                state.control = ExecutionControl::Running;
-                Ok(())
-            } else {
-                Err(WorkflowError::ExecutionError(
-                    "Workflow is not paused".to_string(),
-                ))
-            }
-        } else {
-            Err(WorkflowError::NotFound(execution_id))
-        }
-    }
-
-    async fn cancel(&self, execution_id: Uuid) -> Result<(), WorkflowError> {
-        let mut states = self.execution_states.write();
-        if let Some(state) = states.get_mut(&execution_id) {
-            state.control = ExecutionControl::Cancelled;
-            Ok(())
-        } else {
-            Err(WorkflowError::NotFound(execution_id))
-        }
-    }
 }
 
 impl DefaultWorkflowExecutor {

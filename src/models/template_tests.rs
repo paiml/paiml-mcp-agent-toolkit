@@ -297,24 +297,6 @@ mod tests {
 
     // === TemplateResponse Tests ===
 
-    #[test]
-    fn test_template_response_creation() {
-        let response = TemplateResponse {
-            content: "Generated content here".to_string(),
-        };
-
-        assert_eq!(response.content, "Generated content here");
-    }
-
-    #[test]
-    fn test_template_response_empty() {
-        let response = TemplateResponse {
-            content: "".to_string(),
-        };
-
-        assert!(response.content.is_empty());
-    }
-
     // === Serialization Tests ===
 
     #[test]
@@ -449,18 +431,6 @@ mod tests {
         assert_eq!(deserialized.content, template.content);
         assert_eq!(deserialized.filename, template.filename);
         assert_eq!(deserialized.checksum, template.checksum);
-    }
-
-    #[test]
-    fn test_template_response_serialization() {
-        let response = TemplateResponse {
-            content: "Some generated content".to_string(),
-        };
-
-        let json = serde_json::to_string(&response).unwrap();
-        let deserialized: TemplateResponse = serde_json::from_str(&json).unwrap();
-
-        assert_eq!(deserialized.content, response.content);
     }
 
     // === Edge Case Tests ===

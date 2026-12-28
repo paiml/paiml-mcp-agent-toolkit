@@ -98,28 +98,6 @@ pub enum DaemonStatus {
     Error,
 }
 
-/// Commands that can be sent to the daemon
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum DaemonCommand {
-    /// Get current status
-    GetStatus,
-
-    /// Start monitoring a project
-    StartMonitoring { project_path: String },
-
-    /// Stop monitoring a project
-    StopMonitoring { project_id: String },
-
-    /// Reload configuration
-    ReloadConfig,
-
-    /// Perform health check
-    HealthCheck,
-
-    /// Graceful shutdown
-    Shutdown,
-}
-
 /// Result of quality gate execution
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QualityGateResult {

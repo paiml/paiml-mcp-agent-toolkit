@@ -181,44 +181,6 @@ pub fn incomplete_analysis_note(files_not_analyzed: usize) -> Option<String> {
     ))
 }
 
-/// Format annotations as table output
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn format_as_table(
-    annotations: &[(Location, ProofAnnotation)],
-    _elapsed: std::time::Duration,
-) -> Result<String> {
-    use std::fmt::Write;
-    let mut output = String::new();
-
-    writeln!(
-        &mut output,
-        "| File | Position | Property | Method | Confidence |"
-    )?;
-    writeln!(
-        &mut output,
-        "|------|----------|----------|---------|------------|"
-    )?;
-
-    for (location, annotation) in annotations {
-        writeln!(
-            &mut output,
-            "| {} | {}-{} | {:?} | {:?} | {:?} |",
-            location
-                .file_path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy(),
-            location.span.start.0,
-            location.span.end.0,
-            annotation.property_proven,
-            annotation.method,
-            annotation.confidence_level
-        )?;
-    }
-
-    Ok(output)
-}
-
 /// Format annotations as summary output
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub fn format_as_summary(

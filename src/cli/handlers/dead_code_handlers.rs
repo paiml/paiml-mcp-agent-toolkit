@@ -693,9 +693,77 @@ mod output_tests {
 
     // ── round 3: measured line counts and self-consistent summaries ─────────
 
+    /// Observed on the real repo: `summary.files_with_dead_code: 26` above a
+    /// 4-entry `files` array (and `1` above an EMPTY array on a fixture), with
+    /// `total_dead_lines: 94` while the rows summed to 76.
+    #[test]
+    fn test_summary_agrees_with_the_list_it_heads() {
+        let listed = vec![
+            file("src/a.rs", ConfidenceLevel::High, vec![]),
+            file("src/b.rs", ConfidenceLevel::High, vec![]),
+        ];
+        let mut summary = DeadCodeSummary {
+            total_files_analyzed: 4257,
+            files_with_dead_code: 26, // the pre-fix value
+            total_dead_lines: 94,     // from a different estimator
+            dead_percentage: 9.9,
+            dead_functions: 11,
+            dead_classes: 5,
+            dead_modules: 2,
+            unreachable_blocks: 0,
+        };
+
+        resummarize_from_listed_files(&mut summary, &listed, 10_000);
+
+        assert_eq!(summary.files_with_dead_code, listed.len());
+        assert_eq!(
+            summary.total_dead_lines,
+            listed.iter().map(|f| f.dead_lines).sum::<usize>()
+        );
+        assert_eq!(
+            summary.dead_functions,
+            listed.iter().map(|f| f.dead_functions).sum::<usize>()
+        );
+        // percentage = listed dead lines / project lines, and never above 100.
+        assert!((summary.dead_percentage - 0.2).abs() < 1e-4);
+        assert!(summary.dead_percentage <= 100.0);
+    }
+
+    /// An empty list must summarise as zeros, not as the pre-filter counts.
+    #[test]
+    fn test_empty_list_summarises_as_empty() {
+        let mut summary = DeadCodeSummary {
+            total_files_analyzed: 10,
+            files_with_dead_code: 1,
+            total_dead_lines: 40,
+            dead_percentage: 4.0,
+            dead_functions: 2,
+            dead_classes: 0,
+            dead_modules: 0,
+            unreachable_blocks: 0,
+        };
+
+        resummarize_from_listed_files(&mut summary, &[], 1000);
+
+        assert_eq!(summary.files_with_dead_code, 0);
+        assert_eq!(summary.total_dead_lines, 0);
+        assert_eq!(summary.dead_percentage, 0.0);
+    }
+
     use crate::services::cargo_dead_code_analyzer::{
         DeadCodeKind, DeadItem, FileDeadCode as CargoFileDeadCode,
     };
+
+    /// The rows of the report, after its `--min-dead-lines` filter.
+    fn convert_cargo_files_to_metrics(
+        files: Vec<CargoFileDeadCode>,
+        min_dead_lines: usize,
+        include_unreachable: bool,
+    ) -> Vec<crate::models::dead_code::FileDeadCodeMetrics> {
+        let mut rows = cargo_files_to_metric_rows(files, include_unreachable);
+        rows.retain(|file| passes_min_dead_lines(file, min_dead_lines));
+        rows
+    }
 
     fn cargo_item(name: &str, kind: DeadCodeKind, line: usize) -> DeadItem {
         DeadItem {
@@ -827,63 +895,6 @@ mod output_tests {
         let on = convert_cargo_files_to_metrics(files(), 10, true);
         assert_eq!(on.len(), 1);
         assert_eq!(on[0].unreachable_blocks, 1);
-    }
-
-    /// Observed on the real repo: `summary.files_with_dead_code: 26` above a
-    /// 4-entry `files` array (and `1` above an EMPTY array on a fixture), with
-    /// `total_dead_lines: 94` while the rows summed to 76.
-    #[test]
-    fn test_summary_agrees_with_the_list_it_heads() {
-        let listed = vec![
-            file("src/a.rs", ConfidenceLevel::High, vec![]),
-            file("src/b.rs", ConfidenceLevel::High, vec![]),
-        ];
-        let mut summary = DeadCodeSummary {
-            total_files_analyzed: 4257,
-            files_with_dead_code: 26, // the pre-fix value
-            total_dead_lines: 94,     // from a different estimator
-            dead_percentage: 9.9,
-            dead_functions: 11,
-            dead_classes: 5,
-            dead_modules: 2,
-            unreachable_blocks: 0,
-        };
-
-        resummarize_from_listed_files(&mut summary, &listed, 10_000);
-
-        assert_eq!(summary.files_with_dead_code, listed.len());
-        assert_eq!(
-            summary.total_dead_lines,
-            listed.iter().map(|f| f.dead_lines).sum::<usize>()
-        );
-        assert_eq!(
-            summary.dead_functions,
-            listed.iter().map(|f| f.dead_functions).sum::<usize>()
-        );
-        // percentage = listed dead lines / project lines, and never above 100.
-        assert!((summary.dead_percentage - 0.2).abs() < 1e-4);
-        assert!(summary.dead_percentage <= 100.0);
-    }
-
-    /// An empty list must summarise as zeros, not as the pre-filter counts.
-    #[test]
-    fn test_empty_list_summarises_as_empty() {
-        let mut summary = DeadCodeSummary {
-            total_files_analyzed: 10,
-            files_with_dead_code: 1,
-            total_dead_lines: 40,
-            dead_percentage: 4.0,
-            dead_functions: 2,
-            dead_classes: 0,
-            dead_modules: 0,
-            unreachable_blocks: 0,
-        };
-
-        resummarize_from_listed_files(&mut summary, &[], 1000);
-
-        assert_eq!(summary.files_with_dead_code, 0);
-        assert_eq!(summary.total_dead_lines, 0);
-        assert_eq!(summary.dead_percentage, 0.0);
     }
 }
 

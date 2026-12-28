@@ -51,11 +51,6 @@ impl WorkflowContext {
         *self.state.read()
     }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Get elapsed.
-    pub fn get_elapsed(&self) -> Duration {
-        self.started_at.elapsed()
-    }
 }
 
 // Workflow executor trait
@@ -72,20 +67,6 @@ pub trait WorkflowExecutor: Send + Sync {
         step: &WorkflowStep,
         context: &WorkflowContext,
     ) -> Result<Value, WorkflowError>;
-    async fn pause(&self, execution_id: Uuid) -> Result<(), WorkflowError>;
-    async fn resume(&self, execution_id: Uuid) -> Result<(), WorkflowError>;
-    async fn cancel(&self, execution_id: Uuid) -> Result<(), WorkflowError>;
-}
-
-// Workflow repository
-#[async_trait]
-/// Trait defining Workflow repository behavior.
-pub trait WorkflowRepository: Send + Sync {
-    async fn save(&self, workflow: &Workflow) -> Result<(), WorkflowError>;
-    async fn get(&self, id: Uuid) -> Result<Option<Workflow>, WorkflowError>;
-    async fn list(&self) -> Result<Vec<Workflow>, WorkflowError>;
-    async fn delete(&self, id: Uuid) -> Result<(), WorkflowError>;
-    async fn get_by_name(&self, name: &str) -> Result<Option<Workflow>, WorkflowError>;
 }
 
 // Workflow monitor
@@ -103,20 +84,5 @@ pub trait WorkflowMonitor: Send + Sync {
     async fn on_step_started(&self, execution_id: Uuid, step_id: &str);
     async fn on_step_completed(&self, execution_id: Uuid, step_id: &str, result: &Value);
     async fn on_step_failed(&self, execution_id: Uuid, step_id: &str, error: &str);
-    async fn get_metrics(&self, execution_id: Uuid) -> WorkflowMetrics;
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-/// Workflow metrics.
-pub struct WorkflowMetrics {
-    pub execution_id: Uuid,
-    pub workflow_id: Uuid,
-    pub state: WorkflowState,
-    pub total_steps: usize,
-    pub completed_steps: usize,
-    pub failed_steps: usize,
-    pub skipped_steps: usize,
-    pub elapsed_time: Duration,
-    pub average_step_time: Option<Duration>,
-    pub retry_count: usize,
-}

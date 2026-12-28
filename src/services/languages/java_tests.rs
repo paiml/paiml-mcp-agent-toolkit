@@ -160,28 +160,6 @@ public class Circle implements Shape {
     }
 
     #[test]
-    fn test_java_complexity_analysis() {
-        let mut analyzer = JavaComplexityAnalyzer::new();
-        let (cyclomatic, cognitive) = analyzer
-            .analyze_complexity(SIMPLE_JAVA_CLASS)
-            .expect("Should analyze Java complexity");
-
-        assert!(
-            cyclomatic >= 1,
-            "Should have at least cyclomatic complexity of 1"
-        );
-        assert!(
-            cognitive >= 1,
-            "Should have at least cognitive complexity of 1"
-        );
-        assert!(
-            cyclomatic <= 10,
-            "Should maintain complexity ≤10 for simple class"
-        );
-        assert!(cognitive <= 10, "Should maintain cognitive complexity ≤10");
-    }
-
-    #[test]
     fn test_java_package_name_extraction() {
         let visitor = JavaAstVisitor::new(Path::new("test.java"));
         let items = visitor
@@ -278,28 +256,5 @@ mod property_tests {
             }
         }
 
-        #[test]
-        fn test_java_complexity_stays_bounded(
-            depth in 1u32..5
-        ) {
-            let mut source = String::from("package test;\n\npublic class Test {\npublic void complexMethod() {\n");
-            for _ in 0..depth {
-                source.push_str("if (true) {\n");
-            }
-            source.push_str("return;\n");
-            for _ in 0..depth {
-                source.push_str("}\n");
-            }
-            source.push_str("}\n}\n");
-
-            let mut analyzer = JavaComplexityAnalyzer::new();
-            if let Ok((cyclomatic, cognitive)) = analyzer.analyze_complexity(&source) {
-                // Complexity should grow but stay reasonable
-                prop_assert!(cyclomatic >= depth);
-                prop_assert!(cognitive >= depth);
-                prop_assert!(cyclomatic <= depth * 2 + 5); // Reasonable upper bound
-                prop_assert!(cognitive <= depth * 3 + 5); // Reasonable upper bound
-            }
-        }
     }
 }

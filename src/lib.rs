@@ -121,9 +121,6 @@ pub mod agent; // Claude Code Agent Mode implementation
                // Feature-gated: Actor system only used by mcp_integration (0% coverage, ~6,905 lines)
 #[cfg(all(feature = "standard-deps", feature = "mcp-integration"))]
 pub mod agents; // Agent system with Actix actors
-                // Feature-gated: Experimental module (0% coverage, not production-ready)
-#[cfg(all(feature = "standard-deps", feature = "agents-md"))]
-pub mod agents_md; // AGENTS.md integration for AI agent guidance
 #[cfg(feature = "standard-deps")]
 pub mod ast; // Unified AST module for all language parsing
 #[cfg(feature = "standard-deps")]
@@ -150,7 +147,6 @@ pub mod explain; // Check/metric explanation registry (--explain)
 #[cfg(feature = "standard-deps")]
 pub mod graph; // Graph-theoretic analysis for dependency networks
 #[cfg(feature = "standard-deps")]
-pub mod maintenance; // Roadmap and ticket maintenance system (Sprint 17)
 #[cfg(feature = "standard-deps")]
 pub mod mcp; // MCP tools and handlers (Sprint 30: Semantic search tools)
              // Feature-gated: Experimental module (0% coverage, not production-ready)
@@ -166,16 +162,11 @@ pub mod modules; // Modular monolith architecture
 #[cfg(feature = "standard-deps")]
 pub mod prompts; // AI prompt generation from organizational intelligence (Phase 4)
 #[cfg(feature = "standard-deps")]
-pub mod protocol; // Unified protocol design per SPECIFICATION.md Section 3
-#[cfg(feature = "standard-deps")]
 pub mod qdd; // Quality-Driven Development tool
 #[cfg(feature = "standard-deps")]
 pub mod quality; // Quality gates and enforcement (Sprint 18: Gate executor)
 #[cfg(feature = "standard-deps")]
 pub mod red_team; // Automated hallucination detection (EXTREME TDD - Sprint 47)
-                  // Feature-gated: Only used by mcp_integration module (~2,572 lines, 0% coverage)
-#[cfg(all(feature = "standard-deps", feature = "mcp-integration"))]
-pub mod resources; // Resource control and limits
 #[cfg(feature = "standard-deps")]
 pub mod roadmap; // Roadmap-driven development with quality gates
 #[cfg(feature = "standard-deps")]
@@ -183,25 +174,18 @@ pub mod scaffold;
 #[cfg(feature = "standard-deps")]
 pub mod services;
 #[cfg(feature = "standard-deps")]
-pub mod state; // State management with event sourcing
-#[cfg(feature = "standard-deps")]
 pub mod stateless_server;
 #[cfg(feature = "standard-deps")]
 pub mod tdg; // Technical Debt Grading system
 #[cfg(feature = "standard-deps")]
 pub mod test_performance;
 // Feature-gated: Workflow orchestration only used by mcp_integration (0% coverage, ~5,608 lines)
-#[cfg(all(feature = "standard-deps", feature = "mcp-integration"))]
-pub mod workflow; // Workflow orchestration engine
-                  // #[cfg(test)]
-                  // pub mod testing;
-                  // Feature-gated: Experimental module (0% coverage, not production-ready)
-#[cfg(all(feature = "standard-deps", feature = "unified-protocol"))]
-pub mod unified_protocol;
 #[cfg(feature = "standard-deps")]
 pub mod unified_quality; // Unified Quality Enforcement System
 #[cfg(feature = "standard-deps")]
 pub mod utils;
+#[cfg(all(feature = "standard-deps", feature = "mcp-integration"))]
+pub mod workflow; // Workflow orchestration engine
 #[cfg(feature = "standard-deps")]
 pub use utils::yaml;
 #[cfg(feature = "standard-deps")]
@@ -212,97 +196,18 @@ pub mod wasm; // WebAssembly quality assurance module
 #[cfg(feature = "standard-deps")]
 use anyhow::Result;
 #[cfg(feature = "standard-deps")]
-use lru::LruCache;
-#[cfg(feature = "standard-deps")]
-use std::num::NonZeroUsize;
-#[cfg(feature = "standard-deps")]
 use std::sync::Arc;
-#[cfg(feature = "standard-deps")]
-use tokio::sync::RwLock;
 
 #[cfg(feature = "standard-deps")]
 use crate::models::template::TemplateResource;
 #[cfg(feature = "standard-deps")]
 use crate::services::renderer::TemplateRenderer;
 
-/// Shared cache for template metadata with LRU eviction policy.
-///
-/// This cache stores parsed template metadata to avoid repeated parsing operations.
-/// Uses Arc<`RwLock`<>> for thread-safe access across async contexts.
-///
-/// # Examples
-///
-/// ```ignore
-/// use pmat::MetadataCache;
-/// use std::sync::Arc;
-/// use tokio::sync::RwLock;
-/// use lru::LruCache;
-/// use std::num::NonZeroUsize;
-///
-/// // Create a metadata cache with 100 entry capacity
-/// let cache: MetadataCache = Arc::new(RwLock::new(
-///     LruCache::new(NonZeroUsize::new(100).expect("internal error"))
-/// ));
-///
-/// // Cache starts empty
-/// assert!(cache.read().await.len() == 0);
-/// ```
-#[cfg(feature = "standard-deps")]
-pub type MetadataCache = Arc<RwLock<LruCache<String, Arc<TemplateResource>>>>;
-
-/// Shared cache for template content with LRU eviction policy.
-///
-/// This cache stores rendered template content to improve performance
-/// for frequently accessed templates.
-///
-/// # Examples
-///
-/// ```ignore
-/// use pmat::ContentCache;
-/// use std::sync::Arc;
-/// use tokio::sync::RwLock;
-/// use lru::LruCache;
-/// use std::num::NonZeroUsize;
-///
-/// // Create a content cache with 50 entry capacity
-/// let cache: ContentCache = Arc::new(RwLock::new(
-///     LruCache::new(NonZeroUsize::new(50).expect("internal error"))
-/// ));
-///
-/// // Insert content into cache
-/// {
-///     let mut cache_guard = cache.write().await;
-///     cache_guard.put("template_key".to_string(), Arc::from("template content"));
-/// }
-///
-/// // Retrieve content from cache
-/// let content = cache.read().await.peek("template_key").cloned();
-/// assert_eq!(content.as_deref(), Some("template content"));
-/// ```
-#[cfg(feature = "standard-deps")]
-pub type ContentCache = Arc<RwLock<LruCache<String, Arc<str>>>>;
-
 // Re-exports for test compatibility
 #[cfg(feature = "standard-deps")]
 pub use crate::models::template::TemplateResource as PublicTemplateResource;
 #[cfg(feature = "standard-deps")]
 pub use crate::services::renderer::TemplateRenderer as PublicTemplateRenderer;
-
-/// Placeholder S3 client for template storage operations.
-///
-/// This is a lightweight implementation that satisfies trait requirements
-/// without requiring the full AWS SDK dependency.
-///
-/// # Examples
-///
-/// ```rust,no_run
-/// use pmat::S3Client;
-///
-/// let client = S3Client;
-/// // Client can be used in template server implementations
-/// ```
-#[cfg(feature = "standard-deps")]
-pub struct S3Client;
 
 /// Template server trait defining the interface for template management operations.
 ///
@@ -391,107 +296,6 @@ pub trait TemplateServerTrait: Send + Sync {
 
     /// Gets the template renderer instance.
     fn get_renderer(&self) -> &TemplateRenderer;
-
-    /// Gets the metadata cache if available.
-    fn get_metadata_cache(&self) -> Option<&MetadataCache>;
-
-    /// Gets the content cache if available.  
-    fn get_content_cache(&self) -> Option<&ContentCache>;
-
-    /// Gets the S3 client if available.
-    fn get_s3_client(&self) -> Option<&S3Client>;
-
-    /// Gets the S3 bucket name if available.
-    fn get_bucket_name(&self) -> Option<&str>;
-}
-
-/// Template server.
-#[cfg(feature = "standard-deps")]
-pub struct TemplateServer {
-    pub s3_client: S3Client,
-    pub bucket_name: String,
-    pub metadata_cache: MetadataCache,
-    pub content_cache: ContentCache,
-    pub renderer: TemplateRenderer,
-}
-
-#[cfg(feature = "standard-deps")]
-#[cfg_attr(coverage_nightly, coverage(off))]
-impl TemplateServer {
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn new() -> Result<Self> {
-        // Dummy implementation for Lambda compatibility
-        // The stateless server should be used instead
-        let cache_size = 1024;
-
-        Ok(Self {
-            s3_client: S3Client,
-            bucket_name: "dummy".to_string(),
-            metadata_cache: Arc::new(RwLock::new(LruCache::new(
-                NonZeroUsize::new(cache_size / 2).expect("internal error"),
-            ))),
-            content_cache: Arc::new(RwLock::new(LruCache::new(
-                NonZeroUsize::new(cache_size).expect("internal error"),
-            ))),
-            renderer: TemplateRenderer::new()?,
-        })
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn get_template_metadata(&self, _uri: &str) -> Result<Arc<TemplateResource>> {
-        // Dummy implementation - use StatelessTemplateServer instead
-        Err(anyhow::anyhow!(
-            "TemplateServer with S3 is deprecated. Use StatelessTemplateServer instead."
-        ))
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn get_template_content(&self, _s3_key: &str) -> Result<Arc<str>> {
-        // Dummy implementation - use StatelessTemplateServer instead
-        Err(anyhow::anyhow!(
-            "TemplateServer with S3 is deprecated. Use StatelessTemplateServer instead."
-        ))
-    }
-}
-
-#[cfg(feature = "standard-deps")]
-#[async_trait::async_trait]
-#[cfg_attr(coverage_nightly, coverage(off))]
-impl TemplateServerTrait for TemplateServer {
-    async fn get_template_metadata(&self, uri: &str) -> Result<Arc<TemplateResource>> {
-        self.get_template_metadata(uri).await
-    }
-
-    async fn get_template_content(&self, s3_key: &str) -> Result<Arc<str>> {
-        self.get_template_content(s3_key).await
-    }
-
-    async fn list_templates(&self, _prefix: &str) -> Result<Vec<Arc<TemplateResource>>> {
-        // Dummy implementation - use StatelessTemplateServer instead
-        Err(anyhow::anyhow!(
-            "TemplateServer with S3 is deprecated. Use StatelessTemplateServer instead."
-        ))
-    }
-
-    fn get_renderer(&self) -> &TemplateRenderer {
-        &self.renderer
-    }
-
-    fn get_metadata_cache(&self) -> Option<&MetadataCache> {
-        Some(&self.metadata_cache)
-    }
-
-    fn get_content_cache(&self) -> Option<&ContentCache> {
-        Some(&self.content_cache)
-    }
-
-    fn get_s3_client(&self) -> Option<&S3Client> {
-        Some(&self.s3_client)
-    }
-
-    fn get_bucket_name(&self) -> Option<&str> {
-        Some(&self.bucket_name)
-    }
 }
 
 // Public exports for CLI consumption
@@ -524,70 +328,6 @@ pub use services::template_service::{
 // Tests previously included via #[path = "../tests/..."] are now compiled
 // only through tests/all.rs to avoid "file loaded as module multiple times"
 // errors in Rust 1.94+. See paiml-mcp-agent-toolkit#282.
-
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(all(test, feature = "standard-deps"))]
-mod lib_unit_tests {
-    use super::*;
-
-    // #696: the unit tests for the legacy MCP stdio server
-    // (`test_should_skip_line`, `test_parse_mcp_request_valid`,
-    // `test_parse_mcp_request_invalid`, `test_write_response_to_stdout`,
-    // `test_handle_parse_error`) went with the code they tested. The one MCP
-    // stdio server is covered in `mcp_pmcp`.
-
-    #[tokio::test]
-    async fn test_template_server_new() {
-        let server = TemplateServer::new().await;
-        assert!(server.is_ok());
-    }
-
-    #[tokio::test]
-    async fn test_template_server_deprecated_methods() {
-        let server = TemplateServer::new().await.unwrap();
-
-        // get_template_metadata should return deprecated error
-        let metadata_result = server.get_template_metadata("test://uri").await;
-        assert!(metadata_result.is_err());
-        assert!(metadata_result
-            .unwrap_err()
-            .to_string()
-            .contains("deprecated"));
-
-        // get_template_content should return deprecated error
-        let content_result = server.get_template_content("test_key").await;
-        assert!(content_result.is_err());
-        assert!(content_result
-            .unwrap_err()
-            .to_string()
-            .contains("deprecated"));
-    }
-
-    #[tokio::test]
-    async fn test_template_server_trait_methods() {
-        let server = TemplateServer::new().await.unwrap();
-
-        // Test trait method implementations - just verify they don't panic
-        let _ = server.get_renderer();
-        assert!(server.get_metadata_cache().is_some());
-        assert!(server.get_content_cache().is_some());
-        assert!(server.get_s3_client().is_some());
-        assert!(server.get_bucket_name().is_some());
-
-        // list_templates should also return deprecated error
-        let list_result = TemplateServerTrait::list_templates(&server, "").await;
-        assert!(list_result.is_err());
-    }
-
-    #[test]
-    fn test_s3_client_struct() {
-        let _client = S3Client; // Just verify it can be constructed
-    }
-
-    // #696: `test_process_mcp_line_valid` / `test_process_mcp_line_invalid_json`
-    // were deleted with `process_mcp_line`. The first also asserted
-    // `result.is_ok() || result.is_err()`, which is true of every `Result`.
-}
 
 /// What a refused call says, or nothing when it was not refused.
 #[cfg(test)]

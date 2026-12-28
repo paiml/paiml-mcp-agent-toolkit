@@ -5,7 +5,7 @@ mod tests {
         ConfidenceLevel, DeadCodeAnalysisConfig, DeadCodeItem, DeadCodeSummary, DeadCodeType,
         FileDeadCodeMetrics,
     };
-    use crate::services::dead_code_analyzer::{DeadCodeAnalyzer, HierarchicalBitSet};
+    use crate::services::dead_code_analyzer::DeadCodeAnalyzer;
     use proptest::prelude::*;
 
     // Strategy for generating dead code items
@@ -187,27 +187,6 @@ mod tests {
 
             let total_functions: usize = files.iter().map(|f| f.dead_functions).sum();
             prop_assert_eq!(summary.dead_functions, total_functions);
-        }
-
-        #[test]
-        fn test_hierarchical_bitset_properties(
-            indices in prop::collection::vec(0u32..1000, 0..50)
-        ) {
-            let mut bitset = HierarchicalBitSet::new(1000);
-
-            // Set all indices
-            for &index in &indices {
-                bitset.set(index);
-            }
-
-            // Property: All set indices should be reported as set
-            for &index in &indices {
-                prop_assert!(bitset.is_set(index));
-            }
-
-            // Property: Count should match number of unique indices
-            let unique_indices: std::collections::HashSet<_> = indices.iter().collect();
-            prop_assert_eq!(bitset.count_set(), unique_indices.len());
         }
 
         #[test]

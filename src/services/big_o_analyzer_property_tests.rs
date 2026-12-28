@@ -408,48 +408,6 @@ mod tests {
     }
 
     #[test]
-    fn test_basic_big_o_invariants() {
-        // Test basic analyzer creation
-        let analyzer = BigOAnalyzer::new();
-        // Analyzer should be created successfully - if we get here, creation worked
-
-        // Test that we can call public methods
-        let config = BigOAnalysisConfig {
-            project_path: std::path::PathBuf::from("/tmp"),
-            include_patterns: vec!["*.rs".to_string()],
-            exclude_patterns: vec!["target".to_string()],
-            confidence_threshold: 50,
-            analyze_space_complexity: true,
-        };
-
-        // Test that we can format reports
-        let report = BigOAnalysisReport {
-            analyzed_functions: 0,
-            complexity_distribution: ComplexityDistribution {
-                constant: 0,
-                logarithmic: 0,
-                linear: 0,
-                linearithmic: 0,
-                quadratic: 0,
-                cubic: 0,
-                exponential: 0,
-                unknown: 0,
-            },
-            high_complexity_functions: vec![],
-            pattern_matches: vec![],
-            recommendations: vec![],
-        };
-
-        // Test public interface methods
-        let _json = analyzer.format_as_json(&report).unwrap();
-        let _markdown = analyzer.format_as_markdown(&report);
-
-        // Test config validation
-        assert!(!config.project_path.as_os_str().is_empty());
-        assert!(config.confidence_threshold <= 100);
-    }
-
-    #[test]
     fn test_complexity_distribution_consistency() {
         let dist = ComplexityDistribution {
             constant: 5,

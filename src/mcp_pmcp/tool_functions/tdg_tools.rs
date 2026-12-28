@@ -5,5 +5,3 @@
 // tdg_tools_diagnostics.rs - system diagnostics, performance metrics, health check
 
 include!("tdg_tools_analysis.rs");
-include!("tdg_tools_storage.rs");
-include!("tdg_tools_diagnostics.rs");

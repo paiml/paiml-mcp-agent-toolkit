@@ -194,63 +194,6 @@ fn format_json_output(report: &DuplicateReport, top_files: usize) -> Result<Stri
     Ok(serde_json::to_string_pretty(&enhanced_json)?)
 }
 
-/// Format output for human reading
-///
-/// # Example
-///
-/// ```no_run
-/// use pmat::cli::analysis::duplicates::{format_human_output, DuplicateReport, FileStats};
-/// use std::collections::BTreeMap;
-///
-/// let mut file_stats = BTreeMap::new();
-/// file_stats.insert("src/main.rs".to_string(), FileStats {
-///     duplicate_lines: 10,
-///     total_lines: 100,
-///     duplication_percentage: 10.0,
-/// });
-/// file_stats.insert("src/lib.rs".to_string(), FileStats {
-///     duplicate_lines: 5,
-///     total_lines: 50,
-///     duplication_percentage: 10.0,
-/// });
-///
-/// let report = DuplicateReport {
-///     total_duplicates: 2,
-///     duplicate_lines: 15,
-///     total_lines: 150,
-///     duplication_percentage: 10.0,
-///     duplicate_blocks: vec![],
-///     file_statistics: file_stats,
-/// };
-///
-/// let output = format_human_output(&report).unwrap();
-///
-/// assert!(output.contains("Duplicate Code Analysis"));
-/// assert!(output.contains("Total duplicate blocks:"));
-/// assert!(output.contains("Top Files by Duplication"));
-/// assert!(output.contains("main.rs"));
-/// ```
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn format_human_output(report: &DuplicateReport) -> Result<String> {
-    format_human_output_with_limit(report, DEFAULT_TOP_FILES)
-}
-
-/// The CLI's `--top-files` default; also the row limit `format_human_output`
-/// renders with when no explicit limit is supplied.
-const DEFAULT_TOP_FILES: usize = 10;
-
-/// Same report, with the "Top Files by Duplication" list limited to `top_files`
-/// rows (`0` = every file).
-///
-/// The limit reaches the renderer instead of the report: `--top-files` is a
-/// display control, and the row list was independently hardcoded to ten rows,
-/// so `--top-files 3` printed ten.
-pub fn format_human_output_with_limit(
-    report: &DuplicateReport,
-    top_files: usize,
-) -> Result<String> {
-    format_text_output(report, top_files, TextDetail::Human)
-}
 
 /// The one text renderer behind `--format summary|human|detailed`; `detail`
 /// decides how much of the block listing it carries.
@@ -553,7 +496,30 @@ mod top_files_is_a_row_limit_tests {
         assert_eq!(row_count(&rendered), 25);
     }
 
-    /// `--color never` produced the same 68 escape-bearing lines as `--color
+    /// Changing the row limit must not touch a single measured figure.
+    #[test]
+    fn the_summary_is_identical_at_every_row_limit() {
+        let report = report_with_files(25);
+        let summary_of = |limit: usize| {
+            format_human_output_with_limit(&report, limit)
+                .unwrap()
+                .lines()
+                .filter(|l| l.contains("Duplication percentage") || l.contains("Duplicate lines"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let baseline = summary_of(1);
+        for limit in [2usize, 3, 10, 0] {
+            assert_eq!(
+                baseline,
+                summary_of(limit),
+                "limit {limit} changed the summary"
+            );
+        }
+    }
+
+
+/// `--color never` produced the same 68 escape-bearing lines as `--color
     /// auto` here: the block renderers interpolated the raw `pub const`
     /// sequences, which cannot consult `colors_enabled()`. `c::seq` can.
     #[test]
@@ -586,7 +552,7 @@ mod top_files_is_a_row_limit_tests {
             ],
         }];
 
-        let rendered = format_human_output(&report).unwrap();
+        let rendered = format_human_output_with_limit(&report, 10).unwrap();
         assert!(
             !rendered.contains('\u{1b}'),
             "no ANSI escape may reach a redirected stdout: {:?}",
@@ -601,7 +567,7 @@ mod top_files_is_a_row_limit_tests {
         assert!(rendered.contains("Preview:"));
     }
 
-    fn report_with_blocks(n: usize) -> DuplicateReport {
+fn report_with_blocks(n: usize) -> DuplicateReport {
         let mut report = report_with_files(3);
         report.duplicate_blocks = (0..n)
             .map(|i| DuplicateBlock {
@@ -629,20 +595,20 @@ mod top_files_is_a_row_limit_tests {
         report
     }
 
-    fn block_count(rendered: &str) -> usize {
+fn block_count(rendered: &str) -> usize {
         rendered
             .lines()
             .filter(|l| l.contains(" locations)"))
             .count()
     }
 
-    /// `summary`, `detailed` and `human` all routed to `format_human_output`,
+/// `summary`, `detailed` and `human` all routed to `format_human_output`,
     /// so `md5sum` of the three renderings matched: "Summary statistics only"
     /// printed the entire per-block detail listing.
     #[test]
     fn summary_omits_the_per_block_listing() {
         let report = report_with_blocks(3);
-        let summary = format_text_output(&report, DEFAULT_TOP_FILES, TextDetail::Summary).unwrap();
+        let summary = format_text_output(&report, 10, TextDetail::Summary).unwrap();
 
         assert!(!summary.contains("Duplicate Blocks"), "{summary}");
         assert_eq!(block_count(&summary), 0);
@@ -652,15 +618,15 @@ mod top_files_is_a_row_limit_tests {
         assert!(summary.contains("Top Files by Duplication"));
     }
 
-    /// The three text formats must not be byte-identical: `detailed` lists
+/// The three text formats must not be byte-identical: `detailed` lists
     /// every block, `human` stops at twenty, `summary` lists none.
     #[test]
     fn the_three_text_formats_differ() {
         let report = report_with_blocks(25);
-        let summary = format_text_output(&report, DEFAULT_TOP_FILES, TextDetail::Summary).unwrap();
-        let human = format_text_output(&report, DEFAULT_TOP_FILES, TextDetail::Human).unwrap();
+        let summary = format_text_output(&report, 10, TextDetail::Summary).unwrap();
+        let human = format_text_output(&report, 10, TextDetail::Human).unwrap();
         let detailed =
-            format_text_output(&report, DEFAULT_TOP_FILES, TextDetail::Detailed).unwrap();
+            format_text_output(&report, 10, TextDetail::Detailed).unwrap();
 
         assert_eq!(block_count(&summary), 0);
         assert_eq!(block_count(&human), HUMAN_BLOCK_LIMIT);
@@ -676,12 +642,12 @@ mod top_files_is_a_row_limit_tests {
         assert_ne!(human, detailed);
     }
 
-    /// The dispatcher is what `--format` reaches; assert there, too, so a
+/// The dispatcher is what `--format` reaches; assert there, too, so a
     /// re-collapse of the match arms fails.
     #[test]
     fn the_format_dispatcher_keeps_the_three_text_formats_apart() {
         let report = report_with_blocks(25);
-        let of = |f| format_output(&report, f, DEFAULT_TOP_FILES).unwrap();
+        let of = |f| format_output(&report, f, 10).unwrap();
         let summary = of(crate::cli::DuplicateOutputFormat::Summary);
         let human = of(crate::cli::DuplicateOutputFormat::Human);
         let detailed = of(crate::cli::DuplicateOutputFormat::Detailed);
@@ -691,13 +657,13 @@ mod top_files_is_a_row_limit_tests {
         assert_ne!(summary, detailed);
     }
 
-    /// SARIF `tool.driver.version` / `semanticVersion` were the literals
+/// SARIF `tool.driver.version` / `semanticVersion` were the literals
     /// "1.0.0" and "2.97.0" — a run of any later pmat reported provenance for
     /// a release it was not.
     #[test]
     fn sarif_reports_the_running_pmat_version() {
         let report = report_with_blocks(1);
-        let sarif = format_sarif_output(&report, DEFAULT_TOP_FILES).unwrap();
+        let sarif = format_sarif_output(&report, 10).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&sarif).unwrap();
         let driver = &parsed["runs"][0]["tool"]["driver"];
 
@@ -705,28 +671,6 @@ mod top_files_is_a_row_limit_tests {
         assert_eq!(driver["semanticVersion"], env!("CARGO_PKG_VERSION"));
         assert_ne!(driver["version"], "1.0.0");
         assert_ne!(driver["semanticVersion"], "2.97.0");
-    }
-
-    /// Changing the row limit must not touch a single measured figure.
-    #[test]
-    fn the_summary_is_identical_at_every_row_limit() {
-        let report = report_with_files(25);
-        let summary_of = |limit: usize| {
-            format_human_output_with_limit(&report, limit)
-                .unwrap()
-                .lines()
-                .filter(|l| l.contains("Duplication percentage") || l.contains("Duplicate lines"))
-                .collect::<Vec<_>>()
-                .join("\n")
-        };
-        let baseline = summary_of(1);
-        for limit in [2usize, 3, 10, 0] {
-            assert_eq!(
-                baseline,
-                summary_of(limit),
-                "limit {limit} changed the summary"
-            );
-        }
     }
 }
 
@@ -822,6 +766,21 @@ fn format_csv_output(report: &DuplicateReport, top_files: usize) -> Result<Strin
     }
 
     Ok(csv)
+}
+
+
+/// Same report, with the "Top Files by Duplication" list limited to `top_files`
+/// rows (`0` = every file).
+///
+/// The limit reaches the renderer instead of the report: `--top-files` is a
+/// display control, and the row list was independently hardcoded to ten rows,
+/// so `--top-files 3` printed ten.
+#[cfg(test)]
+pub fn format_human_output_with_limit(
+    report: &DuplicateReport,
+    top_files: usize,
+) -> Result<String> {
+    format_text_output(report, top_files, TextDetail::Human)
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]

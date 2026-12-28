@@ -119,8 +119,7 @@ jobs:
       # `mcp-integration`, an experiment that is in neither `default` nor `full`
       # (feature-matrix.yml's orphan-ledger records it as unshipped debt). So the
       # job failed at dependency resolution, before compiling a line, on account
-      # of code no user installs. It also enables `gpu`/`analytics-gpu`, which no
-      # hosted runner can build for.
+      # of code no user installs.
       #
       # `--all-features` used to imply `broken-tests`, a deliberate non-compiling
       # quarantine, which was a second reason to avoid the flag. #1023 retired

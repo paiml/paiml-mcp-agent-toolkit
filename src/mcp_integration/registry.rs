@@ -145,12 +145,6 @@ impl ResourceRegistry {
     }
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Get a registered resource by URI template.
-    pub fn get(&self, uri_template: &str) -> Option<Arc<dyn McpResource>> {
-        self.resources.get(uri_template).cloned()
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Find matching.
     pub fn find_matching(&self, uri: &str) -> Option<Arc<dyn McpResource>> {
         // Simple pattern matching - could be enhanced

@@ -34,12 +34,10 @@ pub use enforcement::{
 pub use handler::route_enforce_command;
 pub use output::{
     format_violations_output, output_result, print_enforcement_header, print_enforcement_summary,
-    print_progress_bar,
 };
 pub use states::{
-    handle_analyzing_enforcement_state, handle_analyzing_state, handle_refactoring_pass,
-    handle_validating_enforcement_state, handle_violating_enforcement_state_proxy,
-    handle_violating_state,
+    handle_analyzing_state, handle_refactoring_pass, handle_validating_enforcement_state,
+    handle_violating_enforcement_state_proxy, handle_violating_state,
 };
 
 // The handlers that answer without measuring no longer exist outside the test

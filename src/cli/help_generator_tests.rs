@@ -198,16 +198,6 @@ mod tests {
     // ── HelpGenerator builder methods ──
 
     #[test]
-    fn test_with_color_overrides_default() {
-        let gen = HelpGenerator::new(CommandRegistry::new("1.0.0"))
-            .with_color(false)
-            .with_color(true);
-        // No public getter, but observable via print_help (which dispatches to
-        // print_colored when color=true). Just verify chaining compiles + runs.
-        assert!(gen.print_help(None).is_ok());
-    }
-
-    #[test]
     fn test_with_width_overrides_default() {
         let gen = HelpGenerator::new(CommandRegistry::new("1.0.0")).with_width(120);
         // width is private; verify via overview generation succeeding.
@@ -215,27 +205,6 @@ mod tests {
     }
 
     // ── print_help dispatcher arms ──
-
-    #[test]
-    fn test_print_help_with_path_invokes_command_help() {
-        let gen = HelpGenerator::new(sample_registry()).with_color(false);
-        // Some(path) → generate(path).
-        gen.print_help(Some("analyze")).unwrap();
-    }
-
-    #[test]
-    fn test_print_help_no_path_invokes_overview() {
-        let gen = HelpGenerator::new(sample_registry()).with_color(false);
-        // None → generate_overview().
-        gen.print_help(None).unwrap();
-    }
-
-    #[test]
-    fn test_print_help_color_true_uses_print_colored() {
-        let gen = HelpGenerator::new(sample_registry()).with_color(true);
-        // color=true exercises the print_colored branch which writes ANSI codes.
-        gen.print_help(None).unwrap();
-    }
 
     // ── format_flag ──
 

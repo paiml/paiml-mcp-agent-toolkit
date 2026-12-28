@@ -32,16 +32,6 @@ pub enum VerificationLevel {
 }
 
 impl VerificationLevel {
-    /// All six variants in ascending order.
-    pub const ALL: [VerificationLevel; 6] = [
-        VerificationLevel::L0,
-        VerificationLevel::L1,
-        VerificationLevel::L2,
-        VerificationLevel::L3,
-        VerificationLevel::L4,
-        VerificationLevel::L5,
-    ];
-
     /// Parse a level string strictly. Rejects whitespace, case variants,
     /// and anything outside `L0..=L5`. Used by CB-1610 to flag typos like
     /// `"L3 "`, `"l4"`, or `"strong"`.
@@ -347,6 +337,19 @@ fn line_asserts_status_proved(trimmed: &str) -> bool {
         .trim_matches(|c: char| c == '"' || c == '\'')
         .trim()
         .eq_ignore_ascii_case("proved")
+}
+
+#[cfg(test)]
+impl VerificationLevel {
+    /// All six variants in ascending order.
+    pub const ALL: [VerificationLevel; 6] = [
+        VerificationLevel::L0,
+        VerificationLevel::L1,
+        VerificationLevel::L2,
+        VerificationLevel::L3,
+        VerificationLevel::L4,
+        VerificationLevel::L5,
+    ];
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]

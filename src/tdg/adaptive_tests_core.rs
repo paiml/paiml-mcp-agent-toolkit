@@ -94,27 +94,6 @@ async fn test_compression_adjustment() {
 }
 
 #[tokio::test]
-async fn test_factory_patterns() {
-    let default_mgr = AdaptiveThresholdFactory::create_default();
-    let dev_mgr = AdaptiveThresholdFactory::create_dev_optimized();
-    let prod_mgr = AdaptiveThresholdFactory::create_prod_optimized();
-
-    // Test that all managers can record samples
-    let sample = create_sample(100, true, 100.0);
-
-    default_mgr.record_sample(sample.clone()).await.unwrap();
-    dev_mgr.record_sample(sample.clone()).await.unwrap();
-    prod_mgr.record_sample(sample).await.unwrap();
-
-    // Verify different configurations
-    let dev_stats = dev_mgr.get_performance_stats().await;
-    let prod_stats = prod_mgr.get_performance_stats().await;
-
-    assert_eq!(dev_stats.total_samples, 1);
-    assert_eq!(prod_stats.total_samples, 1);
-}
-
-#[tokio::test]
 async fn test_trend_calculation() {
     let manager = AdaptiveThresholdManager::new(AdaptiveConfig::default());
 

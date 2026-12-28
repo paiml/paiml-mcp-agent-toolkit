@@ -12,7 +12,7 @@
 use super::types::*;
 use crate::services::languages::antt_lexer::{lex_antt_mask, MaskKind};
 use crate::services::languages::rattle_lexer::{is_rattle_project, lex_rattle_mask};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -703,23 +703,6 @@ pub fn detect_cb1066_antt_native_extensions(project_path: &Path) -> Vec<CbPatter
         }
     }
     violations
-}
-
-/// Also surface Trojan Source bidi control characters across `.rt` and `.antt` via shared lexers.
-pub fn detect_rattle_antt_bidi_map(project_path: &Path) -> HashMap<String, usize> {
-    let mut counts = HashMap::new();
-    for path in walkdir_antt_files(project_path) {
-        if let Ok(src) = fs::read_to_string(&path) {
-            let n = lex_antt_mask(&src)
-                .into_iter()
-                .filter(|s| s.kind == MaskKind::Bidi)
-                .count();
-            if n > 0 {
-                counts.insert(rel_display(&path, project_path), n);
-            }
-        }
-    }
-    counts
 }
 
 #[cfg(test)]

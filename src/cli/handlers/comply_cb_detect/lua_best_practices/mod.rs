@@ -55,9 +55,7 @@ pub use cb611_cb612_cb613::{
 pub use cb614_cb615::{detect_cb614_global_protection, detect_cb615_coroutine_checks};
 
 // Re-export CB-616/617
-pub use cb616_cb617::{
-    detect_cb616_type_annotations, detect_cb617_openresty_checks, LuaAnnotationSystem,
-};
+pub use cb616_cb617::{detect_cb616_type_annotations, detect_cb617_openresty_checks};
 
 // Re-export CB-618/619
 pub use cb618_cb619::{detect_cb618_ffi_safety, detect_cb619_oop_patterns, LuaOopPattern};

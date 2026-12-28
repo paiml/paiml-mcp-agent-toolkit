@@ -287,47 +287,6 @@ fn is_excluded_from_per_file_coverage(filename: &str) -> bool {
     filename.contains("/tests/") || filename.contains("_test.rs") || filename.contains("/target/")
 }
 
-/// Extract the line coverage percentage from a single llvm-cov file entry.
-fn extract_file_line_coverage(file_entry: &serde_json::Value) -> f64 {
-    file_entry
-        .get("summary")
-        .and_then(|s| s.get("lines"))
-        .and_then(|l| l.get("percent"))
-        .and_then(|p| p.as_f64())
-        .unwrap_or(100.0)
-}
-
-/// Parse llvm-cov JSON and return files whose coverage is below `threshold`.
-///
-/// Each entry is `(filename, coverage_pct)`. Test files and generated files
-/// are excluded.
-fn collect_files_below_threshold(json: &serde_json::Value, threshold: f64) -> Vec<(PathBuf, f64)> {
-    let data = match json.get("data").and_then(|d| d.as_array()) {
-        Some(d) => d,
-        None => return Vec::new(),
-    };
-
-    data.iter()
-        .filter_map(|file_data| file_data.get("files").and_then(|f| f.as_array()))
-        .flatten()
-        .filter_map(|file| {
-            let filename = file
-                .get("filename")
-                .and_then(|f| f.as_str())
-                .unwrap_or("unknown");
-            if is_excluded_from_per_file_coverage(filename) {
-                return None;
-            }
-            let coverage = extract_file_line_coverage(file);
-            if coverage < threshold {
-                Some((PathBuf::from(filename), coverage))
-            } else {
-                None
-            }
-        })
-        .collect()
-}
-
 /// Build a FalsificationResult from the list of files below coverage threshold.
 fn build_per_file_coverage_result(
     files_below_threshold: Vec<(PathBuf, f64)>,
@@ -566,97 +525,7 @@ mod advanced_checks_tests {
 
     // ── extract_file_line_coverage ──────────────────────────────────────────
 
-    #[test]
-    fn test_extract_file_line_coverage_valid_json() {
-        let entry = serde_json::json!({
-            "summary": {
-                "lines": {
-                    "percent": 85.5
-                }
-            }
-        });
-        assert_eq!(extract_file_line_coverage(&entry), 85.5);
-    }
-
-    #[test]
-    fn test_extract_file_line_coverage_missing_summary_defaults_100() {
-        // PIN: missing fields default to 100.0 (treated as full coverage).
-        // This is INTENTIONAL — we don't fail tests for files we couldn't measure.
-        let entry = serde_json::json!({});
-        assert_eq!(extract_file_line_coverage(&entry), 100.0);
-    }
-
-    #[test]
-    fn test_extract_file_line_coverage_partial_path_defaults_100() {
-        // Missing percent value → default 100.0.
-        let entry = serde_json::json!({"summary": {"lines": {}}});
-        assert_eq!(extract_file_line_coverage(&entry), 100.0);
-    }
-
     // ── collect_files_below_threshold ───────────────────────────────────────
-
-    #[test]
-    fn test_collect_files_below_threshold_empty_data() {
-        let json = serde_json::json!({});
-        let result = collect_files_below_threshold(&json, 80.0);
-        assert!(result.is_empty());
-    }
-
-    #[test]
-    fn test_collect_files_below_threshold_filters_by_pct() {
-        let json = serde_json::json!({
-            "data": [{
-                "files": [
-                    {"filename": "src/good.rs", "summary": {"lines": {"percent": 95.0}}},
-                    {"filename": "src/bad.rs", "summary": {"lines": {"percent": 50.0}}},
-                    {"filename": "src/edge.rs", "summary": {"lines": {"percent": 80.0}}},
-                ]
-            }]
-        });
-        // Threshold 80 → only "bad" (50%) is below; "edge" (80) is NOT (strict <).
-        let result = collect_files_below_threshold(&json, 80.0);
-        assert_eq!(result.len(), 1);
-        assert_eq!(result[0].0, PathBuf::from("src/bad.rs"));
-        assert_eq!(result[0].1, 50.0);
-    }
-
-    #[test]
-    fn test_collect_files_below_threshold_excludes_test_files() {
-        // PIN: exclusion rule is `/tests/` (with leading slash) OR `_test.rs`
-        // OR `/target/`. A bare `tests/foo.rs` (no leading slash) is NOT
-        // excluded — only `/tests/foo.rs` patterns. This is fragile but pinned.
-        let json = serde_json::json!({
-            "data": [{
-                "files": [
-                    {"filename": "/repo/tests/integration.rs", "summary": {"lines": {"percent": 0.0}}},
-                    {"filename": "src/foo_test.rs", "summary": {"lines": {"percent": 0.0}}},
-                    {"filename": "src/real.rs", "summary": {"lines": {"percent": 30.0}}},
-                ]
-            }]
-        });
-        let result = collect_files_below_threshold(&json, 80.0);
-        assert_eq!(result.len(), 1);
-        assert_eq!(result[0].0, PathBuf::from("src/real.rs"));
-    }
-
-    #[test]
-    fn test_collect_files_below_threshold_bare_tests_dir_not_excluded_pin() {
-        // PIN: `tests/foo.rs` (no leading slash) does NOT match `/tests/`.
-        // The exclusion is path-anchored.
-        let json = serde_json::json!({
-            "data": [{
-                "files": [
-                    {"filename": "tests/foo.rs", "summary": {"lines": {"percent": 0.0}}},
-                ]
-            }]
-        });
-        let result = collect_files_below_threshold(&json, 80.0);
-        assert_eq!(
-            result.len(),
-            1,
-            "bare tests/foo.rs (no leading slash) is NOT excluded"
-        );
-    }
 
     // ── build_per_file_coverage_result ──────────────────────────────────────
 

@@ -273,19 +273,6 @@ async fn test_analyze_project_with_valid_git_repo() {
     assert!(!result.summary.is_empty());
 }
 
-#[tokio::test]
-async fn test_quick_analysis() {
-    let temp_dir = create_test_git_repo();
-    let facade = create_test_facade();
-
-    let result = facade
-        .quick_analysis(temp_dir.path().to_path_buf(), "main".to_string())
-        .await
-        .expect("Failed to run quick analysis");
-
-    assert!(!result.summary.is_empty());
-}
-
 #[test]
 fn test_coverage_status_debug_format() {
     let status = CoverageStatus::Improved;
@@ -378,4 +365,28 @@ fn test_zero_coverage_files() {
     // File with 0 coverage_after should not be counted as "covered"
     assert_eq!(result.covered_files, 0);
     assert_eq!(result.files_below_threshold, 1);
+}
+
+
+#[tokio::test]
+async fn test_quick_analysis() {
+    let temp_dir = create_test_git_repo();
+    let facade = create_test_facade();
+
+    let result = facade
+        .analyze_project(IncrementalCoverageRequest {
+            project_path: temp_dir.path().to_path_buf(),
+            base_branch: "main".to_string(),
+            target_branch: None,
+            coverage_threshold: 80.0,
+            changed_files_only: true,
+            detailed: false,
+            cache_dir: None,
+            force_refresh: false,
+            top_files: 10,
+        })
+        .await
+        .expect("Failed to run quick analysis");
+
+    assert!(!result.summary.is_empty());
 }

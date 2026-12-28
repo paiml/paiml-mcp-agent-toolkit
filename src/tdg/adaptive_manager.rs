@@ -160,11 +160,6 @@ impl AdaptiveThresholdManager {
         Ok(())
     }
 
-    /// Get current threshold configuration
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn get_current_thresholds(&self) -> CurrentThresholds {
-        self.current_thresholds.read().await.clone()
-    }
 
     /// Get recent performance statistics
     #[allow(clippy::cast_possible_truncation)]
@@ -282,15 +277,25 @@ impl AdaptiveThresholdManager {
         (recent_activity as f32 * 0.1).min(1.0) // Estimate 10% CPU per recent operation
     }
 
+}
+
+
+#[cfg(test)]
+impl AdaptiveThresholdManager {
+    /// Get current threshold configuration
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    pub async fn get_current_thresholds(&self) -> CurrentThresholds {
+        self.current_thresholds.read().await.clone()
+    }
+
     /// Reset thresholds to default configuration
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn reset_to_defaults(&self) -> Result<()> {
         let mut thresholds = self.current_thresholds.write().await;
         *thresholds = CurrentThresholds::default();
-
         let mut adjustments = self.adjustment_history.write().await;
         adjustments.push_back(ThresholdAdjustment::Maintain);
-
         Ok(())
     }
 }
+

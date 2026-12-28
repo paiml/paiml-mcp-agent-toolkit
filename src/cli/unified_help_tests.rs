@@ -213,33 +213,6 @@ mod tests {
             assert!(satd_result.is_some());
         }
 
-        #[test]
-        fn test_get_important_commands() {
-            let registry = sample_registry();
-            let help = UnifiedHelpService::new(registry);
-
-            let important = help.get_important_commands(5);
-            assert!(!important.is_empty());
-        }
-
-        #[test]
-        fn test_get_by_tag() {
-            let registry = sample_registry();
-            let help = UnifiedHelpService::new(registry);
-
-            let quality_cmds = help.get_by_tag("quality");
-            assert!(!quality_cmds.is_empty());
-        }
-
-        #[test]
-        fn test_get_by_category() {
-            let registry = sample_registry();
-            let help = UnifiedHelpService::new(registry);
-
-            let analysis_cmds = help.get_by_category("analysis");
-            assert_eq!(analysis_cmds.len(), 1);
-            assert_eq!(analysis_cmds[0].name, "analyze");
-        }
     }
 
     mod levenshtein_tests {

@@ -49,12 +49,6 @@ impl StageId {
         ];
         NAMES[self as usize]
     }
-
-    /// True if this stage counts toward the 5-stage core anti-vacuity floor.
-    #[must_use]
-    pub const fn is_core(self) -> bool {
-        !matches!(self, Self::Falsify)
-    }
 }
 
 /// Measurement status for a single showcase stage.

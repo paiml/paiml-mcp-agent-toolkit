@@ -4,5 +4,4 @@
 use super::*;
 
 include!("enforce_tests_basic.rs");
-include!("enforce_tests_property.rs");
 include!("enforce_tests_coverage.rs");

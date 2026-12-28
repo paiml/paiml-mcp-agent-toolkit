@@ -6,30 +6,6 @@
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_query_code_schema() {
-        let schema = QueryCodeTool::schema();
-        assert_eq!(schema["name"], "pmat_query_code");
-        assert!(schema["parameters"]["properties"]["query"].is_object());
-        assert_eq!(schema["parameters"]["required"], json!(["query"]));
-    }
-
-    #[test]
-    fn test_get_function_schema() {
-        let schema = GetFunctionTool::schema();
-        assert_eq!(schema["name"], "pmat_get_function");
-        assert!(schema["parameters"]["properties"]["function_id"].is_object());
-        assert_eq!(schema["parameters"]["required"], json!(["function_id"]));
-    }
-
-    #[test]
-    fn test_find_similar_schema() {
-        let schema = FindSimilarTool::schema();
-        assert_eq!(schema["name"], "pmat_find_similar");
-        assert!(schema["parameters"]["properties"]["function_id"].is_object());
-        assert_eq!(schema["parameters"]["required"], json!(["function_id"]));
-    }
-
     /// REGRESSION: `min_grade` was validated by nobody.
     ///
     /// The schema declared `enum: [A, B, C, D, F]` and the filter underneath
@@ -72,36 +48,6 @@ mod tests {
         }
     }
 
-    /// `min_grade: "a"` and `min_grade: "A+"` already worked before any
-    /// validation existed, and the CLI's `--min-grade` accepts both, so the
-    /// deliberate decision is to keep them — being stricter than the CLI would
-    /// swap a silent-zero for a surface-to-surface contradiction. The schema
-    /// says "case-insensitive" and lists the modifier grades so this is
-    /// documented rather than accidental.
-    #[test]
-    fn test_case_insensitivity_and_modifier_grades_are_supported_deliberately() {
-        for accepted in ["a", "f", "a+", "A+", "b-", "C-"] {
-            assert!(
-                validate_min_grade(accepted).is_ok(),
-                "{accepted:?} worked before validation and must keep working"
-            );
-        }
-        let schema = QueryCodeTool::schema();
-        let advertised = &schema["parameters"]["properties"]["min_grade"];
-        assert_eq!(
-            advertised["enum"],
-            json!(min_grade_enum()),
-            "the schema must list exactly what the validator accepts"
-        );
-        assert!(
-            advertised["description"]
-                .as_str()
-                .unwrap_or_default()
-                .contains("Case-insensitive"),
-            "case-insensitivity is a supported behaviour, so it must be documented: {advertised}"
-        );
-    }
-
     /// The advertised schema is served from `mcp_tool_schemas/*.json` (build.rs
     /// codegen), NOT from `QueryCodeTool::schema()`. Two hand-written copies of
     /// one enum is how the five-letter table survived; assert they agree.
@@ -114,21 +60,6 @@ mod tests {
             json!(min_grade_enum()),
             "tools/list advertises a different min_grade enum than the validator enforces"
         );
-    }
-
-    #[test]
-    fn test_index_stats_schema() {
-        let schema = IndexStatsTool::schema();
-        assert_eq!(schema["name"], "pmat_index_stats");
-        assert!(schema["parameters"]["properties"]["rebuild"].is_object());
-    }
-
-    #[test]
-    fn test_all_tool_names() {
-        assert_eq!(QueryCodeTool::schema()["name"], "pmat_query_code");
-        assert_eq!(GetFunctionTool::schema()["name"], "pmat_get_function");
-        assert_eq!(FindSimilarTool::schema()["name"], "pmat_find_similar");
-        assert_eq!(IndexStatsTool::schema()["name"], "pmat_index_stats");
     }
 
     #[tokio::test]
@@ -772,18 +703,6 @@ mod argument_validation_tests {
         let settled = manager.get_index_for(&sub).await.expect("settled");
         assert!(Arc::ptr_eq(&deleted, &settled));
         assert!(!sub.join(".pmat").exists(), "must not persist .pmat/");
-    }
-
-    /// GH-2157 review round 6: `compact` applies no token budget (it drops fields,
-    /// `source` still follows `include_source`), so the schema must not claim one.
-    #[test]
-    fn query_code_schema_does_not_claim_a_token_budget() {
-        let schema = QueryCodeTool::schema();
-        let desc = schema["parameters"]["properties"]["format"]["description"]
-            .as_str()
-            .expect("format description");
-        assert!(!desc.contains("budget"), "unsupported claim: {desc}");
-        assert!(desc.contains("include_source"), "compact must say source follows include_source: {desc}");
     }
 
     /// GH-2157: `pmat_query_code` supports `format: "compact"` and `format: "files_only"`.

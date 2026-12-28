@@ -85,44 +85,6 @@ mod tests {
         }
 
         #[test]
-        fn test_find_by_tag() {
-            let mut registry = CommandRegistry::new("1.0.0");
-            registry.register(
-                CommandMetadata::builder("analyze")
-                    .tags(["quality", "metrics"])
-                    .build(),
-            );
-            registry.register(
-                CommandMetadata::builder("context")
-                    .tags(["generation", "ast"])
-                    .build(),
-            );
-
-            let quality_cmds = registry.find_by_tag("quality");
-            assert_eq!(quality_cmds.len(), 1);
-            assert_eq!(quality_cmds[0].name, "analyze");
-        }
-
-        #[test]
-        fn test_find_by_category() {
-            let mut registry = CommandRegistry::new("1.0.0");
-            registry.register(
-                CommandMetadata::builder("analyze")
-                    .category("analysis")
-                    .build(),
-            );
-            registry.register(
-                CommandMetadata::builder("scaffold")
-                    .category("generation")
-                    .build(),
-            );
-
-            let analysis_cmds = registry.find_by_category("analysis");
-            assert_eq!(analysis_cmds.len(), 1);
-            assert_eq!(analysis_cmds[0].name, "analyze");
-        }
-
-        #[test]
         fn test_all_command_paths() {
             let mut registry = CommandRegistry::new("1.0.0");
             let sub = CommandMetadata::builder("complexity").build();
@@ -133,126 +95,6 @@ mod tests {
             assert!(paths.contains(&"analyze".to_string()));
             assert!(paths.contains(&"analyze complexity".to_string()));
             assert!(paths.contains(&"context".to_string()));
-        }
-    }
-
-    mod registry_validation_tests {
-        use super::*;
-
-        #[test]
-        fn test_validate_duplicate_alias() {
-            let mut registry = CommandRegistry::new("1.0.0");
-            registry.register(CommandMetadata::builder("analyze").alias("a").build());
-            registry.register(
-                CommandMetadata::builder("agent")
-                    .alias("a") // Duplicate!
-                    .build(),
-            );
-
-            let result = registry.validate();
-            assert!(result.is_err());
-            let errors = result.unwrap_err();
-            assert!(errors
-                .iter()
-                .any(|e| matches!(e, RegistryError::DuplicateAlias { .. })));
-        }
-
-        #[test]
-        fn test_validate_duplicate_mcp_tool() {
-            let mut registry = CommandRegistry::new("1.0.0");
-            registry.register(
-                CommandMetadata::builder("analyze")
-                    .mcp(McpToolMetadata {
-                        tool_name: "pmat_analyze".to_string(),
-                        ..Default::default()
-                    })
-                    .build(),
-            );
-            registry.register(
-                CommandMetadata::builder("context")
-                    .mcp(McpToolMetadata {
-                        tool_name: "pmat_analyze".to_string(), // Duplicate!
-                        ..Default::default()
-                    })
-                    .build(),
-            );
-
-            let result = registry.validate();
-            assert!(result.is_err());
-            let errors = result.unwrap_err();
-            assert!(errors
-                .iter()
-                .any(|e| matches!(e, RegistryError::DuplicateMcpTool { .. })));
-        }
-
-        #[test]
-        fn test_validate_invalid_related_command() {
-            let mut registry = CommandRegistry::new("1.0.0");
-            registry.register(
-                CommandMetadata::builder("analyze")
-                    .related("nonexistent") // Invalid reference!
-                    .build(),
-            );
-
-            let result = registry.validate();
-            assert!(result.is_err());
-            let errors = result.unwrap_err();
-            assert!(errors
-                .iter()
-                .any(|e| matches!(e, RegistryError::InvalidRelatedCommand { .. })));
-        }
-
-        #[test]
-        fn test_validate_success() {
-            let mut registry = CommandRegistry::new("1.0.0");
-            registry.register(CommandMetadata::builder("analyze").alias("a").build());
-            registry.register(
-                CommandMetadata::builder("context")
-                    .alias("ctx")
-                    .related("analyze") // Valid reference
-                    .build(),
-            );
-
-            let result = registry.validate();
-            assert!(result.is_ok());
-        }
-    }
-
-    mod serialization_tests {
-        use super::*;
-
-        #[test]
-        fn test_to_json() {
-            let mut registry = CommandRegistry::new("1.0.0");
-            registry.register(
-                CommandMetadata::builder("analyze")
-                    .short_description("Analyze code")
-                    .build(),
-            );
-
-            let json = registry.to_json().unwrap();
-            assert!(json.contains("\"version\": \"1.0.0\""));
-            assert!(json.contains("\"analyze\""));
-        }
-
-        #[test]
-        fn test_from_json_roundtrip() {
-            let mut registry = CommandRegistry::new("1.0.0");
-            registry.register(
-                CommandMetadata::builder("analyze")
-                    .short_description("Analyze code")
-                    .aliases(["a", "an"])
-                    .tags(["quality"])
-                    .build(),
-            );
-
-            let json = registry.to_json().unwrap();
-            let restored = CommandRegistry::from_json(&json).unwrap();
-
-            assert_eq!(restored.version, registry.version);
-            assert_eq!(restored.commands.len(), registry.commands.len());
-            let cmd = restored.commands.get("analyze").unwrap();
-            assert_eq!(cmd.aliases, vec!["a", "an"]);
         }
     }
 
@@ -399,12 +241,5 @@ mod tests {
             assert_eq!(found_alias.unwrap().name, "complexity");
         }
 
-        #[test]
-        fn test_full_path() {
-            let cmd = CommandMetadata::builder("complexity").build();
-
-            assert_eq!(cmd.full_path(None), "complexity");
-            assert_eq!(cmd.full_path(Some("analyze")), "analyze complexity");
-        }
     }
 }

@@ -1,19 +1,4 @@
-/// Complexity variance metrics for TDG calculation
-#[derive(Debug, Clone)]
-pub struct ComplexityVariance {
-    pub mean: f64,
-    pub variance: f64,
-    pub gini: f64,
-    pub percentile_90: f64,
-}
 
-/// Coupling metrics for files
-#[derive(Debug, Clone)]
-pub struct CouplingMetrics {
-    pub afferent: usize,  // Incoming dependencies
-    pub efferent: usize,  // Outgoing dependencies
-    pub instability: f64, // efferent / (afferent + efferent)
-}
 
 /// TDG (Code Quality Gradient) Calculator
 /// Primary service for calculating TDG scores to replace defect probability
@@ -195,16 +180,6 @@ impl TDGCalculator {
         }
     }
 
-    /// Calculate specific percentile value
-    fn percentile(&self, sorted_values: &[f64], percentile: f64) -> f64 {
-        if sorted_values.is_empty() {
-            return 0.0;
-        }
-
-        let index = (sorted_values.len() as f64 * percentile) as usize;
-        let index = index.min(sorted_values.len() - 1);
-        sorted_values[index]
-    }
 }
 
 impl Default for TDGCalculator {

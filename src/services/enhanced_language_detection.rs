@@ -8,10 +8,8 @@
 //! - BUG-011: Wrong language detection (python-uv instead of C++)
 //! - BUG-012: Multi-language support missing
 
-use anyhow::Result;
 use std::collections::HashMap;
 use std::path::Path;
-use std::time::Duration;
 use tracing::debug;
 
 /// Language detection result with confidence scoring
@@ -19,22 +17,6 @@ use tracing::debug;
 pub struct LanguageDetection {
     pub language: String,
     pub confidence: f64,
-}
-
-/// Multi-language detection result
-#[derive(Debug, Clone)]
-pub struct MultiLanguageDetection {
-    pub languages: Vec<LanguageInfo>,
-    pub primary: String,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-/// Information about language.
-pub struct LanguageInfo {
-    pub language: String,
-    pub confidence: f64,
-    pub file_count: usize,
-    pub percentage: f64,
 }
 
 /// Detect primary project language with confidence scoring
@@ -128,147 +110,6 @@ pub fn detect_project_language_enhanced(path: &Path) -> LanguageDetection {
     LanguageDetection {
         language: best_lang,
         confidence,
-    }
-}
-
-/// Compute a confidence boost for a detected language based on project indicator files.
-fn compute_confidence_boost(lang: &str, path: &Path) -> f64 {
-    if lang == "rust" && path.join("Cargo.toml").exists() {
-        10.0
-    } else if (lang == "cpp" || lang == "c") && path.join("CMakeLists.txt").exists() {
-        10.0
-    } else if (lang == "javascript" || lang == "typescript") && path.join("package.json").exists() {
-        5.0
-    } else {
-        0.0
-    }
-}
-
-/// Detect all languages in a polyglot project
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn detect_all_languages(path: &Path) -> MultiLanguageDetection {
-    debug!("Detecting all languages at: {:?}", path);
-
-    let file_counts = count_files_by_extension(path);
-    let total_files: usize = file_counts.values().sum();
-
-    if total_files == 0 {
-        return MultiLanguageDetection {
-            languages: vec![],
-            primary: "unknown".to_string(),
-        };
-    }
-
-    let mut languages = Vec::new();
-
-    // Group by language
-    let mut lang_counts: HashMap<String, usize> = HashMap::new();
-    for (ext, count) in file_counts.iter() {
-        if let Some(lang) = extension_to_language(ext) {
-            *lang_counts.entry(lang.to_string()).or_insert(0) += count;
-        }
-    }
-
-    // Calculate percentages and filter >5%
-    for (lang, count) in lang_counts.iter() {
-        let percentage = (*count as f64 / total_files as f64) * 100.0;
-
-        if percentage > 5.0 {
-            // Calculate confidence (percentage + primary indicator boost)
-            let mut confidence = percentage;
-
-            confidence += compute_confidence_boost(lang, path);
-            languages.push(LanguageInfo {
-                language: lang.clone(),
-                confidence: confidence.min(100.0),
-                file_count: *count,
-                percentage,
-            });
-        }
-    }
-
-    // Sort by percentage (descending)
-    languages.sort_by(|a, b| {
-        b.percentage
-            .partial_cmp(&a.percentage)
-            .expect("internal error")
-    });
-
-    let primary = languages
-        .first()
-        .map(|l| l.language.clone())
-        .unwrap_or_else(|| "unknown".to_string());
-
-    debug!(
-        "Detected {} languages, primary: {}",
-        languages.len(),
-        primary
-    );
-
-    MultiLanguageDetection { languages, primary }
-}
-
-/// Detect language with timeout
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn detect_project_language_with_timeout(
-    path: &Path,
-    _timeout: Duration,
-) -> Result<LanguageDetection> {
-    // For now, just use the regular detection
-    // Timeout will be implemented at the call site using tokio::time::timeout
-    Ok(detect_project_language_enhanced(path))
-}
-
-/// Override language detection manually
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn override_language_detection(_path: &Path, language: &str) -> LanguageDetection {
-    LanguageDetection {
-        language: language.to_string(),
-        confidence: 100.0,
-    }
-}
-
-/// Override with multiple languages
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn override_multiple_languages(path: &Path, languages: Vec<String>) -> MultiLanguageDetection {
-    let file_counts = count_files_by_extension(path);
-    let total_files: usize = file_counts.values().sum();
-
-    let language_infos: Vec<LanguageInfo> = languages
-        .into_iter()
-        .map(|lang| {
-            // Calculate actual file count for this language
-            let count = file_counts
-                .iter()
-                .filter(|(ext, _)| {
-                    extension_to_language(ext).map(|s| s.to_string()) == Some(lang.clone())
-                })
-                .map(|(_, c)| *c)
-                .sum();
-
-            let percentage = if total_files > 0 {
-                (count as f64 / total_files as f64) * 100.0
-            } else {
-                0.0
-            };
-
-            LanguageInfo {
-                language: lang,
-                confidence: 100.0, // Manual override = 100% confidence
-                file_count: count,
-                percentage,
-            }
-        })
-        .collect();
-
-    let primary = language_infos
-        .first()
-        .map(|l| l.language.clone())
-        .unwrap_or_else(|| "unknown".to_string());
-
-    MultiLanguageDetection {
-        languages: language_infos,
-        primary,
     }
 }
 
@@ -373,34 +214,6 @@ mod tests {
         let detection = detect_project_language_enhanced(temp.path());
         assert_eq!(detection.language, "cpp");
         assert!(detection.confidence >= 85.0);
-    }
-
-    #[test]
-    fn test_multi_language_detection() {
-        let temp = TempDir::new().expect("internal error");
-        std::fs::create_dir_all(temp.path().join("src")).expect("internal error");
-
-        // Create 50 Rust files
-        for i in 0..50 {
-            std::fs::write(
-                temp.path().join(format!("src/file_{}.rs", i)),
-                "fn main() {}",
-            )
-            .expect("internal error");
-        }
-
-        // Create 30 Python files
-        for i in 0..30 {
-            std::fs::write(
-                temp.path().join(format!("src/tool_{}.py", i)),
-                "print('hello')",
-            )
-            .expect("internal error");
-        }
-
-        let detection = detect_all_languages(temp.path());
-        assert_eq!(detection.languages.len(), 2);
-        assert_eq!(detection.primary, "rust");
     }
 
     #[test]

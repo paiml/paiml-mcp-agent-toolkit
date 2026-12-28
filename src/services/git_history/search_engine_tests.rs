@@ -163,16 +163,6 @@ mod tests {
     }
 
     #[test]
-    fn test_search_by_file() {
-        let index = create_test_index();
-        let engine = GitHistorySearchEngine::new(&index);
-
-        let results = engine.search_by_file("src/parser.rs", 10).unwrap();
-
-        assert_eq!(results.len(), 2, "Two commits touched parser.rs");
-    }
-
-    #[test]
     fn test_search_returns_files() {
         let index = create_test_index();
         let mut engine = GitHistorySearchEngine::new(&index);

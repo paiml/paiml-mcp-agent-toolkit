@@ -630,25 +630,6 @@ mod tests {
         );
     }
 
-    /// GH-1473: `--include-executive-summary` true keeps and false drops the
-    /// markdown section, so the flag changes the output.
-    #[tokio::test]
-    async fn test_markdown_executive_summary_flag_changes_output_gh1473() {
-        let service = DefectReportService::new();
-        let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::write(dir.path().join("lib.rs"), "fn main() {}").expect("write");
-        let report = service.generate_report(dir.path()).await.expect("report");
-        let on = service.format_markdown_with(&report, true).expect("md");
-        let off = service.format_markdown_with(&report, false).expect("md");
-        assert!(on.contains("## Executive Summary"));
-        assert!(
-            !off.contains("## Executive Summary"),
-            "false must drop the section"
-        );
-        assert!(off.contains("## Detailed Findings"));
-        assert_ne!(on, off);
-    }
-
     /// GH-1473: explicit recommendations flag is refused in every format, true or false.
     #[test]
     fn test_include_recommendations_refused_everywhere_gh1473() {

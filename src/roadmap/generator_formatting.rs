@@ -2,35 +2,6 @@
 // Included by generator.rs - shares parent module scope
 
 impl RoadmapTodoGenerator {
-    /// Format todos as markdown
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn format_todos_as_markdown(&self, todos: &[QualityEnforcedTodo]) -> String {
-        let mut output = String::new();
-        output.push_str("# Quality-Enforced Todo List\n\n");
-
-        for todo in todos {
-            output.push_str(&format!("## {} - {}\n\n", todo.task_id, todo.description));
-            output.push_str(&format!(
-                "**Implementation**: {}\n\n",
-                todo.implementation_spec
-            ));
-
-            output.push_str("### Validation Commands\n");
-            for cmd in &todo.validation_commands {
-                output.push_str(&format!("- `{cmd}`\n"));
-            }
-            output.push('\n');
-
-            output.push_str("### Success Criteria\n");
-            for criterion in &todo.success_criteria {
-                output.push_str(&format!("- {criterion}\n"));
-            }
-            output.push_str("\n---\n\n");
-        }
-
-        output
-    }
 
     /// Generate todos for an entire sprint (async version)
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -198,6 +169,37 @@ fn todo_markdown(todo: &QualityEnforcedTodo) -> String {
         output += &format!("**Dependencies:**\n{dependencies}\n");
     }
     output + "---\n\n"
+}
+
+
+
+#[cfg(test)]
+impl RoadmapTodoGenerator {
+    /// Format todos as markdown
+    #[must_use]
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    pub fn format_todos_as_markdown(&self, todos: &[QualityEnforcedTodo]) -> String {
+        let mut output = String::new();
+        output.push_str("# Quality-Enforced Todo List\n\n");
+        for todo in todos {
+            output.push_str(&format!("## {} - {}\n\n", todo.task_id, todo.description));
+            output.push_str(&format!(
+                "**Implementation**: {}\n\n",
+                todo.implementation_spec
+            ));
+            output.push_str("### Validation Commands\n");
+            for cmd in &todo.validation_commands {
+                output.push_str(&format!("- `{cmd}`\n"));
+            }
+            output.push('\n');
+            output.push_str("### Success Criteria\n");
+            for criterion in &todo.success_criteria {
+                output.push_str(&format!("- {criterion}\n"));
+            }
+            output.push_str("\n---\n\n");
+        }
+        output
+    }
 }
 
 #[cfg(test)]

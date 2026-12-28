@@ -172,13 +172,6 @@ async fn test_hygiene_scorer_many_cruft_files() {
     assert!(result.score >= 9.5 && result.score <= 10.5);
 }
 
-#[tokio::test]
-async fn test_hygiene_category_name() {
-    let scorer = HygieneScorer::new();
-    assert_eq!(scorer.category_name(), "Repository Hygiene");
-    assert_eq!(scorer.max_score(), 15.0);
-}
-
 // Phase 1 Integration Tests: Verify .gitignore is respected
 
 #[tokio::test]
@@ -501,4 +494,10 @@ async fn test_c3_detects_deleted_large_files() {
         c3.score < 5.0,
         "C3 should detect large file in history even after deletion"
     );
+}
+
+#[tokio::test]
+async fn test_hygiene_category_name() {
+    let scorer = HygieneScorer::new();
+    assert_eq!(scorer.max_score(), 15.0);
 }

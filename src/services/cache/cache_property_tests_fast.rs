@@ -1,7 +1,6 @@
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tests {
-    use crate::services::cache::unified::VectorizedCacheKey;
     use proptest::prelude::*;
     use std::collections::HashMap;
 
@@ -157,29 +156,6 @@ mod tests {
             }
         }
 
-        #[test]
-        fn vectorized_key_deterministic_fast(
-            data in prop::collection::vec(any::<u8>(), 0..100)  // Reduced from 1000
-        ) {
-            // Same data should produce same key
-            let key1 = VectorizedCacheKey::from_bytes(&data);
-            let key2 = VectorizedCacheKey::from_bytes(&data);
-
-            prop_assert_eq!(&key1, &key2, "Keys not deterministic");
-            prop_assert_eq!(key1.hash_high, key2.hash_high);
-            prop_assert_eq!(key1.hash_low, key2.hash_low);
-
-            // Different data should (usually) produce different keys
-            if !data.is_empty() {
-                let mut modified = data.clone();
-                modified[0] = modified[0].wrapping_add(1);
-                let key3 = VectorizedCacheKey::from_bytes(&modified);
-
-                // Very high probability of difference
-                prop_assert!(key1 != key3 || data.len() == 1,
-                    "Different data produced same key");
-            }
-        }
     }
 
     // Simple synchronous cache for faster testing

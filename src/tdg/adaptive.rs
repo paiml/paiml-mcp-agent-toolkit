@@ -19,14 +19,6 @@ mod tests {
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
-mod property_tests {
-    use proptest::prelude::*;
-
-    include!("adaptive_tests_property.rs");
-}
-
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
 mod extended_coverage_tests {
     use super::*;
 

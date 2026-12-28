@@ -28,20 +28,6 @@ mod property_tests {
         }
 
         #[test]
-        fn total_requests_equals_sum(hits in 0u64..1000, misses in 0u64..1000) {
-            let stats = CacheStats::new();
-
-            for _ in 0..hits {
-                stats.record_hit();
-            }
-            for _ in 0..misses {
-                stats.record_miss();
-            }
-
-            prop_assert_eq!(stats.total_requests(), hits + misses);
-        }
-
-        #[test]
         fn bytes_operations_are_consistent(adds in proptest::collection::vec(1usize..1000, 0..10)) {
             let stats = CacheStats::new();
 

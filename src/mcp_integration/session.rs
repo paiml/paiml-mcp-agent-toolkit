@@ -39,7 +39,6 @@ pub struct McpSession {
 pub trait McpTransport: Send + Sync {
     async fn send(&self, message: McpMessage) -> Result<(), McpError>;
     async fn receive(&self) -> Result<McpMessage, McpError>;
-    async fn close(&self) -> Result<(), McpError>;
 }
 
 impl McpSession {

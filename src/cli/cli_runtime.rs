@@ -184,12 +184,7 @@ include!("cli_run_command.rs");
 // Language detection helpers for project primary language
 include!("cli_language_detection.rs");
 
-// Deep context config, SATD filtering, analysis type parsing, DAG/cache conversion
-include!("cli_deep_context.rs");
-
-
 // Import tests in test configuration
-
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]

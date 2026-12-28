@@ -278,6 +278,7 @@ pub struct R2Outcome {
 ///
 /// This is the whole R2 entry point: the caller owns file discovery, R2 owns
 /// what the bytes say.
+#[cfg(test)]
 pub fn run_r2(files: &[CorpusFile]) -> R2Outcome {
     rules::run(files)
 }

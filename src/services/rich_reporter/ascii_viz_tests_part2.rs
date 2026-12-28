@@ -17,18 +17,6 @@ mod comprehensive_coverage_tests_part2 {
     }
 
     #[test]
-    fn test_box_drawer_double() {
-        let drawer = BoxDrawer::double();
-        assert_eq!(drawer.tl, '╔');
-        assert_eq!(drawer.tr, '╗');
-        assert_eq!(drawer.bl, '╚');
-        assert_eq!(drawer.br, '╝');
-        assert_eq!(drawer.h, '═');
-        assert_eq!(drawer.v, '║');
-        assert_eq!(drawer.cross, '╬');
-    }
-
-    #[test]
     fn test_box_drawer_horizontal_zero() {
         let drawer = BoxDrawer::default();
         assert_eq!(drawer.horizontal(0), "");
@@ -77,31 +65,6 @@ mod comprehensive_coverage_tests_part2 {
         // Content longer than width
         let result = drawer.draw_box(&["This is a very long line"], 5);
         assert!(result.contains('│'));
-    }
-
-    #[test]
-    fn test_box_drawer_section_header() {
-        let drawer = BoxDrawer::default();
-        let result = drawer.section_header("Test Section", 30);
-        assert!(result.contains("Test Section"));
-        assert!(result.contains('─'));
-    }
-
-    #[test]
-    fn test_box_drawer_section_header_short_width() {
-        let drawer = BoxDrawer::default();
-        // Width smaller than title
-        let result = drawer.section_header("Very Long Title", 10);
-        assert!(result.contains("Very Long Title"));
-    }
-
-    #[test]
-    fn test_box_drawer_double_draw_box() {
-        let drawer = BoxDrawer::double();
-        let result = drawer.draw_box(&["Emphasis"], 15);
-        assert!(result.contains('╔'));
-        assert!(result.contains('╗'));
-        assert!(result.contains('║'));
     }
 
     // ==================== TableRenderer Tests ====================
@@ -214,75 +177,7 @@ mod comprehensive_coverage_tests_part2 {
         assert_eq!(result, "└── item");
     }
 
-    #[test]
-    fn test_tree_renderer_continuation() {
-        let result = TreeRenderer::continuation("child");
-        assert_eq!(result, "│   child");
-    }
-
-    #[test]
-    fn test_tree_renderer_empty_continuation() {
-        let result = TreeRenderer::empty_continuation("orphan");
-        assert_eq!(result, "    orphan");
-    }
-
-    #[test]
-    fn test_tree_renderer_nested_structure() {
-        let mut tree = String::new();
-        tree.push_str(&TreeRenderer::branch("parent1"));
-        tree.push('\n');
-        tree.push_str(&TreeRenderer::continuation(&TreeRenderer::branch("child1")));
-        tree.push('\n');
-        tree.push_str(&TreeRenderer::continuation(&TreeRenderer::last_branch(
-            "child2",
-        )));
-        tree.push('\n');
-        tree.push_str(&TreeRenderer::last_branch("parent2"));
-
-        assert!(tree.contains("├──"));
-        assert!(tree.contains("└──"));
-        assert!(tree.contains("│"));
-    }
-
-    #[test]
-    fn test_tree_renderer_empty_text() {
-        assert_eq!(TreeRenderer::branch(""), "├── ");
-        assert_eq!(TreeRenderer::last_branch(""), "└── ");
-        assert_eq!(TreeRenderer::continuation(""), "│   ");
-        assert_eq!(TreeRenderer::empty_continuation(""), "    ");
-    }
-
     // ==================== StatusIndicator Tests ====================
-
-    #[test]
-    fn test_status_indicator_pending() {
-        assert_eq!(StatusIndicator::pending(), "◷");
-    }
-
-    #[test]
-    fn test_status_indicator_info() {
-        assert_eq!(StatusIndicator::info(), "ℹ");
-    }
-
-    #[test]
-    fn test_all_status_indicators() {
-        let indicators = [
-            StatusIndicator::pass(),
-            StatusIndicator::fail(),
-            StatusIndicator::warning(),
-            StatusIndicator::pending(),
-            StatusIndicator::info(),
-        ];
-        // All should be non-empty and unique
-        for indicator in &indicators {
-            assert!(!indicator.is_empty());
-        }
-        // Check uniqueness
-        let mut unique: Vec<&str> = indicators.to_vec();
-        unique.sort();
-        unique.dedup();
-        assert_eq!(unique.len(), indicators.len());
-    }
 
     // ==================== Edge Cases ====================
 
@@ -329,4 +224,10 @@ mod comprehensive_coverage_tests_part2 {
         assert_ne!(drawer.t_bottom, '\0');
         assert_ne!(drawer.cross, '\0');
     }
+
+#[test]
+    fn test_tree_renderer_empty_text() {
+        assert_eq!(TreeRenderer::branch(""), "├── ");
+        assert_eq!(TreeRenderer::last_branch(""), "└── ");
+        }
 }

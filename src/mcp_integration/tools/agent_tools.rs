@@ -2,7 +2,6 @@
 
 use crate::agents::analyzer_actor::AnalyzerActor;
 use crate::agents::messages::{AnalyzeMessage, TransformMessage, ValidateMessage};
-use crate::agents::registry::AgentRegistry;
 use crate::agents::transformer_actor::TransformerActor;
 use crate::agents::validator_actor::ValidatorActor;
 use crate::agents::Priority;
@@ -10,32 +9,18 @@ use crate::mcp_integration::{error_codes, McpError, McpTool, ToolMetadata};
 use actix::prelude::*;
 use async_trait::async_trait;
 use serde_json::{json, Value};
-use std::sync::Arc;
 
 // Analyze tool - invokes analyzer agent
 /// Analyze tool.
 pub struct AnalyzeTool {
-    pub(super) _registry: Arc<AgentRegistry>,
-    pub(super) analyzer: Option<Addr<AnalyzerActor>>,
+    pub(super) analyzer: Addr<AnalyzerActor>,
 }
 
 impl AnalyzeTool {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Create a new instance.
-    pub fn new(registry: Arc<AgentRegistry>) -> Self {
-        Self {
-            _registry: registry,
-            analyzer: None,
-        }
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// New with actor.
-    pub fn new_with_actor(registry: Arc<AgentRegistry>, analyzer: Addr<AnalyzerActor>) -> Self {
-        Self {
-            _registry: registry,
-            analyzer: Some(analyzer),
-        }
+    /// Create a new instance that sends its work to the given running actors.
+    pub fn new(analyzer: Addr<AnalyzerActor>) -> Self {
+        Self { analyzer }
     }
 }
 
@@ -81,11 +66,7 @@ impl McpTool for AnalyzeTool {
         })?;
 
         // Get analyzer actor
-        let analyzer = self.analyzer.as_ref().ok_or_else(|| McpError {
-            code: error_codes::INTERNAL_ERROR,
-            message: "Analyzer actor not initialized".to_string(),
-            data: None,
-        })?;
+        let analyzer = &self.analyzer;
 
         // Create message with priority
         let priority = params["priority"]
@@ -142,30 +123,14 @@ impl McpTool for AnalyzeTool {
 // Transform tool - invokes transformer agent
 /// Transform tool.
 pub struct TransformTool {
-    pub(super) _registry: Arc<AgentRegistry>,
-    pub(super) transformer: Option<Addr<TransformerActor>>,
+    pub(super) transformer: Addr<TransformerActor>,
 }
 
 impl TransformTool {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Create a new instance.
-    pub fn new(registry: Arc<AgentRegistry>) -> Self {
-        Self {
-            _registry: registry,
-            transformer: None,
-        }
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// New with actor.
-    pub fn new_with_actor(
-        registry: Arc<AgentRegistry>,
-        transformer: Addr<TransformerActor>,
-    ) -> Self {
-        Self {
-            _registry: registry,
-            transformer: Some(transformer),
-        }
+    /// Create a new instance that sends its work to the given running actors.
+    pub fn new(transformer: Addr<TransformerActor>) -> Self {
+        Self { transformer }
     }
 }
 
@@ -215,11 +180,7 @@ impl McpTool for TransformTool {
         })?;
 
         // Get transformer actor
-        let transformer = self.transformer.as_ref().ok_or_else(|| McpError {
-            code: error_codes::INTERNAL_ERROR,
-            message: "Transformer actor not initialized".to_string(),
-            data: None,
-        })?;
+        let transformer = &self.transformer;
 
         // Create message with priority
         let priority = params["priority"]
@@ -285,33 +246,17 @@ impl McpTool for TransformTool {
 // Validate tool - invokes validator agent
 /// Validate tool.
 pub struct ValidateTool {
-    pub(super) _registry: Arc<AgentRegistry>,
-    pub(super) analyzer: Option<Addr<AnalyzerActor>>,
-    pub(super) validator: Option<Addr<ValidatorActor>>,
+    pub(super) analyzer: Addr<AnalyzerActor>,
+    pub(super) validator: Addr<ValidatorActor>,
 }
 
 impl ValidateTool {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Create a new instance.
-    pub fn new(registry: Arc<AgentRegistry>) -> Self {
+    /// Create a new instance that sends its work to the given running actors.
+    pub fn new(analyzer: Addr<AnalyzerActor>, validator: Addr<ValidatorActor>) -> Self {
         Self {
-            _registry: registry,
-            analyzer: None,
-            validator: None,
-        }
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// New with actors.
-    pub fn new_with_actors(
-        registry: Arc<AgentRegistry>,
-        analyzer: Addr<AnalyzerActor>,
-        validator: Addr<ValidatorActor>,
-    ) -> Self {
-        Self {
-            _registry: registry,
-            analyzer: Some(analyzer),
-            validator: Some(validator),
+            analyzer,
+            validator,
         }
     }
 }
@@ -356,17 +301,9 @@ impl McpTool for ValidateTool {
         })?;
 
         // Get analyzer and validator actors
-        let analyzer = self.analyzer.as_ref().ok_or_else(|| McpError {
-            code: error_codes::INTERNAL_ERROR,
-            message: "Analyzer actor not initialized".to_string(),
-            data: None,
-        })?;
+        let analyzer = &self.analyzer;
 
-        let validator = self.validator.as_ref().ok_or_else(|| McpError {
-            code: error_codes::INTERNAL_ERROR,
-            message: "Validator actor not initialized".to_string(),
-            data: None,
-        })?;
+        let validator = &self.validator;
 
         // Step 1: Analyze code to get metrics
         let analyze_msg = AnalyzeMessage {

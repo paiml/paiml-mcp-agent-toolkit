@@ -27,16 +27,6 @@ fn test_deep_context_config_default() {
 }
 
 #[test]
-fn test_deep_context_config_with_auto_scaling() {
-    // RED: Auto-scaling should adjust limits
-    let config = DeepContextConfig::with_auto_scaling();
-
-    assert!(config.max_depth.is_some());
-    assert!(config.parallel > 0);
-    // Auto-scaling likely increases limits
-}
-
-#[test]
 fn test_deep_context_config_custom() {
     // RED: Should allow custom configuration
     let config = DeepContextConfig {
@@ -437,22 +427,6 @@ async fn test_analyze_churn_very_large_days() {
 // ============================================================================
 
 #[tokio::test]
-async fn test_format_as_json_empty_context() {
-    // RED: Should format empty context as JSON
-    let config = DeepContextConfig::default();
-    let analyzer = DeepContextAnalyzer::new(config);
-
-    let empty_context = DeepContext::default();
-
-    let result = analyzer.format_as_json(&empty_context);
-
-    if let Ok(json) = result {
-        assert!(!json.is_empty());
-        assert!(json.contains("{")); // Valid JSON
-    }
-}
-
-#[tokio::test]
 async fn test_format_as_sarif_empty_context() {
     // RED: Should format as SARIF
     let config = DeepContextConfig::default();
@@ -465,23 +439,6 @@ async fn test_format_as_sarif_empty_context() {
     if let Ok(sarif) = result {
         assert!(!sarif.is_empty());
         assert!(sarif.contains("sarif") || sarif.contains("version"));
-    }
-}
-
-#[tokio::test]
-async fn test_format_as_comprehensive_markdown() {
-    // RED: Should format as comprehensive markdown
-    let config = DeepContextConfig::default();
-    let analyzer = DeepContextAnalyzer::new(config);
-
-    let empty_context = DeepContext::default();
-
-    let result = analyzer.format_as_comprehensive_markdown_legacy(&empty_context);
-
-    if let Ok(markdown) = result {
-        assert!(!markdown.is_empty());
-        // Should contain markdown formatting
-        assert!(markdown.contains("#") || markdown.contains("##"));
     }
 }
 

@@ -52,65 +52,6 @@ pub struct McpToolAnnotations {
     pub open_world_hint: Option<bool>,
 }
 
-/// Schema consistency error
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SchemaError {
-    MissingSchemaProperty {
-        tool: String,
-        property: String,
-    },
-    TypeMismatch {
-        tool: String,
-        property: String,
-        expected: String,
-        actual: String,
-    },
-    DuplicateToolName {
-        tool_name: String,
-        command1: String,
-        command2: String,
-    },
-}
-
-impl std::fmt::Display for SchemaError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::MissingSchemaProperty { tool, property } => {
-                write!(
-                    f,
-                    "Tool '{}' missing required property '{}'",
-                    tool, property
-                )
-            }
-            Self::TypeMismatch {
-                tool,
-                property,
-                expected,
-                actual,
-            } => {
-                write!(
-                    f,
-                    "Tool '{}' property '{}' type mismatch: expected {}, got {}",
-                    tool, property, expected, actual
-                )
-            }
-            Self::DuplicateToolName {
-                tool_name,
-                command1,
-                command2,
-            } => {
-                write!(
-                    f,
-                    "Duplicate MCP tool name '{}' in commands '{}' and '{}'",
-                    tool_name, command1, command2
-                )
-            }
-        }
-    }
-}
-
-impl std::error::Error for SchemaError {}
-
 // --- Submodule includes ---
 include!("mcp_schema_generator_impl.rs");
 include!("mcp_schema_generator_tests.rs");

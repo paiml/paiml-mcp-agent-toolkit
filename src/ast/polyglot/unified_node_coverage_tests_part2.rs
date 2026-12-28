@@ -19,36 +19,6 @@
     }
 
     #[test]
-    fn test_is_abstract() {
-        let mut node = UnifiedNode::new(NodeKind::Class, "AbstractClass", Language::Java);
-        assert!(!node.is_abstract());
-
-        node.attributes
-            .insert("modifier:abstract".to_string(), "true".to_string());
-        assert!(node.is_abstract());
-    }
-
-    #[test]
-    fn test_is_static() {
-        let mut node = UnifiedNode::new(NodeKind::Method, "staticMethod", Language::Java);
-        assert!(!node.is_static());
-
-        node.attributes
-            .insert("modifier:static".to_string(), "true".to_string());
-        assert!(node.is_static());
-    }
-
-    #[test]
-    fn test_is_final() {
-        let mut node = UnifiedNode::new(NodeKind::Class, "FinalClass", Language::Java);
-        assert!(!node.is_final());
-
-        node.attributes
-            .insert("modifier:final".to_string(), "true".to_string());
-        assert!(node.is_final());
-    }
-
-    #[test]
     fn test_access_none() {
         let node = UnifiedNode::new(NodeKind::Function, "test", Language::Rust);
         assert!(node.access().is_none());
@@ -80,53 +50,9 @@
         assert_eq!(node.children.len(), 3);
     }
 
-    #[test]
-    fn test_set_parent() {
-        let mut node = UnifiedNode::new(NodeKind::Method, "child", Language::Java);
-        assert!(node.parent.is_none());
-
-        node.set_parent("parent_id".to_string());
-        assert_eq!(node.parent, Some("parent_id".to_string()));
-
-        // Setting again should overwrite
-        node.set_parent("new_parent".to_string());
-        assert_eq!(node.parent, Some("new_parent".to_string()));
-    }
-
     // ==========================================================================
     // Reference tests
     // ==========================================================================
-
-    #[test]
-    fn test_add_reference_all_kinds() {
-        let mut node = UnifiedNode::new(NodeKind::Class, "Test", Language::Java);
-
-        let reference_kinds = [ReferenceKind::Inherits,
-            ReferenceKind::Implements,
-            ReferenceKind::Calls,
-            ReferenceKind::Uses,
-            ReferenceKind::Creates,
-            ReferenceKind::Imports,
-            ReferenceKind::Annotates,
-            ReferenceKind::DependsOn];
-
-        for (i, kind) in reference_kinds.iter().enumerate() {
-            node.add_reference(*kind, format!("target_{}", i), Some(format!("id_{}", i)));
-        }
-
-        assert_eq!(node.references.len(), 8);
-
-        // Test get_references_by_kind
-        assert_eq!(
-            node.get_references_by_kind(ReferenceKind::Inherits).len(),
-            1
-        );
-        assert_eq!(
-            node.get_references_by_kind(ReferenceKind::Implements).len(),
-            1
-        );
-        assert_eq!(node.get_references_by_kind(ReferenceKind::Calls).len(), 1);
-    }
 
     #[test]
     fn test_add_reference_without_target_id() {
@@ -137,29 +63,6 @@
         assert_eq!(node.references[0].target_id, "");
         assert_eq!(node.references[0].target_name, "BaseClass");
         assert!(node.references[0].target_language.is_none());
-    }
-
-    #[test]
-    fn test_get_references_by_kind_empty() {
-        let node = UnifiedNode::new(NodeKind::Class, "Test", Language::Java);
-        assert!(node
-            .get_references_by_kind(ReferenceKind::Inherits)
-            .is_empty());
-    }
-
-    #[test]
-    fn test_get_references_by_kind_multiple() {
-        let mut node = UnifiedNode::new(NodeKind::Class, "Test", Language::Java);
-        node.add_reference(ReferenceKind::Implements, "Interface1".to_string(), None);
-        node.add_reference(ReferenceKind::Implements, "Interface2".to_string(), None);
-        node.add_reference(ReferenceKind::Implements, "Interface3".to_string(), None);
-        node.add_reference(ReferenceKind::Inherits, "BaseClass".to_string(), None);
-
-        let implements = node.get_references_by_kind(ReferenceKind::Implements);
-        assert_eq!(implements.len(), 3);
-
-        let inherits = node.get_references_by_kind(ReferenceKind::Inherits);
-        assert_eq!(inherits.len(), 1);
     }
 
     // ==========================================================================

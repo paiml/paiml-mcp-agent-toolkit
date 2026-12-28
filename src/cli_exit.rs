@@ -101,12 +101,6 @@ pub fn analysis_error(source: anyhow::Error) -> anyhow::Error {
     with_code(ExitCode::AnalysisError, source)
 }
 
-/// A quality gate found blocking violations — exit 3.
-#[must_use]
-pub fn quality_gate_failure(source: anyhow::Error) -> anyhow::Error {
-    with_code(ExitCode::QualityGateFailure, source)
-}
-
 /// The declared code for an error, or `GeneralError` when none was declared.
 ///
 /// Walks the whole cause chain, so a declaring error keeps its code after
@@ -236,14 +230,5 @@ mod tests {
         for (code, number) in pairs {
             assert_eq!(i32::from(code), number, "{code:?}");
         }
-    }
-
-    /// A quality gate failure declares exit 3 and keeps the message it was given.
-    #[test]
-    fn quality_gate_failure_declares_exit_three() {
-        let e = quality_gate_failure(anyhow::anyhow!("2 blocking violations"));
-        assert_eq!(code_for(&e), ExitCode::QualityGateFailure);
-        assert_eq!(i32::from(code_for(&e)), 3);
-        assert_eq!(e.to_string(), "2 blocking violations");
     }
 }

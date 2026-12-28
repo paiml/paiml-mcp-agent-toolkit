@@ -220,31 +220,6 @@ fn test_extract_data_validation_patterns() {
 }
 
 #[test]
-fn test_pattern_collection_get_patterns_for_file() {
-    let mut collection = PatternCollection::new();
-    let file_path = PathBuf::from("test.rs");
-
-    let pattern = AstPattern {
-        pattern_type: PatternType::ErrorHandling,
-        pattern_hash: "hash1".to_string(),
-        frequency: 5,
-        locations: vec![],
-        variation_score: 0.3,
-        example_code: "test code".to_string(),
-        estimated_loc: 20,
-    };
-
-    collection.add_pattern(pattern);
-    collection
-        .file_patterns
-        .insert(file_path.clone(), vec!["hash1".to_string()]);
-
-    let patterns = collection.get_patterns_for_file(&file_path);
-    assert_eq!(patterns.len(), 1, "Should retrieve pattern for file");
-    assert_eq!(patterns[0].pattern_hash, "hash1");
-}
-
-#[test]
 fn test_empty_content_no_patterns() {
     let extractor = PatternExtractor::new(EntropyConfig::default());
     let file_path = PathBuf::from("empty.rs");
@@ -410,41 +385,6 @@ fn test_pattern_collection_summary_with_patterns() {
     // Should return the pattern with highest frequency
     assert_eq!(summary.repetitions, 10);
     assert_eq!(summary.pattern_type, PatternType::DataValidation);
-}
-
-#[test]
-fn test_pattern_collection_get_patterns_nonexistent_file() {
-    let collection = PatternCollection::new();
-    let patterns = collection.get_patterns_for_file(Path::new("nonexistent.rs"));
-    assert!(patterns.is_empty());
-}
-
-#[test]
-fn test_pattern_collection_with_file_patterns() {
-    let mut collection = PatternCollection::new();
-    let file_path = PathBuf::from("src/main.rs");
-
-    collection.add_pattern(AstPattern {
-        pattern_type: PatternType::ControlFlow,
-        pattern_hash: "cf_1".to_string(),
-        frequency: 2,
-        locations: vec![Location {
-            file: file_path.clone(),
-            line: 10,
-            column: 1,
-        }],
-        variation_score: 0.0,
-        example_code: "if".to_string(),
-        estimated_loc: 3,
-    });
-
-    collection
-        .file_patterns
-        .insert(file_path.clone(), vec!["cf_1".to_string()]);
-
-    let patterns = collection.get_patterns_for_file(&file_path);
-    assert_eq!(patterns.len(), 1);
-    assert_eq!(patterns[0].pattern_hash, "cf_1");
 }
 
 // PatternExtractor tests

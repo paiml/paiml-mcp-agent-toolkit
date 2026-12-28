@@ -8,9 +8,7 @@
 #[cfg(test)]
 mod coverage_tests {
     use super::super::*;
-    use crate::services::makefile_linter::ast::*;
     use crate::services::makefile_linter::parser::*;
-    use crate::services::makefile_linter::rules::*;
 
     #[test]
     fn test_parser_edge_cases() {
@@ -183,41 +181,6 @@ endif
         assert!(rule_ids.contains(&"timestampexpanded"));
         assert!(rule_ids.contains(&"undefinedvariable"));
         assert!(rule_ids.contains(&"portability"));
-    }
-
-    #[test]
-    fn test_lint_result_methods() {
-        let violations = vec![
-            Violation {
-                rule: "test1".to_string(),
-                severity: Severity::Error,
-                span: SourceSpan::file_level(),
-                message: "Error".to_string(),
-                fix_hint: None,
-            },
-            Violation {
-                rule: "test2".to_string(),
-                severity: Severity::Warning,
-                span: SourceSpan::file_level(),
-                message: "Warning".to_string(),
-                fix_hint: Some("Fix hint".to_string()),
-            },
-        ];
-        
-        let result = LintResult {
-            path: std::path::PathBuf::from("test.mk"),
-            violations: violations.clone(),
-            quality_score: 0.7,
-        };
-        
-        assert!(result.has_errors());
-        assert_eq!(result.error_count(), 1);
-        assert_eq!(result.max_severity(), Some(&Severity::Error));
-        
-        // Test JSON serialization
-        let json = serde_json::to_string(&result).unwrap();
-        assert!(json.contains("test1"));
-        assert!(json.contains("Fix hint"));
     }
 
     #[test]

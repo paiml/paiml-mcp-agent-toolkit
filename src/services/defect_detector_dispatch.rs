@@ -34,18 +34,6 @@ pub enum DetectorLanguage {
     TypeScript,
 }
 
-impl DetectorLanguage {
-    /// The language name, for reporting which rule set produced a finding.
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            DetectorLanguage::Rust => "rust",
-            DetectorLanguage::Lua => "lua",
-            DetectorLanguage::Python => "python",
-            DetectorLanguage::TypeScript => "typescript",
-        }
-    }
-}
-
 /// The rule set for `file_path`, by extension, or `None` when pmat has none.
 pub fn detector_for(file_path: &std::path::Path) -> Option<DetectorLanguage> {
     let ext = file_path.extension().and_then(|e| e.to_str())?;

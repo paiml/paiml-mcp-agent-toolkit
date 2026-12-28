@@ -15,4 +15,3 @@ mod tests;
 mod property_tests;
 
 pub use handlers::handle_analyze_big_o;
-pub use output::format_big_o_summary;

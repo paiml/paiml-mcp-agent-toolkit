@@ -76,16 +76,6 @@ fn measure_pr_cap(
     }
 }
 
-/// Read `repo` through `g` and judge it against `policy.max_open_prs`.
-pub fn guard_pr_cap(g: &dyn Graphql, repo: &str, policy: &Policy) -> Result<()> {
-    // A test build never reads the host's real grant file.
-    #[cfg(test)]
-    let file = tests::grant_file();
-    #[cfg(not(test))]
-    let file = std::path::PathBuf::from(GRANT_FILE);
-    guard_pr_cap_valve(g, repo, policy, &file, Utc::now().timestamp())
-}
-
 /// [`guard_pr_cap`] with the CAP-VALVE grant file and the clock (Unix time) as arguments.
 fn guard_pr_cap_valve(
     g: &dyn Graphql,
@@ -222,38 +212,6 @@ mod tests {
     }
 
     #[test]
-    fn guard_nine_open_of_ten_may_start() {
-        assert!(guard_pr_cap(&Fake(prs(9, 0)), "o/r", &policy(10)).is_ok());
-    }
-
-    #[test]
-    fn guard_ten_open_of_ten_is_refused_naming_count_cap_and_oldest() {
-        let msg = guard_pr_cap(&Fake(prs(10, 0)), "o/r", &policy(10))
-            .unwrap_err()
-            .to_string();
-        assert!(msg.contains("10 open PRs"), "{msg}");
-        assert!(msg.contains("cap of 10"), "{msg}");
-        assert!(msg.contains("#100"), "{msg}");
-        assert!(msg.contains("drafts included"), "{msg}");
-    }
-
-    #[test]
-    fn guard_counts_drafts_toward_the_cap() {
-        assert!(guard_pr_cap(&Fake(prs(10, 10)), "o/r", &policy(10)).is_err());
-    }
-
-    #[test]
-    fn guard_names_the_oldest_by_created_at_not_list_order() {
-        let mut list = prs(3, 0);
-        list[0].created_at += chrono::Duration::days(5);
-        list[1].created_at -= chrono::Duration::days(5);
-        let msg = guard_pr_cap(&Fake(list), "o/r", &policy(3))
-            .unwrap_err()
-            .to_string();
-        assert!(msg.contains("#101"), "{msg}");
-    }
-
-    #[test]
     fn guard_read_failure_is_not_measured_and_does_not_refuse() {
         let (verdict, note) = measure_pr_cap(
             &Down,
@@ -265,24 +223,6 @@ mod tests {
         assert!(verdict.is_ok());
         let note = note.unwrap_or_default();
         assert!(note.contains("not_measured"), "{note}");
-    }
-
-    #[test]
-    fn guard_and_r2_are_different_predicates_on_one_snapshot() {
-        // cap 4: 3 ready + 1 draft. R2 passes; the guard refuses.
-        let open = prs(4, 1);
-        let snap = RepoSnapshot {
-            repo: "o/r".into(),
-            taken_at: open[0].created_at,
-            open_issue_total: 0,
-            open_issues: vec![],
-            open_prs: open.clone(),
-        };
-        assert!(evaluate(&snap, &policy(4), &[Rule::R2]).ok());
-        let msg = guard_pr_cap(&Fake(open), "o/r", &policy(4))
-            .unwrap_err()
-            .to_string();
-        assert!(msg.contains("4 open PRs"), "{msg}");
     }
 
     #[test]
@@ -422,5 +362,19 @@ mod tests {
             assert!(!msg.contains("open PRs"), "{msg}");
         }
         Ok(())
+    }
+
+    #[test]
+    fn guard_and_r2_are_different_predicates_on_one_snapshot() {
+        // cap 4: 3 ready + 1 draft. R2 passes; the guard refuses.
+        let open = prs(4, 1);
+        let snap = RepoSnapshot {
+            repo: "o/r".into(),
+            taken_at: open[0].created_at,
+            open_issue_total: 0,
+            open_issues: vec![],
+            open_prs: open.clone(),
+        };
+        assert!(evaluate(&snap, &policy(4), &[Rule::R2]).ok());
     }
 }

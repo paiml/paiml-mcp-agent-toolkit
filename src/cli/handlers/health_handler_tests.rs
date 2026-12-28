@@ -582,4 +582,28 @@ mod r5_classifier_tests {
             "a run in which every check was skipped measured nothing and must not pass"
         );
     }
+
+    /// Hidden directories, binary files and other languages do not count; subdirectories do.
+    #[test]
+    fn satd_counts_the_source_files_below_the_directory() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let write = |name: &str, text: &str| {
+            let path = dir.path().join(name);
+            std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            std::fs::write(path, text).expect("write");
+        };
+        write("src/deep/a.rs", "// TODO: later\n// FIXME: broken\nfn a() {}\n");
+        write("b.py", "x = 1\n");
+        write(".hidden/c.rs", "// TODO: unseen\n");
+        write("notes.md", "TODO: unseen\n");
+        std::fs::write(dir.path().join("d.rs"), [0xff, 0xfe]).expect("write");
+
+        let count = count_satd(dir.path()).expect("readable");
+        assert_eq!((count.files_analyzed, count.files_with_debt), (2, 1));
+        assert_eq!(count.items, 2, "{count:?}");
+        assert!(count.high_severity <= count.items);
+
+        let absent = count_satd(&dir.path().join("absent")).expect("nothing to read");
+        assert_eq!(absent, SatdCount::default());
+    }
 }

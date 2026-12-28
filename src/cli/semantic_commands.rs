@@ -220,21 +220,6 @@ impl SemanticCli {
         })
     }
 
-    /// Semantic search (human-readable rendering)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn semantic_search(
-        &self,
-        query: &str,
-        mode: &str,
-        limit: usize,
-        language: Option<String>,
-    ) -> Result<String, String> {
-        let output = self
-            .semantic_search_results(query, mode, limit, language)
-            .await?;
-        Ok(output.render_text())
-    }
-
     async fn similar_chunks(
         &self,
         file: &std::path::Path,
@@ -384,59 +369,6 @@ mod tests {
         let result = cli.embed_clear(true).await;
 
         assert!(result.is_ok());
-    }
-
-    // Semantic command tests
-    #[tokio::test]
-    async fn test_semantic_search_basic() {
-        let (cli, _temp) = setup_cli().await;
-
-        let result = cli
-            .semantic_search("error handling", "hybrid", 10, None)
-            .await;
-
-        // Test passes if method executes without panic
-        // May return error with empty database/workspace - that's OK
-        assert!(result.is_ok(), "{:?}", result.err());
-    }
-
-    #[tokio::test]
-    async fn test_semantic_search_empty_query() {
-        let (cli, _temp) = setup_cli().await;
-
-        let result = cli.semantic_search("", "hybrid", 10, None).await;
-
-        assert!(result.is_err());
-        assert!(result.unwrap_err().contains("empty"));
-    }
-
-    #[tokio::test]
-    async fn test_semantic_search_invalid_mode() {
-        let (cli, _temp) = setup_cli().await;
-
-        let result = cli.semantic_search("test", "invalid", 10, None).await;
-
-        assert!(result.is_err());
-        assert!(result.unwrap_err().contains("Invalid mode"));
-    }
-
-    #[tokio::test]
-    async fn test_semantic_search_empty_store_reports_hint_not_ghost_count() {
-        let (cli, _temp) = setup_cli().await;
-
-        // Empty embeddings DB: vector/hybrid must show guidance, never `Found N`.
-        for mode in ["hybrid", "vector"] {
-            let result = cli
-                .semantic_search("advisory lock", mode, 10, None)
-                .await
-                .unwrap();
-            assert!(
-                result.contains("No embeddings indexed"),
-                "mode {mode}: {result}"
-            );
-            assert!(result.contains("pmat embed sync"), "mode {mode}: {result}");
-            assert!(!result.contains("Found"), "mode {mode}: {result}");
-        }
     }
 
     #[tokio::test]

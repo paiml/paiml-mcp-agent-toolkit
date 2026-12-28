@@ -17,10 +17,6 @@
 // the journal in file order; file order is also the tie-break that resolves a
 // race between two agents appending at the same instant.
 
-/// Default claim lifetime. A crashed agent must not hold a path forever, and
-/// "no expiry" would make that the default outcome.
-pub const DEFAULT_CLAIM_TTL_SECS: u64 = 3600;
-
 /// Upper bound on a single appended line. POSIX guarantees an `O_APPEND` write
 /// below `PIPE_BUF` (4096) is atomic; above it two concurrent agents can
 /// interleave and corrupt the journal, so an over-large claim is refused
