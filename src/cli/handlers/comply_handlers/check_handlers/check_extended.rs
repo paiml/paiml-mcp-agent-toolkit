@@ -390,8 +390,9 @@ pub(crate) fn discover_source_files(
             .map(|d| project_path.join(d))
             .filter(|d| d.exists() && d.is_dir())
             .collect();
-    for lean_dir in lean_ws.source_dirs() {
-        if lean_dir.exists() && lean_dir.is_dir() && (!is_rust || lean_dir != project_path) {
+    let exclude = is_rust.then_some(project_path);
+    for lean_dir in lean_ws.source_dirs_excluding(exclude) {
+        if lean_dir.exists() && lean_dir.is_dir() {
             dir_set.insert(lean_dir);
         }
     }

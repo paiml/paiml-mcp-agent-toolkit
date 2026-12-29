@@ -48,17 +48,18 @@ fn walkdir_lean_files_with_ws(
     dir: &Path,
     ws: &crate::services::lean_workspace::LeanWorkspace,
 ) -> Vec<PathBuf> {
-    let mut files = if ws.has_lean_packages() {
-        let mut seen = std::collections::BTreeSet::new();
+    let mut seen = std::collections::BTreeSet::new();
+    if ws.has_lean_packages() {
         for src_dir in ws.source_dirs() {
             for f in source_files(&src_dir, SKIP_DIRS, &["lean"]) {
                 seen.insert(f);
             }
         }
-        seen.into_iter().collect()
-    } else {
-        source_files(dir, SKIP_DIRS, &["lean"])
-    };
+    }
+    for f in source_files(dir, SKIP_DIRS, &["lean"]) {
+        seen.insert(f);
+    }
+    let mut files: Vec<PathBuf> = seen.into_iter().collect();
     files.retain(|file| file.file_name().is_none_or(|name| name != "lakefile.lean"));
     files
 }

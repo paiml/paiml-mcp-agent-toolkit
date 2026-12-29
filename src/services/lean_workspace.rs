@@ -79,13 +79,8 @@ const SKIP_SCAN_DIRS: &[&str] = &[
 ];
 
 impl LeanPackage {
-    /// Resolved `.lean` source directories for this package, following Lake 4
-    /// `srcDir` semantics (`target.srcDir` relative to `pkg.srcDir`, defaulting
-    /// to `pkg.srcDir` / `self.dir` so root `<Lib>.lean` and `Main.lean` files
-    /// are never dropped) and guaranteed to stay strictly inside `self.dir`
-    /// without traversing skipped build/dependency dirs or symlinks.
-    #[must_use]
-    pub fn source_dirs(&self) -> Vec<PathBuf> {
+    /// Raw (unpruned) validated `.lean` source directories for this package.
+    fn raw_source_dirs(&self) -> BTreeSet<PathBuf> {
         let mut dirs = BTreeSet::new();
         let pkg_base = self
             .src_dir
@@ -95,7 +90,7 @@ impl LeanPackage {
 
         if self.lean_libs.is_empty() {
             dirs.insert(pkg_base);
-            return prune_descendant_dirs(dirs);
+            return dirs;
         }
 
         for target in &self.lean_libs {
@@ -114,7 +109,17 @@ impl LeanPackage {
         if dirs.is_empty() {
             dirs.insert(pkg_base);
         }
-        prune_descendant_dirs(dirs)
+        dirs
+    }
+
+    /// Resolved `.lean` source directories for this package, following Lake 4
+    /// `srcDir` semantics (`target.srcDir` relative to `pkg.srcDir`, defaulting
+    /// to `pkg.srcDir` / `self.dir` so root `<Lib>.lean` and `Main.lean` files
+    /// are never dropped) and guaranteed to stay strictly inside `self.dir`
+    /// without traversing skipped build/dependency dirs or symlinks.
+    #[must_use]
+    pub fn source_dirs(&self) -> Vec<PathBuf> {
+        prune_descendant_dirs(self.raw_source_dirs())
     }
 }
 
@@ -220,16 +225,25 @@ impl LeanWorkspace {
         self.packages.iter().any(|p| p.is_root)
     }
 
-    /// Deduplicated, ancestor-pruned list of all Lean source directories across discovered packages.
+    /// All Lean source directories across discovered packages before root-level pruning
+    /// (excluding `exclude_root` if provided, so hybrid Rust+Lean repos keep explicit `srcDir`s).
     #[must_use]
-    pub fn source_dirs(&self) -> Vec<PathBuf> {
+    pub fn source_dirs_excluding(&self, exclude_root: Option<&Path>) -> Vec<PathBuf> {
         let mut dirs = BTreeSet::new();
         for pkg in &self.packages {
-            for d in pkg.source_dirs() {
-                dirs.insert(d);
+            for d in pkg.raw_source_dirs() {
+                if exclude_root.is_none_or(|ex| d != ex) {
+                    dirs.insert(d);
+                }
             }
         }
         prune_descendant_dirs(dirs)
+    }
+
+    /// Deduplicated, ancestor-pruned list of all Lean source directories across discovered packages.
+    #[must_use]
+    pub fn source_dirs(&self) -> Vec<PathBuf> {
+        self.source_dirs_excluding(None)
     }
 }
 
@@ -261,10 +275,12 @@ fn collect_candidate_dirs(dir: &Path, depth: usize, max_depth: usize, out: &mut 
 fn parse_package(dir: &Path, is_root: bool) -> Option<LeanPackage> {
     let toml_path = dir.join("lakefile.toml");
     let lean_path = dir.join("lakefile.lean");
-    let (manifest_path, is_toml) = if toml_path.is_file() {
-        (toml_path, true)
-    } else if lean_path.is_file() {
+    // Lake 4 (`Lake/Load/Package.lean`) loads `lakefile.lean` over `lakefile.toml`
+    // whenever both exist in the same package directory.
+    let (manifest_path, is_toml) = if lean_path.is_file() {
         (lean_path, false)
+    } else if toml_path.is_file() {
+        (toml_path, true)
     } else {
         return None;
     };
@@ -338,12 +354,32 @@ fn populate_from_toml(pkg: &mut LeanPackage, content: &str) {
     }
     for key in ["lean_lib", "lean_exe"] {
         if let Some(targets) = val.get(key).and_then(toml::Value::as_array) {
-            pkg.lean_libs
-                .extend(targets.iter().filter_map(parse_toml_lean_lib));
+            for t in targets {
+                merge_target_lean_options(&mut pkg.lean_options, t);
+                if let Some(lib) = parse_toml_lean_lib(t) {
+                    pkg.lean_libs.push(lib);
+                }
+            }
         }
     }
     if let Some(reqs) = val.get("require").and_then(toml::Value::as_array) {
         pkg.requires = reqs.iter().filter_map(|r| get_str(r, "name")).collect();
+    }
+}
+
+fn merge_target_lean_options(dst: &mut LeanOptionsConfig, target: &toml::Value) {
+    let Some(opts) = target.get("leanOptions") else {
+        return;
+    };
+    if opts.get("autoImplicit").and_then(toml::Value::as_bool) == Some(true) {
+        dst.auto_implicit = Some(true);
+    }
+    if opts
+        .get("relaxedAutoImplicit")
+        .and_then(toml::Value::as_bool)
+        == Some(true)
+    {
+        dst.relaxed_auto_implicit = Some(true);
     }
 }
 
@@ -500,9 +536,9 @@ fn strip_lean_comments(content: &str) -> String {
     LeanCommentStripper::new(content).run()
 }
 
-/// Extract the boolean value bound to `key` inside a Lean `leanOptions` entry,
-/// e.g. `⟨\`autoImplicit, false⟩` or `autoImplicit := false`, without colliding
-/// across multiple options on the same line or with `relaxedAutoImplicit`.
+/// Extract the boolean value bound to `key` inside a Lean `leanOptions` entry.
+/// Fails closed: if any occurrence enables the option (`true`), `Some(true)` wins
+/// over any `false`, and dotted names like `pp.autoImplicit` are ignored.
 fn extract_lean_bool_option(code: &str, key: &str) -> Option<bool> {
     let mut result = None;
     let mut search_from = 0;
@@ -514,7 +550,7 @@ fn extract_lean_bool_option(code: &str, key: &str) -> Option<bool> {
         let prev_ok = code[..start]
             .chars()
             .next_back()
-            .is_none_or(|c| !c.is_ascii_alphanumeric() && c != '_');
+            .is_none_or(|c| !c.is_ascii_alphanumeric() && c != '_' && c != '.');
         let next_ok = code[end..]
             .chars()
             .next()
@@ -527,7 +563,10 @@ fn extract_lean_bool_option(code: &str, key: &str) -> Option<bool> {
         let stop = tail.find(['⟩', ']', ')', '\n']).unwrap_or(tail.len());
         let segment = &tail[..stop];
         if let Some(b) = find_bool_word(segment) {
-            result = Some(b);
+            if b {
+                return Some(true);
+            }
+            result = Some(false);
         }
     }
     result
@@ -564,6 +603,49 @@ fn strip_lean_code(content: &str) -> String {
         .join("\n")
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DslSection {
+    Package,
+    Target,
+    Other,
+}
+
+fn is_top_level_other_decl(line: &str) -> bool {
+    !line.starts_with(char::is_whitespace)
+        && [
+            "extern_lib ",
+            "script ",
+            "def ",
+            "theorem ",
+            "lemma ",
+            "require ",
+            "meta ",
+            "import ",
+        ]
+        .iter()
+        .any(|kw| line.starts_with(kw))
+}
+
+fn apply_dsl_srcdir(pkg: &mut LeanPackage, section: DslSection, trimmed: &str) {
+    if !trimmed.starts_with("srcDir") {
+        return;
+    }
+    let Some(val) = parse_quoted_value(trimmed, "srcDir") else {
+        return;
+    };
+    match section {
+        DslSection::Target => {
+            if let Some(last_target) = pkg.lean_libs.last_mut() {
+                if last_target.src_dir.is_none() {
+                    last_target.src_dir = Some(val);
+                }
+            }
+        }
+        DslSection::Package if pkg.src_dir.is_none() => pkg.src_dir = Some(val),
+        _ => {}
+    }
+}
+
 fn populate_from_lean_dsl(pkg: &mut LeanPackage, content: &str) {
     // Strip both comments AND string literals for leanOptions soundness checks
     // so string literals like `description := "autoImplicit false"` cannot spoof CB-1054.
@@ -574,9 +656,13 @@ fn populate_from_lean_dsl(pkg: &mut LeanPackage, content: &str) {
 
     // Preserve string literals (while stripping comments) for `srcDir := "..."` parsing.
     let stripped = strip_lean_comments(content);
+    let mut section = DslSection::Other;
     for line in stripped.lines() {
         let t = line.trim();
-        if let Some(rest) = strip_lean_target_decl(t) {
+        if t.starts_with("package ") {
+            section = DslSection::Package;
+        } else if let Some(rest) = strip_lean_target_decl(t) {
+            section = DslSection::Target;
             let name = rest
                 .split_whitespace()
                 .next()
@@ -589,18 +675,10 @@ fn populate_from_lean_dsl(pkg: &mut LeanPackage, content: &str) {
                     roots: Vec::new(),
                 });
             }
+        } else if is_top_level_other_decl(line) {
+            section = DslSection::Other;
         }
-        if t.contains("srcDir") {
-            if let Some(val) = parse_quoted_value(t, "srcDir") {
-                if let Some(last_target) = pkg.lean_libs.last_mut() {
-                    if last_target.src_dir.is_none() {
-                        last_target.src_dir = Some(val);
-                    }
-                } else if pkg.src_dir.is_none() {
-                    pkg.src_dir = Some(val);
-                }
-            }
-        }
+        apply_dsl_srcdir(pkg, section, t);
     }
 }
 
