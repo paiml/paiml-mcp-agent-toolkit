@@ -49,10 +49,9 @@ pub async fn analyze_file_complexity(path: &Path, content: &str) -> Result<FileC
     analyze_with_heuristics(path, content, language)
 }
 
-/// Detect include!() fragment files that aren't standalone Rust (PMAT-507)
+/// Whether a file is named like one that `include!()` puts into another (PMAT-507).
 ///
-/// These files are included via `include!()` into a parent module and are not
-/// valid standalone Rust. Attempting `syn::parse_file()` on them always fails.
+/// Such a file need not be Rust by itself. If it does not parse, that is no error.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub fn is_include_fragment(path: &Path) -> bool {
     let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
