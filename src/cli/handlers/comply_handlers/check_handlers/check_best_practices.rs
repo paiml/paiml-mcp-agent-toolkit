@@ -901,11 +901,11 @@ pub(crate) fn check_lean_best_practices_with_config(
     project_path: &Path,
     comply_config: Option<&ComplyConfig>,
 ) -> ComplianceCheck {
-    if comply_cb_detect::walkdir_lean_files(project_path).is_empty() {
+    if !comply_cb_detect::has_lean_project(project_path) {
         return ComplianceCheck {
             name: "CB-1050: Lean 4 Best Practices (CB-1050 to CB-1053)".into(),
             status: CheckStatus::Pass,
-            message: "Not a Lean project (no .lean files found)".into(),
+            message: "Not a Lean project (no lakefile or .lean files found)".into(),
             severity: Severity::Info,
         };
     }
