@@ -156,11 +156,11 @@ impl RustProjectScoreOrchestrator {
         project_path: &Path,
         mode: ScoringMode,
     ) -> ScorerResult<ProjectScore> {
-        // Verify project has Cargo.toml or lakefile.lean (root or lean/ subdir)
+        // Verify project has Cargo.toml or Lean 4 workspace (lakefile.toml / lakefile.lean / lean-toolchain)
         let is_rust = project_path.join("Cargo.toml").exists();
-        let is_lean = project_path.join("lakefile.lean").exists()
+        let is_lean = crate::services::lean_workspace::LeanWorkspace::discover(project_path)
+            .has_lean_packages()
             || project_path.join("lean-toolchain").exists()
-            || project_path.join("lean").join("lakefile.lean").exists()
             || project_path.join("lean").join("lean-toolchain").exists();
         if !is_rust && !is_lean {
             return Err(ScorerError::InvalidProject(
