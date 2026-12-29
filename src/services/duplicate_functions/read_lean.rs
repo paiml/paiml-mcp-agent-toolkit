@@ -231,6 +231,10 @@ fn consume_string_literal(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) 
     lit
 }
 
+fn is_lean_ident_char(ch: char) -> bool {
+    ch.is_alphanumeric() || matches!(ch, '_' | '\'' | '$')
+}
+
 fn tokenize_lean_body(body: &str, own_short: &str) -> Vec<(bool, String)> {
     let mut tokens = Vec::new();
     let mut cur = String::new();
@@ -239,15 +243,13 @@ fn tokenize_lean_body(body: &str, own_short: &str) -> Vec<(bool, String)> {
         if ch == '"' {
             flush_ident_token(&mut cur, own_short, &mut tokens);
             tokens.push((true, consume_string_literal(&mut chars)));
-            continue;
-        }
-        if ch.is_alphanumeric() || ch == '_' || ch == '\'' || ch == '$' {
+        } else if is_lean_ident_char(ch) {
             cur.push(ch);
-            continue;
-        }
-        flush_ident_token(&mut cur, own_short, &mut tokens);
-        if !ch.is_whitespace() {
-            tokens.push((true, ch.to_string()));
+        } else {
+            flush_ident_token(&mut cur, own_short, &mut tokens);
+            if !ch.is_whitespace() {
+                tokens.push((true, ch.to_string()));
+            }
         }
     }
     flush_ident_token(&mut cur, own_short, &mut tokens);
