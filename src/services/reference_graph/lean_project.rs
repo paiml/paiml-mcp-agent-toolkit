@@ -175,24 +175,32 @@ fn parse_decl_header(trimmed: &str) -> Option<DeclHeader> {
     })
 }
 
-fn is_scope_reset_line(trimmed: &str) -> bool {
-    if trimmed.starts_with("@[") {
-        return true;
-    }
+fn strip_attrs_and_modifiers(trimmed: &str) -> &str {
     let mut rest = strip_leading_attrs(trimmed);
     while let Some((_, next)) = strip_one_modifier(rest) {
         rest = next;
     }
-    if rest.starts_with("open ") && (rest.ends_with(" in") || rest.contains(" in ")) {
+    rest
+}
+
+fn is_scoped_open_expr(rest: &str) -> bool {
+    rest.starts_with("open ") && (rest.ends_with(" in") || rest.contains(" in "))
+}
+
+fn is_scope_reset_line(trimmed: &str) -> bool {
+    if trimmed.starts_with("@[") {
+        return true;
+    }
+    let rest = strip_attrs_and_modifiers(trimmed);
+    if is_scoped_open_expr(rest) {
         return false;
     }
-    if matches!(rest, "end" | "mutual" | "section" | "instance")
-        || rest.starts_with("end ")
-        || rest.starts_with("instance.")
-    {
+    if matches!(rest, "end" | "mutual" | "section" | "instance") {
         return true;
     }
     const RESETS: &[&str] = &[
+        "end ",
+        "instance.",
         "namespace ",
         "section ",
         "open ",
