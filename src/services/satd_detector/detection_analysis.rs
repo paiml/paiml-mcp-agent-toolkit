@@ -219,7 +219,7 @@ impl SATDDetector {
             total_files_analyzed: stats.total_files_analyzed,
             files_with_debt: stats.files_with_debt,
             census: stats.census.clone(),
-            analysis_timestamp: chrono::Utc::now(),
+            analysis_timestamp: jiff::Timestamp::now(),
         }
     }
 

@@ -4,7 +4,6 @@
 use super::backfill::*;
 use super::source::*;
 use super::*;
-use chrono::TimeZone;
 use serde_json::{json, Value};
 use std::cell::RefCell;
 
@@ -32,9 +31,8 @@ fn merged(n: u64, title: &str, body: &str) -> MergedPr {
 fn snap(issues: Vec<IssueRec>) -> RepoSnapshot {
     RepoSnapshot {
         repo: "paiml/x".into(),
-        taken_at: chrono::Utc
-            .with_ymd_and_hms(2026, 11, 5, 12, 0, 0)
-            .single()
+        taken_at: "2026-11-05T12:00:00Z"
+            .parse::<jiff::Timestamp>()
             .expect("fixture"),
         open_issue_total: issues.len(),
         open_issues: issues,

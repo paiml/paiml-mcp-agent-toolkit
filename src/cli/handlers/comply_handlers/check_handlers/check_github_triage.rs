@@ -502,7 +502,7 @@ fn parse_github_json(ms_bytes: &[u8], items_bytes: &[u8]) -> Result<GitHubTriage
         serde_json::from_slice(items_bytes).map_err(|e| format!("issues JSON: {e}"))?;
     let milestones = ms_val.iter().map(parse_milestone_json).collect();
     let items = items_val.iter().map(parse_issue_json).collect();
-    let now_rfc3339 = chrono::Utc::now().to_rfc3339();
+    let now_rfc3339 = jiff::Timestamp::now().to_string();
     Ok(GitHubTriageSnapshot {
         milestones,
         items,

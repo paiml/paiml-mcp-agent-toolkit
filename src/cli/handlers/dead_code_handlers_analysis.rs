@@ -844,7 +844,7 @@ fn create_dead_code_ranking_result(
     config: crate::models::dead_code::DeadCodeAnalysisConfig,
 ) -> crate::models::dead_code::DeadCodeRankingResult {
     use crate::models::dead_code::DeadCodeRankingResult;
-    use chrono::Utc;
+    use jiff::Timestamp;
 
     DeadCodeRankingResult {
         ranked_files: cargo_files_to_metric_rows(
@@ -852,7 +852,7 @@ fn create_dead_code_ranking_result(
             config.include_unreachable,
         ),
         summary: create_dead_code_summary(&accurate_report),
-        analysis_timestamp: Utc::now(),
+        analysis_timestamp: Timestamp::now(),
         config,
     }
 }

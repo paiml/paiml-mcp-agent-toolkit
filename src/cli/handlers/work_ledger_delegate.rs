@@ -214,7 +214,7 @@ pub fn delegate_work_item_with_env(
     let provenance = resolve_agent_provenance_with_env(declared, env)
         .ok_or_else(|| anyhow::anyhow!(unidentified_delegator(&item.id, target)))?;
 
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = jiff::Timestamp::now().to_string();
     let handoff = build_handoff(item, target, provenance, &now);
 
     let ledger = FalsificationLedger::new(project_path);

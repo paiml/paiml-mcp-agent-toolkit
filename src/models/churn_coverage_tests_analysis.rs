@@ -9,7 +9,7 @@ mod code_churn_analysis_tests {
 
     fn create_test_analysis() -> CodeChurnAnalysis {
         CodeChurnAnalysis {
-            generated_at: Utc::now(),
+            generated_at: Timestamp::now(),
             period_days: 30,
             repository_root: PathBuf::from("/project"),
             files: vec![],
@@ -43,7 +43,7 @@ mod code_churn_analysis_tests {
 
     #[test]
     fn test_code_churn_analysis_with_files() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let files = vec![
             FileChurnMetrics {
                 path: PathBuf::from("src/main.rs"),
@@ -92,7 +92,7 @@ mod code_churn_analysis_tests {
 
     #[test]
     fn test_code_churn_analysis_serialization() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let mut contributions = std::collections::BTreeMap::new();
         contributions.insert("alice".to_string(), 30);
 

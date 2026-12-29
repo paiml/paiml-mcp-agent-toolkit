@@ -19,8 +19,8 @@ proptest! {
             additions,
             deletions,
             churn_score: 0.0,
-            last_modified: Utc::now(),
-            first_seen: Utc::now(),
+            last_modified: Timestamp::now(),
+            first_seen: Timestamp::now(),
         };
 
         metrics.calculate_churn_score(max_commits, max_changes);
@@ -47,8 +47,8 @@ proptest! {
             additions,
             deletions,
             churn_score: 0.0,
-            last_modified: Utc::now(),
-            first_seen: Utc::now(),
+            last_modified: Timestamp::now(),
+            first_seen: Timestamp::now(),
         };
 
         let mut metrics_high = FileChurnMetrics {
@@ -59,8 +59,8 @@ proptest! {
             additions,
             deletions,
             churn_score: 0.0,
-            last_modified: Utc::now(),
-            first_seen: Utc::now(),
+            last_modified: Timestamp::now(),
+            first_seen: Timestamp::now(),
         };
 
         metrics_low.calculate_churn_score(max_commits, max_changes);
@@ -91,8 +91,8 @@ proptest! {
             additions,
             deletions,
             churn_score: 0.5,
-            last_modified: Utc::now(),
-            first_seen: Utc::now(),
+            last_modified: Timestamp::now(),
+            first_seen: Timestamp::now(),
         };
 
         let json = serde_json::to_string(&metrics).expect("Serialization failed");

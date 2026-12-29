@@ -420,7 +420,7 @@ mod enrichment_pure_tests {
     #[test]
     fn test_build_churn_map_builds_lookup_from_metrics() {
         use crate::models::churn::FileChurnMetrics;
-        use chrono::Utc;
+        use jiff::Timestamp;
         use std::path::PathBuf;
         let metrics = vec![
             FileChurnMetrics {
@@ -431,8 +431,8 @@ mod enrichment_pure_tests {
                 additions: 0,
                 deletions: 0,
                 churn_score: 0.3,
-                last_modified: Utc::now(),
-                first_seen: Utc::now(),
+                last_modified: Timestamp::now(),
+                first_seen: Timestamp::now(),
             },
             FileChurnMetrics {
                 path: PathBuf::from("src/b.rs"),
@@ -442,8 +442,8 @@ mod enrichment_pure_tests {
                 additions: 0,
                 deletions: 0,
                 churn_score: 0.7,
-                last_modified: Utc::now(),
-                first_seen: Utc::now(),
+                last_modified: Timestamp::now(),
+                first_seen: Timestamp::now(),
             },
         ];
         let map = build_churn_map(&metrics);

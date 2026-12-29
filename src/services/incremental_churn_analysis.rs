@@ -46,7 +46,7 @@ impl IncrementalChurnAnalyzer {
 
                 let entry = ChurnCacheEntry {
                     metrics: metrics.clone(),
-                    last_modified: Utc::now(),
+                    last_modified: Timestamp::now(),
                     git_commit_hash: commit_hash.clone(),
                 };
                 self.cache.insert(relative_path, entry);
@@ -59,7 +59,7 @@ impl IncrementalChurnAnalyzer {
         let summary = self.generate_summary(&file_metrics);
 
         Ok(CodeChurnAnalysis {
-            generated_at: Utc::now(),
+            generated_at: Timestamp::now(),
             period_days,
             repository_root: self.project_root.clone(),
             files: file_metrics,

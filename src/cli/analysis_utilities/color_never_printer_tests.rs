@@ -21,7 +21,7 @@
 
 use crate::cli::colors as c;
 use crate::models::churn::{ChurnSummary, CodeChurnAnalysis, FileChurnMetrics};
-use chrono::Utc;
+use jiff::Timestamp;
 use std::path::PathBuf;
 
 /// The byte that must not appear in any output rendered with colour off.
@@ -41,7 +41,7 @@ fn churn_analysis() -> CodeChurnAnalysis {
     let mut author_contributions = std::collections::BTreeMap::new();
     author_contributions.insert("alice".to_string(), 4usize);
     CodeChurnAnalysis {
-        generated_at: Utc::now(),
+        generated_at: Timestamp::now(),
         period_days: 30,
         repository_root: PathBuf::from("/tmp/repo"),
         files: vec![
@@ -53,8 +53,8 @@ fn churn_analysis() -> CodeChurnAnalysis {
                 additions: 100,
                 deletions: 40,
                 churn_score: 0.9,
-                last_modified: Utc::now(),
-                first_seen: Utc::now(),
+                last_modified: Timestamp::now(),
+                first_seen: Timestamp::now(),
             },
             FileChurnMetrics {
                 path: PathBuf::from("src/warm.rs"),
@@ -64,8 +64,8 @@ fn churn_analysis() -> CodeChurnAnalysis {
                 additions: 20,
                 deletions: 5,
                 churn_score: 0.5,
-                last_modified: Utc::now(),
-                first_seen: Utc::now(),
+                last_modified: Timestamp::now(),
+                first_seen: Timestamp::now(),
             },
             FileChurnMetrics {
                 path: PathBuf::from("src/cold.rs"),
@@ -75,8 +75,8 @@ fn churn_analysis() -> CodeChurnAnalysis {
                 additions: 2,
                 deletions: 0,
                 churn_score: 0.1,
-                last_modified: Utc::now(),
-                first_seen: Utc::now(),
+                last_modified: Timestamp::now(),
+                first_seen: Timestamp::now(),
             },
         ],
         summary: ChurnSummary {

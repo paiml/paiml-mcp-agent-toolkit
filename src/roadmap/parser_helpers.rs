@@ -12,7 +12,7 @@ fn parse_task_status(s: &str) -> TaskStatus {
     })
 }
 
-fn parse_duration(line: &str) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
+fn parse_duration(line: &str) -> Option<(Timestamp, Timestamp)> {
     // Parse format like "2025-08-20 to 2025-08-21"
     let date_regex = Regex::new(r"(\d{4}-\d{2}-\d{2})[^\d]+(\d{4}-\d{2}-\d{2})").ok()?;
 
@@ -20,14 +20,8 @@ fn parse_duration(line: &str) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
         let start_str = captures.get(1)?.as_str();
         let end_str = captures.get(2)?.as_str();
 
-        let start = NaiveDate::parse_from_str(start_str, "%Y-%m-%d")
-            .ok()?
-            .and_hms_opt(0, 0, 0)?
-            .and_utc();
-        let end = NaiveDate::parse_from_str(end_str, "%Y-%m-%d")
-            .ok()?
-            .and_hms_opt(23, 59, 59)?
-            .and_utc();
+        let start = format!("{start_str}T00:00:00Z").parse().ok()?;
+        let end = format!("{end_str}T23:59:59Z").parse().ok()?;
 
         return Some((start, end));
     }

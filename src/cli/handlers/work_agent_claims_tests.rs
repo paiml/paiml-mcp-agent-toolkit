@@ -6,11 +6,11 @@ mod work_agent_claims_tests {
     use super::*;
     use crate::cli::commands::QaOutputFormat;
 
-    fn t(secs: i64) -> chrono::DateTime<chrono::Utc> {
-        chrono::DateTime::parse_from_rfc3339("2026-08-13T00:00:00Z")
+    fn t(secs: i64) -> jiff::Timestamp {
+        "2026-08-13T00:00:00Z"
+            .parse::<jiff::Timestamp>()
             .expect("static timestamp must parse")
-            .with_timezone(&chrono::Utc)
-            + chrono::Duration::seconds(secs)
+            + jiff::SignedDuration::from_secs(secs)
     }
 
     fn acquire(agent: &str, paths: &[&str], at: i64, ttl: i64) -> FileClaimRecord {
@@ -160,6 +160,26 @@ mod work_agent_claims_tests {
         assert!(is_expired("not-a-timestamp", t(0)));
     }
 
+    /// pmat before 3.77.0 wrote `+00:00`; it writes `Z` now.
+    #[test]
+    fn an_expiry_is_read_in_every_form_of_utc() {
+        for expiry in [
+            "2026-08-13T00:01:00+00:00",
+            "2026-08-13T00:01:00.000Z",
+            "2026-08-13T02:01:00+02:00",
+        ] {
+            assert!(!is_expired(expiry, t(59)), "{expiry}");
+            assert!(is_expired(expiry, t(60)), "{expiry}");
+        }
+    }
+
+    #[test]
+    fn a_ttl_past_the_last_date_never_lapses() {
+        let record = new_acquire_record("alpha", vec!["a.rs".into()], u64::MAX, t(0));
+        let expiry = record.expires_at.expect("an acquire record expires");
+        assert!(!is_expired(&expiry, t(1_000_000_000)), "{expiry}");
+    }
+
     // ---- handlers -----------------------------------------------------------
 
     async fn acquire_for(dir: &Path, agent: &str, paths: &[&str]) -> Result<()> {
@@ -193,7 +213,7 @@ mod work_agent_claims_tests {
 
         // All-or-nothing: beta must not have quietly taken the free path.
         let ledger = FileClaimLedger::new(tmp.path());
-        let held = ledger.active_claims(chrono::Utc::now()).expect("fold");
+        let held = ledger.active_claims(jiff::Timestamp::now()).expect("fold");
         assert_eq!(held.len(), 2, "only alpha's two paths are held");
         assert!(held.iter().all(|c| c.agent == "alpha"));
     }
@@ -271,7 +291,7 @@ mod work_agent_claims_tests {
         .expect("release --all");
 
         let held = FileClaimLedger::new(tmp.path())
-            .active_claims(chrono::Utc::now())
+            .active_claims(jiff::Timestamp::now())
             .expect("fold");
         assert_eq!(held.len(), 1);
         assert_eq!(held[0].agent, "beta");
@@ -306,7 +326,7 @@ mod work_agent_claims_tests {
         .await
         .expect("forced release with a reason is allowed");
         assert!(FileClaimLedger::new(tmp.path())
-            .active_claims(chrono::Utc::now())
+            .active_claims(jiff::Timestamp::now())
             .expect("fold")
             .is_empty());
     }

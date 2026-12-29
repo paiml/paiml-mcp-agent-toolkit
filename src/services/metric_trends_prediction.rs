@@ -88,7 +88,7 @@ impl MetricTrendStore {
         }
 
         // Filter to last 90 days for training
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
         let cutoff = now - (90 * 86400);
 
         let training_data: Vec<_> = observations

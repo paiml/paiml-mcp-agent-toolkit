@@ -15,7 +15,7 @@ pub struct WorkContract {
     pub work_item_id: String,
 
     /// Contract creation timestamp
-    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub created_at: jiff::Timestamp,
 
     // === BASELINE (captured at work start, immutable via git) ===
     /// Git SHA of baseline commit (tamper-proof)
@@ -133,7 +133,7 @@ pub struct ContractBinding {
     pub sha: String,
 
     /// When the binding was recorded (for audit)
-    pub bound_at: chrono::DateTime<chrono::Utc>,
+    pub bound_at: jiff::Timestamp,
 }
 
 impl ContractBinding {
@@ -283,7 +283,7 @@ impl WorkContract {
         Self {
             version: "4.0".to_string(),
             work_item_id,
-            created_at: chrono::Utc::now(),
+            created_at: jiff::Timestamp::now(),
             baseline_commit,
             baseline_tdg: 0.0,
             baseline_coverage: 0.0,
@@ -356,7 +356,7 @@ impl WorkContract {
         let mut contract = Self {
             version: "5.0".to_string(),
             work_item_id,
-            created_at: chrono::Utc::now(),
+            created_at: jiff::Timestamp::now(),
             baseline_commit,
             baseline_tdg: 0.0,
             baseline_coverage: 0.0,

@@ -231,7 +231,7 @@ pub fn detect_cb081_dependency_count(project_path: &Path) -> DependencyCountRepo
         direct_count,
         transitive_count: effective_transitive,
         production_only: prod_transitive_count.is_some(),
-        timestamp: chrono::Utc::now().to_rfc3339(),
+        timestamp: jiff::Timestamp::now().to_string(),
     };
     let trend = load_dependency_trend(project_path, &measured);
     let config_max = load_dependency_max_transitive(project_path);

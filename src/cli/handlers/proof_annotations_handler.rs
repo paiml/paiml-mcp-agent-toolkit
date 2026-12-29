@@ -84,7 +84,7 @@ pub async fn handle_analyze_proof_annotations(
         "✅ Found {} matching proof annotations in {} ms (verified at {})",
         annotations.len(),
         elapsed.as_millis(),
-        chrono::Utc::now().to_rfc3339()
+        jiff::Timestamp::now().to_string()
     );
     if let Some(note) = incomplete_analysis_note(annotator.collection_errors()) {
         eprint!("⚠️{note}");

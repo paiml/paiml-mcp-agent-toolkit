@@ -25,10 +25,10 @@ pub async fn analyze_churn(path: &std::path::Path, days: u32) -> anyhow::Result<
             warn!("Churn analysis timed out after {:?}", timeout);
             // Return empty churn analysis instead of failing
             use crate::models::churn::ChurnSummary;
-            use chrono::Utc;
+            use jiff::Timestamp;
 
             Ok(CodeChurnAnalysis {
-                generated_at: Utc::now(),
+                generated_at: Timestamp::now(),
                 period_days: days,
                 repository_root: path.to_path_buf(),
                 files: Vec::new(),

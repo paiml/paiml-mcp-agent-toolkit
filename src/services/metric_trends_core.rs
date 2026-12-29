@@ -168,7 +168,7 @@ impl MetricTrendStore {
         let observations = self.cache.get(metric).context("Metric not found")?;
 
         // Filter to last N days
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
         let cutoff = now - (days as i64 * 86400);
         let filtered: Vec<_> = observations
             .iter()

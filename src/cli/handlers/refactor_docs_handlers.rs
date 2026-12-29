@@ -12,7 +12,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 use crate::cli::RefactorDocsOutputFormat;
 use anyhow::{Context, Result};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;

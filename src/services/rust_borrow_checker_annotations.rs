@@ -50,7 +50,7 @@ impl RustBorrowChecker {
             ],
             evidence_type: EvidenceType::ImplicitTypeSystemGuarantee,
             evidence_location: None,
-            date_verified: chrono::Utc::now(),
+            date_verified: jiff::Timestamp::now(),
         }
     }
 
@@ -75,7 +75,7 @@ impl RustBorrowChecker {
             ],
             evidence_type: EvidenceType::ImplicitTypeSystemGuarantee,
             evidence_location: None,
-            date_verified: chrono::Utc::now(),
+            date_verified: jiff::Timestamp::now(),
         }
     }
 
@@ -97,7 +97,7 @@ impl RustBorrowChecker {
             assumptions: vec!["const fn restrictions guarantee termination".to_string()],
             evidence_type: EvidenceType::ImplicitTypeSystemGuarantee,
             evidence_location: None,
-            date_verified: chrono::Utc::now(),
+            date_verified: jiff::Timestamp::now(),
         }
     }
 
@@ -126,7 +126,7 @@ impl RustBorrowChecker {
             assumptions: vec![format!("{} auto trait implementation", trait_name)],
             evidence_type: EvidenceType::ImplicitTypeSystemGuarantee,
             evidence_location: None,
-            date_verified: chrono::Utc::now(),
+            date_verified: jiff::Timestamp::now(),
         }
     }
 
@@ -160,7 +160,7 @@ impl RustBorrowChecker {
             assumptions: vec![format!("{} auto trait implementation", trait_name)],
             evidence_type: EvidenceType::ImplicitTypeSystemGuarantee,
             evidence_location: None,
-            date_verified: chrono::Utc::now(),
+            date_verified: jiff::Timestamp::now(),
         }
     }
 }

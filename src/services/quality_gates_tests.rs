@@ -17,7 +17,7 @@ mod tests {
     fn create_test_deep_context_result() -> DeepContextResult {
         DeepContextResult {
             metadata: ContextMetadata {
-                generated_at: chrono::Utc::now(),
+                generated_at: jiff::Timestamp::now(),
                 tool_version: env!("CARGO_PKG_VERSION").to_string(),
                 project_root: PathBuf::from("."),
                 cache_stats: CacheStats {

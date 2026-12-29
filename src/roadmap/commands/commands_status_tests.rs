@@ -11,7 +11,6 @@ mod status_format_tests {
     //! the two commands contradicted each other about what `--format yaml` did.
     use super::*;
     use crate::roadmap::{Complexity, Priority};
-    use chrono::TimeZone;
 
     fn task(id: &str, status: TaskStatus) -> Task {
         Task {
@@ -30,8 +29,8 @@ mod status_format_tests {
         Sprint {
             version: "1.2.0".to_string(),
             title: "Hardening".to_string(),
-            start_date: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
-            end_date: Utc.with_ymd_and_hms(2026, 1, 14, 0, 0, 0).unwrap(),
+            start_date: "2026-01-01T00:00:00Z".parse().unwrap(),
+            end_date: "2026-01-14T00:00:00Z".parse().unwrap(),
             priority: Priority::P0,
             tasks: vec![
                 task("PMAT-1", TaskStatus::Completed),

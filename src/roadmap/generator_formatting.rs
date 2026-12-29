@@ -220,8 +220,8 @@ mod generator_formatting_coverage_tests {
         let sprint = Sprint {
             version: "v1.0.0".into(),
             title: "Sprint 1".into(),
-            start_date: chrono::Utc::now(),
-            end_date: chrono::Utc::now(),
+            start_date: jiff::Timestamp::now(),
+            end_date: jiff::Timestamp::now(),
             priority: Priority::P0,
             tasks: vec![
                 Task {

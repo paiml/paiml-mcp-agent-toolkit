@@ -1,5 +1,5 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -7,7 +7,7 @@ use std::path::PathBuf;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 /// Analysis results for code churn.
 pub struct CodeChurnAnalysis {
-    pub generated_at: DateTime<Utc>,
+    pub generated_at: Timestamp,
     pub period_days: u32,
     pub repository_root: PathBuf,
     pub files: Vec<FileChurnMetrics>,
@@ -24,8 +24,8 @@ pub struct FileChurnMetrics {
     pub additions: usize,
     pub deletions: usize,
     pub churn_score: f32,
-    pub last_modified: DateTime<Utc>,
-    pub first_seen: DateTime<Utc>,
+    pub last_modified: Timestamp,
+    pub first_seen: Timestamp,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -58,7 +58,7 @@ impl FileChurnMetrics {
     /// ```rust
     /// use pmat::models::churn::FileChurnMetrics;
     /// use std::path::PathBuf;
-    /// use chrono::Utc;
+    /// use jiff::Timestamp;
     ///
     /// let mut metrics = FileChurnMetrics {
     ///     path: PathBuf::from("src/main.rs"),
@@ -68,8 +68,8 @@ impl FileChurnMetrics {
     ///     additions: 200,
     ///     deletions: 100,
     ///     churn_score: 0.0,
-    ///     last_modified: Utc::now(),
-    ///     first_seen: Utc::now(),
+    ///     last_modified: Timestamp::now(),
+    ///     first_seen: Timestamp::now(),
     /// };
     ///
     /// metrics.calculate_churn_score(20, 600);
@@ -128,7 +128,7 @@ mod tests {
 #[cfg(test)]
 mod coverage_tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
+    use jiff::Timestamp;
     #[allow(unused_imports)]
     use std::str::FromStr;
     include!("churn_coverage_tests.rs");
@@ -139,7 +139,7 @@ mod coverage_tests {
 mod coverage_tests_analysis {
     use super::*;
     #[allow(unused_imports)]
-    use chrono::Utc;
+    use jiff::Timestamp;
     use std::str::FromStr;
     include!("churn_coverage_tests_analysis.rs");
 }

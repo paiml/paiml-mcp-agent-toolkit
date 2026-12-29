@@ -11,7 +11,7 @@ fn generate_checklist(task_id: &str, task_type: QaTaskType) -> QaChecklist {
     QaChecklist {
         task_id: task_id.to_string(),
         task_type: type_str.to_string(),
-        generated: Utc::now(),
+        generated: Timestamp::now(),
         categories: ChecklistCategories {
             safety_ethics: vec![
                 ChecklistItem {

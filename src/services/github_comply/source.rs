@@ -6,7 +6,7 @@
 
 use super::{CheckState, IssueRec, PrRec, RepoSnapshot};
 use anyhow::{bail, Context, Result};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde_json::Value;
 use std::path::Path;
 use std::process::Command;
@@ -125,7 +125,7 @@ pub fn check_budget(g: &dyn Graphql) -> Result<u64> {
 }
 
 /// Read every open issue and open PR of `repo` (`owner/name`).
-pub fn fetch_snapshot(g: &dyn Graphql, repo: &str, now: DateTime<Utc>) -> Result<RepoSnapshot> {
+pub fn fetch_snapshot(g: &dyn Graphql, repo: &str, now: Timestamp) -> Result<RepoSnapshot> {
     let (owner, name) = repo
         .split_once('/')
         .filter(|(o, n)| !o.is_empty() && !n.is_empty() && !n.contains('/'))
@@ -331,7 +331,7 @@ pub fn parse_pr(node: &Value) -> Result<PrRec> {
         title: node["title"].as_str().unwrap_or_default().to_string(),
         is_draft: node["isDraft"].as_bool().unwrap_or(false),
         created_at: created
-            .parse::<DateTime<Utc>>()
+            .parse::<Timestamp>()
             .with_context(|| format!("PR #{number}: bad createdAt {created:?}"))?,
         head_ref: node["headRefName"].as_str().unwrap_or_default().to_string(),
         labels: label_names(node),
@@ -350,7 +350,7 @@ pub fn guard_filing(
     child: u64,
     epic: u64,
 ) -> Result<Option<String>> {
-    let snap = fetch_snapshot(g, repo, Utc::now())
+    let snap = fetch_snapshot(g, repo, Timestamp::now())
         .with_context(|| format!("refused: could not read {repo}'s open tickets (GHC-001 R1/R5) — nothing was linked or written"))?;
     // R3: the epic the ticket will be linked under must exist and be open, otherwise the
     // link is no home. (Otherwise the ticket itself must already carry a milestone.)

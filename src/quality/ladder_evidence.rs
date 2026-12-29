@@ -105,7 +105,7 @@ mod tests {
             equation: "eq".to_string(),
             file: std::path::PathBuf::from(yaml_rel),
             sha: "0".repeat(64),
-            bound_at: chrono::Utc::now(),
+            bound_at: jiff::Timestamp::now(),
         }];
         contract
     }
@@ -240,7 +240,7 @@ mod tests {
             equation: "eq".to_string(),
             file: std::path::PathBuf::from("contracts/weak-v1.yaml"),
             sha: "0".repeat(64),
-            bound_at: chrono::Utc::now(),
+            bound_at: jiff::Timestamp::now(),
         });
         assert_eq!(
             achieved_level(project.path(), &contract),

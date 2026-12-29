@@ -4,7 +4,7 @@
 //! This module defines the core structures for the comprehensive defect
 //! reporting system that consolidates results from all analysis commands.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -33,7 +33,7 @@ pub struct ReportMetadata {
     /// Version of the tool
     pub version: String,
     /// When the report was generated
-    pub generated_at: DateTime<Utc>,
+    pub generated_at: Timestamp,
     /// Root directory of the analyzed project
     pub project_root: PathBuf,
     /// Total number of files analyzed

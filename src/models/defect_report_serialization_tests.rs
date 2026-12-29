@@ -29,7 +29,7 @@ mod serialization_tests {
         let metadata = ReportMetadata {
             tool: "pmat".to_string(),
             version: "1.0.0".to_string(),
-            generated_at: Utc::now(),
+            generated_at: Timestamp::now(),
             project_root: PathBuf::from("/test/project"),
             total_files_analyzed: 10,
             analysis_duration_ms: 1000,

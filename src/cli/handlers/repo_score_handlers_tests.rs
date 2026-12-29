@@ -66,7 +66,7 @@ mod tests {
             },
             recommendations: vec![],
             metadata: ScoreMetadata {
-                timestamp: chrono::Utc::now().to_rfc3339(),
+                timestamp: jiff::Timestamp::now().to_string(),
                 repository_path: PathBuf::from("/tmp/test"),
                 git_branch: Some("master".to_string()),
                 git_commit: Some("test123".to_string()),

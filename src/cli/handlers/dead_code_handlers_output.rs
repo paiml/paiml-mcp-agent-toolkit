@@ -884,7 +884,7 @@ fn write_cache_line(
     };
     let when = cache
         .written_at
-        .map_or_else(|| "nothing written".to_string(), |t| t.to_rfc3339());
+        .map_or_else(|| "nothing written".to_string(), |t| t.to_string());
     writeln!(
         output,
         "  {} {} (working tree {}, entry {})\n",
@@ -913,7 +913,7 @@ fn markdown_cache_row(result: &crate::models::dead_code::DeadCodeResult) -> Stri
             &cache.tree_hash[..cache.tree_hash.len().min(12)],
             cache
                 .written_at
-                .map_or_else(|| "nothing written".to_string(), |t| t.to_rfc3339())
+                .map_or_else(|| "nothing written".to_string(), |t| t.to_string())
         ),
         None => String::new(),
     }

@@ -66,8 +66,8 @@ fn format_task_status(task: &Task, format: OutputFormat) -> Result<String> {
                 task.complexity,
                 task.priority,
                 task.assignee.as_deref().unwrap_or(""),
-                task.started_at.map(|d| d.to_rfc3339()).unwrap_or_default(),
-                task.completed_at.map(|d| d.to_rfc3339()).unwrap_or_default(),
+                task.started_at.map(|d| d.to_string()).unwrap_or_default(),
+                task.completed_at.map(|d| d.to_string()).unwrap_or_default(),
                 csv_field(&task.description),
             );
         }
@@ -81,13 +81,13 @@ fn format_task_status(task: &Task, format: OutputFormat) -> Result<String> {
                 let _ = writeln!(out, "- **Assignee**: {assignee}");
             }
             if let Some(started) = task.started_at {
-                let _ = writeln!(out, "- **Started**: {}", started.format("%Y-%m-%d %H:%M"));
+                let _ = writeln!(out, "- **Started**: {}", started.strftime("%Y-%m-%d %H:%M"));
             }
             if let Some(completed) = task.completed_at {
                 let _ = writeln!(
                     out,
                     "- **Completed**: {}",
-                    completed.format("%Y-%m-%d %H:%M")
+                    completed.strftime("%Y-%m-%d %H:%M")
                 );
             }
         }
@@ -117,11 +117,11 @@ fn render_task_details(task: &Task) -> String {
     let _ = write!(out, "  Priority: {:?}", task.priority);
 
     if let Some(started) = task.started_at {
-        let _ = write!(out, "\n  Started: {}", started.format("%Y-%m-%d %H:%M"));
+        let _ = write!(out, "\n  Started: {}", started.strftime("%Y-%m-%d %H:%M"));
     }
 
     if let Some(completed) = task.completed_at {
-        let _ = write!(out, "\n  Completed: {}", completed.format("%Y-%m-%d %H:%M"));
+        let _ = write!(out, "\n  Completed: {}", completed.strftime("%Y-%m-%d %H:%M"));
     }
 
     out
@@ -176,8 +176,8 @@ fn format_sprint_status(sprint: &Sprint, format: OutputFormat) -> Result<String>
             let _ = writeln!(
                 out,
                 "- **Duration**: {} to {}",
-                sprint.start_date.format("%Y-%m-%d"),
-                sprint.end_date.format("%Y-%m-%d")
+                sprint.start_date.strftime("%Y-%m-%d"),
+                sprint.end_date.strftime("%Y-%m-%d")
             );
             let _ = writeln!(
                 out,
@@ -221,8 +221,8 @@ fn render_sprint_details(sprint: &Sprint) -> String {
     let _ = writeln!(
         out,
         "  Duration: {} to {}",
-        sprint.start_date.format("%Y-%m-%d"),
-        sprint.end_date.format("%Y-%m-%d")
+        sprint.start_date.strftime("%Y-%m-%d"),
+        sprint.end_date.strftime("%Y-%m-%d")
     );
     let _ = writeln!(
         out,

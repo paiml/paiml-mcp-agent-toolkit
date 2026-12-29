@@ -29,7 +29,8 @@
 //! has four, and a bijection that ignores two of them has a hole.
 
 use crate::models::roadmap::{ItemStatus, Roadmap, RoadmapItem};
-use chrono::{DateTime, Duration, Utc};
+use jiff::SignedDuration;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 pub mod github;
@@ -72,7 +73,7 @@ pub struct IssueSnapshot {
     /// The milestone's exact title — the release key (§4.1), never prefixed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub milestone: Option<String>,
-    pub updated_at: DateTime<Utc>,
+    pub updated_at: Timestamp,
     /// How many sub-issues the issue has — GitHub's native relation, the only
     /// epic membership goal-mode.md §4.3 accepts. The live reader measures it
     /// for issues labelled `epic`; `None` is "not measured", never zero
@@ -107,7 +108,7 @@ pub struct MilestoneSnapshot {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GithubSnapshot {
     pub repo: String,
-    pub taken_at: DateTime<Utc>,
+    pub taken_at: Timestamp,
     pub issues: Vec<IssueSnapshot>,
     #[serde(default)]
     pub milestones: Vec<MilestoneSnapshot>,
@@ -157,15 +158,15 @@ impl GithubSnapshot {
 /// inside the engine, so a verdict can be replayed.
 #[derive(Debug, Clone, Copy)]
 pub struct Settings {
-    pub now: DateTime<Utc>,
-    pub grace: Duration,
+    pub now: Timestamp,
+    pub grace: SignedDuration,
 }
 
 impl Settings {
-    pub fn new(now: DateTime<Utc>, grace_minutes: i64) -> Self {
+    pub fn new(now: Timestamp, grace_minutes: i64) -> Self {
         Self {
             now,
-            grace: Duration::minutes(grace_minutes),
+            grace: SignedDuration::from_mins(grace_minutes),
         }
     }
 }

@@ -49,7 +49,7 @@ fn check_baseline_failure(baseline: Option<&QualityAssessment>) -> Result<()> {
 fn create_metrics_from_analysis(analysis: &AnalysisResult) -> Metrics {
     let [complexity_p90, complexity_p95, complexity_p99] = analysis.complexity_percentiles;
     Metrics {
-        timestamp: chrono::Utc::now(),
+        timestamp: jiff::Timestamp::now(),
         complexity_p90,
         complexity_p95,
         complexity_p99,

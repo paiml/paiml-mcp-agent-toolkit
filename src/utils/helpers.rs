@@ -25,11 +25,11 @@ fn pascal_case_filter(value: &str) -> String {
 }
 
 fn current_year_fn() -> Value {
-    Value::from(chrono::Utc::now().format("%Y").to_string())
+    Value::from(jiff::Timestamp::now().strftime("%Y").to_string())
 }
 
 fn current_date_fn() -> Value {
-    Value::from(chrono::Utc::now().format("%Y-%m-%d").to_string())
+    Value::from(jiff::Timestamp::now().strftime("%Y-%m-%d").to_string())
 }
 
 // Case conversion utilities

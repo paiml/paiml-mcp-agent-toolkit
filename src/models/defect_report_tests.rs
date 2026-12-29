@@ -180,7 +180,7 @@ mod tests {
 
     #[test]
     fn test_report_metadata_creation() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let metadata = ReportMetadata {
             tool: "pmat".to_string(),
             version: "2.0.0".to_string(),

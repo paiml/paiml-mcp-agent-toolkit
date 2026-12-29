@@ -12,7 +12,7 @@ use super::cap_grant::{self, Grant, GRANT_FILE};
 use super::source::{current_repo, fetch_snapshot, GhGraphql, Graphql};
 use super::{Policy, PrRec};
 use anyhow::{anyhow, bail, Result};
-use chrono::Utc;
+use jiff::Timestamp;
 use std::path::Path;
 
 /// Refuse when `prs` holds `cap` or more open PRs (drafts count): at 9 of 10 a start is
@@ -65,7 +65,7 @@ fn measure_pr_cap(
     grant_file: &Path,
     now: i64,
 ) -> (Result<()>, Option<String>) {
-    match fetch_snapshot(g, repo, Utc::now()) {
+    match fetch_snapshot(g, repo, Timestamp::now()) {
         Ok(snap) => judge_with_valve(repo, &snap.open_prs, cap, grant_file, now),
         Err(e) => (
             Ok(()),
@@ -117,7 +117,7 @@ fn guard_with(
         }
     };
     let policy = Policy::load(project_path, &repo)?;
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     guard_pr_cap_valve(g, &repo, &policy, grant_file, now)
 }
 
@@ -159,8 +159,8 @@ mod tests {
             number: 100 + i,
             title: format!("pr{i}"),
             is_draft: draft,
-            created_at: chrono::DateTime::<chrono::Utc>::from_timestamp(T0, 0).unwrap_or_default()
-                + chrono::Duration::hours(hours),
+            created_at: jiff::Timestamp::from_second(T0).unwrap_or_default()
+                + jiff::SignedDuration::from_hours(hours),
             head_ref: format!("b{i}"),
             labels: vec![],
             body: String::new(),
@@ -174,7 +174,7 @@ mod tests {
 
     fn node(p: &PrRec) -> Value {
         json!({"number": p.number, "title": p.title, "isDraft": p.is_draft,
-               "createdAt": p.created_at.to_rfc3339(), "headRefName": p.head_ref,
+               "createdAt": p.created_at.to_string(), "headRefName": p.head_ref,
                "body": "", "labels": {"nodes": []}, "commits": {"nodes": []}})
     }
 
@@ -297,13 +297,13 @@ mod tests {
         now: i64,
         age: i64,
     ) -> Result<std::path::PathBuf> {
-        let ts = chrono::DateTime::<Utc>::from_timestamp(now - age, 0).unwrap_or_default();
+        let ts = jiff::Timestamp::from_second(now - age).unwrap_or_default();
         let file = dir.join("CAP-GRANTS.md");
         std::fs::write(
             &file,
             format!(
                 "{} CAP-GRANT repo={repo} count={count}/4 cop=x-cop reason=PR: nightly fix | req: x\n",
-                ts.format("%Y-%m-%dT%H:%M:%SZ")
+                ts.strftime("%Y-%m-%dT%H:%M:%SZ")
             ),
         )?;
         Ok(file)
@@ -352,7 +352,7 @@ mod tests {
     async fn work_start_and_delegate_honour_a_fresh_grant_at_cap() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let cap = Policy::default().max_open_prs;
-        let file = grant(dir.path(), "o/r", cap, Utc::now().timestamp(), 60)?;
+        let file = grant(dir.path(), "o/r", cap, Timestamp::now().as_second(), 60)?;
         GRANTS.with(|c| *c.borrow_mut() = Some(file));
         inject(Fake(prs(cap as u64, 0)));
         // The guard itself admits; the handlers may still fail later on the empty project.

@@ -126,7 +126,7 @@ impl FalsificationLedger {
         std::fs::create_dir_all(&dir).context("Failed to create work item directory")?;
         let record = WorkEventRecord {
             id: format!("ev-{}", Uuid::now_v7().simple()),
-            recorded_at: chrono::Utc::now().to_rfc3339(),
+            recorded_at: jiff::Timestamp::now().to_string(),
             event,
         };
         let line = serde_json::to_string(&record).context("Failed to serialize event record")?;

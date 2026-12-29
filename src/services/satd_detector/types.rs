@@ -33,7 +33,7 @@ pub struct SATDAnalysisResult {
     /// nothing".
     #[serde(default)]
     pub census: FileCensus,
-    pub analysis_timestamp: chrono::DateTime<chrono::Utc>,
+    pub analysis_timestamp: jiff::Timestamp,
 }
 
 /// Summary statistics for SATD analysis

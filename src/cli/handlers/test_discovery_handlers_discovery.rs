@@ -61,7 +61,7 @@ async fn handle_discovery_run(
         total_tests: count_total_tests(&combined_for_count)?,
         failures: failures.len(),
         test_failures: failures.clone(),
-        timestamp: chrono::Utc::now().to_rfc3339(),
+        timestamp: jiff::Timestamp::now().to_string(),
         command: format!("{:?}", cmd),
     };
 

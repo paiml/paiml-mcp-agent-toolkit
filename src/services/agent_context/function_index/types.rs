@@ -361,13 +361,10 @@ fn short_sha(sha: &str) -> &str {
 }
 
 fn format_built_at_age(built_at: &str) -> String {
-    let Ok(ts) = chrono::DateTime::parse_from_rfc3339(built_at) else {
+    let Ok(ts) = built_at.parse::<jiff::Timestamp>() else {
         return built_at.to_string();
     };
-    let secs = chrono::Utc::now()
-        .signed_duration_since(ts.with_timezone(&chrono::Utc))
-        .num_seconds()
-        .max(0);
+    let secs = jiff::Timestamp::now().duration_since(ts).as_secs().max(0);
     if secs < 60 {
         "just now".to_string()
     } else if secs < 3600 {
@@ -678,7 +675,7 @@ mod freshness_and_sqlite_commit_tests {
     fn sample_manifest(root: &std::path::Path, commit: Option<&str>) -> IndexManifest {
         IndexManifest {
             version: "2.0".to_string(),
-            built_at: chrono::Utc::now().to_rfc3339(),
+            built_at: jiff::Timestamp::now().to_string(),
             project_root: root.display().to_string(),
             function_count: 1,
             file_count: 1,

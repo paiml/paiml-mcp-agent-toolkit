@@ -91,7 +91,7 @@ pub(super) async fn capture_commit_metadata(
         tdg_score,
         repo_score,
         rust_project_score: rust_score,
-        timestamp: chrono::Utc::now(),
+        timestamp: jiff::Timestamp::now(),
     };
 
     // Write to .pmat-metrics/ — created with its own ignore rule (#1070) so the
@@ -377,7 +377,7 @@ mod closing_keyword_tests {
             tdg_score: Some(90.0),
             repo_score: None,
             rust_project_score: None,
-            timestamp: chrono::Utc::now(),
+            timestamp: jiff::Timestamp::now(),
         }
     }
 

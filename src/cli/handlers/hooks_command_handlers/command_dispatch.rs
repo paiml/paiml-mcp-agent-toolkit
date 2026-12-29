@@ -419,7 +419,7 @@ fn consult_hooks_cache(
                 println!(
                     "   {}: {}",
                     c::dim("Cached at"),
-                    cached_at.format("%Y-%m-%d %H:%M:%S UTC")
+                    cached_at.strftime("%Y-%m-%d %H:%M:%S UTC")
                 );
                 println!(
                     "   {}: {:.2}ms",

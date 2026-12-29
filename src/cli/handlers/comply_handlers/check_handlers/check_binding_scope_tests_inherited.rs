@@ -99,7 +99,7 @@ mod tests_inherited {
             equation: "rope".into(),
             file: PathBuf::from("contracts/k.yaml"),
             sha,
-            bound_at: chrono::Utc::now(),
+            bound_at: jiff::Timestamp::now(),
         });
         c.require.push(ContractClause {
             id: "require.normalized".into(),

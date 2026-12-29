@@ -30,7 +30,7 @@
 ///
 /// // Create a dummy churn analysis
 /// let churn = CodeChurnAnalysis {
-///     generated_at: chrono::Utc::now(),
+///     generated_at: jiff::Timestamp::now(),
 ///     period_days: 30,
 ///     repository_root: repo_dir.path().to_path_buf(),
 ///     files: vec![],

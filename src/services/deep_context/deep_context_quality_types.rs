@@ -41,7 +41,7 @@ impl QualityScorecard {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 /// Template provenance.
 pub struct TemplateProvenance {
-    pub scaffold_timestamp: DateTime<Utc>,
+    pub scaffold_timestamp: Timestamp,
     pub templates_used: Vec<String>,
     pub parameters: FxHashMap<String, serde_json::Value>,
     pub drift_analysis: DriftAnalysis,

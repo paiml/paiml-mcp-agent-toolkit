@@ -2,7 +2,7 @@
 
 use super::findings::*;
 use super::test_support::{now, rec, ticket_from};
-use chrono::Duration;
+use jiff::SignedDuration;
 use std::collections::BTreeSet;
 
 fn run(tickets: &[TicketRec]) -> FindingsReport {
@@ -120,7 +120,7 @@ fn ticket_quality_findings_v3_fires_per_gone_path_only() {
 fn ticket_quality_findings_v4_needs_idle_past_the_limit_and_no_open_pr() {
     let idle = |days: i64, prs: Vec<(u64, PrState)>| {
         let mut t = rec(5, "Add the arm rule");
-        t.updated_at = now() - Duration::days(days);
+        t.updated_at = now() - SignedDuration::from_hours(24 * days);
         t.linked_prs = prs;
         run(&[t])
     };

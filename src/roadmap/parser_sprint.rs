@@ -29,8 +29,8 @@ fn create_initial_sprint(version: &str, title: &str) -> Sprint {
     Sprint {
         version: version.to_string(),
         title: title.to_string(),
-        start_date: Utc::now(),
-        end_date: Utc::now() + chrono::Duration::days(14),
+        start_date: Timestamp::now(),
+        end_date: Timestamp::now() + jiff::SignedDuration::from_hours(24 * 14),
         priority: Priority::P0,
         tasks: Vec::new(),
         definition_of_done: Vec::new(),

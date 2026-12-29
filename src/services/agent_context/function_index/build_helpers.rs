@@ -173,12 +173,11 @@ fn check_mtime_reusable(
 ///
 /// Returns None if the string can't be parsed (graceful fallback to SHA256-only path).
 fn parse_built_at(built_at: &str) -> Option<std::time::SystemTime> {
-    let dt = chrono::DateTime::parse_from_rfc3339(built_at).ok()?;
-    let nanos = u64::try_from(dt.timestamp_nanos_opt()?).ok()?;
+    let built_at = built_at.parse::<jiff::Timestamp>().ok()?;
     // Sub-second precision is kept: truncating to whole seconds made a build
     // and a write in the same second indistinguishable, which is exactly the
     // window the fast path has to decide in.
-    Some(std::time::UNIX_EPOCH + std::time::Duration::from_nanos(nanos))
+    std::time::SystemTime::try_from(built_at).ok()
 }
 
 /// Extract the project prefix from a file path (everything before the first `/`).

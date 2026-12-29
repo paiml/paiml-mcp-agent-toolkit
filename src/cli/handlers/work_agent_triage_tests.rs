@@ -6,8 +6,8 @@ mod work_agent_triage_tests {
     use super::*;
     use crate::cli::commands::QaOutputFormat;
 
-    fn now() -> chrono::DateTime<chrono::Utc> {
-        chrono::Utc::now()
+    fn now() -> jiff::Timestamp {
+        jiff::Timestamp::now()
     }
 
     fn record(examined: u32, acted: u32) -> TriageRecord {

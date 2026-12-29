@@ -5,7 +5,7 @@ fn format_checklist_text(checklist: &QaChecklist) -> String {
     output.push_str(&format!("Task Type: {}\n", checklist.task_type));
     output.push_str(&format!(
         "Generated: {}\n\n",
-        checklist.generated.format("%Y-%m-%d %H:%M:%S UTC")
+        checklist.generated.strftime("%Y-%m-%d %H:%M:%S UTC")
     ));
 
     let categories = [
@@ -59,7 +59,7 @@ async fn handle_validate(
 
     let mut result = QaValidationResult {
         task_id: task_id.to_string(),
-        timestamp: Utc::now(),
+        timestamp: Timestamp::now(),
         categories: HashMap::new(),
         overall_score: 0.0,
         passed: true,

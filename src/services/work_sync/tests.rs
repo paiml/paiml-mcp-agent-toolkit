@@ -6,23 +6,21 @@
 //! built by hand, and the clock is a value.
 
 use super::*;
-use chrono::TimeZone;
+use jiff::Timestamp;
 
-fn t0() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 9, 12, 0, 0)
-        .single()
-        .expect("a valid instant")
+fn t0() -> Timestamp {
+    "2026-09-09T12:00:00Z".parse().expect("a valid instant")
 }
 
-fn at(minutes: i64) -> DateTime<Utc> {
-    t0() + Duration::minutes(minutes)
+fn at(minutes: i64) -> Timestamp {
+    t0() + jiff::SignedDuration::from_mins(minutes)
 }
 
 fn item(id: &str, title: &str, status: ItemStatus, issue: Option<u64>) -> RoadmapItem {
     let mut it = RoadmapItem::new(id.to_string(), title.to_string());
     it.status = status;
     it.github_issue = issue;
-    it.updated = t0().to_rfc3339();
+    it.updated = t0().to_string();
     it.created = it.updated.clone();
     it
 }
@@ -708,7 +706,7 @@ fn apply_creates_the_gh_item_and_links_it() {
     assert_eq!(it.github_issue, Some(9));
     assert_eq!(it.release.as_deref(), Some("3.42.0"));
     assert_eq!(it.status, ItemStatus::Planned);
-    assert_eq!(it.updated, at(5).to_rfc3339());
+    assert_eq!(it.updated, at(5).to_string());
 }
 
 #[test]
@@ -736,10 +734,10 @@ fn apply_closes_and_projects() {
     assert_eq!(n, 2);
     let a = r.find_item("A").expect("A");
     assert_eq!(a.status, ItemStatus::Cancelled);
-    assert_eq!(a.updated, at(5).to_rfc3339());
+    assert_eq!(a.updated, at(5).to_string());
     let b = r.find_item("B").expect("B");
     assert_eq!(b.release.as_deref(), Some("3.42.0"));
-    assert_eq!(b.updated, at(5).to_rfc3339());
+    assert_eq!(b.updated, at(5).to_string());
 }
 
 #[test]

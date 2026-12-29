@@ -18,7 +18,7 @@ pub(crate) fn handle_loop_comply(
         return Ok(());
     }
     let selected = parse_loop_rules(rules)?;
-    let now_epoch = chrono::Utc::now().timestamp().max(0) as u64;
+    let now_epoch = jiff::Timestamp::now().as_second().max(0) as u64;
     let report = evaluate_loop(dir, &selected, &SystemRunner, now_epoch);
     match format {
         crate::cli::commands::GithubComplyFormat::Text => print!("{}", report.render_text()),

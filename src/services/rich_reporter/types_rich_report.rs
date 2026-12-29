@@ -34,7 +34,7 @@ impl RichReport {
         RichReport {
             title: title.into(),
             project: project.into(),
-            timestamp: chrono::Utc::now().to_rfc3339(),
+            timestamp: jiff::Timestamp::now().to_string(),
             andon_status: AndonStatus::Green,
             quality_score: 100.0,
             findings: Vec::new(),

@@ -43,8 +43,8 @@ fn test_build_churn_map() {
             additions: 100,
             deletions: 50,
             churn_score: 0.5,
-            last_modified: chrono::Utc::now(),
-            first_seen: chrono::Utc::now(),
+            last_modified: jiff::Timestamp::now(),
+            first_seen: jiff::Timestamp::now(),
         },
         FileChurnMetrics {
             path: std::path::PathBuf::from("src/bar.rs"),
@@ -54,8 +54,8 @@ fn test_build_churn_map() {
             additions: 200,
             deletions: 100,
             churn_score: 0.8,
-            last_modified: chrono::Utc::now(),
-            first_seen: chrono::Utc::now(),
+            last_modified: jiff::Timestamp::now(),
+            first_seen: jiff::Timestamp::now(),
         },
     ];
 

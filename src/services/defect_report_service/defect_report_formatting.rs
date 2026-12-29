@@ -92,7 +92,7 @@ impl DefectReportService {
         md.push_str("# Code Quality Report\n\n");
         md.push_str(&format!(
             "Generated: {}\n\n",
-            report.metadata.generated_at.format("%Y-%m-%d %H:%M:%S UTC")
+            report.metadata.generated_at.strftime("%Y-%m-%d %H:%M:%S UTC")
         ));
 
         if include_executive_summary {
@@ -208,7 +208,7 @@ impl DefectReportService {
         txt.push_str("===================\n\n");
         txt.push_str(&format!(
             "Generated: {}\n",
-            report.metadata.generated_at.format("%Y-%m-%d %H:%M:%S UTC")
+            report.metadata.generated_at.strftime("%Y-%m-%d %H:%M:%S UTC")
         ));
         txt.push_str(&format!(
             "Project: {}\n",

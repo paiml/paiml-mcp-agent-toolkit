@@ -19,7 +19,7 @@ fn format_header(output: &mut String, context: &ProjectContext) {
     ));
     output.push_str(&format!(
         "Generated: {}\n\n",
-        chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC")
+        jiff::Timestamp::now().strftime("%Y-%m-%d %H:%M:%S UTC")
     ));
 }
 

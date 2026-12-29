@@ -4,7 +4,7 @@
 //! Contains all structs and enums used for cache entries, gate definitions,
 //! gate results, and cache checking.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -18,7 +18,7 @@ pub struct TreeHashCache {
     /// Per-gate results
     pub gates: HashMap<String, GateCacheEntry>,
     /// Timestamp of cache creation
-    pub timestamp: DateTime<Utc>,
+    pub timestamp: Timestamp,
     /// PMAT version that created this cache
     pub pmat_version: String,
     /// Config hash (invalidate on config change)
@@ -56,7 +56,7 @@ pub struct HooksCacheMetrics {
     pub cache_misses: u64,
     pub avg_cache_hit_time_ms: f64,
     pub avg_cache_miss_time_ms: f64,
-    pub last_full_rebuild: Option<DateTime<Utc>>,
+    pub last_full_rebuild: Option<Timestamp>,
     pub cache_size_bytes: u64,
 }
 
@@ -66,7 +66,7 @@ pub enum CacheCheckResult {
     /// Cache hit - can skip all gates
     Hit {
         result: CacheResult,
-        cached_at: DateTime<Utc>,
+        cached_at: Timestamp,
     },
     /// Cache miss - need to run gates
     Miss { reason: CacheMissReason },

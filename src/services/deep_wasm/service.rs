@@ -5,7 +5,8 @@
 
 use crate::services::deep_wasm::{
     BytecodeAnalyzer, CorrelationEngine, DeepWasmAnalysisRequest, DeepWasmReport, DeepWasmResult,
-    Disassembler, DwarfParser, PipelineOverview, SourceLanguage, SourceMapHandler, SourceMetrics,
+    DisassembledFunction, Disassembler, DwarfParser, FunctionAnalysis, InstructionPattern,
+    ModuleBytecodeAnalysis, PipelineOverview, SourceLanguage, SourceMapHandler, SourceMetrics,
     WasmInspector, WasmModuleAnalysis, WasmQualityGates,
 };
 use crate::services::rust_wasm_analyzer;
@@ -61,64 +62,17 @@ impl DeepWasmService {
         };
 
         // Enhanced bytecode analysis (Issue #65)
-        let (bytecode_analysis, disassembled_functions, suspicious_patterns) =
-            if self.enable_deep_analysis && request.wasm_path.is_some() {
-                let wasm_bytes = fs::read(request.wasm_path.as_ref().expect("checked is_some"))
-                    .map_err(crate::services::deep_wasm::DeepWasmError::Io)?;
-
-                // Perform detailed bytecode analysis
-                let bytecode_result = self.bytecode_analyzer.analyze(&wasm_bytes)?;
-
-                // Prepare parser for disassembly
-                let mut disassembled = Vec::new();
-                let mut all_patterns = Vec::new();
-
-                // Reparse the module to access function bodies
-                let parser = wasmparser::Parser::new(0);
-                let mut code_section_index = 0;
-
-                for payload in parser.parse_all(&wasm_bytes) {
-                    if let Ok(wasmparser::Payload::CodeSectionEntry(function_body)) = payload {
-                        // Get function analysis to determine if we should disassemble
-                        let func_idx = code_section_index;
-                        let func_analysis = bytecode_result
-                            .functions
-                            .iter()
-                            .find(|f| f.function_index as usize == func_idx);
-
-                        code_section_index += 1;
-
-                        // Only disassemble if exported or high complexity
-                        if let Some(func_analysis) = func_analysis {
-                            if func_analysis.is_exported
-                                || func_analysis.complexity.cyclomatic_complexity > 10
-                            {
-                                // Disassemble the function
-                                let result = self.disassembler.disassemble_function(
-                                    func_analysis.function_index,
-                                    func_analysis.name.clone(),
-                                    &function_body,
-                                )?;
-
-                                // Detect patterns in this function's instructions
-                                let function_patterns =
-                                    self.disassembler.detect_patterns(&result.instructions);
-                                all_patterns.extend(function_patterns);
-
-                                disassembled.push(result);
-                            }
-                        }
-                    }
-                }
-
-                (
-                    Some(bytecode_result),
-                    Some(disassembled),
-                    Some(all_patterns),
-                )
-            } else {
-                (None, None, None)
-            };
+        let (bytecode_analysis, disassembled_functions, suspicious_patterns) = match request
+            .wasm_path
+            .as_ref()
+            .filter(|_| self.enable_deep_analysis)
+        {
+            Some(wasm_path) => {
+                let (bytecode, functions, patterns) = self.read_bytecode(wasm_path)?;
+                (Some(bytecode), Some(functions), Some(patterns))
+            }
+            None => (None, None, None),
+        };
 
         // Analyze source code for WASM constructs
         let source_metrics =
@@ -158,7 +112,7 @@ impl DeepWasmService {
                 .and_then(|n| n.to_str())
                 .unwrap_or("unknown")
                 .to_string(),
-            timestamp: chrono::Utc::now().to_rfc3339(),
+            timestamp: jiff::Timestamp::now().to_string(),
             pmat_version: env!("CARGO_PKG_VERSION").to_string(),
             pipeline_overview: PipelineOverview {
                 source_language: request.language,
@@ -183,95 +137,111 @@ impl DeepWasmService {
         })
     }
 
+    /// The bytecode of a module. A function is disassembled if it is exported or complex.
+    fn read_bytecode(
+        &self,
+        wasm_path: &Path,
+    ) -> DeepWasmResult<(
+        ModuleBytecodeAnalysis,
+        Vec<DisassembledFunction>,
+        Vec<InstructionPattern>,
+    )> {
+        let wasm_bytes =
+            fs::read(wasm_path).map_err(crate::services::deep_wasm::DeepWasmError::Io)?;
+        let bytecode = self.bytecode_analyzer.analyze(&wasm_bytes)?;
+        let mut functions = Vec::new();
+        let mut patterns = Vec::new();
+
+        let payloads = wasmparser::Parser::new(0).parse_all(&wasm_bytes);
+        let bodies = payloads.filter_map(|payload| match payload {
+            Ok(wasmparser::Payload::CodeSectionEntry(body)) => Some(body),
+            _ => None,
+        });
+        for (index, body) in bodies.enumerate() {
+            let analysis = bytecode
+                .functions
+                .iter()
+                .find(|f| f.function_index as usize == index);
+            let worth_it =
+                |f: &&FunctionAnalysis| f.is_exported || f.complexity.cyclomatic_complexity > 10;
+            if let Some(function) = analysis.filter(worth_it) {
+                let result = self.disassembler.disassemble_function(
+                    function.function_index,
+                    function.name.clone(),
+                    &body,
+                )?;
+                patterns.extend(self.disassembler.detect_patterns(&result.instructions));
+                functions.push(result);
+            }
+        }
+        Ok((bytecode, functions, patterns))
+    }
+
     /// Analyze source code for WASM-specific constructs
     fn analyze_source_code(
         &self,
         source_path: &Path,
         language: SourceLanguage,
     ) -> DeepWasmResult<SourceMetrics> {
-        use crate::services::deep_wasm::DeepWasmError;
-
-        // Read source file
-        let source_code = fs::read_to_string(source_path).map_err(DeepWasmError::Io)?;
-
-        // Count lines of code
-        let lines_of_code = source_code.lines().count();
-
+        let source_code = fs::read_to_string(source_path)
+            .map_err(crate::services::deep_wasm::DeepWasmError::Io)?;
         match language {
-            SourceLanguage::Rust => {
-                // Parse as Rust code
-                let syntax_tree = syn::parse_file(&source_code).map_err(|e| {
-                    DeepWasmError::Analysis(format!("Failed to parse Rust source: {}", e))
-                })?;
-
-                // Analyze WASM constructs
-                let wasm_analysis = rust_wasm_analyzer::analyze_wasm_constructs(&syntax_tree);
-
-                // Calculate total function count (including non-WASM functions)
-                let mut total_functions = 0;
-                let mut max_complexity = 0;
-
-                for item in &syntax_tree.items {
-                    match item {
-                        syn::Item::Fn(_) => total_functions += 1,
-                        syn::Item::Impl(impl_block) => {
-                            for impl_item in &impl_block.items {
-                                if let syn::ImplItem::Fn(_) = impl_item {
-                                    total_functions += 1;
-                                }
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-
-                // Estimate max complexity from WASM boundary functions
-                // (For Phase 1, this is a simplified estimation)
-                for boundary_fn in &wasm_analysis.boundary_functions {
-                    let complexity_estimate = if boundary_fn.has_unsafe { 5 } else { 3 };
-                    max_complexity = max_complexity.max(complexity_estimate);
-                }
-
-                Ok(SourceMetrics {
-                    lines_of_code,
-                    function_count: total_functions,
-                    max_complexity,
-                    wasm_boundary_functions: wasm_analysis.boundary_functions.len(),
-                })
-            }
-            SourceLanguage::Ruchy => {
-                // For Ruchy, use simplified analysis (Phase 1)
-                // Count functions using simple pattern matching
-                let mut total_functions = 0;
-                let mut max_complexity = 0;
-
-                for line in source_code.lines() {
-                    let trimmed = line.trim();
-
-                    // Detect function declarations: "fun name(...)" or "async fun name(...)"
-                    if (trimmed.starts_with("fun ") || trimmed.starts_with("async fun "))
-                        && trimmed.contains('(')
-                    {
-                        total_functions += 1;
-
-                        // Simple complexity heuristic
-                        // Functions with "unsafe", "async", or complex patterns get higher complexity
-                        if trimmed.contains("unsafe") || trimmed.contains("async") {
-                            max_complexity = max_complexity.max(5);
-                        } else {
-                            max_complexity = max_complexity.max(3);
-                        }
-                    }
-                }
-
-                Ok(SourceMetrics {
-                    lines_of_code,
-                    function_count: total_functions,
-                    max_complexity,
-                    wasm_boundary_functions: 0, // Ruchy Phase 1: no WASM-specific analysis yet
-                })
-            }
+            SourceLanguage::Rust => rust_metrics(&source_code),
+            SourceLanguage::Ruchy => Ok(ruchy_metrics(&source_code)),
         }
+    }
+}
+
+fn rust_metrics(source_code: &str) -> DeepWasmResult<SourceMetrics> {
+    let syntax_tree = syn::parse_file(source_code).map_err(|e| {
+        crate::services::deep_wasm::DeepWasmError::Analysis(format!(
+            "Failed to parse Rust source: {e}"
+        ))
+    })?;
+    let boundary = rust_wasm_analyzer::analyze_wasm_constructs(&syntax_tree).boundary_functions;
+    let functions = syntax_tree.items.iter().map(|item| match item {
+        syn::Item::Fn(_) => 1,
+        syn::Item::Impl(block) => {
+            let is_function = |item: &&syn::ImplItem| matches!(item, syn::ImplItem::Fn(_));
+            block.items.iter().filter(is_function).count()
+        }
+        _ => 0,
+    });
+    Ok(SourceMetrics {
+        lines_of_code: source_code.lines().count(),
+        function_count: functions.sum(),
+        // An estimate from the functions at the WASM boundary.
+        max_complexity: boundary
+            .iter()
+            .map(|f| if f.has_unsafe { 5 } else { 3 })
+            .max()
+            .unwrap_or(0),
+        wasm_boundary_functions: boundary.len(),
+    })
+}
+
+/// Counts declarations such as `fun name(..)`. The boundary to WASM is not read.
+fn ruchy_metrics(source_code: &str) -> SourceMetrics {
+    let is_function = |line: &&str| {
+        (line.starts_with("fun ") || line.starts_with("async fun ")) && line.contains('(')
+    };
+    let functions: Vec<&str> = source_code
+        .lines()
+        .map(str::trim)
+        .filter(is_function)
+        .collect();
+    let estimate = |line: &&str| {
+        if line.contains("unsafe") || line.contains("async") {
+            5
+        } else {
+            3
+        }
+    };
+    SourceMetrics {
+        lines_of_code: source_code.lines().count(),
+        function_count: functions.len(),
+        max_complexity: functions.iter().map(estimate).max().unwrap_or(0),
+        wasm_boundary_functions: 0,
     }
 }
 

@@ -7,8 +7,8 @@
 use crate::models::churn::{ChurnSummary, CodeChurnAnalysis, FileChurnMetrics};
 use crate::models::error::TemplateError;
 use crate::services::git_analysis::GitAnalysisService;
-use chrono::{DateTime, Utc};
 use dashmap::DashMap;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -17,7 +17,7 @@ use std::sync::Arc;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChurnCacheEntry {
     pub metrics: FileChurnMetrics,
-    pub last_modified: DateTime<Utc>,
+    pub last_modified: Timestamp,
     pub git_commit_hash: String,
 }
 

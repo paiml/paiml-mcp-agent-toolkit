@@ -4,7 +4,7 @@
 //! Implements init, check, update, clear, metrics recording, and health checking.
 
 use anyhow::Result;
-use chrono::Utc;
+use jiff::Timestamp;
 use std::collections::HashMap;
 use std::fs;
 
@@ -92,11 +92,11 @@ impl HooksCacheManager {
         }
 
         // Check cache staleness
-        let age = Utc::now() - cache.timestamp;
-        if age.num_hours() > MAX_CACHE_AGE_HOURS {
+        let age = Timestamp::now() - cache.timestamp;
+        if age.as_hours() > MAX_CACHE_AGE_HOURS {
             return Ok(CacheCheckResult::Miss {
                 reason: CacheMissReason::CacheStale {
-                    age_hours: age.num_hours(),
+                    age_hours: age.as_hours(),
                 },
             });
         }
@@ -119,7 +119,7 @@ impl HooksCacheManager {
             tree_hash: self.get_tree_hash()?,
             result,
             gates,
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             pmat_version: env!("CARGO_PKG_VERSION").to_string(),
             config_hash: self.get_config_hash()?,
         };
@@ -181,7 +181,7 @@ impl HooksCacheManager {
                 ((n - 1.0) * metrics.avg_cache_hit_time_ms + duration_ms as f64) / n;
         } else {
             metrics.cache_misses += 1;
-            metrics.last_full_rebuild = Some(Utc::now());
+            metrics.last_full_rebuild = Some(Timestamp::now());
             // Update rolling average for misses
             let n = metrics.cache_misses as f64;
             metrics.avg_cache_miss_time_ms =
