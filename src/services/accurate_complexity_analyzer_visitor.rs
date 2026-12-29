@@ -76,15 +76,24 @@ impl ComplexityVisitor {
     }
 
     fn visit_match_expr(&mut self, match_expr: &syn::ExprMatch) {
-        self.add_cyclomatic(1);
         self.add_cognitive(1);
         self.visit_expr(&match_expr.expr);
 
-        for arm in &match_expr.arms {
-            if let Some((_, guard)) = &arm.guard {
-                self.add_cyclomatic(1);
-                self.add_cognitive(1);
-                self.visit_expr(guard);
+        if is_pure_lookup_match(match_expr) {
+            self.add_cyclomatic(1);
+        } else {
+            let non_wild_arms = match_expr
+                .arms
+                .iter()
+                .filter(|arm| !(matches!(arm.pat, syn::Pat::Wild(_)) && arm.guard.is_none()))
+                .count();
+            self.add_cyclomatic(non_wild_arms.max(1).min(u16::MAX as usize) as u16);
+            for arm in &match_expr.arms {
+                if let Some((_, guard)) = &arm.guard {
+                    self.add_cyclomatic(1);
+                    self.add_cognitive(1);
+                    self.visit_expr(guard);
+                }
             }
         }
 
@@ -167,4 +176,66 @@ impl<'ast> Visit<'ast> for ComplexityVisitor {
     fn visit_stmt(&mut self, stmt: &'ast Stmt) {
         syn::visit::visit_stmt(self, stmt);
     }
+}
+
+/// GH-2849: Complete `syn::visit::Visit` check verifying an arm body is a
+/// single pure value/return expression with zero nested control flow (`if`,
+/// `match`, loops, closures, `&&`/`||`, `unsafe`, `?`, or multi-statement blocks).
+struct PureLookupCheck {
+    pure: bool,
+}
+
+impl<'ast> Visit<'ast> for PureLookupCheck {
+    fn visit_expr(&mut self, expr: &'ast Expr) {
+        if !self.pure {
+            return;
+        }
+        match expr {
+            Expr::If(_)
+            | Expr::Match(_)
+            | Expr::While(_)
+            | Expr::ForLoop(_)
+            | Expr::Loop(_)
+            | Expr::Closure(_)
+            | Expr::Async(_)
+            | Expr::Unsafe(_)
+            | Expr::TryBlock(_)
+            | Expr::Const(_)
+            | Expr::Try(_)
+            | Expr::Break(_)
+            | Expr::Continue(_)
+            | Expr::Yield(_) => {
+                self.pure = false;
+            }
+            Expr::Binary(bin) if matches!(bin.op, syn::BinOp::And(_) | syn::BinOp::Or(_)) => {
+                self.pure = false;
+            }
+            Expr::Block(b) => {
+                if b.block.stmts.len() > 1 {
+                    self.pure = false;
+                } else if let Some(stmt) = b.block.stmts.first() {
+                    match stmt {
+                        Stmt::Expr(e, _) => self.visit_expr(e),
+                        Stmt::Macro(_) => {}
+                        _ => self.pure = false,
+                    }
+                }
+            }
+            _ => syn::visit::visit_expr(self, expr),
+        }
+    }
+}
+
+fn is_pure_lookup_arm_expr(expr: &Expr) -> bool {
+    let mut check = PureLookupCheck { pure: true };
+    check.visit_expr(expr);
+    check.pure
+}
+
+fn is_pure_lookup_match(match_expr: &syn::ExprMatch) -> bool {
+    !match_expr.arms.is_empty()
+        && match_expr
+            .arms
+            .iter()
+            .all(|arm| arm.guard.is_none() && is_pure_lookup_arm_expr(&arm.body))
 }
