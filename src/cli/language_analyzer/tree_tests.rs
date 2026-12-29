@@ -32,7 +32,7 @@ fn javascript_constructs() {
         ("if (a) { b(); } else if (c) { d(); } else { e(); }", (3, 3)),
         (
             "switch (a) { case 1: b(); break; case 2: c(); break; default: d(); }",
-            (3, 1),
+            (2, 1),
         ),
         ("try { b(); } catch (e) { if (e) { c(); } }", (3, 3)),
         ("for (const x of a) { if (x) { continue; } }", (3, 3)),
@@ -51,6 +51,35 @@ fn javascript_constructs() {
     ];
     for (body, expected) in cases {
         let text = format!("function f(a, b, c, d) {{\n  {body}\n}}\n");
+        for language in [Language::JavaScript, Language::TypeScript] {
+            let (_, cyclomatic, cognitive, _) = scores(language, &text).remove(0);
+            assert_eq!((cyclomatic, cognitive), expected, "{body}");
+        }
+    }
+}
+
+#[test]
+fn javascript_lookup_vs_complex_switch() {
+    let cases = [
+        (
+            "switch (a) { case 1: if (b) { c(); } break; case 2: d(); break; default: e(); }",
+            (4, 3),
+        ),
+        (
+            "switch (a) { case 1: b(); break; case 2: c(); break; default: if (d) { b(); } }",
+            (4, 3),
+        ),
+        (
+            "switch (a && b) { case 1: return 1; case 2: return 2; default: return 0; }",
+            (3, 2),
+        ),
+        (
+            "switch (a) { case 1: { b(); c(); } break; case 2: d(); break; default: e(); }",
+            (3, 1),
+        ),
+    ];
+    for (body, expected) in cases {
+        let text = format!("function f(a, b, c, d, e) {{\n  {body}\n}}\n");
         for language in [Language::JavaScript, Language::TypeScript] {
             let (_, cyclomatic, cognitive, _) = scores(language, &text).remove(0);
             assert_eq!((cyclomatic, cognitive), expected, "{body}");
@@ -115,6 +144,14 @@ fn go_constructs() {
         ("if a { b() } else if c { d() } else { e() }", (3, 3)),
         ("for a { if a && b { c() } }", (4, 4)),
         ("switch a { case 1: b(); default: c() }", (2, 1)),
+        (
+            "switch a { case 1: return 10; case 2: return 20; case 3: return 30; default: return 0 }",
+            (2, 1),
+        ),
+        (
+            "switch a { case 1: if b { return 10 }; case 2: return 20; default: return 0 }",
+            (4, 3),
+        ),
         ("select { case <-a: b(); default: c() }", (2, 1)),
         ("g := func() { if a { b() } }; g()", (2, 2)),
     ];
@@ -205,4 +242,31 @@ fn a_long_expression() {
         " && a".repeat(20_000)
     );
     assert_eq!(only(Language::JavaScript, &text), (255, 1));
+}
+
+#[test]
+fn go_switch_edge_cases() {
+    let go_type = "package p\nfunc kind(x any) string {\n  switch x.(type) {\n  case int, int64:\n    return \"int\"\n  case float32, float64:\n    return \"float\"\n  default:\n    return \"other\"\n  }\n}\n";
+    assert_eq!(only(Language::Go, go_type), (2, 1));
+
+    let go_tagless = "package p\nfunc classify(a, b, c int) int {\n  switch {\n  case a > 0:\n    return 1\n  case b < 0:\n    return 2\n  case c == 42:\n    return 3\n  default:\n    return 0\n  }\n}\n";
+    assert_eq!(only(Language::Go, go_tagless), (4, 1));
+
+    let go_select = "package p\nfunc wait(a, b, c chan struct{}) {\n  select {\n  case <-a:\n  case <-b:\n  case <-c:\n  default:\n  }\n}\n";
+    assert_eq!(only(Language::Go, go_select), (4, 1));
+}
+
+#[test]
+fn c_js_switch_fallthrough_cases() {
+    let default_only = "function f(x) { switch (x) { default: return 0; } }\n";
+    assert_eq!(only(Language::JavaScript, default_only), (1, 1));
+
+    let fallthrough = "function accum(x) { let r = 0; switch (x) { case 1: r += 1; case 2: r += 2; case 3: r += 4; default: r += 8; } return r; }\n";
+    assert_eq!(only(Language::JavaScript, fallthrough), (4, 1));
+
+    let default_fallthrough = "function accum(x) { let r = 0; switch (x) { default: r += 1; case 1: r += 2; break; case 2: r += 4; break; } return r; }\n";
+    assert_eq!(only(Language::JavaScript, default_fallthrough), (3, 1));
+
+    let c_lookup = "int f(int a) { switch (a) { case 1: b(); break; case 2: c(); break; default: d(); } return 0; }\n";
+    assert_eq!(only(Language::C, c_lookup), (2, 1));
 }

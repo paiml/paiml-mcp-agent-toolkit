@@ -139,23 +139,42 @@ mod accurate_complexity_tests {
         assert_eq!(result.functions[0].cyclomatic_complexity, 4, "{message}");
     }
 
-    /// Test match expressions with multiple arms
+    /// Test match expressions: pure lookup table stays +1 (GH-2849)
     #[tokio::test]
-    async fn test_match_complexity() {
-        check_complexity(
-            r#"
-            fn match_function(x: Option<i32>) -> i32 {
-                match x {                       // +1 for match
-                    Some(n) if n > 0 => n * 2, // +1 for guard
-                    Some(n) if n < 0 => -n,    // +1 for guard
-                    Some(0) => 0,
-                    None => -1,
-                }
-            }
-        "#,
-            "Match with 2 guards should have complexity 4: base(1) + match(1) + 2 guards(2) = 4",
+    async fn test_match_pure_lookup_complexity() {
+        let temp_dir = TempDir::new().expect("tempdir");
+        let test_file = temp_dir.path().join("lookup.rs");
+        fs::write(
+            &test_file,
+            "fn lookup_table(n: i32) -> i32 { match n { 1 => 10, 2 => 20, 3 => 30, 4 => 40, _ => 0 } }\n",
         )
-        .await;
+        .expect("write lookup.rs");
+        let result = AccurateComplexityAnalyzer::new()
+            .analyze_file(&test_file)
+            .await
+            .expect("analyze lookup.rs");
+        assert_eq!(result.functions.len(), 1);
+        assert_eq!(result.functions[0].cyclomatic_complexity, 2);
+    }
+
+    /// Test non-lookup match expressions: guards and nested branches count non-_ arms + guards (GH-2849)
+    #[tokio::test]
+    async fn test_match_guarded_and_branching_complexity() {
+        let temp_dir = TempDir::new().expect("tempdir");
+        let test_file = temp_dir.path().join("complex.rs");
+        fs::write(
+            &test_file,
+            "fn match_with_guards(x: Option<i32>) -> i32 { match x { Some(n) if n > 0 => n * 2, Some(n) if n < 0 => -n, Some(0) => 0, None => -1 } }\n\
+             fn match_with_branch(n: i32, flag: bool) -> i32 { match n { 1 => if flag { 10 } else { 11 }, 2 => 20, 3 => 30, _ => 0 } }\n",
+        )
+        .expect("write complex.rs");
+        let result = AccurateComplexityAnalyzer::new()
+            .analyze_file(&test_file)
+            .await
+            .expect("analyze complex.rs");
+        assert_eq!(result.functions.len(), 2);
+        assert_eq!(result.functions[0].cyclomatic_complexity, 7);
+        assert_eq!(result.functions[1].cyclomatic_complexity, 5);
     }
 
     /// Test boolean operators (&&, ||) add to complexity

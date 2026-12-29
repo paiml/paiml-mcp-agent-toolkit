@@ -92,6 +92,11 @@ pub enum AnalyzeCommands {
 
     /// Analyze code complexity with MCP tool composition support
     ///
+    /// Cyclomatic rule for match/switch (GH-2849): pure value-mapping lookup
+    /// tables (no guards, single expression/return per arm with no nested
+    /// control flow) count as +1 across Rust, Go, TypeScript, JavaScript,
+    /// Python, C, and C++; non-lookup match/switch counts +1 per non-default arm.
+    ///
     /// MCP Usage Examples:
     /// 1. Find hotspots: pmat analyze complexity --top-files 5 --format json
     /// 2. Analyze specific files: pmat analyze complexity --files src/main.rs,src/lib.rs

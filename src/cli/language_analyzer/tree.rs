@@ -1,8 +1,9 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Complexity from the syntax tree, for the languages whose grammar is in this build.
 //!
-//! Cyclomatic: 1, plus one for each `if`, loop, `case` with a value, `catch`, `?:` and logical
-//! operator. ESLint 8, radon, lizard and gocyclo count the same.
+//! Cyclomatic: 1, plus one for each `if`, loop, `case` with a value (or +1 total for a pure
+//! value-mapping lookup `switch`/`match` with no guards and no nested control flow, GH-2849),
+//! `catch`, `?:` and logical operator.
 //! Cognitive: the rules of SonarSource. A branch costs 1 and its nesting below the function, `else`
 //! and `else if` cost 1, a row of the same logical operator costs 1. In JavaScript and TypeScript
 //! `||` and `??` cost nothing, because they are mostly default values; SonarJS does so too.
@@ -372,11 +373,36 @@ impl<'s, 't> Walk<'s, 't> {
 
     fn visit(&mut self, node: Node<'t>, nesting: u8) {
         match role(&node) {
-            Role::If => self.visit_if(node, nesting),
-            Role::Else => self.visit_else(node, nesting),
+            Role::If | Role::Else => self.visit_if_or_else(node, role(&node), nesting),
+            Role::Switch => self.visit_switch(node, nesting),
             Role::Ternary => self.visit_ternary(node, nesting),
             Role::Logical => self.visit_logical(node, nesting),
             role => self.visit_simple(node, role, nesting),
+        }
+    }
+
+    fn visit_if_or_else(&mut self, node: Node<'t>, role: Role, nesting: u8) {
+        if role == Role::If {
+            self.visit_if(node, nesting);
+        } else {
+            self.visit_else(node, nesting);
+        }
+    }
+
+    fn visit_switch(&mut self, node: Node<'t>, nesting: u8) {
+        if tree_switch::is_pure_lookup_switch(node, self.content) {
+            self.branch();
+            self.structure(nesting);
+            let mut cursor = node.walk();
+            for child in node.children(&mut cursor) {
+                if role(&child) != Role::Case
+                    && !tree_switch::is_switch_body_container(child.kind())
+                {
+                    self.open.push((child, nesting));
+                }
+            }
+        } else {
+            self.visit_simple(node, Role::Switch, nesting);
         }
     }
 
@@ -506,6 +532,9 @@ impl<'s, 't> Walk<'s, 't> {
         }
     }
 }
+
+#[path = "tree_switch.rs"]
+mod tree_switch;
 
 #[cfg(test)]
 #[path = "tree_tests.rs"]
