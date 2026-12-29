@@ -383,7 +383,7 @@ impl<'s, 't> Walk<'s, 't> {
     }
 
     fn visit_switch(&mut self, node: Node<'t>, nesting: u8) {
-        if is_pure_lookup_switch(node) {
+        if is_pure_lookup_switch(node, self.content) {
             self.branch();
             self.structure(nesting);
             let mut cursor = node.walk();
@@ -636,11 +636,12 @@ fn inspect_switch_child<'a>(
     cur: Node<'a>,
     switch_node: Node<'a>,
     ch: Node<'a>,
+    content: &str,
     saw_valued_case: &mut bool,
     stack: &mut Vec<Node<'a>>,
 ) -> bool {
     if role(&ch) == Role::Case {
-        if !is_default(&ch) {
+        if !is_default(&ch, content) {
             *saw_valued_case = true;
         }
         return case_is_pure_lookup_arm(ch);
@@ -656,7 +657,7 @@ fn inspect_switch_child<'a>(
 /// guard, no fallthrough side-effects, and at most one expression/return
 /// statement with zero nested control flow is a pure lookup table (+1
 /// cyclomatic total across Rust, Go, TS/JS, Python, C, C++).
-fn is_pure_lookup_switch(switch_node: Node<'_>) -> bool {
+fn is_pure_lookup_switch(switch_node: Node<'_>, content: &str) -> bool {
     if switch_node.kind() == "select_statement" {
         return false;
     }
@@ -670,7 +671,14 @@ fn is_pure_lookup_switch(switch_node: Node<'_>) -> bool {
     while let Some(cur) = stack.pop() {
         let mut c = cur.walk();
         for ch in cur.children(&mut c) {
-            if !inspect_switch_child(cur, switch_node, ch, &mut saw_valued_case, &mut stack) {
+            if !inspect_switch_child(
+                cur,
+                switch_node,
+                ch,
+                content,
+                &mut saw_valued_case,
+                &mut stack,
+            ) {
                 return false;
             }
         }
