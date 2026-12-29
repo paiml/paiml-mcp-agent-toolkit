@@ -1,0 +1,16 @@
+- id: GH-2864
+  github_issue: 2864
+  item_type: task
+  title: "ci: publish ARM64 variant of sovereign-ci container image to widen runner scheduling"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-29T10:12:09.943282080+00:00"
+  updated: "2026-12-29T10:12:09.943282080+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
