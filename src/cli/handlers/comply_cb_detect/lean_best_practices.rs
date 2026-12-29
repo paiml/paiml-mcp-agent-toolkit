@@ -149,7 +149,7 @@ fn read_lean_max_sorrys(project_path: &Path) -> usize {
     let Ok(text) = fs::read_to_string(project_path.join(".pmat-gates.toml")) else {
         return 0;
     };
-    let Ok(val) = text.parse::<toml::Value>() else {
+    let Ok(val) = toml::from_str::<toml::Value>(&text) else {
         return 0;
     };
     val.get("lean")
@@ -488,6 +488,6 @@ mod tests {
         .expect("write doc.lean");
         let undoc = detect_cb1053_undocumented_theorems(doc_dir.path());
         assert_eq!(undoc.len(), 1);
-        assert!(undoc[0].description.contains("b"));
+        assert!(undoc[0].description.contains("'b'"));
     }
 }
