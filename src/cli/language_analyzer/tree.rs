@@ -373,12 +373,19 @@ impl<'s, 't> Walk<'s, 't> {
 
     fn visit(&mut self, node: Node<'t>, nesting: u8) {
         match role(&node) {
-            Role::If => self.visit_if(node, nesting),
-            Role::Else => self.visit_else(node, nesting),
+            Role::If | Role::Else => self.visit_if_or_else(node, role(&node), nesting),
             Role::Switch => self.visit_switch(node, nesting),
             Role::Ternary => self.visit_ternary(node, nesting),
             Role::Logical => self.visit_logical(node, nesting),
             role => self.visit_simple(node, role, nesting),
+        }
+    }
+
+    fn visit_if_or_else(&mut self, node: Node<'t>, role: Role, nesting: u8) {
+        if role == Role::If {
+            self.visit_if(node, nesting);
+        } else {
+            self.visit_else(node, nesting);
         }
     }
 

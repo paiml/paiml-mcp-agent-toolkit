@@ -216,7 +216,7 @@ fn is_impure_expr(expr: &Expr) -> bool {
 }
 
 impl PureLookupCheck {
-    fn check_block<'ast>(&mut self, block: &'ast syn::Block) {
+    fn check_block(&mut self, block: &syn::Block) {
         if block.stmts.len() > 1 {
             self.pure = false;
             return;
