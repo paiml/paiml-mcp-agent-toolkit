@@ -130,34 +130,51 @@ pub fn detect_cb1056_reservoir_metadata(project_path: &Path) -> Vec<CbPatternVio
     violations
 }
 
-fn is_lake_dir_pattern(pat: &str) -> bool {
-    let norm = pat
-        .trim_start_matches('/')
-        .trim_start_matches("**/")
-        .trim_start_matches('/');
-    let norm = norm
-        .trim_end_matches("/**")
-        .trim_end_matches("/*")
-        .trim_end_matches('/');
-    norm == ".lake"
+fn strip_lake_prefix(pat: &str) -> &str {
+    let p = pat.strip_prefix('/').unwrap_or(pat);
+    let p = p.strip_prefix("**/").unwrap_or(p);
+    p.strip_prefix('/').unwrap_or(p)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LakeIgnoreState {
+    None,
+    Dir,
+    Glob,
+}
+
+fn classify_lake_pattern(pat: &str) -> Option<LakeIgnoreState> {
+    let p = strip_lake_prefix(pat);
+    match p {
+        ".lake" | ".lake/" => Some(LakeIgnoreState::Dir),
+        ".lake/*" | ".lake/**" => Some(LakeIgnoreState::Glob),
+        _ => None,
+    }
+}
+
+fn is_lake_subpath(pat: &str) -> bool {
+    let p = strip_lake_prefix(pat);
+    p == ".lake" || p.starts_with(".lake/")
 }
 
 fn gitignore_ignores_lake(content: &str) -> bool {
-    let mut ignored = false;
+    let mut state = LakeIgnoreState::None;
     for line in content.lines() {
         let t = line.trim();
         if t.is_empty() || t.starts_with('#') {
             continue;
         }
         if let Some(neg) = t.strip_prefix('!') {
-            if is_lake_dir_pattern(neg) {
-                ignored = false;
+            if classify_lake_pattern(neg).is_some()
+                || (state == LakeIgnoreState::Glob && is_lake_subpath(neg))
+            {
+                state = LakeIgnoreState::None;
             }
-        } else if is_lake_dir_pattern(t) {
-            ignored = true;
+        } else if let Some(kind) = classify_lake_pattern(t) {
+            state = kind;
         }
     }
-    ignored
+    state != LakeIgnoreState::None
 }
 
 /// CB-1057: Ensure `.lake` build artifacts are ignored in `.gitignore` on standalone Lean repos.
@@ -197,6 +214,10 @@ fn tokenize_lean_code(content: &str) -> Vec<(usize, String)> {
 }
 
 fn clean_axiom_ident(raw: &str) -> Option<String> {
+    if let Some(after_open) = raw.strip_prefix('«') {
+        let inner = after_open.split('»').next().unwrap_or("");
+        return (!inner.is_empty()).then(|| inner.to_string());
+    }
     let stripped = raw
         .split(|c: char| matches!(c, ':' | '(' | '{' | '[' | '<'))
         .next()
@@ -220,6 +241,26 @@ fn collect_declared_axioms(content: &str) -> Vec<(usize, String)> {
     out
 }
 
+fn insert_guillemet_idents(code: &str, words: &mut BTreeSet<String>) {
+    let mut rest = code;
+    while let Some(open) = rest.find('«') {
+        let after = &rest[open + '«'.len_utf8()..];
+        let Some(close) = after.find('»') else {
+            break;
+        };
+        if close > 0 {
+            words.insert(after[..close].to_string());
+        }
+        rest = &after[close + '»'.len_utf8()..];
+    }
+}
+
+fn is_axioms_header_directive(trimmed: &str) -> bool {
+    trimmed.starts_with("import ")
+        || trimmed.starts_with("open ")
+        || trimmed.starts_with("namespace ")
+}
+
 fn extract_words_from_axioms_file(path: &Path, words: &mut BTreeSet<String>) {
     let Ok(content) = fs::read_to_string(path) else {
         return;
@@ -227,8 +268,12 @@ fn extract_words_from_axioms_file(path: &Path, words: &mut BTreeSet<String>) {
     let mut depth = 0i32;
     for line in content.lines() {
         let code = strip_lean_comments_and_strings(line, &mut depth);
+        if is_axioms_header_directive(code.trim()) {
+            continue;
+        }
+        insert_guillemet_idents(&code, words);
         for tok in
-            code.split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '\'' | '?' | '!'))
+            code.split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '\'' | '?' | '!' | '′'))
         {
             if !tok.is_empty() {
                 words.insert(tok.to_string());

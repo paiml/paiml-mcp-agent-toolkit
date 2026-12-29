@@ -951,6 +951,22 @@ fn lean_best_practice_detectors(
     ]
 }
 
+pub(crate) fn check_lean_verify_workspace(
+    project_path: &Path,
+    comply_config: Option<&ComplyConfig>,
+) -> ComplianceCheck {
+    let detectors = [(
+        "CB-1059-VERIFY",
+        comply_cb_detect::verify_lean_workspace(project_path),
+    )];
+    aggregate_violations(
+        "CB-1059-VERIFY: Lean 4 Lake Build Verification",
+        &detectors,
+        comply_config,
+        true,
+    )
+}
+
 pub(crate) fn check_lean_best_practices_with_options(
     project_path: &Path,
     comply_config: Option<&ComplyConfig>,
