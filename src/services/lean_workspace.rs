@@ -6,7 +6,6 @@
 //! Reservoir `lakefile.toml` packages and multi-package `srcDir` layouts
 //! (e.g., `core/`, `math/`, `contracts/lean/`) are discovered uniformly.
 
-use crate::services::lean_text::strip_lean_comments_and_strings;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -38,9 +37,9 @@ pub struct LeanOptionsConfig {
 /// One discovered Lean 4 / Lake package (root or sub-package).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LeanPackage {
-    /// Directory containing `lakefile.toml` or `lakefile.lean`.
+    /// Directory containing `lakefile.lean` or `lakefile.toml`.
     pub dir: PathBuf,
-    /// Path to the manifest file (`lakefile.toml` preferred over `lakefile.lean`).
+    /// Path to the manifest file (`lakefile.lean` preferred over `lakefile.toml`, matching Lake 4).
     pub manifest_path: PathBuf,
     /// True if manifest is `lakefile.toml`; false if `lakefile.lean`.
     pub is_toml: bool,
@@ -101,8 +100,6 @@ impl LeanPackage {
                     dirs.insert(valid);
                 }
             } else {
-                // Lake 4: a target without its own `srcDir` roots its modules
-                // (e.g. `MyLib.lean`, `Main.lean`, `MyLib/*.lean`) in `pkg_base`.
                 dirs.insert(pkg_base.clone());
             }
         }
@@ -113,9 +110,7 @@ impl LeanPackage {
     }
 
     /// Resolved `.lean` source directories for this package, following Lake 4
-    /// `srcDir` semantics (`target.srcDir` relative to `pkg.srcDir`, defaulting
-    /// to `pkg.srcDir` / `self.dir` so root `<Lib>.lean` and `Main.lean` files
-    /// are never dropped) and guaranteed to stay strictly inside `self.dir`
+    /// `srcDir` semantics and guaranteed to stay strictly inside `self.dir`
     /// without traversing skipped build/dependency dirs or symlinks.
     #[must_use]
     pub fn source_dirs(&self) -> Vec<PathBuf> {
@@ -123,32 +118,22 @@ impl LeanPackage {
     }
 }
 
-fn is_safe_rel_path(rel_path: &Path) -> bool {
-    if rel_path.is_absolute() {
-        return false;
+fn is_safe_component(comp: Component<'_>) -> bool {
+    match comp {
+        Component::CurDir => true,
+        Component::Normal(seg) => seg
+            .to_str()
+            .is_some_and(|s| !s.starts_with('.') && !SKIP_SCAN_DIRS.contains(&s)),
+        Component::ParentDir | Component::RootDir | Component::Prefix(_) => false,
     }
-    for comp in rel_path.components() {
-        match comp {
-            Component::CurDir => {}
-            Component::Normal(seg) => {
-                let Some(s) = seg.to_str() else {
-                    return false;
-                };
-                if s.starts_with('.') || SKIP_SCAN_DIRS.contains(&s) {
-                    return false;
-                }
-            }
-            Component::ParentDir | Component::RootDir | Component::Prefix(_) => return false,
-        }
-    }
-    true
 }
 
-/// Safely join a relative path `rel` onto `base`, ensuring:
-/// - `rel` is non-empty, not absolute, and contains no `..`, root, or prefix components
-/// - no path component (either pre- or post-canonicalization) is in `SKIP_SCAN_DIRS` or hidden
-/// - the resolved path exists as a directory and stays within `boundary_root` after canonicalization
-/// - returns `boundary_root.join(canonical_relative)` so self-symlinks normalize to `boundary_root`.
+fn is_safe_rel_path(rel_path: &Path) -> bool {
+    !rel_path.is_absolute() && rel_path.components().all(is_safe_component)
+}
+
+/// Safely join a relative path `rel` onto `base`, enforcing pre- and
+/// post-canonicalization safety and normalizing self-symlinks to `boundary_root`.
 fn safe_join_within(base: &Path, rel: &str, boundary_root: &Path) -> Option<PathBuf> {
     let trimmed = rel.trim();
     if trimmed.is_empty() {
@@ -168,11 +153,11 @@ fn safe_join_within(base: &Path, rel: &str, boundary_root: &Path) -> Option<Path
     if !is_safe_rel_path(canon_rel) {
         return None;
     }
-    if canon_rel.as_os_str().is_empty() {
-        Some(boundary_root.to_path_buf())
+    Some(if canon_rel.as_os_str().is_empty() {
+        boundary_root.to_path_buf()
     } else {
-        Some(boundary_root.join(canon_rel))
-    }
+        boundary_root.join(canon_rel)
+    })
 }
 
 /// Remove directories that are descendants of another directory already in the set.
@@ -258,7 +243,6 @@ fn collect_candidate_dirs(dir: &Path, depth: usize, max_depth: usize, out: &mut 
     let mut children: Vec<PathBuf> = entries
         .flatten()
         .filter(|e| {
-            // `DirEntry::file_type` does NOT follow symlinks, preventing symlink escapes & loops.
             e.file_type().ok().is_some_and(|ft| ft.is_dir())
                 && e.file_name()
                     .to_str()
@@ -412,6 +396,16 @@ fn get_str_vec(v: &toml::Value, key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+fn char_literal_len(rest: &str) -> Option<usize> {
+    let mut chars = rest.chars();
+    let first = chars.next()?;
+    if first == '\\' {
+        let esc = chars.next()?;
+        return (chars.next() == Some('\'')).then_some(3 + esc.len_utf8());
+    }
+    (first != '\'' && first != '\n' && chars.next() == Some('\'')).then_some(2 + first.len_utf8())
+}
+
 struct LeanCommentStripper<'a> {
     content: &'a str,
     bytes: &'a [u8],
@@ -419,10 +413,11 @@ struct LeanCommentStripper<'a> {
     i: usize,
     block_depth: usize,
     in_string: bool,
+    strip_strings: bool,
 }
 
 impl<'a> LeanCommentStripper<'a> {
-    fn new(content: &'a str) -> Self {
+    fn new(content: &'a str, strip_strings: bool) -> Self {
         Self {
             content,
             bytes: content.as_bytes(),
@@ -430,6 +425,7 @@ impl<'a> LeanCommentStripper<'a> {
             i: 0,
             block_depth: 0,
             in_string: false,
+            strip_strings,
         }
     }
 
@@ -437,45 +433,42 @@ impl<'a> LeanCommentStripper<'a> {
         self.i + 1 < self.bytes.len() && self.bytes[self.i] == a && self.bytes[self.i + 1] == b
     }
 
-    fn push_next_char(&mut self) -> char {
+    fn next_char(&mut self) -> char {
         let ch = self.content[self.i..].chars().next().unwrap_or('\0');
-        self.out.push(ch);
         self.i += ch.len_utf8();
         ch
+    }
+
+    fn emit_string_char(&mut self, ch: char) {
+        if !self.strip_strings || ch == '\n' {
+            self.out.push(ch);
+        } else {
+            self.out.push(' ');
+        }
     }
 
     fn try_skip_char_literal(&mut self) -> bool {
         if self.bytes[self.i] != b'\'' {
             return false;
         }
-        let rest = &self.content[self.i + 1..];
-        let mut chars = rest.chars();
-        let Some(first) = chars.next() else {
+        let Some(len) = char_literal_len(&self.content[self.i + 1..]) else {
             return false;
         };
-        let len = if first == '\\' {
-            let Some(esc) = chars.next() else {
-                return false;
-            };
-            if chars.next() != Some('\'') {
-                return false;
-            }
-            1 + 1 + esc.len_utf8() + 1
+        if !self.strip_strings {
+            self.out.push_str(&self.content[self.i..self.i + len]);
         } else {
-            if first == '\'' || first == '\n' || chars.next() != Some('\'') {
-                return false;
-            }
-            1 + first.len_utf8() + 1
-        };
-        self.out.push_str(&self.content[self.i..self.i + len]);
+            self.out.push(' ');
+        }
         self.i += len;
         true
     }
 
     fn step_string(&mut self) {
-        let ch = self.push_next_char();
+        let ch = self.next_char();
+        self.emit_string_char(ch);
         if ch == '\\' && self.i < self.bytes.len() {
-            self.push_next_char();
+            let esc = self.next_char();
+            self.emit_string_char(esc);
         } else if ch == '"' {
             self.in_string = false;
         }
@@ -502,7 +495,7 @@ impl<'a> LeanCommentStripper<'a> {
         }
         if self.bytes[self.i] == b'"' {
             self.in_string = true;
-            self.out.push('"');
+            self.emit_string_char('"');
             self.i += 1;
         } else if self.starts_pair(b'/', b'-') {
             self.block_depth = 1;
@@ -512,7 +505,8 @@ impl<'a> LeanCommentStripper<'a> {
                 self.i += 1;
             }
         } else {
-            self.push_next_char();
+            let ch = self.next_char();
+            self.out.push(ch);
         }
     }
 
@@ -530,15 +524,38 @@ impl<'a> LeanCommentStripper<'a> {
     }
 }
 
-/// Strip Lean `--` line comments and nested `/- ... -/` block comments while
-/// preserving string and char literals and newlines.
-fn strip_lean_comments(content: &str) -> String {
-    LeanCommentStripper::new(content).run()
+fn is_ident_boundary(ch: Option<char>) -> bool {
+    ch.is_none_or(|c| !c.is_ascii_alphanumeric() && c != '_' && c != '.')
 }
 
-/// Extract the boolean value bound to `key` inside a Lean `leanOptions` entry.
-/// Fails closed: if any occurrence enables the option (`true`), `Some(true)` wins
-/// over any `false`, and dotted names like `pp.autoImplicit` are ignored.
+fn slice_option_segment(tail: &str) -> &str {
+    let end = tail.find(['⟩', ']', ')']).unwrap_or_else(|| {
+        tail.char_indices()
+            .nth(80)
+            .map_or(tail.len(), |(idx, _)| idx)
+    });
+    &tail[..end]
+}
+
+fn find_bool_word(segment: &str) -> Option<bool> {
+    if segment.contains('!') {
+        return Some(true);
+    }
+    let mut saw_false = false;
+    for token in segment.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
+        if token == "true" {
+            return Some(true);
+        }
+        if token == "false" {
+            saw_false = true;
+        }
+    }
+    saw_false.then_some(false)
+}
+
+/// Extract the boolean value bound to `key` inside a Lean `leanOptions` block.
+/// Fails closed: any `true` (or `!`) wins over `false`; dotted names (`pp.autoImplicit`
+/// or `autoImplicit.foo`) are ignored; multi-line tuples `⟨`autoImplicit,\n true⟩` are parsed.
 fn extract_lean_bool_option(code: &str, key: &str) -> Option<bool> {
     let mut result = None;
     let mut search_from = 0;
@@ -546,42 +563,18 @@ fn extract_lean_bool_option(code: &str, key: &str) -> Option<bool> {
         let start = search_from + rel_pos;
         let end = start + key.len();
         search_from = end;
-
-        let prev_ok = code[..start]
-            .chars()
-            .next_back()
-            .is_none_or(|c| !c.is_ascii_alphanumeric() && c != '_' && c != '.');
-        let next_ok = code[end..]
-            .chars()
-            .next()
-            .is_none_or(|c| !c.is_ascii_alphanumeric() && c != '_');
-        if !prev_ok || !next_ok {
+        if !is_ident_boundary(code[..start].chars().next_back())
+            || !is_ident_boundary(code[end..].chars().next())
+        {
             continue;
         }
-
-        let tail = &code[end..];
-        let stop = tail.find(['⟩', ']', ')', '\n']).unwrap_or(tail.len());
-        let segment = &tail[..stop];
-        if let Some(b) = find_bool_word(segment) {
-            if b {
-                return Some(true);
-            }
-            result = Some(false);
+        match find_bool_word(slice_option_segment(&code[end..])) {
+            Some(true) => return Some(true),
+            Some(false) => result = Some(false),
+            None => {}
         }
     }
     result
-}
-
-fn find_bool_word(segment: &str) -> Option<bool> {
-    for token in segment.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
-        if token == "false" {
-            return Some(false);
-        }
-        if token == "true" {
-            return Some(true);
-        }
-    }
-    None
 }
 
 fn parse_quoted_value(line: &str, key: &str) -> Option<String> {
@@ -592,15 +585,6 @@ fn parse_quoted_value(line: &str, key: &str) -> Option<String> {
     let q2 = after.find('"')?;
     let val = after[..q2].trim();
     (!val.is_empty()).then(|| val.to_string())
-}
-
-fn strip_lean_code(content: &str) -> String {
-    let mut depth = 0i32;
-    content
-        .lines()
-        .map(|l| strip_lean_comments_and_strings(l, &mut depth))
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -626,6 +610,26 @@ fn is_top_level_other_decl(line: &str) -> bool {
         .any(|kw| line.starts_with(kw))
 }
 
+fn classify_dsl_section(line: &str, current: DslSection) -> DslSection {
+    let t = line.trim();
+    if t.starts_with("package ") {
+        DslSection::Package
+    } else if strip_lean_target_decl(t).is_some() {
+        DslSection::Target
+    } else if is_top_level_other_decl(line) {
+        DslSection::Other
+    } else {
+        current
+    }
+}
+
+fn resolve_dsl_option(pkg_code: &str, target_code: &str, key: &str) -> Option<bool> {
+    if extract_lean_bool_option(target_code, key) == Some(true) {
+        return Some(true);
+    }
+    extract_lean_bool_option(pkg_code, key)
+}
+
 fn apply_dsl_srcdir(pkg: &mut LeanPackage, section: DslSection, trimmed: &str) {
     if !trimmed.starts_with("srcDir") {
         return;
@@ -646,23 +650,46 @@ fn apply_dsl_srcdir(pkg: &mut LeanPackage, section: DslSection, trimmed: &str) {
     }
 }
 
+fn collect_dsl_option_sections(code_only: &str) -> (String, String) {
+    let mut pkg_code = String::new();
+    let mut target_code = String::new();
+    let mut section = DslSection::Other;
+    for line in code_only.lines() {
+        section = classify_dsl_section(line, section);
+        let t = line.trim();
+        if t.starts_with("set_option ") {
+            continue;
+        }
+        match section {
+            DslSection::Package => {
+                pkg_code.push_str(line);
+                pkg_code.push('\n');
+            }
+            DslSection::Target => {
+                target_code.push_str(line);
+                target_code.push('\n');
+            }
+            DslSection::Other => {}
+        }
+    }
+    (pkg_code, target_code)
+}
+
 fn populate_from_lean_dsl(pkg: &mut LeanPackage, content: &str) {
-    // Strip both comments AND string literals for leanOptions soundness checks
-    // so string literals like `description := "autoImplicit false"` cannot spoof CB-1054.
-    let code_only = strip_lean_code(content);
-    pkg.lean_options.auto_implicit = extract_lean_bool_option(&code_only, "autoImplicit");
+    // Strip comments AND multi-line strings with cross-line state for CB-1054 soundness.
+    let code_only = LeanCommentStripper::new(content, true).run();
+    let (pkg_code, target_code) = collect_dsl_option_sections(&code_only);
+    pkg.lean_options.auto_implicit = resolve_dsl_option(&pkg_code, &target_code, "autoImplicit");
     pkg.lean_options.relaxed_auto_implicit =
-        extract_lean_bool_option(&code_only, "relaxedAutoImplicit");
+        resolve_dsl_option(&pkg_code, &target_code, "relaxedAutoImplicit");
 
     // Preserve string literals (while stripping comments) for `srcDir := "..."` parsing.
-    let stripped = strip_lean_comments(content);
+    let stripped = LeanCommentStripper::new(content, false).run();
     let mut section = DslSection::Other;
     for line in stripped.lines() {
+        section = classify_dsl_section(line, section);
         let t = line.trim();
-        if t.starts_with("package ") {
-            section = DslSection::Package;
-        } else if let Some(rest) = strip_lean_target_decl(t) {
-            section = DslSection::Target;
+        if let Some(rest) = strip_lean_target_decl(t) {
             let name = rest
                 .split_whitespace()
                 .next()
@@ -675,8 +702,6 @@ fn populate_from_lean_dsl(pkg: &mut LeanPackage, content: &str) {
                     roots: Vec::new(),
                 });
             }
-        } else if is_top_level_other_decl(line) {
-            section = DslSection::Other;
         }
         apply_dsl_srcdir(pkg, section, t);
     }
@@ -777,7 +802,6 @@ name = "mathlib"
         assert!(!ws.is_standalone_lean_repo());
         assert_eq!(ws.packages.len(), 1);
         assert_eq!(ws.packages[0].dir, sub);
-        // Lake 4 semantics: lib without srcDir uses package dir so Theorems.lean is included.
         assert_eq!(ws.source_dirs(), vec![sub]);
     }
 
@@ -802,6 +826,44 @@ name = "mathlib"
             ws.source_dirs(),
             vec![dir.path().join("core"), dir.path().join("math")]
         );
+    }
+
+    #[test]
+    fn lakefile_lean_takes_precedence_and_blocks_multiline_string_and_target_only_false() {
+        let dir = TempDir::new().expect("tempdir");
+        fs::write(
+            dir.path().join("lakefile.toml"),
+            "name = \"decoy\"\n[leanOptions]\nautoImplicit = false\n",
+        )
+        .expect("toml");
+        fs::write(
+            dir.path().join("lakefile.lean"),
+            "set_option autoImplicit false\npackage real where\n  description := \"line1\nautoImplicit false\nline3\"\nlean_lib Safe where\n  leanOptions := #[⟨`autoImplicit, false⟩]\n",
+        )
+        .expect("lean");
+
+        let ws = LeanWorkspace::discover(dir.path());
+        assert!(
+            !ws.packages[0].is_toml,
+            "lakefile.lean must beat lakefile.toml"
+        );
+        assert_eq!(
+            ws.packages[0].lean_options.auto_implicit, None,
+            "set_option, multiline string, and target-only false must not satisfy CB-1054"
+        );
+    }
+
+    #[test]
+    fn multiline_tuple_true_fails_closed_in_lakefile_lean() {
+        let dir = TempDir::new().expect("tempdir");
+        fs::write(
+            dir.path().join("lakefile.lean"),
+            "package foo where\n  leanOptions := #[⟨`autoImplicit, false⟩]\nlean_lib Bad where\n  leanOptions := #[⟨`autoImplicit,\n    true⟩]\n",
+        )
+        .expect("lean");
+
+        let ws = LeanWorkspace::discover(dir.path());
+        assert_eq!(ws.packages[0].lean_options.auto_implicit, Some(true));
     }
 
     #[test]
@@ -864,7 +926,6 @@ name = "mathlib"
         .expect("toml");
 
         let ws = LeanWorkspace::discover(dir.path());
-        // `alias_target` is rejected (resolves to `target`), `alias_self` normalizes to `dir.path()`.
         assert_eq!(ws.source_dirs(), vec![dir.path().to_path_buf()]);
     }
 }
