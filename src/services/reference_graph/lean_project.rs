@@ -2,19 +2,19 @@
 //!
 //! Policy (F-LEAN-12):
 //! - Exported `theorem`, `lemma`, `def`, `abbrev`, `structure`, `inductive`,
-//!   `class`, `instance`, and `axiom` declarations in reachable modules are
-//!   NEVER flagged as dead code (proof libraries exist to export theorems).
+//!   `class`, `instance`, `opaque`, and `axiom` declarations in reachable modules
+//!   are NEVER flagged as dead code (proof libraries exist to export theorems).
 //! - Unreferenced `private def` / `private lemma` / `private theorem` /
 //!   `private abbrev` declarations ARE flagged as dead code.
-//! - Orphan `.lean` modules (neither a Lake package root nor imported by any
-//!   other `.lean` file in a multi-file workspace) ARE flagged as dead code.
+//! - Orphan `.lean` modules (neither a Lake package root nor transitively
+//!   imported from a package root in a multi-file workspace) ARE flagged as dead.
 
 use super::mentions::{self, Text};
 use super::project::{is_copied, is_generated, Language, Package, Report, Strings};
 use super::{Definition, Kind, Reference, SourceFile, Target};
 use crate::services::lean_text::strip_lean_comments_and_strings;
-use crate::services::lean_workspace::LeanWorkspace;
-use std::collections::HashSet;
+use crate::services::lean_workspace::{LeanPackage, LeanWorkspace};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 /// Analyze every `.lean` file in the project around `path`.
@@ -80,14 +80,47 @@ fn is_lean_test(relative: &Path) -> bool {
     })
 }
 
+fn find_matching_bracket(s: &str) -> Option<usize> {
+    let mut depth = 0usize;
+    for (idx, ch) in s.char_indices() {
+        if ch == '[' {
+            depth += 1;
+        } else if ch == ']' {
+            depth = depth.saturating_sub(1);
+            if depth == 0 {
+                return Some(idx);
+            }
+        }
+    }
+    None
+}
+
 fn strip_leading_attrs(mut s: &str) -> &str {
     while s.starts_with("@[") {
-        let Some(close) = s.find(']') else {
+        let Some(close) = find_matching_bracket(&s[1..]) else {
             break;
         };
-        s = s[close + 1..].trim_start();
+        s = s[close + 2..].trim_start();
     }
     s
+}
+
+fn strip_one_modifier(rest: &str) -> Option<(bool, &str)> {
+    if let Some(after) = rest.strip_prefix("private ") {
+        return Some((true, after.trim_start()));
+    }
+    const OTHER_MODS: &[&str] = &[
+        "protected ",
+        "noncomputable ",
+        "partial ",
+        "unsafe ",
+        "scoped ",
+        "local ",
+    ];
+    OTHER_MODS
+        .iter()
+        .find_map(|p| rest.strip_prefix(p))
+        .map(|after| (false, after.trim_start()))
 }
 
 struct DeclHeader {
@@ -96,28 +129,8 @@ struct DeclHeader {
     kind: Kind,
 }
 
-fn parse_decl_header(trimmed: &str) -> Option<DeclHeader> {
-    let mut rest = strip_leading_attrs(trimmed);
-    let mut is_private = false;
-    loop {
-        if let Some(after) = rest.strip_prefix("private ") {
-            is_private = true;
-            rest = after.trim_start();
-        } else if let Some(after) = rest
-            .strip_prefix("protected ")
-            .or_else(|| rest.strip_prefix("noncomputable "))
-            .or_else(|| rest.strip_prefix("partial "))
-            .or_else(|| rest.strip_prefix("unsafe "))
-            .or_else(|| rest.strip_prefix("scoped "))
-            .or_else(|| rest.strip_prefix("local "))
-        {
-            rest = after.trim_start();
-        } else {
-            break;
-        }
-    }
-
-    let (kw, kind) = [
+fn extract_decl_keyword(rest: &str) -> Option<(&'static str, Kind)> {
+    const KEYWORDS: &[(&str, Kind)] = &[
         ("theorem ", Kind::Function),
         ("lemma ", Kind::Function),
         ("def ", Kind::Function),
@@ -125,25 +138,55 @@ fn parse_decl_header(trimmed: &str) -> Option<DeclHeader> {
         ("structure ", Kind::Class),
         ("inductive ", Kind::Class),
         ("class ", Kind::Class),
+        ("instance ", Kind::Function),
+        ("opaque ", Kind::Function),
         ("axiom ", Kind::Function),
-    ]
-    .into_iter()
-    .find(|(kw, _)| rest.starts_with(kw))?;
+    ];
+    KEYWORDS
+        .iter()
+        .copied()
+        .find(|(kw, _)| rest.starts_with(kw))
+}
 
+fn parse_decl_header(trimmed: &str) -> Option<DeclHeader> {
+    let mut rest = strip_leading_attrs(trimmed);
+    let mut is_private = false;
+    while let Some((priv_flag, next)) = strip_one_modifier(rest) {
+        is_private |= priv_flag;
+        rest = next;
+    }
+    let (kw, kind) = extract_decl_keyword(rest)?;
     let after = rest[kw.len()..].trim_start();
     let raw_name = after
         .split(|c: char| c.is_whitespace() || matches!(c, ':' | '(' | '{' | '[' | '<'))
         .next()
         .unwrap_or("");
-    if raw_name.is_empty() {
-        return None;
-    }
-    let short_name = raw_name.rsplit('.').next().unwrap_or(raw_name).to_string();
-    Some(DeclHeader {
-        name: short_name,
+    let clean = raw_name.trim_end_matches('.');
+    let short_name = clean.rsplit('.').next().unwrap_or(clean);
+    (!short_name.is_empty()).then(|| DeclHeader {
+        name: short_name.to_string(),
         is_private,
         kind,
     })
+}
+
+fn is_scope_reset_line(trimmed: &str) -> bool {
+    let rest = strip_leading_attrs(trimmed);
+    if rest == "end" || rest.starts_with("end ") || rest == "mutual" || rest == "section" {
+        return true;
+    }
+    const RESETS: &[&str] = &[
+        "namespace ",
+        "section ",
+        "open ",
+        "variable ",
+        "universe ",
+        "example",
+        "instance ",
+        "instance:",
+        "#",
+    ];
+    RESETS.iter().any(|p| rest.starts_with(p))
 }
 
 fn extract_ident_refs(
@@ -152,7 +195,7 @@ fn extract_ident_refs(
     skip_name: Option<&str>,
     out: &mut Vec<Reference>,
 ) {
-    for tok in line.split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '\'') {
+    for tok in line.split(|c: char| !c.is_alphanumeric() && c != '_' && c != '\'') {
         if tok.is_empty() || tok.starts_with(|c: char| c.is_ascii_digit()) {
             continue;
         }
@@ -202,7 +245,6 @@ fn push_lean_decl(
 }
 
 fn process_lean_source_line(
-    raw_line: &str,
     trimmed: &str,
     line_no: usize,
     file: &mut SourceFile,
@@ -218,11 +260,12 @@ fn process_lean_source_line(
         }
         return;
     }
-    if !raw_line.starts_with(char::is_whitespace) {
-        if let Some(header) = parse_decl_header(trimmed) {
-            push_lean_decl(file, header, line_no, trimmed, current_def);
-            return;
-        }
+    if let Some(header) = parse_decl_header(trimmed) {
+        push_lean_decl(file, header, line_no, trimmed, current_def);
+        return;
+    }
+    if is_scope_reset_line(trimmed) {
+        *current_def = None;
     }
     extract_ident_refs(trimmed, *current_def, None, &mut file.references);
     if let Some(cur) = *current_def {
@@ -250,7 +293,6 @@ fn read_lean_source(root: &Path, path: &Path) -> Option<(SourceFile, Strings)> {
     for (idx, raw_line) in source.lines().enumerate() {
         let code = strip_lean_comments_and_strings(raw_line, &mut depth);
         process_lean_source_line(
-            raw_line,
             code.trim(),
             idx + 1,
             &mut file,
@@ -261,60 +303,148 @@ fn read_lean_source(root: &Path, path: &Path) -> Option<(SourceFile, Strings)> {
     Some((file, strings))
 }
 
-fn collect_root_modules(root: &Path) -> HashSet<String> {
+fn owning_pkg_index(path: &Path, ws: &LeanWorkspace) -> Option<usize> {
+    ws.packages
+        .iter()
+        .enumerate()
+        .filter(|(_, pkg)| path.starts_with(&pkg.dir))
+        .max_by_key(|(_, pkg)| pkg.dir.components().count())
+        .map(|(idx, _)| idx)
+}
+
+fn logical_module_for(path: &Path, root: &Path, pkg: Option<&LeanPackage>) -> String {
+    if let Some(p) = pkg {
+        let src_dirs = p.source_dirs();
+        let best_base = src_dirs
+            .iter()
+            .filter(|d| path.starts_with(d))
+            .max_by_key(|d| d.components().count())
+            .map(PathBuf::as_path)
+            .unwrap_or(&p.dir);
+        let rel = path.strip_prefix(best_base).unwrap_or(path);
+        return module_name_of(rel);
+    }
+    let rel = path.strip_prefix(root).unwrap_or(path);
+    module_name_of(rel)
+}
+
+fn declared_roots_for(pkg: Option<&LeanPackage>) -> (bool, HashSet<String>) {
     let mut roots = HashSet::new();
-    let ws = LeanWorkspace::discover(root);
-    for pkg in &ws.packages {
-        for lib in &pkg.lean_libs {
-            roots.insert(lib.name.clone());
-            for r in &lib.roots {
-                roots.insert(r.clone());
-            }
+    let Some(p) = pkg else {
+        roots.insert("Main".to_string());
+        return (false, roots);
+    };
+    let has_libs = !p.lean_libs.is_empty();
+    for lib in &p.lean_libs {
+        roots.insert(lib.name.clone());
+        for r in &lib.roots {
+            roots.insert(r.clone());
         }
     }
     roots.insert("Main".to_string());
-    roots
+    (has_libs, roots)
 }
 
-fn is_module_imported(module: &str, imported: &HashSet<String>) -> bool {
-    if imported.contains(module) {
-        return true;
+fn find_group_roots(
+    group_indices: &[usize],
+    logical_mods: &[String],
+    pkg: Option<&LeanPackage>,
+) -> Vec<usize> {
+    if group_indices.len() <= 1 {
+        return group_indices.to_vec();
     }
-    imported
+    let (has_libs, declared) = declared_roots_for(pkg);
+    group_indices
         .iter()
-        .any(|imp| module.ends_with(&format!(".{imp}")) || imp.ends_with(&format!(".{module}")))
+        .copied()
+        .filter(|&i| {
+            let m = &logical_mods[i];
+            declared.contains(m) || (!has_libs && !m.contains('.'))
+        })
+        .collect()
 }
 
-fn export_reachable_public_decls(
-    file: &mut SourceFile,
-    root_mods: &HashSet<String>,
-    imported: &HashSet<String>,
-    multi_file: bool,
+fn enqueue_imported_files(
+    imports: &[String],
+    mod_to_indices: &HashMap<&str, Vec<usize>>,
+    reachable: &mut HashSet<usize>,
+    queue: &mut VecDeque<usize>,
 ) {
-    let top_seg = file.module.split('.').next().unwrap_or(&file.module);
-    let is_root = !file.module.contains('.')
-        || root_mods.contains(&file.module)
-        || root_mods.contains(top_seg);
-    if !multi_file || is_root || is_module_imported(&file.module, imported) {
-        let names = file
-            .definitions
-            .iter()
-            .filter(|d| d.public)
-            .map(|d| Target::Name(d.name.clone()));
-        file.exports.extend(names);
+    for imp in imports {
+        let Some(targets) = mod_to_indices.get(imp.as_str()) else {
+            continue;
+        };
+        for &t in targets {
+            if reachable.insert(t) {
+                queue.push_back(t);
+            }
+        }
     }
+}
+
+fn reachable_in_group(
+    group_indices: &[usize],
+    logical_mods: &[String],
+    strings: &[Strings],
+    pkg: Option<&LeanPackage>,
+) -> HashSet<usize> {
+    let mut mod_to_indices: HashMap<&str, Vec<usize>> = HashMap::new();
+    for &idx in group_indices {
+        mod_to_indices
+            .entry(logical_mods[idx].as_str())
+            .or_default()
+            .push(idx);
+    }
+    let mut reachable = HashSet::new();
+    let mut queue = VecDeque::new();
+    for root_idx in find_group_roots(group_indices, logical_mods, pkg) {
+        if reachable.insert(root_idx) {
+            queue.push_back(root_idx);
+        }
+    }
+    while let Some(cur) = queue.pop_front() {
+        enqueue_imported_files(
+            &strings[cur].modules,
+            &mod_to_indices,
+            &mut reachable,
+            &mut queue,
+        );
+    }
+    reachable
+}
+
+fn export_public_decls(file: &mut SourceFile) {
+    let names = file
+        .definitions
+        .iter()
+        .filter(|d| d.public)
+        .map(|d| Target::Name(d.name.clone()));
+    file.exports.extend(names);
 }
 
 fn judge_lean(root: &Path, files: &mut [SourceFile], strings: &[Strings]) -> Vec<Package> {
-    let imported: HashSet<String> = strings
+    let ws = LeanWorkspace::discover(root);
+    let pkg_ids: Vec<Option<usize>> = files
         .iter()
-        .flat_map(|s| s.modules.iter().cloned())
+        .map(|f| owning_pkg_index(&f.path, &ws))
         .collect();
-    let root_mods = collect_root_modules(root);
-    let multi_file = files.len() > 1;
+    let logical_mods: Vec<String> = files
+        .iter()
+        .zip(&pkg_ids)
+        .map(|(f, pid)| logical_module_for(&f.path, root, pid.map(|i| &ws.packages[i])))
+        .collect();
 
-    for file in files.iter_mut() {
-        export_reachable_public_decls(file, &root_mods, &imported, multi_file);
+    let groups: BTreeSet<Option<usize>> = pkg_ids.iter().copied().collect();
+    for group in groups {
+        let indices: Vec<usize> = pkg_ids
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &pid)| (pid == group).then_some(i))
+            .collect();
+        let pkg = group.map(|i| &ws.packages[i]);
+        for idx in reachable_in_group(&indices, &logical_mods, strings, pkg) {
+            export_public_decls(&mut files[idx]);
+        }
     }
 
     let manifest = Lean
@@ -344,8 +474,15 @@ mod tests {
         std::fs::write(
             dir.path().join("Proofs.lean"),
             "private lemma usedHelper : True := trivial\n\
+             private lemma h₁ : True := trivial\n\
+             private def myId.{u} {α : Type u} (a : α) : α := a\n\
+             private lemma usedByInst : Nat := 42\n\
              private lemma unusedHelper : True := trivial\n\
-             theorem mainExport : True := usedHelper\n",
+             instance : Inhabited Nat := ⟨usedByInst⟩\n\
+             theorem mainExport : True := by\n\
+               have _ := h₁\n\
+               have _ := myId 0\n\
+               exact usedHelper\n",
         )
         .expect("lean");
 
@@ -355,20 +492,20 @@ mod tests {
             dead_names.contains(&"unusedHelper"),
             "unreferenced private lemma must be flagged dead: {dead_names:?}"
         );
-        assert!(
-            !dead_names.contains(&"usedHelper"),
-            "referenced private lemma must not be flagged dead: {dead_names:?}"
-        );
-        assert!(
-            !dead_names.contains(&"mainExport"),
-            "exported theorem must NEVER be flagged dead: {dead_names:?}"
-        );
+        for live in ["usedHelper", "h₁", "myId", "usedByInst", "mainExport"] {
+            assert!(
+                !dead_names.contains(&live),
+                "live declaration `{live}` must not be flagged dead: {dead_names:?}"
+            );
+        }
     }
 
     #[test]
-    fn f_lean_12_orphan_module_is_flagged_dead() {
+    fn f_lean_12_orphan_modules_including_lib_subdir_and_top_level_flagged_dead() {
         let dir = TempDir::new().expect("tempdir");
+        std::fs::create_dir_all(dir.path().join("Proofs")).expect("mkdir");
         std::fs::create_dir_all(dir.path().join("Sub")).expect("mkdir");
+        std::fs::create_dir_all(dir.path().join("Data")).expect("mkdir");
         std::fs::write(
             dir.path().join("lakefile.toml"),
             "name = \"proofs\"\n[[lean_lib]]\nname = \"Proofs\"\n",
@@ -376,24 +513,79 @@ mod tests {
         .expect("toml");
         std::fs::write(
             dir.path().join("Proofs.lean"),
-            "theorem rootThm : True := trivial\n",
+            "import Mathlib.Data.Basic\n\
+             theorem rootThm : True := trivial\n",
         )
         .expect("root");
         std::fs::write(
-            dir.path().join("Sub/Orphan.lean"),
-            "theorem orphanThm : True := trivial\n",
+            dir.path().join("Proofs/Orphan.lean"),
+            "theorem libSubOrphan : True := trivial\n",
+        )
+        .expect("lib orphan");
+        std::fs::write(
+            dir.path().join("Orphan.lean"),
+            "theorem topOrphan : True := trivial\n",
+        )
+        .expect("top orphan");
+        std::fs::write(
+            dir.path().join("Sub/A.lean"),
+            "import Sub.B\ntheorem orphanA : True := trivial\n",
+        )
+        .expect("orphan a");
+        std::fs::write(
+            dir.path().join("Sub/B.lean"),
+            "theorem orphanB : True := trivial\n",
+        )
+        .expect("orphan b");
+        std::fs::write(
+            dir.path().join("Data/Basic.lean"),
+            "theorem suffixOrphan : True := trivial\n",
+        )
+        .expect("suffix orphan");
+
+        let report = analyze(dir.path());
+        let dead_names: Vec<&str> = report.dead.iter().map(|f| f.name.as_str()).collect();
+        for dead in [
+            "libSubOrphan",
+            "topOrphan",
+            "orphanA",
+            "orphanB",
+            "suffixOrphan",
+        ] {
+            assert!(
+                dead_names.contains(&dead),
+                "orphan `{dead}` must be flagged dead: {dead_names:?}"
+            );
+        }
+        assert!(
+            !dead_names.contains(&"rootThm"),
+            "root exported theorem must NEVER be flagged dead: {dead_names:?}"
+        );
+    }
+
+    #[test]
+    fn f_lean_12_srcdir_and_embedded_contracts_lean_roots_never_dead() {
+        let dir = TempDir::new().expect("tempdir");
+        std::fs::create_dir_all(dir.path().join("src")).expect("mkdir");
+        std::fs::write(
+            dir.path().join("lakefile.toml"),
+            "name = \"proofs\"\nsrcDir = \"src\"\n[[lean_lib]]\nname = \"Proofs\"\n",
+        )
+        .expect("toml");
+        std::fs::write(
+            dir.path().join("src/Proofs.lean"),
+            "theorem srcRootThm : True := trivial\n",
+        )
+        .expect("root");
+        std::fs::write(
+            dir.path().join("src/Orphan.lean"),
+            "theorem srcOrphanThm : True := trivial\n",
         )
         .expect("orphan");
 
         let report = analyze(dir.path());
         let dead_names: Vec<&str> = report.dead.iter().map(|f| f.name.as_str()).collect();
-        assert!(
-            dead_names.contains(&"orphanThm"),
-            "orphan module theorem must be flagged dead: {dead_names:?}"
-        );
-        assert!(
-            !dead_names.contains(&"rootThm"),
-            "root exported theorem must NEVER be flagged dead: {dead_names:?}"
-        );
+        assert!(!dead_names.contains(&"srcRootThm"));
+        assert!(dead_names.contains(&"srcOrphanThm"));
     }
 }

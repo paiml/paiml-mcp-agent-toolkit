@@ -10,6 +10,8 @@ use crate::services::lean_text::strip_lean_comments_and_strings;
 use std::collections::HashMap;
 
 const LEAN_KEYWORDS: &[&str] = &[
+    "$DECL",
+    "$SELF",
     "theorem",
     "lemma",
     "def",
@@ -18,6 +20,7 @@ const LEAN_KEYWORDS: &[&str] = &[
     "protected",
     "noncomputable",
     "partial",
+    "unsafe",
     "where",
     "by",
     "fun",
@@ -70,41 +73,85 @@ fn is_lean_test_path(file: &str) -> bool {
     })
 }
 
-fn parse_decl_name(trimmed: &str) -> Option<String> {
-    let mut rest = trimmed;
-    while rest.starts_with("@[") {
-        let close = rest.find(']')?;
-        rest = rest[close + 1..].trim_start();
+fn find_matching_bracket(s: &str) -> Option<usize> {
+    let mut depth = 0usize;
+    for (idx, ch) in s.char_indices() {
+        if ch == '[' {
+            depth += 1;
+        } else if ch == ']' {
+            depth = depth.saturating_sub(1);
+            if depth == 0 {
+                return Some(idx);
+            }
+        }
     }
-    for prefix in [
+    None
+}
+
+fn strip_leading_attrs(mut rest: &str) -> &str {
+    while rest.starts_with("@[") {
+        let Some(close) = find_matching_bracket(&rest[1..]) else {
+            break;
+        };
+        rest = rest[close + 2..].trim_start();
+    }
+    rest
+}
+
+fn strip_one_modifier(rest: &str) -> Option<&str> {
+    const MODS: &[&str] = &[
         "private ",
         "protected ",
         "noncomputable ",
         "partial ",
+        "unsafe ",
         "scoped ",
         "local ",
-    ] {
-        if let Some(after) = rest.strip_prefix(prefix) {
-            rest = after.trim_start();
-        }
+    ];
+    MODS.iter()
+        .find_map(|p| rest.strip_prefix(p))
+        .map(str::trim_start)
+}
+
+struct ParsedDecl {
+    full_name: String,
+    short_name: String,
+    normalized_line: String,
+}
+
+fn parse_decl_header(trimmed: &str) -> Option<ParsedDecl> {
+    let mut rest = strip_leading_attrs(trimmed);
+    while let Some(next) = strip_one_modifier(rest) {
+        rest = next;
     }
     let kw = ["theorem ", "lemma ", "def ", "abbrev "]
         .into_iter()
         .find(|k| rest.starts_with(k))?;
     let after = rest[kw.len()..].trim_start();
-    let name = after
-        .split(|c: char| c.is_whitespace() || matches!(c, ':' | '(' | '{' | '['))
+    let raw_name = after
+        .split(|c: char| c.is_whitespace() || matches!(c, ':' | '(' | '{' | '[' | '<'))
         .next()
         .unwrap_or("");
-    (!name.is_empty()).then(|| name.to_string())
+    let clean = raw_name.trim_end_matches('.');
+    let short_name = clean.rsplit('.').next().unwrap_or(clean);
+    if short_name.is_empty() {
+        return None;
+    }
+    let tail = &after[raw_name.len()..];
+    Some(ParsedDecl {
+        full_name: clean.to_string(),
+        short_name: short_name.to_string(),
+        normalized_line: format!("{kw}$DECL{tail}"),
+    })
 }
 
-fn flush_ident_token(cur: &mut String, own_name: &str, tokens: &mut Vec<(bool, String)>) {
+fn flush_ident_token(cur: &mut String, own_short: &str, tokens: &mut Vec<(bool, String)>) {
     if cur.is_empty() {
         return;
     }
     let word = std::mem::take(cur);
-    if word == own_name {
+    if word == own_short {
+        tokens.push((true, "$SELF".to_string()));
         return;
     }
     let is_fixed =
@@ -112,32 +159,33 @@ fn flush_ident_token(cur: &mut String, own_name: &str, tokens: &mut Vec<(bool, S
     tokens.push((is_fixed, word));
 }
 
-fn tokenize_lean_body(body: &str, own_name: &str) -> Vec<(bool, String)> {
+fn tokenize_lean_body(body: &str, own_short: &str) -> Vec<(bool, String)> {
     let mut tokens = Vec::new();
     let mut cur = String::new();
     for ch in body.chars() {
-        if ch.is_ascii_alphanumeric() || ch == '_' || ch == '\'' {
+        if ch.is_alphanumeric() || ch == '_' || ch == '\'' || ch == '$' {
             cur.push(ch);
             continue;
         }
-        flush_ident_token(&mut cur, own_name, &mut tokens);
+        flush_ident_token(&mut cur, own_short, &mut tokens);
         if !ch.is_whitespace() {
             tokens.push((true, ch.to_string()));
         }
     }
-    flush_ident_token(&mut cur, own_name, &mut tokens);
+    flush_ident_token(&mut cur, own_short, &mut tokens);
     tokens
 }
 
 fn build_lean_function(
     file: &str,
     name: String,
+    short_name: &str,
     start_line: usize,
     end_line: usize,
     body: &str,
     test: bool,
 ) -> Function {
-    let raw = tokenize_lean_body(body, &name);
+    let raw = tokenize_lean_body(body, short_name);
     let mut numbers: HashMap<&str, String> = HashMap::new();
     let mut renamed = Vec::with_capacity(raw.len());
     let mut loose = Vec::with_capacity(raw.len());
@@ -175,34 +223,91 @@ fn build_lean_function(
     }
 }
 
-fn is_lean_scope_directive(trimmed: &str) -> bool {
-    trimmed.starts_with("namespace ")
-        || trimmed.starts_with("end")
-        || trimmed.starts_with("import ")
-        || trimmed.starts_with("open ")
+fn is_top_level_boundary(trimmed: &str) -> bool {
+    if trimmed == "end"
+        || trimmed.starts_with("end ")
+        || trimmed == "section"
+        || trimmed == "mutual"
+    {
+        return true;
+    }
+    const BOUNDARIES: &[&str] = &[
+        "@[",
+        "namespace ",
+        "section ",
+        "import ",
+        "open ",
+        "variable ",
+        "universe ",
+        "structure ",
+        "inductive ",
+        "class ",
+        "instance",
+        "axiom ",
+        "opaque ",
+        "example",
+        "set_option ",
+        "attribute ",
+        "deriving ",
+        "export ",
+        "notation ",
+        "macro",
+        "syntax ",
+        "elab",
+        "infix",
+        "prefix",
+        "postfix",
+        "private ",
+        "protected ",
+        "noncomputable ",
+        "partial ",
+        "unsafe ",
+        "scoped ",
+        "local ",
+        "#",
+    ];
+    BOUNDARIES.iter().any(|p| trimmed.starts_with(p))
+}
+
+struct LeanBlock {
+    name: String,
+    short_name: String,
+    start_line: usize,
+    end_line: usize,
+    body: String,
 }
 
 fn process_lean_line(
     raw_line: &str,
     trimmed: &str,
     line_no: usize,
-    blocks: &mut Vec<(String, usize, usize, String)>,
+    blocks: &mut Vec<LeanBlock>,
+    active: &mut Option<usize>,
 ) {
+    if trimmed.is_empty() {
+        return;
+    }
     if !raw_line.starts_with(char::is_whitespace) {
-        if let Some(name) = parse_decl_name(trimmed) {
-            blocks.push((name, line_no, line_no, trimmed.to_string()));
+        if let Some(decl) = parse_decl_header(trimmed) {
+            blocks.push(LeanBlock {
+                name: decl.full_name,
+                short_name: decl.short_name,
+                start_line: line_no,
+                end_line: line_no,
+                body: decl.normalized_line,
+            });
+            *active = Some(blocks.len() - 1);
             return;
         }
-        if is_lean_scope_directive(trimmed) {
+        if is_top_level_boundary(trimmed) {
+            *active = None;
             return;
         }
     }
-    if !trimmed.is_empty() {
-        if let Some(cur) = blocks.last_mut() {
-            cur.2 = line_no;
-            cur.3.push('\n');
-            cur.3.push_str(trimmed);
-        }
+    if let Some(idx) = *active {
+        blocks[idx].end_line = line_no;
+        blocks[idx].body.push('\n');
+        blocks[idx].body.push_str(trimmed);
     }
 }
 
@@ -214,16 +319,27 @@ pub(super) fn read_lean_file(
 ) -> (Vec<Function>, Option<&'static str>) {
     let test = is_lean_test_path(file);
     let mut depth = 0i32;
-    let mut blocks: Vec<(String, usize, usize, String)> = Vec::new();
+    let mut blocks: Vec<LeanBlock> = Vec::new();
+    let mut active: Option<usize> = None;
 
     for (idx, raw_line) in source.lines().enumerate() {
         let code = strip_lean_comments_and_strings(raw_line, &mut depth);
-        process_lean_line(raw_line, code.trim(), idx + 1, &mut blocks);
+        process_lean_line(raw_line, code.trim(), idx + 1, &mut blocks, &mut active);
     }
 
     let found = blocks
         .into_iter()
-        .map(|(name, start, end, body)| build_lean_function(file, name, start, end, &body, test))
+        .map(|b| {
+            build_lean_function(
+                file,
+                b.name,
+                &b.short_name,
+                b.start_line,
+                b.end_line,
+                &b.body,
+                test,
+            )
+        })
         .filter(|f| {
             f.lines() >= options.min_lines
                 && f.tokens >= options.min_tokens
@@ -246,8 +362,8 @@ theorem add_zero_left (n : Nat) : 0 + n = n := by
   | zero => rfl
   | succ k ih =>
     simp [Nat.add_succ, ih]
-";
-        let src_b = "\
+
+@[simp]
 theorem zero_add_renamed (m : Nat) : 0 + m = m := by
   induction m with
   | zero => rfl
@@ -260,18 +376,63 @@ theorem zero_add_renamed (m : Nat) : 0 + m = m := by
             min_tokens: 10,
             ..Options::default()
         };
-        let report = compare(
-            &[
-                ("A.lean".to_string(), src_a.to_string()),
-                ("B.lean".to_string(), src_b.to_string()),
-            ],
-            Some(&options),
-        );
+        let report = compare(&[("A.lean".to_string(), src_a.to_string())], Some(&options));
         assert_eq!(
             report.duplicate_blocks.len(),
             1,
-            "alpha-renamed duplicate Lean proofs must be detected: {report:?}"
+            "alpha-renamed duplicate Lean proofs (even separated by @[simp]) must be detected: {report:?}"
         );
         assert_eq!(report.duplicate_blocks[0].locations.len(), 2);
+    }
+
+    #[test]
+    fn f_lean_12_recursive_calls_do_not_collide_with_non_recursive_defs() {
+        let src = "\
+noncomputable private def rec_fn (n : Nat) : Nat :=
+  match n with
+  | 0 => 0
+  | k + 1 => rec_fn k
+
+noncomputable private def nonrec_fn (n : Nat) : Nat :=
+  match n with
+  | 0 => 0
+  | k + 1 => k
+";
+        let options = Options {
+            scope: Scope::Renamed,
+            min_lines: 3,
+            min_tokens: 5,
+            ..Options::default()
+        };
+        let report = compare(&[("Rec.lean".to_string(), src.to_string())], Some(&options));
+        assert!(
+            report.duplicate_blocks.is_empty(),
+            "recursive call must not be erased into non-recursive clone: {report:?}"
+        );
+    }
+
+    #[test]
+    fn f_lean_12_unicode_binders_alpha_rename_cleanly() {
+        let src = "\
+theorem id_alpha {α : Type} (h₁ : α) : α := by
+  have x := h₁
+  exact x
+
+theorem id_beta {β : Type} (h₂ : β) : β := by
+  have y := h₂
+  exact y
+";
+        let options = Options {
+            scope: Scope::Renamed,
+            min_lines: 3,
+            min_tokens: 5,
+            ..Options::default()
+        };
+        let report = compare(&[("Uni.lean".to_string(), src.to_string())], Some(&options));
+        assert_eq!(
+            report.duplicate_blocks.len(),
+            1,
+            "Unicode binders α/β and h₁/h₂ must alpha-rename identically: {report:?}"
+        );
     }
 }
