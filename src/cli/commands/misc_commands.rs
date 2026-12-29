@@ -20,4 +20,5 @@ include!("misc_commands_spec_parity.rs");
 include!("misc_commands_tdg_storage.rs");
 
 // Stack sync command types
+include!("misc_commands_build_perf.rs");
 include!("misc_commands_stack.rs");

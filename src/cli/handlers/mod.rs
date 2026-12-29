@@ -20,6 +20,7 @@ pub mod big_o_handlers;
 pub mod bottleneck_handler; // Architectural churn bottleneck detection
 pub mod brick_score_handlers; // PMAT-446: ComputeBrick profiling score
 pub mod bug_report_handler; // Issue #81: Auto GitHub bug reports from errors
+pub mod build_perf_handler; // GH-2693: work that build and CI pipelines do twice
 pub mod cache;
 pub mod ci_local_handler; // Local CI simulation to avoid push-wait-fix loops
 pub mod cleanup_resources_handler; // Issue #86: System resource cleanup

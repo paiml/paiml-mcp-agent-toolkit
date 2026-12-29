@@ -1949,6 +1949,12 @@ pub enum Commands {
         #[command(subcommand)]
         command: StackCommands,
     },
+
+    /// Find work that builds and CI pipelines do twice
+    BuildPerf {
+        #[command(subcommand)]
+        command: BuildPerfCommands,
+    },
 }
 
 // ── Enum-valued options that are typed as String ────────────────────────────

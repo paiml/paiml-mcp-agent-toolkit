@@ -407,6 +407,12 @@ impl CommandDispatcher {
                 }
             }
 
+            Commands::BuildPerf { command } => {
+                use crate::cli::commands::misc_commands::BuildPerfCommands;
+                let BuildPerfCommands::Scan { path, format } = command;
+                handlers::build_perf_handler::handle_build_perf_scan(&path, format)
+            }
+
             Commands::Stack { command } => {
                 use crate::cli::commands::misc_commands::StackCommands;
                 match command {

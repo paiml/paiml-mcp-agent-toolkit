@@ -427,6 +427,9 @@ fn default_checks() -> HashMap<String, CheckConfig> {
     // CB-2164: Deprecated names of stack crates (GH-2696).
     insert_warning_checks(&mut checks, &["cb-2164"]);
 
+    // CB-2165: Repeated work in builds and CI (GH-2693).
+    insert_warning_checks(&mut checks, &["cb-2165"]);
+
     checks
 }
 

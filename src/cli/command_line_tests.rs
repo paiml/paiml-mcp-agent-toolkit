@@ -132,6 +132,7 @@ const COMMAND_LINES: &[&[&str]] = &[
     &["split", "a.rs"],
     &["ci-local"],
     &["stack", "status"],
+    &["build-perf", "scan"],
 ];
 
 fn refused(argv: &[&str]) -> Option<String> {

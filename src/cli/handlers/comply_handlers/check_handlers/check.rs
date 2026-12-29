@@ -701,7 +701,8 @@ const GROUP_IDS_RUST_PERF: &[RuleDecl] = &[
 const GROUP_IDS_RUNNER_CAPABILITIES: &[RuleDecl] =
     &[("cb-2163", "Capability-Only Self-Hosted Runner Labels")];
 const GROUP_IDS_STACK_NAMES: &[RuleDecl] = &[("cb-2164", "Current Stack Crate Names")];
-// 234 distinct ids across 33 groups; declared in more than one group: none
+const GROUP_IDS_REPEATED_WORK: &[RuleDecl] = &[("cb-2165", "Repeated Work in Builds and CI")];
+// 235 distinct ids across 34 groups; declared in more than one group: none
 
 /// A named compliance-check group, the rule ids it can emit, and the thunk that
 /// produces its checks. The ids are known before the group runs (PMAT-1296), so
@@ -711,6 +712,24 @@ type CheckGroup<'a> = (
     &'static [RuleDecl],
     Box<dyn Fn() -> Vec<ComplianceCheck> + Send + Sync + 'a>,
 );
+
+/// The checks on build speed that are not green: id, status and message.
+pub(crate) fn build_checks(project_path: &Path) -> Vec<(String, String, String)> {
+    let config = crate::models::comply_config::PmatYamlConfig::load(project_path);
+    let config = config.unwrap_or_default().comply;
+    let overrides = CheckOverrides::default();
+    compliance_check_groups(project_path, &config, "0.0.0", &overrides)
+        .into_iter()
+        .filter(|(group, ..)| matches!(*group, "dev-ram-hygiene" | "build-perf" | "rust-perf"))
+        .flat_map(|(_, _, run)| run())
+        .filter(|check| matches!(check.status, CheckStatus::Warn | CheckStatus::Fail))
+        .map(|check| {
+            let id = check.name.split(':').next().unwrap_or_default().to_string();
+            let status = format!("{:?}", check.status).to_lowercase();
+            (id, status, check.message)
+        })
+        .collect()
+}
 
 /// Every rule the registry declares, as `(id, group, title)` in declaration
 /// order, CB ids upper-cased as `CB-NNNN` and a rule with no CB id under its
@@ -1004,6 +1023,17 @@ fn compliance_check_groups<'a>(
                 vec![filter_check_by_config(
                     super::check_stack_names::check_cb2164_stack_names(project_path),
                     "cb-2164",
+                    comply_config,
+                )]
+            }),
+        ),
+        (
+            "repeated-work",
+            GROUP_IDS_REPEATED_WORK,
+            Box::new(move || {
+                vec![filter_check_by_config(
+                    super::check_repeated_work::check_cb2165_repeated_work(project_path),
+                    "cb-2165",
                     comply_config,
                 )]
             }),

@@ -52,6 +52,7 @@
 pub mod analysis_service;
 pub mod asset_validator; // R-10: Non-code asset layout validation service
 pub mod ast; // Toyota Way: Unified AST module (consolidates 25+ AST files)
+pub mod build_perf; // GH-2693: work that build and CI pipelines do twice
 pub mod closing_keywords; // PMAT-900001: find and neutralise GitHub closing keywords (one predicate, Rust + shell)
 pub mod commit_classifier; // Sovereign Stack: ML-based commit classification
 pub mod comply_mine; // GH #2507: OIP + 8-Haiku historical fault mining (`pmat comply mine`)
