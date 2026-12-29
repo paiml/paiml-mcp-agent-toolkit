@@ -76,15 +76,24 @@ impl ComplexityVisitor {
     }
 
     fn visit_match_expr(&mut self, match_expr: &syn::ExprMatch) {
-        self.add_cyclomatic(1);
         self.add_cognitive(1);
         self.visit_expr(&match_expr.expr);
 
-        for arm in &match_expr.arms {
-            if let Some((_, guard)) = &arm.guard {
-                self.add_cyclomatic(1);
-                self.add_cognitive(1);
-                self.visit_expr(guard);
+        if is_pure_lookup_match(match_expr) {
+            self.add_cyclomatic(1);
+        } else {
+            let non_wild_arms = match_expr
+                .arms
+                .iter()
+                .filter(|arm| !matches!(arm.pat, syn::Pat::Wild(_)))
+                .count();
+            self.add_cyclomatic(non_wild_arms.max(1) as u16);
+            for arm in &match_expr.arms {
+                if let Some((_, guard)) = &arm.guard {
+                    self.add_cyclomatic(1);
+                    self.add_cognitive(1);
+                    self.visit_expr(guard);
+                }
             }
         }
 
@@ -167,4 +176,52 @@ impl<'ast> Visit<'ast> for ComplexityVisitor {
     fn visit_stmt(&mut self, stmt: &'ast Stmt) {
         syn::visit::visit_stmt(self, stmt);
     }
+}
+
+/// GH-2849: True when an arm body is a single pure value/return expression with
+/// zero nested control flow (`if`, `match`, loops, closures, `&&`/`||`).
+fn is_pure_lookup_arm_expr(expr: &Expr) -> bool {
+    match expr {
+        Expr::If(_)
+        | Expr::Match(_)
+        | Expr::While(_)
+        | Expr::ForLoop(_)
+        | Expr::Loop(_)
+        | Expr::Closure(_)
+        | Expr::Async(_) => false,
+        Expr::Binary(bin) => {
+            !matches!(bin.op, syn::BinOp::And(_) | syn::BinOp::Or(_))
+                && is_pure_lookup_arm_expr(&bin.left)
+                && is_pure_lookup_arm_expr(&bin.right)
+        }
+        Expr::Block(b) => {
+            b.block.stmts.len() <= 1
+                && b.block.stmts.first().is_none_or(|s| match s {
+                    Stmt::Expr(e, _) => is_pure_lookup_arm_expr(e),
+                    _ => false,
+                })
+        }
+        Expr::Return(r) => r.expr.as_deref().is_none_or(is_pure_lookup_arm_expr),
+        Expr::Unary(u) => is_pure_lookup_arm_expr(&u.expr),
+        Expr::Paren(p) => is_pure_lookup_arm_expr(&p.expr),
+        Expr::Cast(c) => is_pure_lookup_arm_expr(&c.expr),
+        Expr::Reference(r) => is_pure_lookup_arm_expr(&r.expr),
+        Expr::Try(t) => is_pure_lookup_arm_expr(&t.expr),
+        Expr::Tuple(t) => t.elems.iter().all(is_pure_lookup_arm_expr),
+        Expr::Array(a) => a.elems.iter().all(is_pure_lookup_arm_expr),
+        Expr::Call(c) => c.args.iter().all(is_pure_lookup_arm_expr),
+        Expr::MethodCall(m) => {
+            is_pure_lookup_arm_expr(&m.receiver) && m.args.iter().all(is_pure_lookup_arm_expr)
+        }
+        Expr::Struct(s) => s.fields.iter().all(|f| is_pure_lookup_arm_expr(&f.expr)),
+        _ => true,
+    }
+}
+
+fn is_pure_lookup_match(match_expr: &syn::ExprMatch) -> bool {
+    !match_expr.arms.is_empty()
+        && match_expr
+            .arms
+            .iter()
+            .all(|arm| arm.guard.is_none() && is_pure_lookup_arm_expr(&arm.body))
 }

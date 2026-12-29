@@ -1,8 +1,9 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Complexity from the syntax tree, for the languages whose grammar is in this build.
 //!
-//! Cyclomatic: 1, plus one for each `if`, loop, `case` with a value, `catch`, `?:` and logical
-//! operator. ESLint 8, radon, lizard and gocyclo count the same.
+//! Cyclomatic: 1, plus one for each `if`, loop, `case` with a value (or +1 total for a pure
+//! value-mapping lookup `switch`/`match` with no guards and no nested control flow, GH-2849),
+//! `catch`, `?:` and logical operator.
 //! Cognitive: the rules of SonarSource. A branch costs 1 and its nesting below the function, `else`
 //! and `else if` cost 1, a row of the same logical operator costs 1. In JavaScript and TypeScript
 //! `||` and `??` cost nothing, because they are mostly default values; SonarJS does so too.
@@ -374,9 +375,19 @@ impl<'s, 't> Walk<'s, 't> {
         match role(&node) {
             Role::If => self.visit_if(node, nesting),
             Role::Else => self.visit_else(node, nesting),
+            Role::Switch => self.visit_switch(node, nesting),
             Role::Ternary => self.visit_ternary(node, nesting),
             Role::Logical => self.visit_logical(node, nesting),
             role => self.visit_simple(node, role, nesting),
+        }
+    }
+
+    fn visit_switch(&mut self, node: Node<'t>, nesting: u8) {
+        if is_pure_lookup_switch(node) {
+            self.branch();
+            self.structure(nesting);
+        } else {
+            self.visit_simple(node, Role::Switch, nesting);
         }
     }
 
@@ -505,6 +516,89 @@ impl<'s, 't> Walk<'s, 't> {
             last = operator;
         }
     }
+}
+
+fn is_control_flow_role(r: Role) -> bool {
+    matches!(
+        r,
+        Role::If
+            | Role::ElseIf
+            | Role::Loop
+            | Role::Switch
+            | Role::Catch
+            | Role::Ternary
+            | Role::Logical
+            | Role::CyclomaticOnly
+            | Role::Function
+    )
+}
+
+fn case_stmt_count(case_node: Node<'_>) -> usize {
+    let mut stmts = 0usize;
+    let mut cursor = case_node.walk();
+    for child in case_node.named_children(&mut cursor) {
+        let k = child.kind();
+        if matches!(
+            k,
+            "comment" | "break_statement" | "case_pattern" | "expression_list"
+        ) || case_node.child_by_field_name("value") == Some(child)
+        {
+            continue;
+        }
+        if k == "block" {
+            let mut bc = child.walk();
+            stmts += child
+                .named_children(&mut bc)
+                .filter(|c| !matches!(c.kind(), "comment" | "break_statement"))
+                .count();
+        } else {
+            stmts += 1;
+        }
+    }
+    stmts
+}
+
+fn subtree_has_control_flow(root: Node<'_>) -> bool {
+    let mut stack = vec![root];
+    while let Some(cur) = stack.pop() {
+        let mut c = cur.walk();
+        for ch in cur.children(&mut c) {
+            if is_control_flow_role(role(&ch)) || ch.kind() == "guard" {
+                return true;
+            }
+            stack.push(ch);
+        }
+    }
+    false
+}
+
+fn case_has_control_flow_or_multi_stmt(case_node: Node<'_>) -> bool {
+    case_stmt_count(case_node) > 1 || subtree_has_control_flow(case_node)
+}
+
+/// GH-2849: A `switch`/`match` where every arm has no guard and at most one
+/// expression/return statement with zero nested control flow is a pure lookup
+/// table (+1 cyclomatic total across Rust, Go, TS/JS, Python, C, C++).
+fn is_pure_lookup_switch(switch_node: Node<'_>) -> bool {
+    let mut saw_case = false;
+    let mut stack = vec![switch_node];
+    while let Some(cur) = stack.pop() {
+        let mut c = cur.walk();
+        for ch in cur.children(&mut c) {
+            if role(&ch) == Role::Case {
+                saw_case = true;
+                if case_has_control_flow_or_multi_stmt(ch) {
+                    return false;
+                }
+            } else if ch.kind() == "switch_body"
+                || ch.kind() == "compound_statement"
+                || ch.kind() == "block"
+            {
+                stack.push(ch);
+            }
+        }
+    }
+    saw_case
 }
 
 #[cfg(test)]

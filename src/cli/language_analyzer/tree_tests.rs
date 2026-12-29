@@ -32,7 +32,11 @@ fn javascript_constructs() {
         ("if (a) { b(); } else if (c) { d(); } else { e(); }", (3, 3)),
         (
             "switch (a) { case 1: b(); break; case 2: c(); break; default: d(); }",
-            (3, 1),
+            (2, 1),
+        ),
+        (
+            "switch (a) { case 1: if (b) { c(); } break; case 2: d(); break; default: e(); }",
+            (4, 3),
         ),
         ("try { b(); } catch (e) { if (e) { c(); } }", (3, 3)),
         ("for (const x of a) { if (x) { continue; } }", (3, 3)),
@@ -115,6 +119,14 @@ fn go_constructs() {
         ("if a { b() } else if c { d() } else { e() }", (3, 3)),
         ("for a { if a && b { c() } }", (4, 4)),
         ("switch a { case 1: b(); default: c() }", (2, 1)),
+        (
+            "switch a { case 1: return 10; case 2: return 20; case 3: return 30; default: return 0 }",
+            (2, 1),
+        ),
+        (
+            "switch a { case 1: if b { return 10 }; case 2: return 20; default: return 0 }",
+            (4, 3),
+        ),
         ("select { case <-a: b(); default: c() }", (2, 1)),
         ("g := func() { if a { b() } }; g()", (2, 2)),
     ];
