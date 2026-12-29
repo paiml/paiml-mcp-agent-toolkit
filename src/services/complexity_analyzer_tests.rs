@@ -139,63 +139,42 @@ mod accurate_complexity_tests {
         assert_eq!(result.functions[0].cyclomatic_complexity, 4, "{message}");
     }
 
-    /// Test match expressions: pure lookup table stays +1, non-lookup counts non-_ arms + guards (GH-2849)
+    /// Test match expressions: pure lookup table stays +1 (GH-2849)
     #[tokio::test]
-    async fn test_match_complexity() {
+    async fn test_match_pure_lookup_complexity() {
         let temp_dir = TempDir::new().expect("tempdir");
-        let test_file = temp_dir.path().join("test.rs");
+        let test_file = temp_dir.path().join("lookup.rs");
         fs::write(
             &test_file,
-            r#"
-            fn lookup_table(n: i32) -> i32 {
-                match n {
-                    1 => 10,
-                    2 => 20,
-                    3 => 30,
-                    4 => 40,
-                    _ => 0,
-                }
-            }
-
-            fn match_with_guards(x: Option<i32>) -> i32 {
-                match x {
-                    Some(n) if n > 0 => n * 2,
-                    Some(n) if n < 0 => -n,
-                    Some(0) => 0,
-                    None => -1,
-                }
-            }
-
-            fn match_with_branch(n: i32, flag: bool) -> i32 {
-                match n {
-                    1 => if flag { 10 } else { 11 },
-                    2 => 20,
-                    3 => 30,
-                    _ => 0,
-                }
-            }
-        "#,
+            "fn lookup_table(n: i32) -> i32 { match n { 1 => 10, 2 => 20, 3 => 30, 4 => 40, _ => 0 } }\n",
         )
-        .expect("write test.rs");
-
-        let analyzer = AccurateComplexityAnalyzer::new();
-        let result = analyzer
+        .expect("write lookup.rs");
+        let result = AccurateComplexityAnalyzer::new()
             .analyze_file(&test_file)
             .await
-            .expect("analyze test.rs");
-        assert_eq!(result.functions.len(), 3);
-        assert_eq!(
-            result.functions[0].cyclomatic_complexity, 2,
-            "Pure lookup match should be base(1) + lookup(1) = 2"
-        );
-        assert_eq!(
-            result.functions[1].cyclomatic_complexity, 7,
-            "Guarded match should be base(1) + 4 non-_ arms + 2 guards = 7"
-        );
-        assert_eq!(
-            result.functions[2].cyclomatic_complexity, 5,
-            "Match with nested if should be base(1) + 3 non-_ arms + 1 if = 5"
-        );
+            .expect("analyze lookup.rs");
+        assert_eq!(result.functions.len(), 1);
+        assert_eq!(result.functions[0].cyclomatic_complexity, 2);
+    }
+
+    /// Test non-lookup match expressions: guards and nested branches count non-_ arms + guards (GH-2849)
+    #[tokio::test]
+    async fn test_match_guarded_and_branching_complexity() {
+        let temp_dir = TempDir::new().expect("tempdir");
+        let test_file = temp_dir.path().join("complex.rs");
+        fs::write(
+            &test_file,
+            "fn match_with_guards(x: Option<i32>) -> i32 { match x { Some(n) if n > 0 => n * 2, Some(n) if n < 0 => -n, Some(0) => 0, None => -1 } }\n\
+             fn match_with_branch(n: i32, flag: bool) -> i32 { match n { 1 => if flag { 10 } else { 11 }, 2 => 20, 3 => 30, _ => 0 } }\n",
+        )
+        .expect("write complex.rs");
+        let result = AccurateComplexityAnalyzer::new()
+            .analyze_file(&test_file)
+            .await
+            .expect("analyze complex.rs");
+        assert_eq!(result.functions.len(), 2);
+        assert_eq!(result.functions[0].cyclomatic_complexity, 7);
+        assert_eq!(result.functions[1].cyclomatic_complexity, 5);
     }
 
     /// Test boolean operators (&&, ||) add to complexity
