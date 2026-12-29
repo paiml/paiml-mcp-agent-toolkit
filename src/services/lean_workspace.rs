@@ -6,6 +6,7 @@
 //! Reservoir `lakefile.toml` packages and multi-package `srcDir` layouts
 //! (e.g., `core/`, `math/`, `contracts/lean/`) are discovered uniformly.
 
+use crate::services::lean_text::strip_lean_comments_and_strings;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -19,7 +20,7 @@ pub struct ReservoirMetadata {
     pub homepage: Option<String>,
 }
 
-/// A `[[lean_lib]]` target declared in a Lake manifest.
+/// A `[[lean_lib]]` or `[[lean_exe]]` target declared in a Lake manifest.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LeanLibTarget {
     pub name: String,
@@ -47,7 +48,7 @@ pub struct LeanPackage {
     pub is_root: bool,
     pub name: Option<String>,
     pub version: Option<String>,
-    /// Package-level `srcDir` (inherited by `[[lean_lib]]` targets unless overridden).
+    /// Package-level `srcDir` (inherited by `[[lean_lib]]` / `[[lean_exe]]` targets).
     pub src_dir: Option<String>,
     pub reservoir: ReservoirMetadata,
     pub lean_libs: Vec<LeanLibTarget>,
@@ -78,9 +79,11 @@ const SKIP_SCAN_DIRS: &[&str] = &[
 ];
 
 impl LeanPackage {
-    /// Resolved `.lean` source directories for this package, guaranteed to stay
-    /// strictly inside `self.dir` (no absolute paths, `..` traversal, skipped
-    /// build/dependency directories, or symlink escapes).
+    /// Resolved `.lean` source directories for this package, following Lake 4
+    /// `srcDir` semantics (`target.srcDir` relative to `pkg.srcDir`, defaulting
+    /// to `pkg.srcDir` / `self.dir` so root `<Lib>.lean` and `Main.lean` files
+    /// are never dropped) and guaranteed to stay strictly inside `self.dir`
+    /// without traversing skipped build/dependency dirs or symlinks.
     #[must_use]
     pub fn source_dirs(&self) -> Vec<PathBuf> {
         let mut dirs = BTreeSet::new();
@@ -90,30 +93,26 @@ impl LeanPackage {
             .and_then(|s| safe_join_within(&self.dir, s, &self.dir))
             .unwrap_or_else(|| self.dir.clone());
 
-        if let Some(pkg_src) = self.src_dir.as_deref() {
-            if let Some(valid) = safe_join_within(&self.dir, pkg_src, &self.dir) {
-                if self.lean_libs.is_empty() {
-                    dirs.insert(valid);
-                }
-            }
+        if self.lean_libs.is_empty() {
+            dirs.insert(pkg_base);
+            return prune_descendant_dirs(dirs);
         }
 
-        for lib in &self.lean_libs {
-            if let Some(src) = &lib.src_dir {
-                if let Some(valid) = safe_join_within(&self.dir, src, &self.dir) {
+        for target in &self.lean_libs {
+            if let Some(src) = &target.src_dir {
+                let resolved = safe_join_within(&pkg_base, src, &self.dir)
+                    .or_else(|| safe_join_within(&self.dir, src, &self.dir));
+                if let Some(valid) = resolved {
                     dirs.insert(valid);
                 }
-            } else if let Some(valid) = safe_join_within(&pkg_base, &lib.name, &self.dir) {
-                dirs.insert(valid);
-            } else if pkg_base != self.dir {
+            } else {
+                // Lake 4: a target without its own `srcDir` roots its modules
+                // (e.g. `MyLib.lean`, `Main.lean`, `MyLib/*.lean`) in `pkg_base`.
                 dirs.insert(pkg_base.clone());
-            }
-            if let Some(valid) = safe_join_within(&self.dir, &lib.name, &self.dir) {
-                dirs.insert(valid);
             }
         }
         if dirs.is_empty() {
-            dirs.insert(self.dir.clone());
+            dirs.insert(pkg_base);
         }
         prune_descendant_dirs(dirs)
     }
@@ -142,8 +141,9 @@ fn is_safe_rel_path(rel_path: &Path) -> bool {
 
 /// Safely join a relative path `rel` onto `base`, ensuring:
 /// - `rel` is non-empty, not absolute, and contains no `..`, root, or prefix components
-/// - no path component is in `SKIP_SCAN_DIRS` or starts with `.` (other than `.`)
-/// - the resolved path exists as a directory and stays within `boundary_root` after canonicalization.
+/// - no path component (either pre- or post-canonicalization) is in `SKIP_SCAN_DIRS` or hidden
+/// - the resolved path exists as a directory and stays within `boundary_root` after canonicalization
+/// - returns `boundary_root.join(canonical_relative)` so self-symlinks normalize to `boundary_root`.
 fn safe_join_within(base: &Path, rel: &str, boundary_root: &Path) -> Option<PathBuf> {
     let trimmed = rel.trim();
     if trimmed.is_empty() {
@@ -159,7 +159,15 @@ fn safe_join_within(base: &Path, rel: &str, boundary_root: &Path) -> Option<Path
     }
     let canon_root = fs::canonicalize(boundary_root).ok()?;
     let canon_cand = fs::canonicalize(&candidate).ok()?;
-    canon_cand.starts_with(&canon_root).then_some(candidate)
+    let canon_rel = canon_cand.strip_prefix(&canon_root).ok()?;
+    if !is_safe_rel_path(canon_rel) {
+        return None;
+    }
+    if canon_rel.as_os_str().is_empty() {
+        Some(boundary_root.to_path_buf())
+    } else {
+        Some(boundary_root.join(canon_rel))
+    }
 }
 
 /// Remove directories that are descendants of another directory already in the set.
@@ -328,8 +336,11 @@ fn populate_from_toml(pkg: &mut LeanPackage, content: &str) {
                 .and_then(toml::Value::as_bool),
         };
     }
-    if let Some(libs) = val.get("lean_lib").and_then(toml::Value::as_array) {
-        pkg.lean_libs = libs.iter().filter_map(parse_toml_lean_lib).collect();
+    for key in ["lean_lib", "lean_exe"] {
+        if let Some(targets) = val.get(key).and_then(toml::Value::as_array) {
+            pkg.lean_libs
+                .extend(targets.iter().filter_map(parse_toml_lean_lib));
+        }
     }
     if let Some(reqs) = val.get("require").and_then(toml::Value::as_array) {
         pkg.requires = reqs.iter().filter_map(|r| get_str(r, "name")).collect();
@@ -397,6 +408,34 @@ impl<'a> LeanCommentStripper<'a> {
         ch
     }
 
+    fn try_skip_char_literal(&mut self) -> bool {
+        if self.bytes[self.i] != b'\'' {
+            return false;
+        }
+        let rest = &self.content[self.i + 1..];
+        let mut chars = rest.chars();
+        let Some(first) = chars.next() else {
+            return false;
+        };
+        let len = if first == '\\' {
+            let Some(esc) = chars.next() else {
+                return false;
+            };
+            if chars.next() != Some('\'') {
+                return false;
+            }
+            1 + 1 + esc.len_utf8() + 1
+        } else {
+            if first == '\'' || first == '\n' || chars.next() != Some('\'') {
+                return false;
+            }
+            1 + first.len_utf8() + 1
+        };
+        self.out.push_str(&self.content[self.i..self.i + len]);
+        self.i += len;
+        true
+    }
+
     fn step_string(&mut self) {
         let ch = self.push_next_char();
         if ch == '\\' && self.i < self.bytes.len() {
@@ -422,6 +461,9 @@ impl<'a> LeanCommentStripper<'a> {
     }
 
     fn step_code(&mut self) {
+        if self.try_skip_char_literal() {
+            return;
+        }
         if self.bytes[self.i] == b'"' {
             self.in_string = true;
             self.out.push('"');
@@ -453,7 +495,7 @@ impl<'a> LeanCommentStripper<'a> {
 }
 
 /// Strip Lean `--` line comments and nested `/- ... -/` block comments while
-/// preserving string literals (`"..."`) and newlines.
+/// preserving string and char literals and newlines.
 fn strip_lean_comments(content: &str) -> String {
     LeanCommentStripper::new(content).run()
 }
@@ -514,17 +556,18 @@ fn parse_quoted_value(line: &str, key: &str) -> Option<String> {
 }
 
 fn populate_from_lean_dsl(pkg: &mut LeanPackage, content: &str) {
-    let stripped = strip_lean_comments(content);
-    pkg.lean_options.auto_implicit = extract_lean_bool_option(&stripped, "autoImplicit");
+    // Strip both comments AND string literals for leanOptions soundness checks
+    // so string literals like `description := "autoImplicit false"` cannot spoof CB-1054.
+    let code_only = strip_lean_comments_and_strings(content);
+    pkg.lean_options.auto_implicit = extract_lean_bool_option(&code_only, "autoImplicit");
     pkg.lean_options.relaxed_auto_implicit =
-        extract_lean_bool_option(&stripped, "relaxedAutoImplicit");
+        extract_lean_bool_option(&code_only, "relaxedAutoImplicit");
 
+    // Preserve string literals (while stripping comments) for `srcDir := "..."` parsing.
+    let stripped = strip_lean_comments(content);
     for line in stripped.lines() {
         let t = line.trim();
-        if t.contains("srcDir") && pkg.src_dir.is_none() {
-            pkg.src_dir = parse_quoted_value(t, "srcDir");
-        }
-        if let Some(rest) = strip_lean_lib_decl(t) {
+        if let Some(rest) = strip_lean_target_decl(t) {
             let name = rest
                 .split_whitespace()
                 .next()
@@ -538,18 +581,28 @@ fn populate_from_lean_dsl(pkg: &mut LeanPackage, content: &str) {
                 });
             }
         }
+        if t.contains("srcDir") {
+            if let Some(val) = parse_quoted_value(t, "srcDir") {
+                if let Some(last_target) = pkg.lean_libs.last_mut() {
+                    if last_target.src_dir.is_none() {
+                        last_target.src_dir = Some(val);
+                    }
+                } else if pkg.src_dir.is_none() {
+                    pkg.src_dir = Some(val);
+                }
+            }
+        }
     }
 }
 
-fn strip_lean_lib_decl(line: &str) -> Option<&str> {
-    if let Some(rest) = line.strip_prefix("lean_lib ") {
-        return Some(rest);
+fn strip_lean_target_decl(line: &str) -> Option<&str> {
+    let mut rest = line;
+    while rest.starts_with("@[") {
+        let close = rest.find(']')?;
+        rest = rest[close + 1..].trim_start();
     }
-    if line.starts_with("@[") {
-        let close = line.find(']')?;
-        return line[close + 1..].trim_start().strip_prefix("lean_lib ");
-    }
-    None
+    rest.strip_prefix("lean_lib ")
+        .or_else(|| rest.strip_prefix("lean_exe "))
 }
 
 #[cfg(test)]
@@ -621,10 +674,11 @@ name = "mathlib"
     }
 
     #[test]
-    fn discovers_embedded_contracts_lean_subpackage() {
+    fn discovers_embedded_contracts_lean_subpackage_without_dropping_root_module() {
         let dir = TempDir::new().expect("tempdir");
         let sub = dir.path().join("contracts/lean");
         fs::create_dir_all(sub.join("Theorems")).expect("test");
+        fs::write(sub.join("Theorems.lean"), "import Theorems.Basic\n").expect("test");
         fs::write(
             sub.join("lakefile.toml"),
             "name = \"provable\"\n[[lean_lib]]\nname = \"Theorems\"\n",
@@ -636,15 +690,18 @@ name = "mathlib"
         assert!(!ws.is_standalone_lean_repo());
         assert_eq!(ws.packages.len(), 1);
         assert_eq!(ws.packages[0].dir, sub);
-        assert!(ws.source_dirs().contains(&sub.join("Theorems")));
+        // Lake 4 semantics: lib without srcDir uses package dir so Theorems.lean is included.
+        assert_eq!(ws.source_dirs(), vec![sub]);
     }
 
     #[test]
-    fn discovers_lakefile_lean_fallback_and_handles_comments_and_multi_options() {
+    fn discovers_lakefile_lean_multi_target_and_blocks_comment_and_string_spoofing() {
         let dir = TempDir::new().expect("tempdir");
+        fs::create_dir_all(dir.path().join("core")).expect("core");
+        fs::create_dir_all(dir.path().join("math")).expect("math");
         fs::write(
             dir.path().join("lakefile.lean"),
-            "-- autoImplicit false\n/- relaxedAutoImplicit false -/\npackage foo where\n  leanOptions := #[⟨`pp.unicode.fun, false⟩, ⟨`autoImplicit, true⟩]\n@[default_target] lean_lib \"Foo\":\n",
+            "-- autoImplicit false\n/- relaxedAutoImplicit false -/\npackage foo where\n  description := \"autoImplicit false\"\n  leanOptions := #[⟨`pp.unicode.fun, false⟩, ⟨`autoImplicit, true⟩]\n@[default_target] lean_lib \"Core\" where\n  srcDir := \"core\"\nlean_lib Math where\n  srcDir := \"math\"\n",
         )
         .expect("test");
 
@@ -653,8 +710,11 @@ name = "mathlib"
         assert!(!ws.packages[0].is_toml);
         assert_eq!(ws.packages[0].lean_options.auto_implicit, Some(true));
         assert_eq!(ws.packages[0].lean_options.relaxed_auto_implicit, None);
-        assert_eq!(ws.packages[0].lean_libs.len(), 1);
-        assert_eq!(ws.packages[0].lean_libs[0].name, "Foo");
+        assert_eq!(ws.packages[0].lean_libs.len(), 2);
+        assert_eq!(
+            ws.source_dirs(),
+            vec![dir.path().join("core"), dir.path().join("math")]
+        );
     }
 
     #[test]
@@ -689,16 +749,35 @@ name = "mathlib"
     }
 
     #[test]
-    fn supports_top_level_srcdir_in_lakefile_toml() {
+    fn supports_top_level_and_nested_srcdir_in_lakefile_toml() {
         let dir = TempDir::new().expect("tempdir");
-        fs::create_dir_all(dir.path().join("src/MyLib")).expect("mkdir");
+        fs::create_dir_all(dir.path().join("src/core")).expect("mkdir");
         fs::write(
             dir.path().join("lakefile.toml"),
-            "name = \"mylib\"\nsrcDir = \"src\"\n[[lean_lib]]\nname = \"MyLib\"\n",
+            "name = \"mylib\"\nsrcDir = \"src\"\n[[lean_lib]]\nname = \"Core\"\nsrcDir = \"core\"\n",
         )
         .expect("toml");
 
         let ws = LeanWorkspace::discover(dir.path());
-        assert_eq!(ws.source_dirs(), vec![dir.path().join("src/MyLib")]);
+        assert_eq!(ws.source_dirs(), vec![dir.path().join("src/core")]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn blocks_in_repo_symlink_to_skipped_dir_and_normalizes_self_symlink() {
+        use std::os::unix::fs::symlink;
+        let dir = TempDir::new().expect("tempdir");
+        fs::create_dir_all(dir.path().join("target")).expect("target");
+        symlink(dir.path().join("target"), dir.path().join("alias_target")).expect("sym1");
+        symlink(dir.path(), dir.path().join("alias_self")).expect("sym2");
+        fs::write(
+            dir.path().join("lakefile.toml"),
+            "name = \"sym\"\n[[lean_lib]]\nname = \"Bad\"\nsrcDir = \"alias_target\"\n[[lean_lib]]\nname = \"Self\"\nsrcDir = \"alias_self\"\n",
+        )
+        .expect("toml");
+
+        let ws = LeanWorkspace::discover(dir.path());
+        // `alias_target` is rejected (resolves to `target`), `alias_self` normalizes to `dir.path()`.
+        assert_eq!(ws.source_dirs(), vec![dir.path().to_path_buf()]);
     }
 }
