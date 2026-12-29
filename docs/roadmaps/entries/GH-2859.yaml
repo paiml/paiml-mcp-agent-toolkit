@@ -2,6 +2,7 @@
   github_issue: 2859
   item_type: task
   title: "[P0][v3.77.0] First-class Lean 4 compliance (CB-1050..CB-1059), Lake TOML workspace discovery, and dead/duplicate proof detection"
+  release: "v3.77.0 — Dead and Duplicate Code"
   status: planned
   priority: medium
   assigned_to: null

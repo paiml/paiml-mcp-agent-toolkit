@@ -111,7 +111,7 @@ impl Language {
                 "build.gradle" | "settings.gradle" => return Language::Gradle,
                 "pom.xml" => return Language::Maven,
                 "requirements.txt" | "setup.py" | "pyproject.toml" => return Language::Python,
-                "lakefile.lean" | "lean-toolchain" => return Language::Lean,
+                "lakefile.toml" | "lakefile.lean" | "lean-toolchain" => return Language::Lean,
                 "antt-project.json" => return Language::Antt,
                 _ => {}
             }

@@ -2,11 +2,10 @@
 // Included by formal_verification_scorer.rs — shares parent module scope
 
 impl FormalVerificationScorer {
-    /// Check if project is a Lean 4 project (lakefile.lean or lean-toolchain at root or lean/)
+    /// Check if project is a Lean 4 project (`lakefile.toml`, `lakefile.lean`, or `lean-toolchain`)
     fn is_lean_project(&self, project_path: &Path) -> bool {
-        project_path.join("lakefile.lean").exists()
+        crate::services::lean_workspace::LeanWorkspace::discover(project_path).has_lean_packages()
             || project_path.join("lean-toolchain").exists()
-            || project_path.join("lean").join("lakefile.lean").exists()
             || project_path.join("lean").join("lean-toolchain").exists()
     }
 
