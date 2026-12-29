@@ -6,10 +6,10 @@
 
 use super::read::{hash, Function};
 use super::Options;
-use crate::services::lean_text::strip_lean_comments_and_strings;
 use std::collections::HashMap;
 
 const LEAN_KEYWORDS: &[&str] = &[
+    "$",
     "$DECL",
     "$SELF",
     "theorem",
@@ -159,10 +159,88 @@ fn flush_ident_token(cur: &mut String, own_short: &str, tokens: &mut Vec<(bool, 
     tokens.push((is_fixed, word));
 }
 
+fn starts_bytes(bytes: &[u8], i: usize, a: u8, b: u8) -> bool {
+    i + 1 < bytes.len() && bytes[i] == a && bytes[i + 1] == b
+}
+
+fn step_block_comment(bytes: &[u8], i: &mut usize, depth: &mut i32) {
+    if starts_bytes(bytes, *i, b'/', b'-') {
+        *depth += 1;
+        *i += 2;
+    } else if starts_bytes(bytes, *i, b'-', b'/') {
+        *depth -= 1;
+        *i += 2;
+    } else {
+        *i += 1;
+    }
+}
+
+fn step_string_literal(line: &str, i: &mut usize, in_str: &mut bool, out: &mut String) {
+    let ch = line[*i..].chars().next().unwrap_or('\0');
+    out.push(ch);
+    *i += ch.len_utf8();
+    if ch == '\\' && *i < line.len() {
+        let esc = line[*i..].chars().next().unwrap_or('\0');
+        out.push(esc);
+        *i += esc.len_utf8();
+    } else if ch == '"' {
+        *in_str = false;
+    }
+}
+
+fn strip_lean_comments_preserve_strings(line: &str, depth: &mut i32) -> String {
+    let bytes = line.as_bytes();
+    let mut out = String::with_capacity(line.len());
+    let mut i = 0;
+    let mut in_str = false;
+    while i < bytes.len() {
+        if *depth > 0 {
+            step_block_comment(bytes, &mut i, depth);
+        } else if in_str {
+            step_string_literal(line, &mut i, &mut in_str, &mut out);
+        } else if bytes[i] == b'"' {
+            in_str = true;
+            out.push('"');
+            i += 1;
+        } else if starts_bytes(bytes, i, b'-', b'-') {
+            break;
+        } else if starts_bytes(bytes, i, b'/', b'-') {
+            *depth = 1;
+            i += 2;
+        } else {
+            let ch = line[i..].chars().next().unwrap_or('\0');
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
+}
+
+fn consume_string_literal(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> String {
+    let mut lit = String::from("\"");
+    while let Some(ch) = chars.next() {
+        lit.push(ch);
+        if ch == '\\' {
+            if let Some(esc) = chars.next() {
+                lit.push(esc);
+            }
+        } else if ch == '"' {
+            break;
+        }
+    }
+    lit
+}
+
 fn tokenize_lean_body(body: &str, own_short: &str) -> Vec<(bool, String)> {
     let mut tokens = Vec::new();
     let mut cur = String::new();
-    for ch in body.chars() {
+    let mut chars = body.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '"' {
+            flush_ident_token(&mut cur, own_short, &mut tokens);
+            tokens.push((true, consume_string_literal(&mut chars)));
+            continue;
+        }
         if ch.is_alphanumeric() || ch == '_' || ch == '\'' || ch == '$' {
             cur.push(ch);
             continue;
@@ -287,22 +365,20 @@ fn process_lean_line(
     if trimmed.is_empty() {
         return;
     }
-    if !raw_line.starts_with(char::is_whitespace) {
-        if let Some(decl) = parse_decl_header(trimmed) {
-            blocks.push(LeanBlock {
-                name: decl.full_name,
-                short_name: decl.short_name,
-                start_line: line_no,
-                end_line: line_no,
-                body: decl.normalized_line,
-            });
-            *active = Some(blocks.len() - 1);
-            return;
-        }
-        if is_top_level_boundary(trimmed) {
-            *active = None;
-            return;
-        }
+    if let Some(decl) = parse_decl_header(trimmed) {
+        blocks.push(LeanBlock {
+            name: decl.full_name,
+            short_name: decl.short_name,
+            start_line: line_no,
+            end_line: line_no,
+            body: decl.normalized_line,
+        });
+        *active = Some(blocks.len() - 1);
+        return;
+    }
+    if !raw_line.starts_with(char::is_whitespace) && is_top_level_boundary(trimmed) {
+        *active = None;
+        return;
     }
     if let Some(idx) = *active {
         blocks[idx].end_line = line_no;
@@ -323,7 +399,7 @@ pub(super) fn read_lean_file(
     let mut active: Option<usize> = None;
 
     for (idx, raw_line) in source.lines().enumerate() {
-        let code = strip_lean_comments_and_strings(raw_line, &mut depth);
+        let code = strip_lean_comments_preserve_strings(raw_line, &mut depth);
         process_lean_line(raw_line, code.trim(), idx + 1, &mut blocks, &mut active);
     }
 

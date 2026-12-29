@@ -126,11 +126,13 @@ fn strip_one_modifier(rest: &str) -> Option<(bool, &str)> {
 struct DeclHeader {
     name: String,
     is_private: bool,
+    is_instance: bool,
     kind: Kind,
 }
 
 fn extract_decl_keyword(rest: &str) -> Option<(&'static str, Kind)> {
     const KEYWORDS: &[(&str, Kind)] = &[
+        ("class inductive ", Kind::Class),
         ("theorem ", Kind::Function),
         ("lemma ", Kind::Function),
         ("def ", Kind::Function),
@@ -166,13 +168,23 @@ fn parse_decl_header(trimmed: &str) -> Option<DeclHeader> {
     (!short_name.is_empty()).then(|| DeclHeader {
         name: short_name.to_string(),
         is_private,
+        is_instance: kw == "instance ",
         kind,
     })
 }
 
 fn is_scope_reset_line(trimmed: &str) -> bool {
-    let rest = strip_leading_attrs(trimmed);
-    if rest == "end" || rest.starts_with("end ") || rest == "mutual" || rest == "section" {
+    if trimmed.starts_with("@[") {
+        return true;
+    }
+    let mut rest = strip_leading_attrs(trimmed);
+    while let Some((_, next)) = strip_one_modifier(rest) {
+        rest = next;
+    }
+    if matches!(rest, "end" | "mutual" | "section" | "instance")
+        || rest.starts_with("end ")
+        || rest.starts_with("instance.")
+    {
         return true;
     }
     const RESETS: &[&str] = &[
@@ -184,9 +196,33 @@ fn is_scope_reset_line(trimmed: &str) -> bool {
         "example",
         "instance ",
         "instance:",
+        "attribute ",
+        "infix",
+        "prefix",
+        "postfix",
+        "notation ",
+        "macro",
+        "elab",
+        "deriving ",
+        "export ",
         "#",
     ];
     RESETS.iter().any(|p| rest.starts_with(p))
+}
+
+fn parse_lean_import(trimmed: &str) -> Option<&str> {
+    let toks: Vec<&str> = trimmed.split_whitespace().collect();
+    let imp_pos = match toks.first().copied() {
+        Some("import") => 0,
+        Some("public" | "meta") if toks.get(1) == Some(&"import") => 1,
+        _ => return None,
+    };
+    let target_pos = if toks.get(imp_pos + 1) == Some(&"all") {
+        imp_pos + 2
+    } else {
+        imp_pos + 1
+    };
+    toks.get(target_pos).copied()
 }
 
 fn extract_ident_refs(
@@ -229,7 +265,7 @@ fn push_lean_decl(
         end_line: line_no,
         parent: None,
         bases: Vec::new(),
-        public: !header.is_private,
+        public: !header.is_private || header.is_instance,
         hook: None,
         implicit: false,
         picks_methods: None,
@@ -245,6 +281,7 @@ fn push_lean_decl(
 }
 
 fn process_lean_source_line(
+    raw_line: &str,
     trimmed: &str,
     line_no: usize,
     file: &mut SourceFile,
@@ -254,17 +291,15 @@ fn process_lean_source_line(
     if trimmed.is_empty() {
         return;
     }
-    if let Some(rest) = trimmed.strip_prefix("import ") {
-        if let Some(mod_name) = rest.split_whitespace().next() {
-            strings.modules.push(mod_name.to_string());
-        }
+    if let Some(mod_name) = parse_lean_import(trimmed) {
+        strings.modules.push(mod_name.to_string());
         return;
     }
     if let Some(header) = parse_decl_header(trimmed) {
         push_lean_decl(file, header, line_no, trimmed, current_def);
         return;
     }
-    if is_scope_reset_line(trimmed) {
+    if !raw_line.starts_with(char::is_whitespace) && is_scope_reset_line(trimmed) {
         *current_def = None;
     }
     extract_ident_refs(trimmed, *current_def, None, &mut file.references);
@@ -293,6 +328,7 @@ fn read_lean_source(root: &Path, path: &Path) -> Option<(SourceFile, Strings)> {
     for (idx, raw_line) in source.lines().enumerate() {
         let code = strip_lean_comments_and_strings(raw_line, &mut depth);
         process_lean_source_line(
+            raw_line,
             code.trim(),
             idx + 1,
             &mut file,
@@ -354,12 +390,23 @@ fn find_group_roots(
         return group_indices.to_vec();
     }
     let (has_libs, declared) = declared_roots_for(pkg);
+    let present: HashSet<&str> = group_indices
+        .iter()
+        .map(|&i| logical_mods[i].as_str())
+        .collect();
+    let glob_prefixes: Vec<String> = declared
+        .iter()
+        .filter(|name| !present.contains(name.as_str()))
+        .map(|name| format!("{name}."))
+        .collect();
     group_indices
         .iter()
         .copied()
         .filter(|&i| {
             let m = &logical_mods[i];
-            declared.contains(m) || (!has_libs && !m.contains('.'))
+            declared.contains(m)
+                || (!has_libs && !m.contains('.'))
+                || glob_prefixes.iter().any(|p| m.starts_with(p))
         })
         .collect()
 }

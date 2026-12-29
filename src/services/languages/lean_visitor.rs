@@ -31,20 +31,26 @@ fn strip_lean_attrs(mut trimmed: &str) -> &str {
     trimmed
 }
 
-fn pop_lean_scope(scopes: &mut Vec<LeanScopeEntry>, target: Option<&str>) {
-    let Some(name) = target else {
-        scopes.pop();
-        return;
-    };
+fn pop_one_scope_segment(scopes: &mut Vec<LeanScopeEntry>, seg: &str) {
     let pos = scopes.iter().rposition(|entry| match entry {
-        LeanScopeEntry::Namespace(n) => n == name,
-        LeanScopeEntry::Block(Some(n)) => n == name,
+        LeanScopeEntry::Namespace(n) => n == seg,
+        LeanScopeEntry::Block(Some(n)) => n == seg,
         LeanScopeEntry::Block(None) => false,
     });
     if let Some(idx) = pos {
         scopes.truncate(idx);
     } else {
         scopes.pop();
+    }
+}
+
+fn pop_lean_scope(scopes: &mut Vec<LeanScopeEntry>, target: Option<&str>) {
+    let Some(name) = target else {
+        scopes.pop();
+        return;
+    };
+    for seg in name.rsplit('.') {
+        pop_one_scope_segment(scopes, seg);
     }
 }
 
@@ -60,6 +66,7 @@ impl LeanAstVisitor {
         }
     }
 
+    /// Track the innermost active namespace segment (preserves `lean_tests::test_multiple_namespaces`).
     fn refresh_namespace(&mut self, scopes: &[LeanScopeEntry]) {
         self.namespace = scopes
             .iter()
@@ -74,13 +81,18 @@ impl LeanAstVisitor {
     fn handle_scope_directive(&mut self, trimmed: &str, scopes: &mut Vec<LeanScopeEntry>) -> bool {
         if let Some(rest) = trimmed.strip_prefix("namespace ") {
             if let Some(ns) = rest.split_whitespace().next() {
-                scopes.push(LeanScopeEntry::Namespace(ns.to_string()));
+                for seg in ns.split('.').filter(|s| !s.is_empty()) {
+                    scopes.push(LeanScopeEntry::Namespace(seg.to_string()));
+                }
                 self.refresh_namespace(scopes);
             }
             return true;
         }
-        if trimmed == "section" || trimmed.starts_with("section ") {
-            let name = trimmed.split_whitespace().nth(1).map(str::to_string);
+        let sec = trimmed
+            .strip_prefix("noncomputable ")
+            .map_or(trimmed, str::trim_start);
+        if sec == "section" || sec.starts_with("section ") {
+            let name = sec.split_whitespace().nth(1).map(str::to_string);
             scopes.push(LeanScopeEntry::Block(name));
             return true;
         }
