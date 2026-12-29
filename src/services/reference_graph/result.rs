@@ -84,6 +84,16 @@ const LUA: Words = Words {
     public: "function in the table that a module returns",
 };
 
+const LEAN: Words = Words {
+    manifests: "lakefile.toml or lakefile.lean makes this code a Lean 4 package",
+    unknown: DEAD,
+    beside: USED,
+    api: "`[[lean_lib]]` roots",
+    library: "makes a Lean 4 proof library",
+    program: "makes a Lean 4 executable",
+    public: "exported theorem, lemma, or definition in a reachable module",
+};
+
 /// The dead code of the project around `path`, or `None` for a language without a reader.
 pub(crate) fn analyze(language: &str, path: &Path) -> Option<DeadCodeResult> {
     let (report, words): (Report, Words) = match language {
@@ -106,6 +116,7 @@ fn analyze_other(language: &str, path: &Path) -> Option<DeadCodeResult> {
         "cpp" => (super::c_project::analyze(path), C),
         #[cfg(feature = "lua-ast")]
         "lua" => (super::lua_project::analyze(path), LUA),
+        "lean" => (super::lean_project::analyze(path), LEAN),
         _ => return None,
     };
     Some(result(language, &report, &words))

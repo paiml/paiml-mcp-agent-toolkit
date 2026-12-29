@@ -15,6 +15,7 @@ pub(crate) mod c_project;
 mod go;
 #[cfg(feature = "go-ast")]
 pub(crate) mod go_project;
+pub(crate) mod lean_project;
 #[cfg(feature = "lua-ast")]
 mod lua;
 #[cfg(feature = "lua-ast")]

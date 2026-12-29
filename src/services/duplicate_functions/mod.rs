@@ -15,6 +15,7 @@ mod bound;
 mod measure;
 pub mod project;
 mod read;
+mod read_lean;
 mod similar;
 mod tokens;
 

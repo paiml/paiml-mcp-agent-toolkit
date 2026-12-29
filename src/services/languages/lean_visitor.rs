@@ -20,8 +20,20 @@ impl LeanAstVisitor {
             return Ok(vec![]);
         }
 
+        let mut block_depth = 0i32;
         for (line_num, line) in source.lines().enumerate() {
-            let trimmed = line.trim();
+            let code =
+                crate::services::lean_text::strip_lean_comments_and_strings(line, &mut block_depth);
+            let mut trimmed = code.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            while trimmed.starts_with("@[") {
+                let Some(close) = trimmed.find(']') else {
+                    break;
+                };
+                trimmed = trimmed[close + 1..].trim_start();
+            }
 
             // Track namespace changes inline (single-pass)
             if trimmed.starts_with("namespace ") {
@@ -29,6 +41,10 @@ impl LeanAstVisitor {
                 if parts.len() >= 2 {
                     self.namespace = parts[1].to_string();
                 }
+                continue;
+            }
+            if trimmed == "end" || trimmed.starts_with("end ") {
+                self.namespace.clear();
                 continue;
             }
 
