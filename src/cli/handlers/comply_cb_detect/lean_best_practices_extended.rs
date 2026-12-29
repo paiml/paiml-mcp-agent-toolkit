@@ -120,13 +120,27 @@ fn check_pkg_reservoir_fields(pkg: &LeanPackage, out: &mut Vec<CbPatternViolatio
 pub fn detect_cb1056_reservoir_metadata(project_path: &Path) -> Vec<CbPatternViolation> {
     let ws = LeanWorkspace::discover(project_path);
     let opt_in = has_lean_reservoir_opt_in(project_path);
+    let standalone = ws.is_standalone_lean_repo() && !project_path.join("Cargo.toml").exists();
     let mut violations = Vec::new();
     for pkg in &ws.packages {
-        if pkg.is_root || opt_in {
+        if (standalone && pkg.is_root) || opt_in {
             check_pkg_reservoir_fields(pkg, &mut violations);
         }
     }
     violations
+}
+
+fn line_ignores_lake(line: &str) -> bool {
+    let t = line.trim();
+    if t.is_empty() || t.starts_with('#') || t.starts_with('!') {
+        return false;
+    }
+    let norm = t.trim_start_matches("**/").trim_start_matches('/');
+    let norm = norm
+        .trim_end_matches("/**")
+        .trim_end_matches("/*")
+        .trim_end_matches('/');
+    norm == ".lake"
 }
 
 /// CB-1057: Ensure `.lake` build artifacts are ignored in `.gitignore` on standalone Lean repos.
@@ -139,12 +153,7 @@ pub fn detect_cb1057_lake_build_hygiene(project_path: &Path) -> Vec<CbPatternVio
     let gitignore_path = project_path.join(".gitignore");
     let ignores_lake = fs::read_to_string(&gitignore_path)
         .ok()
-        .is_some_and(|content| {
-            content.lines().any(|line| {
-                let t = line.trim();
-                !t.is_empty() && !t.starts_with('#') && t.contains(".lake")
-            })
-        });
+        .is_some_and(|content| content.lines().any(line_ignores_lake));
     if ignores_lake {
         return Vec::new();
     }
@@ -158,23 +167,62 @@ pub fn detect_cb1057_lake_build_hygiene(project_path: &Path) -> Vec<CbPatternVio
     }]
 }
 
-fn extract_axiom_name(trimmed: &str) -> Option<String> {
-    let mut rest = trimmed;
-    while rest.starts_with("@[") {
-        let close = rest.find(']')?;
-        rest = rest[close + 1..].trim_start();
-    }
-    for prefix in ["private ", "protected ", "scoped ", "local "] {
-        if let Some(after) = rest.strip_prefix(prefix) {
-            rest = after.trim_start();
+fn find_matching_bracket(s: &str) -> Option<usize> {
+    let mut depth = 0usize;
+    for (idx, ch) in s.char_indices() {
+        if ch == '[' {
+            depth += 1;
+        } else if ch == ']' {
+            depth = depth.saturating_sub(1);
+            if depth == 0 {
+                return Some(idx);
+            }
         }
     }
-    let after = rest.strip_prefix("axiom ")?;
-    let name = after
-        .split(|c: char| c.is_whitespace() || matches!(c, ':' | '(' | '{' | '['))
+    None
+}
+
+fn strip_leading_attrs(mut rest: &str) -> &str {
+    while rest.starts_with("@[") {
+        let Some(close) = find_matching_bracket(&rest[1..]) else {
+            break;
+        };
+        rest = rest[close + 2..].trim_start();
+    }
+    rest
+}
+
+fn strip_one_modifier(rest: &str) -> Option<&str> {
+    const MODS: &[&str] = &[
+        "private ",
+        "protected ",
+        "noncomputable ",
+        "unsafe ",
+        "scoped ",
+        "local ",
+    ];
+    MODS.iter()
+        .find_map(|prefix| rest.strip_prefix(prefix))
+        .map(str::trim_start)
+}
+
+fn extract_axiom_name(trimmed: &str) -> Option<String> {
+    let mut rest = strip_leading_attrs(trimmed);
+    while let Some(next) = strip_one_modifier(rest) {
+        rest = next;
+    }
+    let after_kw = rest.strip_prefix("axiom")?;
+    if !after_kw.chars().next().is_some_and(char::is_whitespace) {
+        return None;
+    }
+    let raw = after_kw
+        .trim_start()
+        .split(|c: char| c.is_whitespace() || matches!(c, ':' | '(' | '{' | '[' | '<'))
         .next()
         .unwrap_or("");
-    (!name.is_empty()).then(|| name.to_string())
+    let clean = raw.trim_end_matches('.');
+    let short = clean.rsplit('.').next().unwrap_or(clean);
+    (!short.is_empty()).then(|| short.to_string())
 }
 
 fn collect_declared_axioms(content: &str) -> Vec<(usize, String)> {
@@ -189,9 +237,32 @@ fn collect_declared_axioms(content: &str) -> Vec<(usize, String)> {
     out
 }
 
+fn extract_words_from_axioms_file(path: &Path, words: &mut BTreeSet<String>) {
+    let Ok(content) = fs::read_to_string(path) else {
+        return;
+    };
+    let mut depth = 0i32;
+    for line in content.lines() {
+        let code = strip_lean_comments_and_strings(line, &mut depth);
+        for tok in code.split(|c: char| !c.is_alphanumeric() && c != '_' && c != '\'') {
+            if !tok.is_empty() {
+                words.insert(tok.to_string());
+            }
+        }
+    }
+}
+
+fn collect_documented_axioms(axioms_files: &[&std::path::PathBuf]) -> BTreeSet<String> {
+    let mut words = BTreeSet::new();
+    for path in axioms_files {
+        extract_words_from_axioms_file(path, &mut words);
+    }
+    words
+}
+
 fn check_file_axioms(
     path: &Path,
-    documented_words: &BTreeSet<&str>,
+    documented_words: &BTreeSet<String>,
     out: &mut Vec<CbPatternViolation>,
 ) {
     let Ok(content) = fs::read_to_string(path) else {
@@ -210,35 +281,60 @@ fn check_file_axioms(
     }
 }
 
+fn axiom_scope_dirs(
+    ws: &LeanWorkspace,
+    axioms_files: &[&std::path::PathBuf],
+) -> Vec<std::path::PathBuf> {
+    axioms_files
+        .iter()
+        .filter_map(|p| {
+            ws.packages
+                .iter()
+                .find(|pkg| p.starts_with(&pkg.dir))
+                .map(|pkg| pkg.dir.clone())
+                .or_else(|| p.parent().map(Path::to_path_buf))
+        })
+        .collect()
+}
+
 /// CB-1058: Verify custom `axiom` declarations are accounted for in `Axioms.lean`
-/// (scoped to standalone root Lean repos or repos that have an `Axioms.lean` manifest).
+/// (scoped to standalone root Lean repos or packages that have an `Axioms.lean` manifest).
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn detect_cb1058_axioms_bijection(project_path: &Path) -> Vec<CbPatternViolation> {
     let ws = LeanWorkspace::discover(project_path);
-    let files = walkdir_lean_files(project_path);
-    let axioms_file = files
+    let mut files = walkdir_lean_files(project_path);
+    files.sort();
+    let axioms_files: Vec<&std::path::PathBuf> = files
         .iter()
-        .find(|p| p.file_name().and_then(|n| n.to_str()) == Some("Axioms.lean"));
-
-    if !ws.is_standalone_lean_repo() && axioms_file.is_none() {
+        .filter(|p| p.file_name().and_then(|n| n.to_str()) == Some("Axioms.lean"))
+        .collect();
+    let standalone = ws.is_standalone_lean_repo();
+    if !standalone && axioms_files.is_empty() {
         return Vec::new();
     }
-
-    let documented_text = axioms_file
-        .and_then(|p| fs::read_to_string(p).ok())
-        .unwrap_or_default();
-    let documented_words: BTreeSet<&str> = documented_text
-        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '.')
-        .filter(|w| !w.is_empty())
-        .collect();
-
+    let axioms_set: BTreeSet<&Path> = axioms_files.iter().map(|p| p.as_path()).collect();
+    let scope_dirs = axiom_scope_dirs(&ws, &axioms_files);
+    let documented = collect_documented_axioms(&axioms_files);
     let mut violations = Vec::new();
     for path in &files {
-        if Some(path) != axioms_file {
-            check_file_axioms(path, &documented_words, &mut violations);
+        if axioms_set.contains(path.as_path()) {
+            continue;
+        }
+        if standalone || scope_dirs.iter().any(|d| path.starts_with(d)) {
+            check_file_axioms(path, &documented, &mut violations);
         }
     }
     violations
+}
+
+fn is_blanket_mathlib_import(trimmed: &str) -> bool {
+    let toks: Vec<&str> = trimmed.split_whitespace().collect();
+    toks.len() >= 2
+        && toks.last() == Some(&"Mathlib")
+        && toks.contains(&"import")
+        && toks
+            .iter()
+            .all(|t| matches!(*t, "import" | "public" | "meta" | "all" | "Mathlib"))
 }
 
 /// CB-1059: Flag blanket `import Mathlib` statements (prefer targeted `import Mathlib.<Module>`).
@@ -252,7 +348,7 @@ pub fn detect_cb1059_proof_imports_and_hygiene(project_path: &Path) -> Vec<CbPat
         let mut depth = 0i32;
         for (idx, line) in content.lines().enumerate() {
             let stripped = strip_lean_comments_and_strings(line, &mut depth);
-            if stripped.trim() == "import Mathlib" {
+            if is_blanket_mathlib_import(stripped.trim()) {
                 violations.push(CbPatternViolation {
                     pattern_id: "CB-1059".to_string(),
                     file: path.display().to_string(),
@@ -269,14 +365,11 @@ pub fn detect_cb1059_proof_imports_and_hygiene(project_path: &Path) -> Vec<CbPat
 }
 
 fn entry_has_olean(entry: &fs::DirEntry, depth: usize, max_depth: usize) -> bool {
-    let Ok(ft) = entry.file_type() else {
-        return false;
-    };
     let path = entry.path();
-    if ft.is_file() {
+    if path.is_file() {
         return path.extension().and_then(|e| e.to_str()) == Some("olean");
     }
-    ft.is_dir() && dir_has_olean_file(&path, depth + 1, max_depth)
+    path.is_dir() && dir_has_olean_file(&path, depth + 1, max_depth)
 }
 
 fn dir_has_olean_file(dir: &Path, depth: usize, max_depth: usize) -> bool {
@@ -291,10 +384,31 @@ fn dir_has_olean_file(dir: &Path, depth: usize, max_depth: usize) -> bool {
         .any(|entry| entry_has_olean(&entry, depth, max_depth))
 }
 
+fn resolve_packages_dir(pkg: &LeanPackage) -> std::path::PathBuf {
+    let default_dir = pkg.dir.join(".lake/packages");
+    let Ok(text) = fs::read_to_string(pkg.dir.join("lake-manifest.json")) else {
+        return default_dir;
+    };
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return default_dir;
+    };
+    let Some(rel) = val.get("packagesDir").and_then(serde_json::Value::as_str) else {
+        return default_dir;
+    };
+    let p = Path::new(rel);
+    if p.is_absolute()
+        || p.components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return default_dir;
+    }
+    pkg.dir.join(p)
+}
+
 /// Fail-fast Mathlib cache guard for `--verify-lean`.
 ///
 /// Returns `Some(error_message)` if the package depends on Mathlib and no
-/// pre-built `.olean` cache exists under `.lake/packages/mathlib/.lake/build`.
+/// pre-built `.olean` cache exists under `<packagesDir>/mathlib/.lake/build`.
 #[must_use]
 pub fn check_mathlib_cache_guard(pkg: &LeanPackage) -> Option<String> {
     let uses_mathlib = pkg.lake_manifest_has_mathlib
@@ -305,8 +419,8 @@ pub fn check_mathlib_cache_guard(pkg: &LeanPackage) -> Option<String> {
     if !uses_mathlib {
         return None;
     }
-    let cache_dir = pkg.dir.join(".lake/packages/mathlib/.lake/build");
-    if dir_has_olean_file(&cache_dir, 0, 4) {
+    let cache_dir = resolve_packages_dir(pkg).join("mathlib/.lake/build");
+    if dir_has_olean_file(&cache_dir, 0, 8) {
         return None;
     }
     let label = pkg.name.as_deref().unwrap_or("lean-package");
@@ -316,59 +430,53 @@ pub fn check_mathlib_cache_guard(pkg: &LeanPackage) -> Option<String> {
     ))
 }
 
+fn lake_build_error(file: String, detail: String) -> CbPatternViolation {
+    CbPatternViolation {
+        pattern_id: "CB-1059-VERIFY".to_string(),
+        file,
+        line: 1,
+        description: detail,
+        severity: Severity::Error,
+    }
+}
+
+fn format_lake_failure(out: &std::process::Output) -> String {
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let detail = if !stderr.trim().is_empty() {
+        stderr.trim()
+    } else {
+        stdout.trim()
+    };
+    let snippet: String = detail.chars().take(200).collect();
+    format!("`lake build` failed: {snippet}")
+}
+
+fn verify_lean_package(pkg: &LeanPackage) -> Option<CbPatternViolation> {
+    let file = pkg.manifest_path.display().to_string();
+    if let Some(msg) = check_mathlib_cache_guard(pkg) {
+        return Some(lake_build_error(file, msg));
+    }
+    match Command::new("lake")
+        .arg("build")
+        .current_dir(&pkg.dir)
+        .output()
+    {
+        Ok(out) if out.status.success() => None,
+        Ok(out) => Some(lake_build_error(file, format_lake_failure(&out))),
+        Err(e) => Some(lake_build_error(
+            file,
+            format!("Failed to invoke `lake build`: {e}"),
+        )),
+    }
+}
+
 /// Execute `lake build` per discovered Lean package when `--verify-lean` is passed,
 /// guarded by [`check_mathlib_cache_guard`] so missing Mathlib caches fail fast.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn verify_lean_workspace(project_path: &Path) -> Vec<CbPatternViolation> {
     let ws = LeanWorkspace::discover(project_path);
-    let mut violations = Vec::new();
-    for pkg in &ws.packages {
-        let file = pkg.manifest_path.display().to_string();
-        if let Some(msg) = check_mathlib_cache_guard(pkg) {
-            violations.push(CbPatternViolation {
-                pattern_id: "CB-1059".to_string(),
-                file,
-                line: 1,
-                description: msg,
-                severity: Severity::Error,
-            });
-            continue;
-        }
-        match Command::new("lake")
-            .arg("build")
-            .current_dir(&pkg.dir)
-            .output()
-        {
-            Ok(out) if out.status.success() => {}
-            Ok(out) => {
-                let stderr = String::from_utf8_lossy(&out.stderr);
-                let stdout = String::from_utf8_lossy(&out.stdout);
-                let detail = if !stderr.trim().is_empty() {
-                    stderr.trim()
-                } else {
-                    stdout.trim()
-                };
-                let snippet: String = detail.chars().take(200).collect();
-                violations.push(CbPatternViolation {
-                    pattern_id: "CB-1059".to_string(),
-                    file,
-                    line: 1,
-                    description: format!("`lake build` failed: {snippet}"),
-                    severity: Severity::Error,
-                });
-            }
-            Err(e) => {
-                violations.push(CbPatternViolation {
-                    pattern_id: "CB-1059".to_string(),
-                    file,
-                    line: 1,
-                    description: format!("Failed to invoke `lake build`: {e}"),
-                    severity: Severity::Error,
-                });
-            }
-        }
-    }
-    violations
+    ws.packages.iter().filter_map(verify_lean_package).collect()
 }
 
 #[cfg(test)]
@@ -429,6 +537,12 @@ mod tests {
             detect_cb1056_reservoir_metadata(embedded.path()).is_empty(),
             "embedded sub-package must not require Reservoir metadata without opt-in"
         );
+        fs::write(
+            embedded.path().join(".pmat.toml"),
+            "[lean]\nreservoir = true\n",
+        )
+        .expect("opt-in");
+        assert_eq!(detect_cb1056_reservoir_metadata(embedded.path()).len(), 4);
 
         let root = TempDir::new().expect("tempdir");
         fs::write(root.path().join("lakefile.toml"), "name = \"standalone\"\n").expect("write");
@@ -440,6 +554,17 @@ mod tests {
         let dir = TempDir::new().expect("tempdir");
         fs::write(dir.path().join("lakefile.toml"), "name = \"solo\"\n").expect("write");
         assert_eq!(detect_cb1057_lake_build_hygiene(dir.path()).len(), 1);
+
+        fs::write(
+            dir.path().join(".gitignore"),
+            "!.lake/\ndocs/.lake/\n*.lake\n",
+        )
+        .expect("gi");
+        assert_eq!(
+            detect_cb1057_lake_build_hygiene(dir.path()).len(),
+            1,
+            "negation, subdir, and suffix patterns must not bypass CB-1057"
+        );
 
         fs::write(dir.path().join(".gitignore"), ".lake/\n").expect("gi");
         assert!(detect_cb1057_lake_build_hygiene(dir.path()).is_empty());
@@ -456,14 +581,27 @@ mod tests {
         .expect("write");
         fs::write(
             dir.path().join("Core/Extra.lean"),
-            "axiom myCustomAxiom : Prop\n",
+            "axiom  myCustomAxiom.{u} : Prop\n\
+             noncomputable axiom myNcAxiom : Nat\n\
+             @[simp [foo]] axiom myAttrAxiom : Prop\n",
         )
         .expect("write");
-        assert_eq!(detect_cb1058_axioms_bijection(dir.path()).len(), 1);
+        assert_eq!(detect_cb1058_axioms_bijection(dir.path()).len(), 3);
 
         fs::write(
             dir.path().join("Core/Axioms.lean"),
-            "-- Documented axioms: myCustomAxiom\n",
+            "-- myCustomAxiom myNcAxiom myAttrAxiom\n",
+        )
+        .expect("write");
+        assert_eq!(
+            detect_cb1058_axioms_bijection(dir.path()).len(),
+            3,
+            "comment-only mentions must not satisfy Axioms.lean bijection"
+        );
+
+        fs::write(
+            dir.path().join("Core/Axioms.lean"),
+            "#print axioms Core.myCustomAxiom\n#print axioms myNcAxiom\n#print axioms myAttrAxiom\n",
         )
         .expect("write");
         assert!(detect_cb1058_axioms_bijection(dir.path()).is_empty());
@@ -475,11 +613,11 @@ mod tests {
         fs::write(dir.path().join("lakefile.toml"), "name = \"imp\"\n").expect("write");
         fs::write(
             dir.path().join("Bad.lean"),
-            "import Mathlib\nimport Mathlib.Data.Nat.Basic\n",
+            "import Mathlib\nimport  Mathlib\npublic import Mathlib\nimport Mathlib.Data.Nat.Basic\n",
         )
         .expect("write");
         let v = detect_cb1059_proof_imports_and_hygiene(dir.path());
-        assert_eq!(v.len(), 1);
+        assert_eq!(v.len(), 3);
         assert_eq!(v[0].line, 1);
     }
 
@@ -499,15 +637,18 @@ mod tests {
 
         let v = verify_lean_workspace(dir.path());
         assert_eq!(v.len(), 1);
+        assert_eq!(v[0].pattern_id, "CB-1059-VERIFY");
         assert!(
             v[0].description.contains("lake exe cache get"),
             "must fail fast with actionable cache message, got: {}",
             v[0].description
         );
 
-        let cache = dir.path().join(".lake/packages/mathlib/.lake/build/lib");
+        let cache = dir
+            .path()
+            .join(".lake/packages/mathlib/.lake/build/lib/lean/Mathlib/Data/Nat");
         fs::create_dir_all(&cache).expect("mkdir");
-        fs::write(cache.join("Mathlib.olean"), b"stub").expect("olean");
+        fs::write(cache.join("Basic.olean"), b"stub").expect("olean");
         let ws = LeanWorkspace::discover(dir.path());
         assert!(check_mathlib_cache_guard(&ws.packages[0]).is_none());
     }
