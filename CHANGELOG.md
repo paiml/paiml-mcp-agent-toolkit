@@ -120,7 +120,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **aprender 0.80 is now 0.82 (`#2839`)**, also in the page of `pmat showcase --webgpu`.
+- **aprender 0.80 is now 0.83 (`#2839`)**, also in the page of `pmat showcase --webgpu`.
 - **Library: `PatchCoverageReport::patch_coverage_pct` is an `Option<f64>`,** and the report has the field `not_measured`.
 
 ## [3.76.0] - 2026-12-27
