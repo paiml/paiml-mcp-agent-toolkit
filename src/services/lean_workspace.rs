@@ -318,13 +318,13 @@ mod tests {
     #[test]
     fn discovers_lakefile_toml_with_srcdir_and_options() {
         let dir = TempDir::new().expect("tempdir");
-        fs::create_dir_all(dir.path().join("core")).unwrap();
-        fs::create_dir_all(dir.path().join("math")).unwrap();
+        fs::create_dir_all(dir.path().join("core")).expect("test");
+        fs::create_dir_all(dir.path().join("math")).expect("test");
         fs::write(
             dir.path().join("lean-toolchain"),
             "leanprover/lean4:v4.16.0\n",
         )
-        .unwrap();
+        .expect("test");
         fs::write(
             dir.path().join("lakefile.toml"),
             r#"
@@ -353,12 +353,12 @@ roots = ["Math"]
 name = "mathlib"
 "#,
         )
-        .unwrap();
+        .expect("test");
         fs::write(
             dir.path().join("lake-manifest.json"),
             r#"{"packages":[{"name":"mathlib"}]}"#,
         )
-        .unwrap();
+        .expect("test");
 
         let ws = LeanWorkspace::discover(dir.path());
         assert!(ws.has_lean_packages());
@@ -382,12 +382,12 @@ name = "mathlib"
     fn discovers_embedded_contracts_lean_subpackage() {
         let dir = TempDir::new().expect("tempdir");
         let sub = dir.path().join("contracts/lean");
-        fs::create_dir_all(sub.join("Theorems")).unwrap();
+        fs::create_dir_all(sub.join("Theorems")).expect("test");
         fs::write(
             sub.join("lakefile.toml"),
             "name = \"provable\"\n[[lean_lib]]\nname = \"Theorems\"\n",
         )
-        .unwrap();
+        .expect("test");
 
         let ws = LeanWorkspace::discover(dir.path());
         assert!(ws.has_lean_packages());
@@ -404,7 +404,7 @@ name = "mathlib"
             dir.path().join("lakefile.lean"),
             "package foo where\n  leanOptions := #[⟨`autoImplicit, false⟩]\nlean_lib Foo\n",
         )
-        .unwrap();
+        .expect("test");
 
         let ws = LeanWorkspace::discover(dir.path());
         assert!(ws.has_lean_packages());
