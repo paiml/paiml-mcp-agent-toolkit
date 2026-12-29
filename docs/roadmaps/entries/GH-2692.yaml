@@ -6,15 +6,20 @@
   priority: medium
   assigned_to: null
   created: "2026-12-22T09:57:32+00:00"
-  updated: "2026-12-27T02:30:00+00:00"
+  updated: "2026-12-28T10:30:00+00:00"
   spec: null
   acceptance_criteria:
-  - ci.yml, pr-gate.yml and nightly-bench.yml pin the same ref
+  - ci.yml and nightly-bench.yml pin sovereign-ci.yml at the same ref, 55aa9d13c4 or later
+  - >-
+    pr-gate.yml keeps its older ref: the newer shared gate skips pull requests
+    from forks instead of closing them
   - A test failure fails ci / test and ci / coverage without a second run
   - >-
     Container jobs only ask for runners whose architecture the pinned image is
     published for
   - ci / gate is green on this repository with the new container image
+  - ci / runner-smells is green against .github/runner-smells.baseline
+  - The coverage measured in the new image clears .coverage-baseline.txt
   phases: []
   subtasks: []
   estimated_effort: null
