@@ -368,13 +368,13 @@ fn indirect_targets(project_path: &Path, script: &str) -> Vec<Hop> {
                 });
             }
         }
-        if let Some(path) = script_path(code) {
-            if let Ok(body) = std::fs::read_to_string(project_path.join(&path)) {
+        for call in script_calls(code) {
+            if let Ok(body) = std::fs::read_to_string(project_path.join(&call.path)) {
                 out.push(Hop {
                     line: n,
-                    label: path,
+                    label: call.path,
                     body,
-                    extra: Vec::new(),
+                    extra: call.extra,
                 });
             }
         }
@@ -396,35 +396,33 @@ struct MakeCall {
 /// false positive here would call a working gate broken.
 const MAKE_DRY_RUN_FLAGS: &[&str] = &["-n", "--just-print", "--recon"];
 
+fn parse_make_call(after: &[&str]) -> Option<MakeCall> {
+    let mut extra = Vec::new();
+    for cand in after {
+        if MAKE_DRY_RUN_FLAGS.contains(cand) {
+            extra.push(format!(
+                "`make {cand}` prints the recipe instead of running it, so the hop is not \
+                 evidence that the rule ran"
+            ));
+        } else if !cand.starts_with('-') && !cand.contains('=') {
+            return Some(MakeCall {
+                target: (*cand).to_string(),
+                extra,
+            });
+        }
+    }
+    None
+}
+
 fn make_calls(code: &str) -> Vec<MakeCall> {
     // Normalise before tokenising: `$(MAKE)` must survive the split on `(`.
     let normalized = code.replace("$(MAKE)", "make").replace("${MAKE}", "make");
     let toks = words(&normalized);
-    let mut out = Vec::new();
-    for (i, t) in toks.iter().enumerate() {
-        if !is_make(t) {
-            continue;
-        }
-        let mut extra = Vec::new();
-        for cand in toks.iter().skip(i + 1) {
-            if MAKE_DRY_RUN_FLAGS.contains(cand) {
-                extra.push(format!(
-                    "`make {cand}` prints the recipe instead of running it, so the hop is not \
-                     evidence that the rule ran"
-                ));
-                continue;
-            }
-            if cand.starts_with('-') || cand.contains('=') {
-                continue;
-            }
-            out.push(MakeCall {
-                target: (*cand).to_string(),
-                extra,
-            });
-            break;
-        }
-    }
-    out
+    toks.iter()
+        .enumerate()
+        .filter(|(_, t)| is_make(t))
+        .filter_map(|(i, _)| parse_make_call(&toks[i + 1..]))
+        .collect()
 }
 
 /// A leading `-` is a Makefile recipe prefix, not part of the command name.
@@ -448,12 +446,38 @@ fn words(code: &str) -> Vec<&str> {
         .collect()
 }
 
-fn script_path(code: &str) -> Option<String> {
-    words(code)
-        .into_iter()
-        .map(|t| t.trim_start_matches("./"))
-        .find(|t| t.ends_with(".sh") && !t.starts_with('-'))
-        .map(str::to_string)
+/// Flags that invoke a script's own fixture self-test rather than checking the
+/// repository itself (GH-2847).
+const SCRIPT_SELF_TEST_FLAGS: &[&str] = &["--self-test", "--selftest"];
+
+struct ScriptCall {
+    path: String,
+    extra: Vec<String>,
+}
+
+fn script_call_in_segment(seg: &str) -> Option<ScriptCall> {
+    let toks = words(seg);
+    let idx = toks
+        .iter()
+        .position(|t| t.trim_start_matches("./").ends_with(".sh") && !t.starts_with('-'))?;
+    let path = toks[idx].trim_start_matches("./").to_string();
+    let extra = toks[idx + 1..]
+        .iter()
+        .filter(|arg| SCRIPT_SELF_TEST_FLAGS.contains(arg))
+        .map(|arg| {
+            format!(
+                "`{path} {arg}` runs the script's self-test against fixtures, not the \
+                 repository, so the hop is not evidence that the rule ran"
+            )
+        })
+        .collect();
+    Some(ScriptCall { path, extra })
+}
+
+fn script_calls(code: &str) -> Vec<ScriptCall> {
+    code.split([';', '|', '&'])
+        .filter_map(script_call_in_segment)
+        .collect()
 }
 
 /// Very small Makefile reader: target name → recipe body. Enough to follow a
