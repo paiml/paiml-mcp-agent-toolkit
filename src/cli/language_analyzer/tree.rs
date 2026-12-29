@@ -558,11 +558,28 @@ fn is_case_ignored_child(field_name: Option<&str>, child: Node<'_>) -> bool {
         )
 }
 
-fn is_case_terminator(kind: &str) -> bool {
-    matches!(
-        kind,
+fn is_case_terminator(node: Node<'_>) -> bool {
+    if matches!(
+        node.kind(),
         "break_statement" | "return_statement" | "throw_statement"
-    )
+    ) {
+        return true;
+    }
+    node.kind() == "expression_statement"
+        && node
+            .named_child(0)
+            .is_some_and(|ch| ch.kind() == "throw_expression")
+}
+
+fn has_following_arm(case_node: Node<'_>) -> bool {
+    let mut next = case_node.next_named_sibling();
+    while let Some(sib) = next {
+        if sib.kind() != "comment" {
+            return true;
+        }
+        next = sib.next_named_sibling();
+    }
+    false
 }
 
 fn collect_case_body_children<'a>(case_node: Node<'a>) -> (Vec<Node<'a>>, bool) {
@@ -572,7 +589,7 @@ fn collect_case_body_children<'a>(case_node: Node<'a>) -> (Vec<Node<'a>>, bool) 
     if cursor.goto_first_child() {
         loop {
             let child = cursor.node();
-            if is_case_terminator(child.kind()) {
+            if is_case_terminator(child) {
                 has_terminator = true;
             }
             if child.is_named() && !is_case_ignored_child(cursor.field_name(), child) {
@@ -589,7 +606,7 @@ fn collect_case_body_children<'a>(case_node: Node<'a>) -> (Vec<Node<'a>>, bool) 
 fn push_wrapper_children<'a>(node: Node<'a>, stack: &mut Vec<Node<'a>>, has_terminator: &mut bool) {
     let mut bc = node.walk();
     for ch in node.named_children(&mut bc) {
-        if is_case_terminator(ch.kind()) {
+        if is_case_terminator(ch) {
             *has_terminator = true;
         }
         if !matches!(ch.kind(), "comment" | "break_statement") {
@@ -605,7 +622,7 @@ fn case_is_pure_lookup_arm(case_node: Node<'_>) -> bool {
     let (mut stack, mut has_terminator) = collect_case_body_children(case_node);
     let mut stmts = 0usize;
     while let Some(node) = stack.pop() {
-        if is_case_terminator(node.kind()) {
+        if is_case_terminator(node) {
             has_terminator = true;
         }
         if !is_stmt_wrapper_kind(node.kind()) {
@@ -614,8 +631,12 @@ fn case_is_pure_lookup_arm(case_node: Node<'_>) -> bool {
         }
         push_wrapper_children(node, &mut stack, &mut has_terminator);
     }
-    let fallthrough_lang = matches!(case_node.kind(), "switch_case" | "case_statement");
-    stmts <= 1 && !(fallthrough_lang && stmts == 1 && !has_terminator)
+    let fallthrough_lang = matches!(
+        case_node.kind(),
+        "switch_case" | "switch_default" | "case_statement"
+    );
+    stmts <= 1
+        && !(fallthrough_lang && has_following_arm(case_node) && stmts == 1 && !has_terminator)
 }
 
 fn subtree_has_control_flow(root: Node<'_>) -> bool {

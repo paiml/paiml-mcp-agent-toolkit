@@ -265,4 +265,12 @@ fn switch_edge_cases_go_and_fallthrough() {
     // Non-empty fallthrough switch -> NOT a lookup table (+3 cases = 4)
     let fallthrough = "function accum(x) { let r = 0; switch (x) { case 1: r += 1; case 2: r += 2; case 3: r += 4; default: r += 8; } return r; }\n";
     assert_eq!(only(Language::JavaScript, fallthrough), (4, 1));
+
+    // JS non-final default fallthrough -> NOT a lookup table (+2 cases = 3)
+    let default_fallthrough = "function accum(x) { let r = 0; switch (x) { default: r += 1; case 1: r += 2; break; case 2: r += 4; break; } return r; }\n";
+    assert_eq!(only(Language::JavaScript, default_fallthrough), (3, 1));
+
+    // C trailing default without break -> pure lookup table (+1 = 2)
+    let c_lookup = "int f(int a) { switch (a) { case 1: b(); break; case 2: c(); break; default: d(); } return 0; }\n";
+    assert_eq!(only(Language::C, c_lookup), (2, 1));
 }
