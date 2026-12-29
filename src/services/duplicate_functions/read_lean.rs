@@ -102,6 +102,8 @@ fn strip_one_modifier(rest: &str) -> Option<&str> {
     const MODS: &[&str] = &[
         "private ",
         "protected ",
+        "public ",
+        "meta ",
         "noncomputable ",
         "partial ",
         "unsafe ",
@@ -188,6 +190,49 @@ fn step_string_literal(line: &str, i: &mut usize, in_str: &mut bool, out: &mut S
     }
 }
 
+fn char_lit_byte_len(s: &str) -> Option<usize> {
+    let rest = s.strip_prefix('\'')?;
+    let mut chars = rest.chars();
+    let first = chars.next()?;
+    if first == '\\' {
+        let esc = chars.next()?;
+        return (chars.next() == Some('\'')).then_some(3 + esc.len_utf8());
+    }
+    (first != '\'' && first != '\n' && chars.next() == Some('\'')).then_some(2 + first.len_utf8())
+}
+
+fn step_code_char(
+    line: &str,
+    bytes: &[u8],
+    i: &mut usize,
+    depth: &mut i32,
+    in_str: &mut bool,
+    out: &mut String,
+) -> bool {
+    if bytes[*i] == b'\'' {
+        if let Some(len) = char_lit_byte_len(&line[*i..]) {
+            out.push_str(&line[*i..*i + len]);
+            *i += len;
+            return true;
+        }
+    }
+    if bytes[*i] == b'"' {
+        *in_str = true;
+        out.push('"');
+        *i += 1;
+    } else if starts_bytes(bytes, *i, b'-', b'-') {
+        return false;
+    } else if starts_bytes(bytes, *i, b'/', b'-') {
+        *depth = 1;
+        *i += 2;
+    } else {
+        let ch = line[*i..].chars().next().unwrap_or('\0');
+        out.push(ch);
+        *i += ch.len_utf8();
+    }
+    true
+}
+
 fn strip_lean_comments_preserve_strings(line: &str, depth: &mut i32) -> String {
     let bytes = line.as_bytes();
     let mut out = String::with_capacity(line.len());
@@ -198,19 +243,8 @@ fn strip_lean_comments_preserve_strings(line: &str, depth: &mut i32) -> String {
             step_block_comment(bytes, &mut i, depth);
         } else if in_str {
             step_string_literal(line, &mut i, &mut in_str, &mut out);
-        } else if bytes[i] == b'"' {
-            in_str = true;
-            out.push('"');
-            i += 1;
-        } else if starts_bytes(bytes, i, b'-', b'-') {
+        } else if !step_code_char(line, bytes, &mut i, depth, &mut in_str, &mut out) {
             break;
-        } else if starts_bytes(bytes, i, b'/', b'-') {
-            *depth = 1;
-            i += 2;
-        } else {
-            let ch = line[i..].chars().next().unwrap_or('\0');
-            out.push(ch);
-            i += ch.len_utf8();
         }
     }
     out
@@ -232,25 +266,47 @@ fn consume_string_literal(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) 
 }
 
 fn is_lean_ident_char(ch: char) -> bool {
-    ch.is_alphanumeric() || matches!(ch, '_' | '\'' | '$')
+    ch.is_alphanumeric() || matches!(ch, '_' | '\'' | '$' | '?' | '!')
+}
+
+fn step_body_token(
+    rest: &str,
+    own_short: &str,
+    cur: &mut String,
+    tokens: &mut Vec<(bool, String)>,
+) -> usize {
+    if cur.is_empty() && rest.starts_with('\'') {
+        if let Some(len) = char_lit_byte_len(rest) {
+            tokens.push((true, rest[..len].to_string()));
+            return len;
+        }
+    }
+    let ch = rest.chars().next().unwrap_or('\0');
+    if ch == '"' {
+        flush_ident_token(cur, own_short, tokens);
+        let mut sub = rest[1..].chars().peekable();
+        let lit = consume_string_literal(&mut sub);
+        let len = lit.len();
+        tokens.push((true, lit));
+        return len;
+    }
+    if is_lean_ident_char(ch) {
+        cur.push(ch);
+    } else {
+        flush_ident_token(cur, own_short, tokens);
+        if !ch.is_whitespace() {
+            tokens.push((true, ch.to_string()));
+        }
+    }
+    ch.len_utf8()
 }
 
 fn tokenize_lean_body(body: &str, own_short: &str) -> Vec<(bool, String)> {
     let mut tokens = Vec::new();
     let mut cur = String::new();
-    let mut chars = body.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if ch == '"' {
-            flush_ident_token(&mut cur, own_short, &mut tokens);
-            tokens.push((true, consume_string_literal(&mut chars)));
-        } else if is_lean_ident_char(ch) {
-            cur.push(ch);
-        } else {
-            flush_ident_token(&mut cur, own_short, &mut tokens);
-            if !ch.is_whitespace() {
-                tokens.push((true, ch.to_string()));
-            }
-        }
+    let mut i = 0;
+    while i < body.len() {
+        i += step_body_token(&body[i..], own_short, &mut cur, &mut tokens);
     }
     flush_ident_token(&mut cur, own_short, &mut tokens);
     tokens
@@ -339,6 +395,8 @@ fn is_top_level_boundary(trimmed: &str) -> bool {
         "postfix",
         "private ",
         "protected ",
+        "public ",
+        "meta ",
         "noncomputable ",
         "partial ",
         "unsafe ",
@@ -362,11 +420,12 @@ fn process_lean_line(
     trimmed: &str,
     line_no: usize,
     blocks: &mut Vec<LeanBlock>,
-    active: &mut Option<usize>,
+    active: &mut Option<(usize, usize)>,
 ) {
     if trimmed.is_empty() {
         return;
     }
+    let indent = raw_line.len() - raw_line.trim_start().len();
     if let Some(decl) = parse_decl_header(trimmed) {
         blocks.push(LeanBlock {
             name: decl.full_name,
@@ -375,14 +434,15 @@ fn process_lean_line(
             end_line: line_no,
             body: decl.normalized_line,
         });
-        *active = Some(blocks.len() - 1);
+        *active = Some((blocks.len() - 1, indent));
         return;
     }
-    if !raw_line.starts_with(char::is_whitespace) && is_top_level_boundary(trimmed) {
+    if active.is_some_and(|(_, blk_indent)| indent <= blk_indent) && is_top_level_boundary(trimmed)
+    {
         *active = None;
         return;
     }
-    if let Some(idx) = *active {
+    if let Some((idx, _)) = *active {
         blocks[idx].end_line = line_no;
         blocks[idx].body.push('\n');
         blocks[idx].body.push_str(trimmed);
@@ -398,7 +458,7 @@ pub(super) fn read_lean_file(
     let test = is_lean_test_path(file);
     let mut depth = 0i32;
     let mut blocks: Vec<LeanBlock> = Vec::new();
-    let mut active: Option<usize> = None;
+    let mut active: Option<(usize, usize)> = None;
 
     for (idx, raw_line) in source.lines().enumerate() {
         let code = strip_lean_comments_preserve_strings(raw_line, &mut depth);

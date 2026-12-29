@@ -111,6 +111,8 @@ fn strip_one_modifier(rest: &str) -> Option<(bool, &str)> {
     }
     const OTHER_MODS: &[&str] = &[
         "protected ",
+        "public ",
+        "meta ",
         "noncomputable ",
         "partial ",
         "unsafe ",
@@ -181,6 +183,9 @@ fn is_scope_reset_line(trimmed: &str) -> bool {
     while let Some((_, next)) = strip_one_modifier(rest) {
         rest = next;
     }
+    if rest.starts_with("open ") && (rest.ends_with(" in") || rest.contains(" in ")) {
+        return false;
+    }
     if matches!(rest, "end" | "mutual" | "section" | "instance")
         || rest.starts_with("end ")
         || rest.starts_with("instance.")
@@ -211,18 +216,19 @@ fn is_scope_reset_line(trimmed: &str) -> bool {
 }
 
 fn parse_lean_import(trimmed: &str) -> Option<&str> {
-    let toks: Vec<&str> = trimmed.split_whitespace().collect();
-    let imp_pos = match toks.first().copied() {
-        Some("import") => 0,
-        Some("public" | "meta") if toks.get(1) == Some(&"import") => 1,
-        _ => return None,
-    };
-    let target_pos = if toks.get(imp_pos + 1) == Some(&"all") {
-        imp_pos + 2
+    let mut iter = trimmed.split_whitespace().peekable();
+    while iter.peek().is_some_and(|t| matches!(*t, "public" | "meta")) {
+        iter.next();
+    }
+    if iter.next()? != "import" {
+        return None;
+    }
+    let next = iter.next()?;
+    if next == "all" {
+        iter.next()
     } else {
-        imp_pos + 1
-    };
-    toks.get(target_pos).copied()
+        Some(next)
+    }
 }
 
 fn extract_ident_refs(
@@ -231,7 +237,7 @@ fn extract_ident_refs(
     skip_name: Option<&str>,
     out: &mut Vec<Reference>,
 ) {
-    for tok in line.split(|c: char| !c.is_alphanumeric() && c != '_' && c != '\'') {
+    for tok in line.split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '\'' | '?' | '!')) {
         if tok.is_empty() || tok.starts_with(|c: char| c.is_ascii_digit()) {
             continue;
         }
@@ -280,13 +286,17 @@ fn push_lean_decl(
     );
 }
 
+fn leading_indent(raw_line: &str) -> usize {
+    raw_line.len() - raw_line.trim_start().len()
+}
+
 fn process_lean_source_line(
     raw_line: &str,
     trimmed: &str,
     line_no: usize,
     file: &mut SourceFile,
     strings: &mut Strings,
-    current_def: &mut Option<usize>,
+    current_def: &mut Option<(usize, usize)>,
 ) {
     if trimmed.is_empty() {
         return;
@@ -295,15 +305,21 @@ fn process_lean_source_line(
         strings.modules.push(mod_name.to_string());
         return;
     }
+    let indent = leading_indent(raw_line);
     if let Some(header) = parse_decl_header(trimmed) {
-        push_lean_decl(file, header, line_no, trimmed, current_def);
+        let mut prev_idx = current_def.map(|(i, _)| i);
+        push_lean_decl(file, header, line_no, trimmed, &mut prev_idx);
+        *current_def = prev_idx.map(|i| (i, indent));
         return;
     }
-    if !raw_line.starts_with(char::is_whitespace) && is_scope_reset_line(trimmed) {
+    if current_def.is_some_and(|(_, def_indent)| indent <= def_indent)
+        && is_scope_reset_line(trimmed)
+    {
         *current_def = None;
     }
-    extract_ident_refs(trimmed, *current_def, None, &mut file.references);
-    if let Some(cur) = *current_def {
+    let cur_idx = current_def.map(|(i, _)| i);
+    extract_ident_refs(trimmed, cur_idx, None, &mut file.references);
+    if let Some(cur) = cur_idx {
         file.definitions[cur].end_line = line_no;
     }
 }
@@ -323,7 +339,7 @@ fn read_lean_source(root: &Path, path: &Path) -> Option<(SourceFile, Strings)> {
     };
     let mut strings = Strings::default();
     let mut depth = 0i32;
-    let mut current_def: Option<usize> = None;
+    let mut current_def: Option<(usize, usize)> = None;
 
     for (idx, raw_line) in source.lines().enumerate() {
         let code = strip_lean_comments_and_strings(raw_line, &mut depth);
@@ -390,6 +406,11 @@ fn find_group_roots(
         return group_indices.to_vec();
     }
     let (has_libs, declared) = declared_roots_for(pkg);
+    let min_dots = group_indices
+        .iter()
+        .map(|&i| logical_mods[i].matches('.').count())
+        .min()
+        .unwrap_or(0);
     let present: HashSet<&str> = group_indices
         .iter()
         .map(|&i| logical_mods[i].as_str())
@@ -405,7 +426,7 @@ fn find_group_roots(
         .filter(|&i| {
             let m = &logical_mods[i];
             declared.contains(m)
-                || (!has_libs && !m.contains('.'))
+                || (!has_libs && m.matches('.').count() == min_dots)
                 || glob_prefixes.iter().any(|p| m.starts_with(p))
         })
         .collect()
