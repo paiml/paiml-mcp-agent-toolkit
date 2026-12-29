@@ -455,11 +455,11 @@ pmat analyze dead-code \
 
 ##### `analyze duplicates`
 
-**NEW**: Detect code duplicates using SIMD-accelerated MinHash algorithms.
+Lists copied functions, read from the syntax tree.
 
 **Arguments:**
-- **--detection-type**: Type of detection (`exact`, `renamed`, `gapped`, `semantic`, `all`)
-- **--threshold**: Similarity threshold for semantic clones (0.0-1.0, default: 0.85)
+- **--detection-type**: `exact`, `renamed` (exact copies too) or `all` (similar functions too)
+- **--threshold**: From which similarity two functions are listed as similar (0.0-1.0, default: 0.85)
 - **--perf**: Output performance metrics
 - **--format**: Output format (`summary`, `detailed`, `json`, `sarif`)
 - **-o, --output**: Output file path
@@ -467,10 +467,10 @@ pmat analyze dead-code \
 
 **Examples:**
 ```bash
-# Fast structural duplicate detection
+# Exact copies only
 pmat analyze duplicates --detection-type exact
 
-# Comprehensive semantic duplicate detection
+# Copies, and functions that are at least 80% similar
 pmat analyze duplicates --detection-type all --threshold 0.8
 
 ```

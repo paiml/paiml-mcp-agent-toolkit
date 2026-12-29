@@ -410,6 +410,7 @@ pmat comply migrate                    # Update to latest version
 - **CB-200**: TDG Grade Gate — blocks on definitions below the minimum grade (default `A`). Reads the index `pmat query` built in `.pmat/context.db`; when there is none it builds its own in your user cache directory, never in the project
 - **CB-304**: No dead code, except what `.pmat-dead-code.toml` lists. The compiler judges Rust, so there it runs with `--checks CB-304`
 - **CB-305**: Limit for Rust code that is commented out
+- **CB-306**: No function that stands in the project twice, also with other names of variables, except what `.pmat-duplicates.toml` lists
 - **CB-400**: Shell/Makefile quality via bashrs
 - **CB-500**: Rust best practices (30+ patterns)
 - **CB-600**: Lua best practices

@@ -623,10 +623,6 @@ mod types_tests {
         assert_eq!(s.total_files_analyzed, 0);
     }
 
-    // ── DuplicateDetectionConfig::default — already covered via parent
-    //    duplicate_detector_tests but defaults are independent values worth
-    //    pinning as a sanity check ──
-
     #[test]
     fn test_severity_escalate_is_idempotent_after_3_calls_from_low() {
         // Mutation kill: ensure escalate isn't a no-op or wraps.

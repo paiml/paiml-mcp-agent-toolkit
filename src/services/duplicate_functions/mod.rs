@@ -13,14 +13,15 @@
 
 mod bound;
 mod measure;
+pub mod project;
 mod read;
 mod similar;
 mod tokens;
 
-use measure::spare_lines;
+use measure::{similarity, spare_lines, Run};
 use rayon::prelude::*;
 use read::read_file;
-pub use read::Function;
+pub use read::{Function, NO_PARSER};
 use similar::similar;
 use std::collections::{BTreeMap, HashMap};
 
@@ -48,6 +49,8 @@ pub struct Options {
     /// The share of common runs from which two functions are similar.
     pub threshold: f64,
     pub min_lines: usize,
+    /// Shorter functions are left out.
+    pub min_tokens: usize,
     /// Longer functions are left out.
     pub max_tokens: Option<usize>,
 }
@@ -58,6 +61,7 @@ impl Default for Options {
             scope: Scope::Similar,
             threshold: 0.8,
             min_lines: 5,
+            min_tokens: 50,
             max_tokens: None,
         }
     }
@@ -148,6 +152,21 @@ pub fn find(files: &[(String, String)], options: &Options) -> Report {
     });
     report.groups = groups;
     report
+}
+
+/// How similar the first functions of two sources are. `None` if one of them has
+/// no function that `options` lets through.
+#[must_use]
+pub fn similarity_of(a: (&str, &str), b: (&str, &str), options: &Options) -> Option<f64> {
+    let first = |(file, source): (&str, &str)| {
+        let functions = read_file(file, source, options).0;
+        functions.into_iter().find(|f| f.outer.is_none())
+    };
+    let (a, b) = (first(a)?, first(b)?);
+    if a.renamed == b.renamed {
+        return Some(1.0);
+    }
+    Some(similarity(&Run::all(&a.shingles), &Run::all(&b.shingles)))
 }
 
 /// A function inside a copied function is copied too. Only the outer one counts.

@@ -85,7 +85,6 @@ mod evidence_gatherer_tests;
 mod execution_mode;
 mod feature_052_filtering_tests;
 mod format_defect_markdown_test;
-mod format_detailed_report_refactor_test;
 mod format_output_symbol_table_test;
 mod generate_mermaid_example;
 mod generate_mermaid_test;

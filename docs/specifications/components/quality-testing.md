@@ -22,7 +22,7 @@ Where:
 - **C** = cyclomatic complexity (normalized 0-1)
 - **H** = churn score from git history (commits/timeframe)
 - **V** = line coverage ratio
-- **D** = duplication ratio from MinHash/LSH
+- **D** = share of lines in copied functions
 
 ### Grade Thresholds
 

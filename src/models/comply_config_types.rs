@@ -46,7 +46,7 @@ pub struct CrossCrateConfig {
     #[serde(default = "default_min_body_lines")]
     pub min_body_lines: usize,
 
-    /// Minimum token count for meaningful MinHash comparison (default: 15)
+    /// Minimum token count for a meaningful comparison (default: 15)
     #[serde(default = "default_min_tokens")]
     pub min_tokens: usize,
 

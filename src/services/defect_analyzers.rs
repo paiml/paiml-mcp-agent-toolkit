@@ -21,7 +21,8 @@ use crate::models::tdg::{TDGScore, TDGSeverity};
 use crate::services::{
     big_o_analyzer::FunctionComplexity,
     defect_analyzer::{AnalyzerConfig, DefectAnalyzer},
-    duplicate_detector::{CloneGroup, CloneType},
+    duplicate_functions::project::{self, CloneType, DuplicateBlock, DuplicateLocation, Paths},
+    duplicate_functions::Options,
     satd_detector::{DebtCategory, TechnicalDebt},
 };
 use anyhow::Result;
@@ -99,9 +100,7 @@ pub struct DeadCodeConfig {}
 impl AnalyzerConfig for DeadCodeConfig {}
 
 /// Adapter for code duplication detection
-pub struct DuplicationDefectAnalyzer {
-    detector: crate::services::duplicate_detector::DuplicateDetectionEngine,
-}
+pub struct DuplicationDefectAnalyzer;
 
 #[derive(Clone)]
 /// Configuration for duplication.

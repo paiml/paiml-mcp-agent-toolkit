@@ -1009,6 +1009,14 @@ pub enum AnalyzeCommands {
         /// Number of top files to show by duplication (0 = all)
         #[arg(long, default_value = "10")]
         top_files: usize,
+
+        /// Write today's copies to `.pmat-duplicates.toml`, so that the check CB-306 fails only
+        /// on new ones. If the file is there, this only removes entries
+        #[arg(long, conflicts_with_all = [
+            "detection_type", "threshold", "min_lines", "max_tokens", "format", "perf", "include",
+            "exclude", "output", "top_files",
+        ])]
+        write_baseline: bool,
     },
 
     /// Predict defect probability using ML-based analysis

@@ -59,7 +59,7 @@ fn test_cc003_finding_when_dep_reimplements() {
         cargo_deps: vec!["trueno".to_string()],
     };
 
-    // Use longer, realistic function bodies so MinHash signatures are computed
+    // Use longer, realistic function bodies so that they are long enough to compare
     let src_a = r#"pub fn f16_to_f32(input: &[u16], output: &mut [f32]) {
     assert_eq!(input.len(), output.len(), "Length mismatch");
     for i in 0..input.len() {
@@ -96,7 +96,7 @@ fn test_cc003_finding_when_dep_reimplements() {
     assert_eq!(findings[0].rule, "CC-003");
     assert!(
         findings[0].similarity.is_some(),
-        "CC-003 should now include similarity score from MinHash"
+        "CC-003 should say how similar they are"
     );
 }
 
@@ -159,6 +159,37 @@ fn test_cc005_no_examples_dir() {
         findings.is_empty(),
         "CC-005 should gracefully skip missing examples/"
     );
+}
+
+/// An example that copies a function of its crate, under other names, is one
+/// finding. Its own `main` is none.
+#[test]
+fn an_example_that_copies_the_crate_is_named_with_both_functions() {
+    let copy = |name: &str, x: &str| {
+        format!(
+            "pub fn {name}({x}: &[f32]) -> f32 {{\n    let mut best = 0.0;\n    \
+             for value in {x} {{\n        if *value > best {{\n            \
+             best = *value * 2.0 + 1.0;\n        }}\n    }}\n    (best / 3.0 - 4.0).max(0.5).min(9.0)\n}}\n"
+        )
+    };
+    let dir = tempfile::tempdir().expect("temp dir");
+    std::fs::create_dir(dir.path().join("examples")).expect("examples");
+    let example = format!("fn main() {{\n    show();\n}}\n\n{}", copy("mine", "data"));
+    std::fs::write(dir.path().join("examples/demo.rs"), example).expect("demo.rs");
+    let crate_info = CrateInfo {
+        name: "crate_a".to_string(),
+        path: dir.path().to_path_buf(),
+        cargo_deps: vec![],
+    };
+    let original = make_test_func("peak", &copy("peak", "input"), "src/peak.rs");
+    let other = make_test_func("other", "pub fn other() {}", "src/other.rs");
+
+    let found = detect_cc005_example_duplication(&[(crate_info, vec![other, original])], 0.80);
+    let found: Vec<_> = found
+        .iter()
+        .map(|f| (&*f.file_a, &*f.function_a, &*f.function_b, f.similarity))
+        .collect();
+    assert_eq!(found, [("examples/demo.rs", "mine", "peak", Some(1.0))]);
 }
 
 #[test]
@@ -333,7 +364,7 @@ fn test_baseline_ratchet_fails_when_increased() {
 }
 
 #[test]
-fn test_baseline_ratchet_tolerates_minhash_jitter() {
+fn test_baseline_ratchet_tolerates_a_few_more_similar_functions() {
     // CC-001 has 25% tolerance: baseline=100, threshold=125
     let baseline = CrossCrateBaseline {
         version: "1.0".to_string(),
@@ -388,7 +419,7 @@ fn test_baseline_ratchet_cc002_exact() {
 
 #[test]
 fn test_ratchet_threshold_function() {
-    // MinHash-based rules get 25% tolerance
+    // Rules that compare code get 25% tolerance
     assert_eq!(ratchet_threshold("CC-001", 100), 125);
     assert_eq!(ratchet_threshold("CC-003", 52), 65);
     assert_eq!(ratchet_threshold("CC-005", 60), 75);

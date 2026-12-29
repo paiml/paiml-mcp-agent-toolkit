@@ -409,7 +409,7 @@ async fn a_single_file_still_scores_and_is_unaffected_by_cross_file_duplication(
     );
 }
 
-/// A tree TDG grades but the clone engine has no tokenizer for must report that
+/// A tree TDG grades but no parser here reads must report that
 /// the duplication component was NOT MEASURED. "We could not look" must never be
 /// rendered as the clean 20/20 that "we looked and found nothing" earns — that
 /// is the #1050 defect itself, one level up.
@@ -418,14 +418,17 @@ async fn a_language_the_clone_engine_cannot_read_is_disclosed_as_unmeasured() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let root = tmp.path().join("goproj");
     std::fs::create_dir_all(&root).expect("mkdir");
-    // Go is graded by TDG and has no clone tokenizer. Two byte-identical files,
+    // Java is graded by TDG and has no parser here. Two byte-identical files,
     // so a detector that COULD read them would report heavy duplication.
-    let body = "package main\n\nfunc Add(a int, b int) int {\n\treturn a + b\n}\n\nfunc Mul(a int, b int) int {\n\treturn a * b\n}\n";
-    std::fs::write(root.join("a.go"), body).expect("write");
-    std::fs::write(root.join("b.go"), body).expect("write");
+    let body = "class A {\n  int add(int a, int b) {\n    return a + b;\n  }\n\n  int mul(int a, int b) {\n    return a * b;\n  }\n}\n";
+    std::fs::write(root.join("a.java"), body).expect("write");
+    std::fs::write(root.join("b.java"), body).expect("write");
 
     let project = score_tree(&root).await;
-    assert!(project.total_files >= 2, "Go files should still be graded");
+    assert!(
+        project.total_files >= 2,
+        "Java files should still be graded"
+    );
 
     assert!(
         project.cross_file_duplication_ratio.is_none(),
@@ -444,7 +447,7 @@ async fn a_language_the_clone_engine_cannot_read_is_disclosed_as_unmeasured() {
         .cross_file_duplication_unmeasured
         .expect("a reason must accompany the gap");
     assert!(
-        reason.contains("clone tokenizer"),
+        reason.contains("no parser"),
         "the reason must say why, got {reason}"
     );
 }
@@ -480,10 +483,10 @@ async fn a_partly_readable_tree_discloses_how_much_it_covered() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let root = tmp.path().join("mixed");
     write_clean_tree(&root); // 10 Rust files, all readable
-                             // Two Go files TDG grades and the clone engine cannot tokenize.
-    let go = "package main\n\nfunc Add(a int, b int) int {\n\treturn a + b\n}\n";
-    std::fs::write(root.join("a.go"), go).expect("write a.go");
-    std::fs::write(root.join("b.go"), go).expect("write b.go");
+                             // Two Java files TDG grades and no parser here reads.
+    let java = "class A {\n  int add(int a, int b) {\n    return a + b;\n  }\n}\n";
+    std::fs::write(root.join("a.java"), java).expect("write a.java");
+    std::fs::write(root.join("b.java"), java).expect("write b.java");
 
     let project = score_tree(&root).await;
     let coverage = project
@@ -497,7 +500,7 @@ async fn a_partly_readable_tree_discloses_how_much_it_covered() {
     );
     assert!(
         measured < total,
-        "the Go files are not readable by the clone engine, so coverage must be \
+        "the Java files are not readable by the clone engine, so coverage must be \
          partial: measured={measured} total={total}"
     );
     assert_eq!(measured, 10, "the ten Rust files are the readable subset");

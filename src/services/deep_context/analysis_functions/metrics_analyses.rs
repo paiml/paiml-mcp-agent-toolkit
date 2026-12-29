@@ -48,16 +48,13 @@ pub async fn analyze_churn(path: &std::path::Path, days: u32) -> anyhow::Result<
 }
 // --- Duplicate code analysis ---
 
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn analyze_duplicate_code(
-    path: &std::path::Path,
-) -> anyhow::Result<crate::services::duplicate_detector::CloneReport> {
-    use crate::services::duplicate_detector::DuplicateDetectionEngine;
+use crate::services::duplicate_functions::project::{self, DuplicateReport};
+use crate::services::duplicate_functions::Options;
 
-    let all_files = discover_project_files(path)?;
-    let files_for_analysis = filter_and_categorize_files_for_duplicates(all_files)?;
-    let engine = DuplicateDetectionEngine::default();
-    engine.detect_duplicates(&files_for_analysis)
+#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+pub async fn analyze_duplicate_code(path: &std::path::Path) -> anyhow::Result<DuplicateReport> {
+    let sources = project::read(&discover_project_files(path)?);
+    Ok(project::compare(&sources, Some(&Options::default())))
 }
 
 fn discover_project_files(path: &std::path::Path) -> anyhow::Result<Vec<std::path::PathBuf>> {
@@ -69,72 +66,6 @@ fn discover_project_files(path: &std::path::Path) -> anyhow::Result<Vec<std::pat
         .into_iter()
         .filter(|f| !crate::services::deep_context::is_test_file(f))
         .collect())
-}
-
-fn filter_and_categorize_files_for_duplicates(
-    all_files: Vec<std::path::PathBuf>,
-) -> anyhow::Result<
-    Vec<(
-        std::path::PathBuf,
-        String,
-        crate::services::duplicate_detector::Language,
-    )>,
-> {
-    let mut files_for_analysis = Vec::new();
-    for file_path in all_files {
-        if let Some((file, content, lang)) = process_file_for_duplicate_detection(&file_path)? {
-            files_for_analysis.push((file, content, lang));
-        }
-    }
-    Ok(files_for_analysis)
-}
-
-fn process_file_for_duplicate_detection(
-    file_path: &std::path::Path,
-) -> anyhow::Result<
-    Option<(
-        std::path::PathBuf,
-        String,
-        crate::services::duplicate_detector::Language,
-    )>,
-> {
-    let ext = match file_path.extension().and_then(|e| e.to_str()) {
-        Some(e) => e,
-        None => return Ok(None),
-    };
-
-    let language = match_extension_to_language(ext)?;
-    if language.is_none() {
-        return Ok(None);
-    }
-
-    let content = match std::fs::read_to_string(file_path) {
-        Ok(c) if c.lines().count() >= 10 => c,
-        _ => return Ok(None),
-    };
-
-    Ok(Some((
-        file_path.to_path_buf(),
-        content,
-        language.expect("internal error"),
-    )))
-}
-
-fn match_extension_to_language(
-    ext: &str,
-) -> anyhow::Result<Option<crate::services::duplicate_detector::Language>> {
-    use crate::services::duplicate_detector::Language;
-
-    Ok(match ext {
-        "rs" => Some(Language::Rust),
-        "ts" | "tsx" => Some(Language::TypeScript),
-        "js" | "jsx" => Some(Language::JavaScript),
-        "py" => Some(Language::Python),
-        "c" | "h" => Some(Language::C),
-        "cpp" | "cc" | "cxx" | "hpp" | "hxx" | "cu" | "cuh" => Some(Language::Cpp),
-        "kt" | "kts" => Some(Language::Kotlin),
-        _ => None,
-    })
 }
 
 // --- SATD analysis ---

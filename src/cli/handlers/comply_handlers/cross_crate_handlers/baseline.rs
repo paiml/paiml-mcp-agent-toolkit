@@ -7,9 +7,9 @@ use std::path::Path;
 // --- Ratchet baseline ---
 
 /// Compute the ratchet threshold for a given rule.
-/// MinHash-based rules (CC-001, CC-003, CC-005) get 25% tolerance because
-/// probabilistic signatures and lazy source loading cause +/-15-30% variance.
-/// Deterministic rules (CC-002, CC-004) use exact comparison.
+/// The rules that compare code (CC-001, CC-003, CC-005) get 25% tolerance: one
+/// edit can split a group of similar functions, which changes several findings.
+/// CC-002 and CC-004 use exact comparison.
 pub(super) fn ratchet_threshold(rule: &str, baseline_count: usize) -> usize {
     match rule {
         "CC-001" | "CC-003" | "CC-005" => baseline_count + baseline_count / 4,
@@ -78,9 +78,7 @@ impl CrossCrateBaseline {
     /// Check if any rule count increased vs the baseline.
     /// Returns list of (rule, old_count, new_count) violations.
     ///
-    /// Uses a 25% tolerance margin for MinHash-based rules (CC-001, CC-003, CC-005)
-    /// because source lazy-loading and probabilistic signatures cause +/-15-30% variance
-    /// between runs. Deterministic rules (CC-002, CC-004) use exact comparison.
+    /// With the tolerance of [`ratchet_threshold`].
     pub(super) fn check_ratchet(&self, report: &CrossCrateReport) -> Vec<(String, usize, usize)> {
         let mut violations = Vec::new();
 

@@ -334,9 +334,13 @@ pub(super) async fn route_duplicates_analysis(cmd: AnalyzeCommands) -> Result<()
         exclude,
         output,
         top_files,
+        write_baseline,
     } = cmd
     {
         let path = project_path.unwrap_or(path);
+        if write_baseline {
+            return crate::cli::analysis::duplicates::baseline::write_copies(&path);
+        }
         let config = crate::cli::analysis::DuplicateAnalysisConfig {
             project_path: path,
             detection_type,

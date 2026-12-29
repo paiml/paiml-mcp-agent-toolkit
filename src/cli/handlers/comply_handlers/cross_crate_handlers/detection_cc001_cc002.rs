@@ -3,90 +3,69 @@
 // CC-001: Cross-crate function clone detection
 // CC-002: API signature divergence detection
 
-use super::helpers::{compute_signatures, is_crate_pair_excluded, is_excluded_function};
-use super::types::{CcSeverity, CrateInfo, CrossCrateFinding, DetectionConfig};
+use super::helpers::{copies, is_crate_pair_excluded, named_functions};
+use super::types::{CcSeverity, CrateFuncRef, CrateInfo, CrossCrateFinding, DetectionConfig};
 use crate::services::agent_context::FunctionEntry;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 /// CC-001: Detect functions that are copy-pasted across crate boundaries.
 ///
-/// Uses MinHash signatures on function source to find near-duplicates.
-/// Only reports cross-crate pairs (same-crate duplicates are handled by
-/// `pmat comply check` CB pattern detection).
+/// Asks the engine of `pmat analyze duplicates`. Copies within one crate are the
+/// business of that command, so only pairs of crates are reported: one finding
+/// for each pair that shares a group of copies.
 pub(super) fn detect_cc001_function_clones(
     crate_functions: &[(CrateInfo, Vec<FunctionEntry>)],
     threshold: f64,
     config: &DetectionConfig,
 ) -> Vec<CrossCrateFinding> {
-    let signed = compute_signatures(crate_functions, config);
-    if signed.len() < 2 {
-        return Vec::new();
-    }
-
+    let functions: Vec<_> = named_functions(crate_functions, config).collect();
+    let sources: Vec<_> = functions
+        .iter()
+        .map(|f| (&*f.func.file_path, &*f.func.source))
+        .collect();
     let mut findings = Vec::new();
-
-    // Compare all cross-crate pairs
-    // Group by crate for efficient pair enumeration
-    let mut by_crate: HashMap<&str, Vec<usize>> = HashMap::new();
-    for (idx, sf) in signed.iter().enumerate() {
-        by_crate.entry(&sf.crate_name).or_default().push(idx);
-    }
-
-    let crate_names: Vec<&str> = by_crate.keys().copied().collect();
-
-    for i in 0..crate_names.len() {
-        for j in (i + 1)..crate_names.len() {
-            // Skip excluded crate pairs
-            if is_crate_pair_excluded(crate_names[i], crate_names[j], &config.excluded_crate_pairs)
-            {
-                continue;
-            }
-
-            let indices_a = &by_crate[crate_names[i]];
-            let indices_b = &by_crate[crate_names[j]];
-
-            for &idx_a in indices_a {
-                for &idx_b in indices_b {
-                    let sim = signed[idx_a]
-                        .minhash
-                        .jaccard_similarity(&signed[idx_b].minhash);
-                    if sim >= threshold {
-                        let severity = if sim >= 0.95 {
-                            CcSeverity::Error
-                        } else {
-                            CcSeverity::Warning
-                        };
-
-                        findings.push(CrossCrateFinding {
-                            rule: "CC-001".to_string(),
-                            severity,
-                            crate_a: signed[idx_a].crate_name.clone(),
-                            crate_b: signed[idx_b].crate_name.clone(),
-                            function_a: signed[idx_a].function_name.clone(),
-                            function_b: signed[idx_b].function_name.clone(),
-                            file_a: signed[idx_a].file_path.clone(),
-                            file_b: signed[idx_b].file_path.clone(),
-                            similarity: Some(sim),
-                            recommendation: format!(
-                                "Extract shared function to common crate (similarity: {:.0}%)",
-                                sim * 100.0
-                            ),
-                        });
-                    }
+    for group in copies(&sources, &config.options(threshold)) {
+        let mut one_per_crate: BTreeMap<&str, CrateFuncRef<'_>> = BTreeMap::new();
+        for (source, _) in &group.functions {
+            let function = functions[*source];
+            one_per_crate
+                .entry(&function.crate_info.name)
+                .or_insert(function);
+        }
+        let of_crates: Vec<_> = one_per_crate.into_values().collect();
+        for (i, a) in of_crates.iter().enumerate() {
+            for b in &of_crates[i + 1..] {
+                let (name_a, name_b) = (&a.crate_info.name, &b.crate_info.name);
+                if !is_crate_pair_excluded(name_a, name_b, &config.excluded_crate_pairs) {
+                    findings.push(clone_finding(a, b, group.similarity));
                 }
             }
         }
     }
-
-    // Sort by similarity descending for most-impactful-first reporting
     findings.sort_by(|a, b| {
         b.similarity
             .unwrap_or(0.0)
-            .partial_cmp(&a.similarity.unwrap_or(0.0))
-            .unwrap_or(std::cmp::Ordering::Equal)
+            .total_cmp(&a.similarity.unwrap_or(0.0))
     });
-
     findings
+}
+
+fn clone_finding(a: &CrateFuncRef<'_>, b: &CrateFuncRef<'_>, similarity: f64) -> CrossCrateFinding {
+    CrossCrateFinding {
+        rule: "CC-001".to_string(),
+        severity: [CcSeverity::Warning, CcSeverity::Error][usize::from(similarity >= 0.95)],
+        crate_a: a.crate_info.name.clone(),
+        crate_b: b.crate_info.name.clone(),
+        function_a: a.func.function_name.clone(),
+        function_b: b.func.function_name.clone(),
+        file_a: a.func.file_path.clone(),
+        file_b: b.func.file_path.clone(),
+        similarity: Some(similarity),
+        recommendation: format!(
+            "Extract shared function to common crate (similarity: {:.0}%)",
+            similarity * 100.0
+        ),
+    }
 }
 
 /// CC-002: Detect functions with the same name but different signatures across crates.
@@ -97,112 +76,61 @@ pub(super) fn detect_cc002_api_divergence(
     crate_functions: &[(CrateInfo, Vec<FunctionEntry>)],
     config: &DetectionConfig,
 ) -> Vec<CrossCrateFinding> {
-    // Group public functions by name across crates
-    struct FuncRef<'a> {
-        crate_info: &'a CrateInfo,
-        func: &'a FunctionEntry,
-    }
-    let mut by_name: HashMap<String, Vec<FuncRef<'_>>> = HashMap::new();
-
-    for (crate_info, functions) in crate_functions {
-        for func in functions {
-            if is_excluded_function(&func.function_name, config) {
-                continue;
-            }
-            // Only check public functions (pub fn, pub async fn)
-            if func.signature.contains("pub ") || !func.signature.starts_with("fn ") {
-                by_name
-                    .entry(func.function_name.clone())
-                    .or_default()
-                    .push(FuncRef { crate_info, func });
-            }
+    // Public functions by name, across the crates.
+    let mut by_name: BTreeMap<&str, Vec<CrateFuncRef<'_>>> = BTreeMap::new();
+    for function in named_functions(crate_functions, config) {
+        let signature = &function.func.signature;
+        if signature.contains("pub ") || !signature.starts_with("fn ") {
+            let name = &*function.func.function_name;
+            by_name.entry(name).or_default().push(function);
         }
     }
 
     let mut findings = Vec::new();
-
-    for (name, impls) in &by_name {
-        if impls.len() < 2 {
+    for impls in by_name.values() {
+        // A name in 3+ crates is a natural polymorphic pattern, not an API divergence risk.
+        let crates: HashSet<&str> = impls.iter().map(|f| &*f.crate_info.name).collect();
+        if crates.len() != 2 {
             continue;
         }
-
-        // Count distinct crates — if a name appears in 3+ crates, it's
-        // a natural polymorphic pattern, not an API divergence risk.
-        let distinct_crates: HashSet<&str> =
-            impls.iter().map(|fr| fr.crate_info.name.as_str()).collect();
-        if distinct_crates.len() > 2 {
-            continue;
-        }
-
-        // Check cross-crate pairs that have a dependency relationship.
-        // Without a dependency, different signatures are independent design choices.
-        for i in 0..impls.len() {
-            for j in (i + 1)..impls.len() {
-                let fr_a = &impls[i];
-                let fr_b = &impls[j];
-
-                // Skip same-crate comparisons
-                if fr_a.crate_info.name == fr_b.crate_info.name {
-                    continue;
-                }
-
-                // Skip excluded crate pairs
-                if is_crate_pair_excluded(
-                    &fr_a.crate_info.name,
-                    &fr_b.crate_info.name,
-                    &config.excluded_crate_pairs,
-                ) {
-                    continue;
-                }
-
-                // Only check crates with a dependency relationship
-                let a_deps_b = fr_a
-                    .crate_info
-                    .cargo_deps
-                    .iter()
-                    .any(|d| d == &fr_b.crate_info.name);
-                let b_deps_a = fr_b
-                    .crate_info
-                    .cargo_deps
-                    .iter()
-                    .any(|d| d == &fr_a.crate_info.name);
-                if !a_deps_b && !b_deps_a {
-                    continue;
-                }
-
-                let norm_a = normalize_signature(&fr_a.func.signature);
-                let norm_b = normalize_signature(&fr_b.func.signature);
-
-                // Only flag if parameter counts are similar (within +/-1).
-                // Completely different arities are independent APIs, not divergence.
-                let params_a = count_signature_params(&norm_a);
-                let params_b = count_signature_params(&norm_b);
-                if params_a.abs_diff(params_b) > 1 {
-                    continue;
-                }
-
-                if norm_a != norm_b {
-                    findings.push(CrossCrateFinding {
-                        rule: "CC-002".to_string(),
-                        severity: CcSeverity::Warning,
-                        crate_a: fr_a.crate_info.name.clone(),
-                        crate_b: fr_b.crate_info.name.clone(),
-                        function_a: name.clone(),
-                        function_b: name.clone(),
-                        file_a: fr_a.func.file_path.clone(),
-                        file_b: fr_b.func.file_path.clone(),
-                        similarity: None,
-                        recommendation: format!(
-                            "Align signatures: '{}' vs '{}'",
-                            fr_a.func.signature, fr_b.func.signature
-                        ),
-                    });
-                }
-            }
+        for (i, a) in impls.iter().enumerate() {
+            let others = impls[i + 1..].iter();
+            let divergent = others.filter(|b| can_diverge(a.crate_info, b.crate_info, config));
+            findings.extend(divergent.filter_map(|b| divergence_finding(a, b)));
         }
     }
-
     findings
+}
+
+/// Two crates of which one depends on the other. Without a dependency, different signatures
+/// are independent design choices.
+fn can_diverge(a: &CrateInfo, b: &CrateInfo, config: &DetectionConfig) -> bool {
+    let depends = |a: &CrateInfo, b: &CrateInfo| a.cargo_deps.iter().any(|d| d == &b.name);
+    a.name != b.name
+        && !is_crate_pair_excluded(&a.name, &b.name, &config.excluded_crate_pairs)
+        && (depends(a, b) || depends(b, a))
+}
+
+/// A finding when the signatures differ and the numbers of parameters are at most one apart.
+/// Completely different arities are independent APIs, not divergence.
+fn divergence_finding(a: &CrateFuncRef<'_>, b: &CrateFuncRef<'_>) -> Option<CrossCrateFinding> {
+    let [sig_a, sig_b] = [a, b].map(|f| normalize_signature(&f.func.signature));
+    let arity_gap = count_signature_params(&sig_a).abs_diff(count_signature_params(&sig_b));
+    (arity_gap <= 1 && sig_a != sig_b).then(|| CrossCrateFinding {
+        rule: "CC-002".to_string(),
+        severity: CcSeverity::Warning,
+        crate_a: a.crate_info.name.clone(),
+        crate_b: b.crate_info.name.clone(),
+        function_a: a.func.function_name.clone(),
+        function_b: b.func.function_name.clone(),
+        file_a: a.func.file_path.clone(),
+        file_b: b.func.file_path.clone(),
+        similarity: None,
+        recommendation: format!(
+            "Align signatures: '{}' vs '{}'",
+            a.func.signature, b.func.signature
+        ),
+    })
 }
 
 /// Count parameters in a normalized signature.

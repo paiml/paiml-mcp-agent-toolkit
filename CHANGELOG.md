@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `pmat analyze dead-code --write-baseline` accepts today's dead code once, in `.pmat-dead-code.toml`. An entry is a file and a full name, such as `Car.stop`, so moved lines change nothing. The list only gets shorter.
   - With a list, a dead item that is not in it fails. Without one, dead code is a warning.
   - Rust needs the compiler for minutes. So a full `comply check` uses an answer only if there is one for these files, and says "not measured" otherwise. `pmat comply check --checks CB-304` compiles.
+- **`comply check` CB-306 is new and fails on new copies of a function (`#2779`),** exact or with other names of variables and other values.
+  - `pmat analyze duplicates --write-baseline` accepts today's copies once, in `.pmat-duplicates.toml`. An entry is the content of the function, so a copy that moves or gets a new name does not fail. The list only gets shorter.
+  - Without a list, copies are a warning. Similar functions never count.
 - **`comply check` CB-305 is new and looks for commented-out Rust code (`#2778`)**, with the limit of 15% that CB-304 had. An `allow(dead_code)` mark no longer counts there: `analyze dead-code` lists what it hides.
 - **`analyze dead-code` reads C, C++ and Lua from the syntax tree (`#2778`).** It searched the text: a function was used if its name stood anywhere with a bracket behind it, so a function in a table of pointers was dead, and one named in a comment was not. One of 101 findings in 27 C and C++ projects that it had never seen was wrong, and its cause is fixed. In 23 Lua projects none of 115 is wrong, but some of the rules come from those same projects.
   - C and C++: in a program, a function that nothing reaches is dead, `static` or not. In a library, what a header declares counts as used. If the project builds both, or does not say, only `static` functions can be dead, and the others are `uncertain`.
@@ -43,6 +46,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Functions under 5 lines or 50 tokens are left out. `--max-tokens` has no default any more: it left long functions out without a word.
   - Test code is compared with test code only.
   - In SARIF, a similar function has the rule `similar-code` and the level `note`.
+- **Every other command asks the same engine about copies (`#2779`).** There were three, and they disagreed.
+  - `query --duplicates` counts the copies of the function it shows. It gave the count of the whole file.
+  - The duplication part of a TDG grade falls for exact copies of functions and of whole files. Renamed copies still cost nothing. Go and Lua files count now, Kotlin files do not: no parser here reads them.
+  - `context --format json`: `duplicate_code_results` has the fields of `analyze duplicates --format json`.
+  - `analyze dag --include-duplicates` and the defect report mark whole functions. The defect report has the rules `duplication-exact`, `duplication-renamed` and `duplication-near-miss`, and no longer reads ignored folders such as `target/`.
+  - `comply cross-crate`: CC-001 reports a group of copies once for each pair of crates, and CC-005 names the function in the example. Write your baseline again.
 - **`analyze reachability` has a fourth answer, "read as text" (`#2778`).** A `.rs` file that a compiled file reads with `include_str!`, or by its path if it lies among test data, was called an orphan. The JSON lists such files in `read_as_text`. The targets of packages outside the workspace count too, such as those in `fuzz/`, and a `mod x;` in a string is no declaration any more.
 
 - **Large projects are read whole.** Every command that looks for source files stopped at 50,000 files without a word, and which files it had by then changed from run to run. Files more than 15 folders deep were left out too. Both limits are gone. `context` still reads at most 5,000 files for complexity and 10,000 for the syntax tree. These are now always the same files, and a warning says so.
@@ -85,7 +94,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - in `pmat::red_team`: `intent_classifier`
   - in `pmat::roadmap`: `tracker`
   - in `pmat::scaffold::agent`: `invariants`
-  - in `pmat::services`: `analytics_backend`, `analytics_top_k`, `analyzer`, `artifact_writer`, `ast_c`, `ast_c_compat`, `ast_cpp`, `ast_cpp_compat`, `ast_kotlin`, `ast_strategies`, `canonical_query`, `code_intelligence`, `context_graph`, `contract_integrity`, `coupling_analyzer`, `dap`, `dead_code_prover`, `defect_probability`, `detection`, `deterministic_mermaid_engine`, `dogfooding_engine`, `enhanced_python_visitor`, `enhanced_reporting`, `incremental_coverage_analyzer`, `language_analyzer`, `memory_integration`, `ml_seed`, `parallel_git`, `parsed_file_cache`, `polyglot_analyzer`, `ranking`, `ranking_utils`, `service_adapter`, `service_communication`, `service_composition`, `service_lifecycle`, `service_registry`, `symbol_table`, `tdg_baseline`, `ttg`, `unified_refactor_analyzer`, `verified_complexity`
+  - in `pmat::services`: `analytics_backend`, `analytics_top_k`, `analyzer`, `artifact_writer`, `ast_c`, `ast_c_compat`, `ast_cpp`, `ast_cpp_compat`, `ast_kotlin`, `ast_strategies`, `canonical_query`, `code_intelligence`, `context_graph`, `contract_integrity`, `coupling_analyzer`, `dap`, `dead_code_prover`, `defect_probability`, `detection`, `deterministic_mermaid_engine`, `dogfooding_engine`, `duplicate_detector`, `enhanced_python_visitor`, `enhanced_reporting`, `incremental_coverage_analyzer`, `language_analyzer`, `memory_integration`, `ml_seed`, `parallel_git`, `parsed_file_cache`, `polyglot_analyzer`, `ranking`, `ranking_utils`, `service_adapter`, `service_communication`, `service_composition`, `service_lifecycle`, `service_registry`, `similarity`, `symbol_table`, `tdg_baseline`, `ttg`, `unified_refactor_analyzer`, `verified_complexity`
   - in `pmat::services::ast::languages`: `c_cpp_strategy`, `javascript`, `kotlin_strategy`, `python`, `rust`, `typescript`
   - in `pmat::services::cache`: `adapters`, `advanced_strategies`, `cache_trait`, `persistent`, `persistent_manager`, `unified`
   - in `pmat::services::complexity`: `visitor`

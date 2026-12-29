@@ -2,8 +2,9 @@
 //!
 //! `--top-files` limits what is listed and never what is measured.
 
-use super::{share, CloneType, DuplicateBlock, DuplicateReport, FileStats};
+use super::{CloneType, DuplicateBlock, DuplicateReport, FileStats};
 use crate::cli::{colors as c, DuplicateOutputFormat as Format};
+use crate::services::duplicate_functions::project::share;
 use anyhow::Result;
 use serde_json::json;
 use std::collections::{BTreeMap, HashSet};

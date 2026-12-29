@@ -678,10 +678,6 @@ name = "scaffold_agent_course_project"
 path = "examples/scaffold_agent_course_project.rs"
 
 [[example]]
-name = "similarity_demo"
-path = "examples/similarity_demo.rs"
-
-[[example]]
 name = "eval_embedded_decision_model"
 path = "examples/eval_embedded_decision_model.rs"
 

@@ -4,7 +4,8 @@
 //! above it.
 
 use crate::models::dead_code::{DeadCodeItem, FileDeadCodeMetrics};
-use anyhow::{Context, Result};
+use crate::services::baseline_file::{read_known, write_known};
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -22,30 +23,13 @@ pub(crate) struct Entry {
     pub name: String,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
-struct Baseline {
-    #[serde(default)]
-    known: Vec<Entry>,
-}
-
 /// `None` if the project has no baseline.
 pub(crate) fn read_baseline(root: &Path) -> Result<Option<Vec<Entry>>> {
-    let path = root.join(BASELINE_FILE);
-    if !path.exists() {
-        return Ok(None);
-    }
-    let text = std::fs::read_to_string(&path)?;
-    let baseline: Baseline =
-        toml::from_str(&text).with_context(|| format!("cannot read {}", path.display()))?;
-    Ok(Some(baseline.known))
+    read_known(root, BASELINE_FILE)
 }
 
-pub(crate) fn write_baseline(root: &Path, mut entries: Vec<Entry>) -> Result<()> {
-    entries.sort();
-    let text = toml::to_string(&Baseline { known: entries })?;
-    let path = root.join(BASELINE_FILE);
-    std::fs::write(&path, format!("{HEADER}\n{text}"))
-        .with_context(|| format!("cannot write {}", path.display()))
+pub(crate) fn write_baseline(root: &Path, entries: Vec<Entry>) -> Result<()> {
+    write_known(root, BASELINE_FILE, HEADER, entries)
 }
 
 /// The entries of `left` that `right` does not have. A name can stand in one file twice.

@@ -594,6 +594,7 @@ jobs:
       - name: the committed orphan-files ledger matches the tree
         run: ./target/release/pmat analyze reachability --check-ledger
 
+  # CB-306 (#2779): no function of pmat gets a new copy. That takes seconds.
   # CB-304 (#2778): nothing in pmat is unused, and the compiler is the judge. It compiles pmat once
   # for each feature set, about 10 minutes on 4 cores.
   #
@@ -602,7 +603,7 @@ jobs:
     # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
-    name: no dead code
+    name: no dead code, no new copy
     needs: falsification
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -616,6 +617,8 @@ jobs:
           name: pmat-release
           path: target/release
       - run: chmod +x target/release/pmat
+      - name: CB-306, no new copy of a function
+        run: ./target/release/pmat comply check --checks CB-306
       - name: CB-304, no dead code
         run: ./target/release/pmat comply check --checks CB-304
 

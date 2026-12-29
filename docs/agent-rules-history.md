@@ -7,7 +7,7 @@ Rationale, measurements and reference detail that CLAUDE.md links to. The rules 
 - `--regex` Rust regex against name, signature, source; `--literal` exact match, no semantic ranking.
 - `--case-sensitive` forces case (default smart-case like rg); `-i` / `--ignore-case`.
 - `--exclude PATTERN` (like grep -v); `--exclude-file GLOB`; `--files-with-matches` (rg -l); `--count` (rg -c); `-A N` / `-B N` / `-C N`.
-- `-G` / `--git-history` fuses commit history via RRF. `--churn` 90-day volatility, hot files >50%. `--duplicates` MinHash + LSH clones. `--entropy` low (<30%) boilerplate, high (>80%) unique. `--faults` batuta fault patterns (unwrap, panic, unsafe).
+- `-G` / `--git-history` fuses commit history via RRF. `--churn` 90-day volatility, hot files >50%. `--duplicates` copied and similar functions. `--entropy` low (<30%) boilerplate, high (>80%) unique. `--faults` batuta fault patterns (unwrap, panic, unsafe).
 - Dropped example commands: `pmat query "serialize" --min-grade A`, `"cache" --max-complexity 10`, `"dispatch" --rank-by pagerank`, `"simd" --include-project ../trueno`, `"tokenize" --include-source`, `"fix memory leak" -G`, `"error handling" --coverage --limit 10`, `"handler" --exclude "test"`, `"Error" -i`, `"handler" --files-with-matches`, `"unwrap" --count`, `"panic" -A 3 -B 2`.
 - MCP tools: `pmat_query_code` semantic search; `pmat_get_function` full function with metrics; `pmat_find_similar` similar functions (refactoring); `pmat_index_stats` index health.
 

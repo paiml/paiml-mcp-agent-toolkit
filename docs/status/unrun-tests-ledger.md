@@ -12,7 +12,7 @@ Legs consulted (1):
 
 - `feature-matrix.yml:feature-tests`
 
-267 lib tests are compiled by no leg.
+264 lib tests are compiled by no leg.
 
 ## `<unsatisfiable>` — 4 test(s)
 
@@ -365,13 +365,10 @@ crate::services::languages::scala::tests::test_scala_comprehensive_analysis
 crate::services::languages::scala::tests::test_scala_trait_analysis
 crate::services::languages::scala::tests::test_simple_scala_class_analysis
 
-## `simd` — 6 test(s)
+## `simd` — 3 test(s)
 
 orphan-ledger has it 'compile-checked only'. These are the SIMD-equals-scalar property tests, so nothing checks that equivalence.
 
-crate::services::similarity::tests::property_tests::simd_equivalence_tests::simd_cosine_similarity_matches_scalar
-crate::services::similarity::tests::property_tests::simd_equivalence_tests::simd_entropy_matches_scalar
-crate::services::similarity::tests::property_tests::simd_equivalence_tests::simd_handles_various_sizes
 crate::services::tdg_calculator::tests::simd_equivalence_tests::simd_gini_matches_scalar
 crate::services::tdg_calculator::tests::simd_equivalence_tests::simd_handles_various_sizes
 crate::services::tdg_calculator::tests::simd_equivalence_tests::simd_variance_matches_scalar

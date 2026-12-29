@@ -160,7 +160,8 @@ exclude = [
 # 2026-12-28, LOWERED 1221 -> 1212 (GH-2778). Fields, arguments and event types that nothing reads are gone too; measured on the branch; banked with zero slack.
 # 2026-12-28, LOWERED 1212 -> 1209 (GH-2778). The text patterns for C, C++ and Lua are gone, and CB-304 asks the analyzer; measured on the branch; banked with zero slack.
 # 2026-12-28, LOWERED 1209 -> 1208 (GH-2779). `analyze duplicates` compares whole functions; measured on the branch; banked with zero slack.
-baseline = 1208
+# 2026-12-29, LOWERED 1208 -> 1192 (GH-2779). The two old duplicate engines are gone; measured on the branch; banked with zero slack.
+baseline = 1192
 
 [entropy]
 # Entropy analysis configuration (#227)

@@ -26,8 +26,8 @@ Source: .github/required-status-checks.txt
 
 ## Summary
 
-- rules: 178
-- ENFORCED: 178
+- rules: 177
+- ENFORCED: 177
 - NEUTERED: 0
 - UNREACHABLE: 0
 
@@ -59,7 +59,6 @@ Things that could not be measured. Each one is a failure, not a blank.
 | CB-301 | Reproducibility Level | warning | ENFORCED | .github/workflows/ci.yml:dp1-dp5-release-lint step `Self-test the clean-room install and the release command (falsifiers) -> scripts/clean-room-install.sh` (indirect) | `src/cli/handlers/comply_handlers/check_handlers/check_extended.rs:100` |
 | CB-302 | Golden Trace Drift | error | ENFORCED | .github/workflows/ci.yml:dp1-dp5-release-lint step `Self-test the clean-room install and the release command (falsifiers) -> scripts/clean-room-install.sh` (indirect) | `src/cli/handlers/comply_handlers/check_handlers/check_extended.rs:137` |
 | CB-303 | EDD Compliance | warning | ENFORCED | .github/workflows/ci.yml:dp1-dp5-release-lint step `Self-test the clean-room install and the release command (falsifiers) -> scripts/clean-room-install.sh` (indirect) | `src/cli/handlers/comply_handlers/check_handlers/check_extended.rs:151` |
-| CB-304 | Dead Code | unconfigured | ENFORCED | .github/workflows/ci.yml:dp1-dp5-release-lint step `Self-test the clean-room install and the release command (falsifiers) -> scripts/clean-room-install.sh` (indirect) | `src/cli/handlers/comply_handlers/check_handlers/check_builders_dead_code.rs:12` |
 | CB-400 | Shell & Makefile Quality | unconfigured | ENFORCED | .github/workflows/ci.yml:dp1-dp5-release-lint step `Self-test the clean-room install and the release command (falsifiers) -> scripts/clean-room-install.sh` (indirect) | `src/cli/handlers/comply_handlers/check_handlers/check_best_practices.rs:213` |
 | CB-500 | Rust Best Practices (CB-500 to CB-530) | disabled | ENFORCED | .github/workflows/ci.yml:dp1-dp5-release-lint step `Self-test the clean-room install and the release command (falsifiers) -> scripts/clean-room-install.sh` (indirect) | `src/cli/handlers/comply_handlers/check_handlers/check_best_practices.rs:375` |
 | CB-533 | Stale Path References | unconfigured | ENFORCED | .github/workflows/ci.yml:dp1-dp5-release-lint step `Self-test the clean-room install and the release command (falsifiers) -> scripts/clean-room-install.sh` (indirect) | `src/cli/handlers/comply_handlers/check_handlers/check_individual_basic.rs:11` |

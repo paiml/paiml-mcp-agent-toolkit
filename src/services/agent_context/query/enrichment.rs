@@ -107,26 +107,6 @@ pub async fn enrich_results_with_churn(
     Ok(())
 }
 
-/// Detect language from file extension for duplicate detection.
-fn detect_language_for_duplication(
-    path: &str,
-) -> Option<crate::services::duplicate_detector::Language> {
-    use crate::services::duplicate_detector::Language;
-    let ext_langs: &[(&[&str], Language)] = &[
-        (&[".rs"], Language::Rust),
-        (&[".ts", ".tsx"], Language::TypeScript),
-        (&[".js", ".jsx"], Language::JavaScript),
-        (&[".py"], Language::Python),
-        (&[".c"], Language::C),
-        (&[".cpp", ".cc", ".cxx", ".cu", ".cuh"], Language::Cpp),
-        (&[".kt"], Language::Kotlin),
-    ];
-    ext_langs
-        .iter()
-        .find(|(exts, _)| exts.iter().any(|ext| path.ends_with(ext)))
-        .map(|(_, lang)| *lang)
-}
-
 /// Collect unique file contents from query results for analysis.
 fn collect_file_contents(results: &[QueryResult], project_root: &Path) -> HashMap<String, String> {
     let mut contents: HashMap<String, String> = HashMap::new();
@@ -142,66 +122,35 @@ fn collect_file_contents(results: &[QueryResult], project_root: &Path) -> HashMa
     contents
 }
 
-/// Enrich query results with duplicate detection data.
+/// Adds to each result how many copies of its function the files of all results
+/// hold, and how close they are.
 ///
-/// Detects code clones using MinHash + LSH for O(1) similarity matching.
-/// Results are enriched with clone_count and duplication_score.
-#[cfg_attr(coverage_nightly, coverage(off))] // Integration: requires filesystem + DuplicateDetectionEngine
+/// Copies are what `pmat analyze duplicates` calls so: exact, renamed or similar.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub async fn enrich_results_with_duplicates(
     results: &mut [QueryResult],
     project_root: &Path,
 ) -> Result<(), String> {
-    use crate::services::duplicate_detector::{DuplicateDetectionConfig, DuplicateDetectionEngine};
+    use crate::services::duplicate_functions::{find, Options};
 
-    if results.is_empty() {
-        return Ok(());
-    }
-
-    let file_contents = collect_file_contents(results, project_root);
-
-    // Build file list with detected languages
-    let files_to_analyze: Vec<_> = file_contents
-        .iter()
-        .filter_map(|(path, content)| {
-            detect_language_for_duplication(path)
-                .map(|lang| (std::path::PathBuf::from(path), content.clone(), lang))
-        })
+    let sources: Vec<_> = collect_file_contents(results, project_root)
+        .into_iter()
         .collect();
-
-    if files_to_analyze.is_empty() {
-        return Ok(());
-    }
-
-    let config = DuplicateDetectionConfig {
-        min_tokens: 20,
-        similarity_threshold: 0.65,
-        ..Default::default()
-    };
-
-    let engine = DuplicateDetectionEngine::new(config);
-    let report = engine
-        .detect_duplicates(&files_to_analyze)
-        .map_err(|e| format!("Duplicate detection failed: {e}"))?;
-
-    // Build file -> (clone_count, max_similarity) map
-    let mut file_duplication: HashMap<String, (u32, f32)> = HashMap::new();
-    for group in &report.groups {
-        for fragment in &group.fragments {
-            let path_str = fragment.file.to_string_lossy().to_string();
-            let entry = file_duplication.entry(path_str).or_insert((0, 0.0));
-            entry.0 += 1;
-            entry.1 = entry.1.max(group.average_similarity as f32);
-        }
-    }
-
+    let found = find(&sources, &Options::default());
     for result in results.iter_mut() {
-        if let Some((clone_count, dup_score)) = file_duplication.get(&result.file_path) {
-            result.clone_count = *clone_count;
-            result.duplication_score = *dup_score;
+        let is_result = |&member: &usize| {
+            let f = &found.functions[member];
+            f.file == result.file_path
+                && f.line <= result.end_line
+                && f.end_line >= result.start_line
+        };
+        for group in &found.groups {
+            if group.members.iter().any(is_result) {
+                result.clone_count += group.members.len() as u32 - 1;
+                result.duplication_score = result.duplication_score.max(group.similarity as f32);
+            }
         }
     }
-
     Ok(())
 }
 
@@ -395,7 +344,6 @@ mod enrichment_pure_tests {
     //! build_churn_map, detect_language_for_duplication, faults_in_range.
     //! Skips async fns (coverage(off)) and filesystem-bound fns.
     use super::*;
-    use crate::services::duplicate_detector::Language;
 
     fn make_result(path: &str) -> QueryResult {
         let mut r = QueryResult {
@@ -507,76 +455,6 @@ mod enrichment_pure_tests {
     fn test_build_churn_map_empty_input_returns_empty() {
         let map = build_churn_map(&[]);
         assert!(map.is_empty());
-    }
-
-    // ── detect_language_for_duplication ──
-
-    #[test]
-    fn test_detect_language_rust() {
-        assert!(matches!(
-            detect_language_for_duplication("src/foo.rs"),
-            Some(Language::Rust)
-        ));
-    }
-
-    #[test]
-    fn test_detect_language_typescript_ts_and_tsx() {
-        assert!(matches!(
-            detect_language_for_duplication("foo.ts"),
-            Some(Language::TypeScript)
-        ));
-        assert!(matches!(
-            detect_language_for_duplication("foo.tsx"),
-            Some(Language::TypeScript)
-        ));
-    }
-
-    #[test]
-    fn test_detect_language_javascript_js_and_jsx() {
-        assert!(matches!(
-            detect_language_for_duplication("foo.js"),
-            Some(Language::JavaScript)
-        ));
-        assert!(matches!(
-            detect_language_for_duplication("foo.jsx"),
-            Some(Language::JavaScript)
-        ));
-    }
-
-    #[test]
-    fn test_detect_language_python() {
-        assert!(matches!(
-            detect_language_for_duplication("foo.py"),
-            Some(Language::Python)
-        ));
-    }
-
-    #[test]
-    fn test_detect_language_c_and_cpp_variants() {
-        assert!(matches!(
-            detect_language_for_duplication("a.c"),
-            Some(Language::C)
-        ));
-        for ext in &["cpp", "cc", "cxx", "cu", "cuh"] {
-            assert!(matches!(
-                detect_language_for_duplication(&format!("a.{ext}")),
-                Some(Language::Cpp)
-            ));
-        }
-    }
-
-    #[test]
-    fn test_detect_language_kotlin() {
-        assert!(matches!(
-            detect_language_for_duplication("foo.kt"),
-            Some(Language::Kotlin)
-        ));
-    }
-
-    #[test]
-    fn test_detect_language_unknown_returns_none() {
-        assert!(detect_language_for_duplication("foo.xyz").is_none());
-        assert!(detect_language_for_duplication("foo").is_none());
     }
 
     // ── faults_in_range ──

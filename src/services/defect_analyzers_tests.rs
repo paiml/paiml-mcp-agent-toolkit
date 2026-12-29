@@ -10,8 +10,6 @@ use crate::models::defect_report::{DefectCategory, Severity};
 #[allow(unused_imports)]
 use crate::models::tdg::{TDGComponents, TDGScore, TDGSeverity};
 #[allow(unused_imports)]
-use crate::services::duplicate_detector::{CloneGroup, CloneInstance, CloneType};
-#[allow(unused_imports)]
 use crate::services::satd_detector::DebtCategory;
 #[allow(unused_imports)]
 use proptest::prelude::*;
@@ -69,7 +67,6 @@ mod tests {
     use crate::models::complexity_bound::{BigOClass, ComplexityBound, InputVariable};
     use crate::models::defect_report::{DefectCategory, Severity};
     use crate::models::tdg::{TDGComponents, TDGScore, TDGSeverity};
-    use crate::services::duplicate_detector::{CloneGroup, CloneInstance, CloneType};
     use crate::services::satd_detector::DebtCategory;
     use std::path::PathBuf;
 
@@ -410,282 +407,57 @@ mod tests {
     // ==================== DuplicationDefectAnalyzer Tests ====================
 
     #[test]
-    fn test_detect_language_rust() {
-        let analyzer = DuplicationDefectAnalyzer::new();
-        let lang = analyzer.detect_language(Path::new("src/main.rs"));
-        assert_eq!(lang, crate::services::duplicate_detector::Language::Rust);
-    }
-
-    #[test]
-    fn test_detect_language_typescript() {
-        let analyzer = DuplicationDefectAnalyzer::new();
-        let lang = analyzer.detect_language(Path::new("src/app.ts"));
-        assert_eq!(
-            lang,
-            crate::services::duplicate_detector::Language::TypeScript
-        );
-    }
-
-    #[test]
-    fn test_detect_language_javascript() {
-        let analyzer = DuplicationDefectAnalyzer::new();
-        let lang = analyzer.detect_language(Path::new("src/index.js"));
-        assert_eq!(
-            lang,
-            crate::services::duplicate_detector::Language::JavaScript
-        );
-    }
-
-    #[test]
-    fn test_detect_language_python() {
-        let analyzer = DuplicationDefectAnalyzer::new();
-        let lang = analyzer.detect_language(Path::new("src/main.py"));
-        assert_eq!(lang, crate::services::duplicate_detector::Language::Python);
-    }
-
-    #[test]
-    fn test_detect_language_c() {
-        let analyzer = DuplicationDefectAnalyzer::new();
-        let lang = analyzer.detect_language(Path::new("src/main.c"));
-        assert_eq!(lang, crate::services::duplicate_detector::Language::C);
-    }
-
-    #[test]
-    fn test_detect_language_cpp() {
-        let analyzer = DuplicationDefectAnalyzer::new();
-        let lang = analyzer.detect_language(Path::new("src/main.cpp"));
-        assert_eq!(lang, crate::services::duplicate_detector::Language::Cpp);
-    }
-
-    #[test]
-    fn test_detect_language_cc() {
-        let analyzer = DuplicationDefectAnalyzer::new();
-        let lang = analyzer.detect_language(Path::new("src/main.cc"));
-        assert_eq!(lang, crate::services::duplicate_detector::Language::Cpp);
-    }
-
-    #[test]
-    fn test_detect_language_kotlin() {
-        let analyzer = DuplicationDefectAnalyzer::new();
-        let lang = analyzer.detect_language(Path::new("src/Main.kt"));
-        assert_eq!(lang, crate::services::duplicate_detector::Language::Kotlin);
-    }
-
-    #[test]
-    fn test_detect_language_unknown() {
-        let analyzer = DuplicationDefectAnalyzer::new();
-        // Unknown extension defaults to Rust
-        let lang = analyzer.detect_language(Path::new("src/file.unknown"));
-        assert_eq!(lang, crate::services::duplicate_detector::Language::Rust);
-    }
-
-    #[test]
-    fn test_detect_language_no_extension() {
-        let analyzer = DuplicationDefectAnalyzer::new();
-        let lang = analyzer.detect_language(Path::new("Makefile"));
-        assert_eq!(lang, crate::services::duplicate_detector::Language::Rust);
-    }
-
-    #[test]
-    fn test_clone_to_defect_type1_large() {
-        let analyzer = DuplicationDefectAnalyzer::new();
-        let group = CloneGroup {
-            id: 1,
-            clone_type: CloneType::Type1 { similarity: 1.0 },
-            fragments: vec![
-                CloneInstance {
-                    file: PathBuf::from("src/a.rs"),
-                    start_line: 1,
-                    end_line: 60,
-                    start_column: 0,
-                    end_column: 100,
-                    similarity_to_representative: 1.0,
-                    normalized_hash: 12345,
-                },
-                CloneInstance {
-                    file: PathBuf::from("src/b.rs"),
-                    start_line: 1,
-                    end_line: 60,
-                    start_column: 0,
-                    end_column: 100,
-                    similarity_to_representative: 1.0,
-                    normalized_hash: 12345,
-                },
-            ],
-            total_lines: 120,
-            total_tokens: 500,
-            average_similarity: 1.0,
-            representative: 0,
-        };
-        let instance = &group.fragments[0];
-
-        let defect = analyzer.clone_to_defect(&group, instance, 1);
-
-        assert_eq!(defect.id, "DUP-0001");
-        assert_eq!(defect.severity, Severity::High);
-        assert_eq!(defect.category, DefectCategory::Duplication);
-        assert!(defect.message.contains("Type1"));
-    }
-
-    #[test]
-    fn test_clone_to_defect_type1_small() {
-        let analyzer = DuplicationDefectAnalyzer::new();
-        let group = CloneGroup {
-            id: 2,
-            clone_type: CloneType::Type1 { similarity: 1.0 },
-            fragments: vec![CloneInstance {
-                file: PathBuf::from("src/c.rs"),
-                start_line: 1,
-                end_line: 20,
-                start_column: 0,
-                end_column: 50,
-                similarity_to_representative: 1.0,
-                normalized_hash: 54321,
-            }],
-            total_lines: 20,
-            total_tokens: 100,
-            average_similarity: 1.0,
-            representative: 0,
-        };
-        let instance = &group.fragments[0];
-
-        let defect = analyzer.clone_to_defect(&group, instance, 2);
-
-        assert_eq!(defect.severity, Severity::Medium);
-    }
-
-    #[test]
-    fn test_clone_to_defect_type2_large() {
-        let analyzer = DuplicationDefectAnalyzer::new();
-        let group = CloneGroup {
-            id: 3,
-            clone_type: CloneType::Type2 {
-                similarity: 0.95,
-                normalized: true,
-            },
-            fragments: vec![CloneInstance {
-                file: PathBuf::from("src/d.rs"),
-                start_line: 1,
-                end_line: 50,
-                start_column: 0,
-                end_column: 80,
-                similarity_to_representative: 0.95,
-                normalized_hash: 11111,
-            }],
-            total_lines: 50,
-            total_tokens: 200,
-            average_similarity: 0.95,
-            representative: 0,
-        };
-        let instance = &group.fragments[0];
-
-        let defect = analyzer.clone_to_defect(&group, instance, 3);
-
-        assert_eq!(defect.severity, Severity::Medium);
-    }
-
-    #[test]
-    fn test_clone_to_defect_type2_small() {
-        let analyzer = DuplicationDefectAnalyzer::new();
-        let group = CloneGroup {
-            id: 4,
-            clone_type: CloneType::Type2 {
+    fn the_severity_of_a_copy_follows_its_kind_and_size() {
+        for (clone_type, lines, severity, rule) in [
+            (CloneType::Exact, 60, Severity::High, "duplication-exact"),
+            (CloneType::Exact, 25, Severity::Medium, "duplication-exact"),
+            (
+                CloneType::Renamed,
+                16,
+                Severity::Medium,
+                "duplication-renamed",
+            ),
+            (CloneType::Renamed, 15, Severity::Low, "duplication-renamed"),
+            (
+                CloneType::NearMiss,
+                60,
+                Severity::Low,
+                "duplication-near-miss",
+            ),
+        ] {
+            let place = |file: &str| DuplicateLocation {
+                file: file.to_string(),
+                name: "total".to_string(),
+                start_line: 10,
+                end_line: 9 + lines,
+                content_preview: String::new(),
+            };
+            let block = DuplicateBlock {
+                hash: "00ff".to_string(),
+                locations: vec![place("src/a.rs"), place("src/b.rs")],
+                lines,
+                tokens: 80,
                 similarity: 0.9,
-                normalized: true,
-            },
-            fragments: vec![CloneInstance {
-                file: PathBuf::from("src/e.rs"),
-                start_line: 1,
-                end_line: 15,
-                start_column: 0,
-                end_column: 50,
-                similarity_to_representative: 0.9,
-                normalized_hash: 22222,
-            }],
-            total_lines: 15,
-            total_tokens: 50,
-            average_similarity: 0.9,
-            representative: 0,
-        };
-        let instance = &group.fragments[0];
-
-        let defect = analyzer.clone_to_defect(&group, instance, 4);
-
-        assert_eq!(defect.severity, Severity::Low);
-    }
-
-    #[test]
-    fn test_clone_to_defect_type3() {
-        let analyzer = DuplicationDefectAnalyzer::new();
-        let group = CloneGroup {
-            id: 5,
-            clone_type: CloneType::Type3 {
-                similarity: 0.75,
-                ast_distance: 0.2,
-            },
-            fragments: vec![CloneInstance {
-                file: PathBuf::from("src/f.rs"),
-                start_line: 1,
-                end_line: 30,
-                start_column: 0,
-                end_column: 60,
-                similarity_to_representative: 0.75,
-                normalized_hash: 33333,
-            }],
-            total_lines: 30,
-            total_tokens: 120,
-            average_similarity: 0.75,
-            representative: 0,
-        };
-        let instance = &group.fragments[0];
-
-        let defect = analyzer.clone_to_defect(&group, instance, 5);
-
-        assert_eq!(defect.severity, Severity::Low);
-        assert!(defect.message.contains("Type3"));
-    }
-
-    #[test]
-    fn test_clone_to_defect_metrics() {
-        let analyzer = DuplicationDefectAnalyzer::new();
-        let group = CloneGroup {
-            id: 6,
-            clone_type: CloneType::Type1 { similarity: 1.0 },
-            fragments: vec![
-                CloneInstance {
-                    file: PathBuf::from("src/g.rs"),
-                    start_line: 10,
-                    end_line: 25,
-                    start_column: 0,
-                    end_column: 50,
-                    similarity_to_representative: 0.98,
-                    normalized_hash: 44444,
-                },
-                CloneInstance {
-                    file: PathBuf::from("src/h.rs"),
-                    start_line: 5,
-                    end_line: 20,
-                    start_column: 0,
-                    end_column: 50,
-                    similarity_to_representative: 0.97,
-                    normalized_hash: 44444,
-                },
-            ],
-            total_lines: 32,
-            total_tokens: 150,
-            average_similarity: 0.975,
-            representative: 0,
-        };
-        let instance = &group.fragments[0];
-
-        let defect = analyzer.clone_to_defect(&group, instance, 6);
-
-        assert_eq!(defect.line_start, 10);
-        assert_eq!(defect.line_end, Some(25));
-        assert!(defect.metrics.contains_key("similarity"));
-        assert!(defect.metrics.contains_key("total_lines"));
-        assert!(defect.metrics.contains_key("group_size"));
-        assert_eq!(defect.metrics["group_size"], 2.0);
+                clone_type,
+                in_tests: false,
+            };
+            let defect = clone_to_defect(&block, &block.locations[1], 7);
+            assert_eq!(defect.id, "DUP-0007");
+            assert_eq!(defect.severity, severity, "{clone_type:?}, {lines} lines");
+            assert_eq!(defect.rule_id, rule);
+            assert_eq!(defect.file_path, Path::new("src/b.rs"));
+            assert_eq!(
+                (defect.line_start, defect.line_end),
+                (10, Some(9 + lines as u32))
+            );
+            assert_eq!(defect.metrics["group_size"], 2.0);
+            assert_eq!(defect.metrics["total_lines"], 2.0 * lines as f64);
+            assert!(
+                defect.message.contains(&format!("{lines} lines, 90%")),
+                "{}",
+                defect.message
+            );
+        }
     }
 
     // ==================== PerformanceConfig Tests ====================
@@ -989,32 +761,5 @@ mod tests {
         let suggestion = analyzer.generate_fix_suggestion(&score);
         // No component > threshold, so default message
         assert!(suggestion.contains("refactoring"));
-    }
-
-    #[test]
-    fn test_clone_with_zero_lines() {
-        let analyzer = DuplicationDefectAnalyzer::new();
-        let group = CloneGroup {
-            id: 100,
-            clone_type: CloneType::Type1 { similarity: 1.0 },
-            fragments: vec![CloneInstance {
-                file: PathBuf::from("src/empty.rs"),
-                start_line: 1,
-                end_line: 1,
-                start_column: 0,
-                end_column: 0,
-                similarity_to_representative: 1.0,
-                normalized_hash: 0,
-            }],
-            total_lines: 1,
-            total_tokens: 0,
-            average_similarity: 1.0,
-            representative: 0,
-        };
-        let instance = &group.fragments[0];
-
-        let defect = analyzer.clone_to_defect(&group, instance, 100);
-
-        assert!(defect.message.contains("1 lines"));
     }
 }
