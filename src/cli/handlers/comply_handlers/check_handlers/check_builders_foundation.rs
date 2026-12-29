@@ -101,6 +101,7 @@ fn build_foundation_checks(
 fn build_language_best_practices(
     project_path: &Path,
     comply_config: &crate::models::comply_config::ComplyConfig,
+    verify_lean: bool,
 ) -> Vec<ComplianceCheck> {
     vec![
         filter_check_by_config(
@@ -139,7 +140,7 @@ fn build_language_best_practices(
             comply_config,
         ),
         filter_check_by_config(
-            check_lean_best_practices_with_config(project_path, Some(comply_config)),
+            check_lean_best_practices_with_options(project_path, Some(comply_config), verify_lean),
             "cb-1050",
             comply_config,
         ),

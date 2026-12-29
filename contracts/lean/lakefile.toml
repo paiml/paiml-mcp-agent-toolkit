@@ -1,5 +1,9 @@
 name = "provable"
 defaultTargets = ["Theorems"]
 
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+
 [[lean_lib]]
 name = "Theorems"

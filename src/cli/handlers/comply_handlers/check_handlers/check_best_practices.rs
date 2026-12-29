@@ -901,15 +901,23 @@ pub(crate) fn check_lean_best_practices_with_config(
     project_path: &Path,
     comply_config: Option<&ComplyConfig>,
 ) -> ComplianceCheck {
+    check_lean_best_practices_with_options(project_path, comply_config, false)
+}
+
+pub(crate) fn check_lean_best_practices_with_options(
+    project_path: &Path,
+    comply_config: Option<&ComplyConfig>,
+    verify_lean: bool,
+) -> ComplianceCheck {
     if !comply_cb_detect::has_lean_project(project_path) {
         return ComplianceCheck {
-            name: "CB-1050: Lean 4 Best Practices (CB-1050 to CB-1053)".into(),
+            name: "CB-1050: Lean 4 Best Practices (CB-1050 to CB-1059)".into(),
             status: CheckStatus::Pass,
             message: "Not a Lean project (no lakefile or .lean files found)".into(),
             severity: Severity::Info,
         };
     }
-    let detectors: Vec<(&str, Vec<CbPatternViolation>)> = vec![
+    let mut detectors: Vec<(&str, Vec<CbPatternViolation>)> = vec![
         (
             "CB-1050",
             comply_cb_detect::detect_cb1050_sorry_usage(project_path),
@@ -926,9 +934,39 @@ pub(crate) fn check_lean_best_practices_with_config(
             "CB-1053",
             comply_cb_detect::detect_cb1053_undocumented_theorems(project_path),
         ),
+        (
+            "CB-1054",
+            comply_cb_detect::detect_cb1054_auto_implicit(project_path),
+        ),
+        (
+            "CB-1055",
+            comply_cb_detect::detect_cb1055_toolchain_and_manifest(project_path),
+        ),
+        (
+            "CB-1056",
+            comply_cb_detect::detect_cb1056_reservoir_metadata(project_path),
+        ),
+        (
+            "CB-1057",
+            comply_cb_detect::detect_cb1057_lake_build_hygiene(project_path),
+        ),
+        (
+            "CB-1058",
+            comply_cb_detect::detect_cb1058_axioms_bijection(project_path),
+        ),
+        (
+            "CB-1059",
+            comply_cb_detect::detect_cb1059_proof_imports_and_hygiene(project_path),
+        ),
     ];
+    if verify_lean {
+        detectors.push((
+            "CB-1059",
+            comply_cb_detect::verify_lean_workspace(project_path),
+        ));
+    }
     aggregate_violations(
-        "CB-1050: Lean 4 Best Practices (CB-1050 to CB-1053)",
+        "CB-1050: Lean 4 Best Practices (CB-1050 to CB-1059)",
         &detectors,
         comply_config,
         true,

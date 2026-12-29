@@ -293,6 +293,7 @@ impl CommandDispatcher {
                     github_snapshot: None,
                     list: false,
                     actionability_report: false,
+                    verify_lean: false,
                 });
                 handlers::comply_handlers::handle_comply_command(cmd).await
             }

@@ -25,7 +25,7 @@ use super::check_best_practices::{
     check_cb1221_modularity_violations, check_cb1227_same_lock_deadlock_with_config,
     check_cb1228_float_div_zero_with_config, check_concurrency_error_safety_with_config,
     check_contracts_folder_hygiene, check_custom_scores, check_doc_contract_drift_with_config,
-    check_lean_best_practices_with_config, check_lua_best_practices_with_config,
+    check_lean_best_practices_with_options, check_lua_best_practices_with_config,
     check_markdown_best_practices_with_config, check_model_quality_with_config,
     check_rattle_antt_best_practices_with_config, check_rust_best_practices_with_config,
     check_scala_best_practices_with_config, check_shell_makefile_quality,
@@ -61,9 +61,31 @@ pub(crate) async fn handle_check(
     selected: &[String],
     github_snapshot: Option<&Path>,
 ) -> Result<()> {
+    handle_check_with_options(
+        project_path,
+        strict,
+        failures_only,
+        format,
+        selected,
+        github_snapshot,
+        false,
+    )
+    .await
+}
+
+pub(crate) async fn handle_check_with_options(
+    project_path: &Path,
+    strict: bool,
+    failures_only: bool,
+    format: ComplyOutputFormat,
+    selected: &[String],
+    github_snapshot: Option<&Path>,
+    verify_lean: bool,
+) -> Result<()> {
     let overrides = CheckOverrides {
         github_snapshot: github_snapshot.map(Path::to_path_buf),
         selected: selected.to_vec(),
+        verify_lean,
     };
     let mut report = compute_compliance_report_with(project_path, &overrides)?;
     // PMAT-718: before `failures_only`, so a deselected rule cannot be retained
@@ -191,6 +213,8 @@ pub(crate) struct CheckOverrides {
     /// PMAT-1296: the `--checks` selection, so a group that holds no selected
     /// rule is never run. Empty means no `--checks`: every group runs.
     pub selected: Vec<String>,
+    /// GH-2859: run `lake build` per discovered Lean package (with Mathlib cache guard).
+    pub verify_lean: bool,
 }
 
 pub(crate) fn compute_compliance_report(project_path: &Path) -> Result<ComplianceReport> {
@@ -437,7 +461,7 @@ const GROUP_IDS_LANGUAGE: &[RuleDecl] = &[
     ("cb-900", "Markdown Best Practices (CB-900 to CB-904)"),
     ("cb-950", "YAML Best Practices (CB-950 to CB-954)"),
     ("cb-1000", "MLOps Model Quality (CB-1000 to CB-1008)"),
-    ("cb-1050", "Lean 4 Best Practices (CB-1050 to CB-1053)"),
+    ("cb-1050", "Lean 4 Best Practices (CB-1050 to CB-1059)"),
     (
         "cb-1060",
         "Rattle & AnTT Best Practices (CB-1060 to CB-1066)",
@@ -791,7 +815,9 @@ fn compliance_check_groups<'a>(
         (
             "language",
             GROUP_IDS_LANGUAGE,
-            Box::new(move || build_language_best_practices(project_path, comply_config)),
+            Box::new(move || {
+                build_language_best_practices(project_path, comply_config, overrides.verify_lean)
+            }),
         ),
         (
             "custom-score",

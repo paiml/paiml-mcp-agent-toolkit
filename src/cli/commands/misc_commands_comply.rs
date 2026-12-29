@@ -74,6 +74,10 @@ pub enum ComplyCommands {
         /// Print CB-1226 per-rule suppression_rate actionability report for mature rules (>= 90d, #2594)
         #[arg(long)]
         actionability_report: bool,
+
+        /// Run `lake build` per discovered Lean 4 package (with fail-fast Mathlib cache guard, #2859)
+        #[arg(long)]
+        verify_lean: bool,
     },
 
     /// Migrate project to latest PMAT standards
