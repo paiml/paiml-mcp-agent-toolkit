@@ -25,7 +25,7 @@ pub(crate) async fn execute_test_record(from_stdin: bool, dry_run: bool) -> anyh
 
     let result = parse_cargo_test_output(&output)?;
     let short_sha = get_current_commit_sha()?;
-    let timestamp = chrono::Utc::now().to_rfc3339();
+    let timestamp = jiff::Timestamp::now().to_string();
 
     if dry_run {
         print_dry_run(&result, &short_sha, &timestamp);

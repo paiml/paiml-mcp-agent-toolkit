@@ -60,7 +60,7 @@ impl FalsificationReceipt {
         ticket: Option<&String>,
     ) -> Self {
         let id = Uuid::now_v7().to_string();
-        let timestamp = chrono::Utc::now().to_rfc3339();
+        let timestamp = jiff::Timestamp::now().to_string();
 
         let verdicts: Vec<FalsificationVerdict> = report
             .claim_results
@@ -225,12 +225,12 @@ impl FalsificationReceipt {
         if self.git_sha != current_sha {
             return false;
         }
-        let Ok(receipt_time) = chrono::DateTime::parse_from_rfc3339(&self.timestamp) else {
+        let Ok(receipt_time) = self.timestamp.parse::<jiff::Timestamp>() else {
             return false;
         };
-        let age = chrono::Utc::now()
-            .signed_duration_since(receipt_time)
-            .num_seconds();
+        let age = jiff::Timestamp::now()
+            .duration_since(receipt_time)
+            .as_secs();
         age >= 0 && (age as u64) <= max_age_secs
     }
 }

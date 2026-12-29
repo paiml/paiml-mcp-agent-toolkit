@@ -24,7 +24,7 @@ impl CommandDispatcher {
             path,
         } = &roadmap_cmd
         {
-            let generated_at = chrono::Utc::now().to_rfc3339();
+            let generated_at = jiff::Timestamp::now().to_string();
             return crate::roadmap::sync_route::execute(
                 path,
                 gh_snapshot.clone(),

@@ -39,7 +39,8 @@
 
 use crate::models::churn::{ChurnSummary, CodeChurnAnalysis, FileChurnMetrics};
 use crate::models::error::TemplateError;
-use chrono::{DateTime, Duration, Utc};
+use jiff::SignedDuration;
+use jiff::Timestamp;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -107,15 +108,15 @@ impl GitAnalysisService {
         })?;
         let scope = Self::scope_within_root(&repo_root, project_path);
 
-        // Checked arithmetic: `Utc::now() - Duration::days(...)` aborts the
-        // process with SIGABRT ("`DateTime - TimeDelta` overflowed") past
-        // roughly 10^8 days, reachable from the CLI as `-d 2147483647`. A
+        // Checked arithmetic: `Timestamp::now() - SignedDuration::from_hours(..)`
+        // panics when the result lies before the year -9999, and the release
+        // binary aborts on a panic. That is reachable from the CLI as `-d 2147483647`. A
         // user-supplied integer must never reach unchecked calendar arithmetic.
         // See contracts/pmat-no-fabrication-v1.yaml, `bounded_time_arithmetic`.
         //
-        // The floor is the Unix epoch, not the limit of chrono's range. Checked
+        // The floor is the Unix epoch, not the limit of jiff's range. Checked
         // arithmetic alone was not enough: 400_000 days is ~year 931, which
-        // chrono represents happily and `git log --since` then parses
+        // jiff represents happily and `git log --since` then parses
         // erratically. On a 2-commit repo that produced a NON-MONOTONIC series
         // -- -d 400000 found 1 file, -d 730000 found ZERO ("Analyzed 0 files
         // with changes" on a live repo), -d 800000 found 1 again. Asking for
@@ -125,11 +126,12 @@ impl GitAnalysisService {
         // Any window reaching past 1970 means "all of history", which is
         // expressed to git by OMITTING --since rather than naming a date git
         // will mis-parse.
-        let epoch = DateTime::from_timestamp(0, 0).unwrap_or_else(Utc::now);
-        let since_str = Duration::try_days(i64::from(period_days))
-            .and_then(|d| Utc::now().checked_sub_signed(d))
-            .filter(|since| *since >= epoch)
-            .map(|since| since.format("%Y-%m-%d").to_string());
+        let window = SignedDuration::from_hours(24 * i64::from(period_days));
+        let since_str = Timestamp::now()
+            .checked_sub(window)
+            .ok()
+            .filter(|since| *since >= Timestamp::UNIX_EPOCH)
+            .map(|since| since.strftime("%Y-%m-%d").to_string());
 
         info!("Analyzing code churn for last {} days", period_days);
 
@@ -138,7 +140,7 @@ impl GitAnalysisService {
         let summary = Self::generate_summary(&file_metrics, total_commits);
 
         Ok(CodeChurnAnalysis {
-            generated_at: Utc::now(),
+            generated_at: Timestamp::now(),
             period_days,
             repository_root: repo_root,
             files: file_metrics,
@@ -322,12 +324,14 @@ impl GitAnalysisService {
                     additions: stats.total_additions,
                     deletions: stats.total_deletions,
                     churn_score: 0.0,
-                    last_modified: DateTime::parse_from_rfc3339(&stats.last_modified)
-                        .unwrap_or_else(|_| Utc::now().into())
-                        .with_timezone(&Utc),
-                    first_seen: DateTime::parse_from_rfc3339(&stats.first_seen)
-                        .unwrap_or_else(|_| Utc::now().into())
-                        .with_timezone(&Utc),
+                    last_modified: stats
+                        .last_modified
+                        .parse()
+                        .unwrap_or_else(|_| Timestamp::now()),
+                    first_seen: stats
+                        .first_seen
+                        .parse()
+                        .unwrap_or_else(|_| Timestamp::now()),
                 };
                 metric.calculate_churn_score(max_commits, max_changes);
                 metric
@@ -644,8 +648,8 @@ mod tests {
             additions: 100,
             deletions: 50,
             churn_score: 0.7,
-            last_modified: Utc::now(),
-            first_seen: Utc::now(),
+            last_modified: Timestamp::now(),
+            first_seen: Timestamp::now(),
         }];
         // #660: the summary reports the DISTINCT commit count it is given, not
         // sum(commit_count). Here 5 revisions of one file came from 3 commits
@@ -668,8 +672,8 @@ mod tests {
                 additions: 50,
                 deletions: 20,
                 churn_score: 0.3,
-                last_modified: Utc::now(),
-                first_seen: Utc::now(),
+                last_modified: Timestamp::now(),
+                first_seen: Timestamp::now(),
             },
             FileChurnMetrics {
                 path: PathBuf::from("file2.rs"),
@@ -679,8 +683,8 @@ mod tests {
                 additions: 30,
                 deletions: 10,
                 churn_score: 0.05,
-                last_modified: Utc::now(),
-                first_seen: Utc::now(),
+                last_modified: Timestamp::now(),
+                first_seen: Timestamp::now(),
             },
         ];
         // #660: two files with 3 and 2 revisions can come from as few as 3
@@ -708,8 +712,8 @@ mod tests {
             additions: 10,
             deletions: 5,
             churn_score: 0.05, // Low churn
-            last_modified: Utc::now(),
-            first_seen: Utc::now(),
+            last_modified: Timestamp::now(),
+            first_seen: Timestamp::now(),
         }];
         let summary = GitAnalysisService::generate_summary(&files, 1);
         assert_eq!(summary.stable_files.len(), 1);
@@ -726,8 +730,8 @@ mod tests {
                 additions: 0,
                 deletions: 0,
                 churn_score: 0.2,
-                last_modified: Utc::now(),
-                first_seen: Utc::now(),
+                last_modified: Timestamp::now(),
+                first_seen: Timestamp::now(),
             },
             FileChurnMetrics {
                 path: PathBuf::from("f2.rs"),
@@ -737,8 +741,8 @@ mod tests {
                 additions: 0,
                 deletions: 0,
                 churn_score: 0.8,
-                last_modified: Utc::now(),
-                first_seen: Utc::now(),
+                last_modified: Timestamp::now(),
+                first_seen: Timestamp::now(),
             },
         ];
         let summary = GitAnalysisService::generate_summary(&files, 4);
@@ -907,8 +911,8 @@ mod tests {
             additions: 1,
             deletions: 1,
             churn_score: score,
-            last_modified: Utc::now(),
-            first_seen: Utc::now(),
+            last_modified: Timestamp::now(),
+            first_seen: Timestamp::now(),
         }
     }
 

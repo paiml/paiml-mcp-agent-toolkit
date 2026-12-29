@@ -76,7 +76,7 @@ mod property_tests {
             let config = ProjectConfig {
                 pmat: PmatSection {
                     version: version.clone(),
-                    last_compliance_check: Some(Utc::now()),
+                    last_compliance_check: Some(Timestamp::now()),
                     auto_update,
                 },
             };

@@ -31,7 +31,7 @@ pub struct ProofAnnotation {
     pub evidence_location: Option<String>,
 
     #[serde(rename = "dateVerified")]
-    pub date_verified: DateTime<Utc>,
+    pub date_verified: Timestamp,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]

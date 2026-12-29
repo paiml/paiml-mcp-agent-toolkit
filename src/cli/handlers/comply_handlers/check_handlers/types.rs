@@ -4,7 +4,7 @@
 
 use crate::cli::colors as c;
 use crate::models::comply_config::{CheckSeverity as ConfigSeverity, ComplyConfig};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -21,7 +21,7 @@ pub(crate) struct ProjectConfig {
 pub(crate) struct PmatSection {
     pub version: String,
     #[serde(default)]
-    pub last_compliance_check: Option<DateTime<Utc>>,
+    pub last_compliance_check: Option<Timestamp>,
     #[serde(default)]
     pub auto_update: bool,
 }
@@ -31,7 +31,7 @@ impl Default for ProjectConfig {
         Self {
             pmat: PmatSection {
                 version: PMAT_VERSION.to_string(),
-                last_compliance_check: Some(Utc::now()),
+                last_compliance_check: Some(Timestamp::now()),
                 auto_update: false,
             },
         }
@@ -99,7 +99,7 @@ pub(crate) struct ComplianceReport {
     pub checks: Vec<ComplianceCheck>,
     pub breaking_changes: Vec<BreakingChange>,
     pub recommendations: Vec<String>,
-    pub timestamp: DateTime<Utc>,
+    pub timestamp: Timestamp,
     /// Debt tickets found under `.pmat-tickets/`, or `None` when
     /// `--include-history` was not passed.
     ///
@@ -683,7 +683,7 @@ pub(crate) fn migrate_project_version(
     }
     let mut config = before.clone();
     config.pmat.version = target.to_string();
-    config.pmat.last_compliance_check = Some(Utc::now());
+    config.pmat.last_compliance_check = Some(Timestamp::now());
     save_project_config(project_path, &before, &config)?;
     Ok(true)
 }

@@ -2,7 +2,7 @@
 
 use super::source::*;
 use super::*;
-use chrono::TimeZone;
+use jiff::Timestamp;
 use serde_json::{json, Value};
 
 type Seen = (String, Vec<(String, String)>);
@@ -25,9 +25,9 @@ impl Graphql for Fake {
     }
 }
 
-fn now() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 11, 5, 12, 0, 0)
-        .single()
+fn now() -> Timestamp {
+    "2026-11-05T12:00:00Z"
+        .parse::<jiff::Timestamp>()
         .expect("fixture")
 }
 
@@ -180,7 +180,10 @@ fn prs_carry_draft_age_branch_labels_body_and_the_rollup() {
     assert!(s.open_prs[1].is_draft && !s.open_prs[0].is_draft);
     assert_eq!(s.open_prs[0].head_ref, "train/1");
     assert_eq!(s.open_prs[0].labels, ["x"]);
-    assert_eq!(s.open_prs[0].created_at, now() - chrono::Duration::hours(4));
+    assert_eq!(
+        s.open_prs[0].created_at,
+        now() - jiff::SignedDuration::from_hours(4)
+    );
 }
 
 #[test]

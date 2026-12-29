@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use chrono::Utc;
+use jiff::Timestamp;
 use rustc_hash::FxHashMap;
 use tracing::{debug, info};
 
@@ -225,7 +225,7 @@ impl DeepContextAnalyzer {
     pub(crate) fn build_deep_context(&self, params: DeepContextBuildParams) -> DeepContext {
         DeepContext {
             metadata: ContextMetadata {
-                generated_at: Utc::now(),
+                generated_at: Timestamp::now(),
                 tool_version: env!("CARGO_PKG_VERSION").to_string(),
                 project_root: params.project_path.to_path_buf(),
                 cache_stats: CacheStats {

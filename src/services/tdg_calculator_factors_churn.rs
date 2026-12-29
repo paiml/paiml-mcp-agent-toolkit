@@ -71,7 +71,7 @@ impl TDGCalculator {
                     self.project_root.display()
                 );
                 let empty_analysis = crate::models::churn::CodeChurnAnalysis {
-                    generated_at: chrono::Utc::now(),
+                    generated_at: jiff::Timestamp::now(),
                     period_days: 90,
                     repository_root: self.project_root.clone(),
                     files: vec![],

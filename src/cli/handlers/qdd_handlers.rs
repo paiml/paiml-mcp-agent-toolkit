@@ -284,7 +284,7 @@ async fn handle_qdd_validate(
             println!("**Path:** {}", path.display());
             println!(
                 "**Date:** {}",
-                chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC")
+                jiff::Timestamp::now().strftime("%Y-%m-%d %H:%M:%S UTC")
             );
             println!();
             for (name, check) in &outcome.checks {
@@ -614,7 +614,7 @@ fn build_validation_json(
         })).collect::<Vec<_>>(),
         "violations": outcome.violations(),
         "not_measured": outcome.unmeasured(),
-        "validation_time": chrono::Utc::now().to_rfc3339()
+        "validation_time": jiff::Timestamp::now().to_string()
     })
 }
 

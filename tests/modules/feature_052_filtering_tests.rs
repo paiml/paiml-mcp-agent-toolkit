@@ -105,7 +105,7 @@ fn create_mock_defect_report() -> pmat::models::defect_report::DefectReport {
         metadata: ReportMetadata {
             tool: "pmat".to_string(),
             version: "2.190.0".to_string(),
-            generated_at: chrono::Utc::now(),
+            generated_at: jiff::Timestamp::now(),
             project_root: PathBuf::from("."),
             total_files_analyzed: file_index.len(),
             analysis_duration_ms: 100,

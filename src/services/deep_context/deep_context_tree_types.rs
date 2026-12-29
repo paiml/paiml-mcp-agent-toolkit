@@ -4,7 +4,7 @@
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 /// Metadata for context.
 pub struct ContextMetadata {
-    pub generated_at: DateTime<Utc>,
+    pub generated_at: Timestamp,
     pub tool_version: String,
     pub project_root: PathBuf,
     pub cache_stats: CacheStats,
@@ -94,5 +94,5 @@ pub struct FileChurnMetrics {
     pub authors: u32,
     pub lines_added: u32,
     pub lines_deleted: u32,
-    pub last_modified: DateTime<Utc>,
+    pub last_modified: Timestamp,
 }

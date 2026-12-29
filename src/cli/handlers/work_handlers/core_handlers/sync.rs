@@ -15,7 +15,7 @@ use crate::services::work_sync::{
     self as engine, Action, Direction, Finding, GithubSnapshot, Settings, SyncReport,
 };
 use anyhow::{bail, Context, Result};
-use chrono::Utc;
+use jiff::Timestamp;
 use std::path::PathBuf;
 
 /// Everything `pmat work sync` was asked to do.
@@ -60,7 +60,7 @@ pub async fn handle_work_sync(opts: SyncOptions) -> Result<()> {
             .with_context(|| format!("cannot write snapshot {}", p.display()))?;
     }
 
-    let settings = Settings::new(Utc::now(), opts.grace_minutes);
+    let settings = Settings::new(Timestamp::now(), opts.grace_minutes);
     let report = engine::check(&roadmap, &snapshot, &settings);
 
     if opts.check_only {
@@ -111,7 +111,7 @@ pub async fn handle_work_sync(opts: SyncOptions) -> Result<()> {
                 to_apply.push(action.clone());
             }
         }
-        applied = engine::apply_to_roadmap(&mut roadmap, &to_apply, Utc::now());
+        applied = engine::apply_to_roadmap(&mut roadmap, &to_apply, Timestamp::now());
         if applied > 0 {
             service.save(&roadmap)?;
         }
@@ -203,9 +203,7 @@ fn print_report(report: &SyncReport, snapshot: &GithubSnapshot, grace: i64) {
         "{}",
         c::header(&format!(
             "🔄 work sync — {} · snapshot {} · grace {} min",
-            snapshot.repo,
-            snapshot.taken_at.to_rfc3339(),
-            grace
+            snapshot.repo, snapshot.taken_at, grace
         ))
     );
     println!(
@@ -451,7 +449,7 @@ mod tests {
             "alpha".to_string(),
         ));
         let s = GithubSnapshot::from_json(&snap("")).expect("snapshot");
-        let report = engine::check(&r, &s, &Settings::new(Utc::now(), 60));
+        let report = engine::check(&r, &s, &Settings::new(Timestamp::now(), 60));
         let doc: serde_json::Value =
             serde_json::from_str(&report_json(&report, &s, 60).expect("json")).expect("parses");
         assert_eq!(doc["coherent"], serde_json::json!(false));

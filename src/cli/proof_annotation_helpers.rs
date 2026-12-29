@@ -33,7 +33,7 @@ mod tests {
         BytePos, ConfidenceLevel, EvidenceType, Location, ProofAnnotation, PropertyType, Span,
         VerificationMethod,
     };
-    use chrono::Utc;
+    use jiff::Timestamp;
     use std::path::PathBuf;
     use uuid::Uuid;
 
@@ -59,7 +59,7 @@ mod tests {
             assumptions: vec!["assumption-1".to_string(), "assumption-2".to_string()],
             evidence_type: EvidenceType::ImplicitTypeSystemGuarantee,
             evidence_location: None,
-            date_verified: Utc::now(),
+            date_verified: Timestamp::now(),
         }
     }
 

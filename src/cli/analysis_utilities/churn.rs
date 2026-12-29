@@ -6,11 +6,11 @@
 ///
 /// ```no_run
 /// use pmat::models::churn::*;
-/// use chrono::Utc;
+/// use jiff::Timestamp;
 /// use std::path::{Path, PathBuf};
 ///
 /// let analysis = CodeChurnAnalysis {
-///     generated_at: Utc::now(),
+///     generated_at: Timestamp::now(),
 ///     period_days: 30,
 ///     repository_root: PathBuf::from("."),
 ///     files: vec![
@@ -22,8 +22,8 @@
 ///             additions: 100,
 ///             deletions: 50,
 ///             churn_score: 0.75,
-///             last_modified: Utc::now(),
-///             first_seen: Utc::now(),
+///             last_modified: Timestamp::now(),
+///             first_seen: Timestamp::now(),
 ///         },
 ///         FileChurnMetrics {
 ///             path: PathBuf::from("src/lib.rs"),
@@ -33,8 +33,8 @@
 ///             additions: 60,
 ///             deletions: 20,
 ///             churn_score: 0.45,
-///             last_modified: Utc::now(),
-///             first_seen: Utc::now(),
+///             last_modified: Timestamp::now(),
+///             first_seen: Timestamp::now(),
 ///         },
 ///     ],
 ///     summary: ChurnSummary {
@@ -237,7 +237,7 @@ fn write_markdown_header(
     writeln!(
         output,
         "Generated: {}",
-        analysis.generated_at.format("%Y-%m-%d %H:%M:%S UTC")
+        analysis.generated_at.strftime("%Y-%m-%d %H:%M:%S UTC")
     )?;
     writeln!(output, "Repository: {}", analysis.repository_root.display())?;
     writeln!(output, "Analysis Period: {} days\n", analysis.period_days)?;
@@ -338,7 +338,7 @@ fn write_markdown_file_details(
                 file.additions,
                 file.deletions,
                 file.churn_score,
-                file.last_modified.format("%Y-%m-%d")
+                file.last_modified.strftime("%Y-%m-%d")
             )?;
         }
     }
@@ -415,8 +415,8 @@ pub fn format_churn_as_csv(analysis: &crate::models::churn::CodeChurnAnalysis) -
             file.additions,
             file.deletions,
             file.churn_score,
-            file.last_modified.to_rfc3339(),
-            file.first_seen.to_rfc3339()
+            file.last_modified,
+            file.first_seen
         )?;
     }
 

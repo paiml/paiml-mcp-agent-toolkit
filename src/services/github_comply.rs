@@ -27,7 +27,7 @@
 //! returns an error rather than an empty snapshot.
 
 use anyhow::{bail, Context, Result};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -276,7 +276,7 @@ pub struct PrRec {
     pub title: String,
     #[serde(default)]
     pub is_draft: bool,
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
     pub head_ref: String,
     #[serde(default)]
     pub labels: Vec<String>,
@@ -289,7 +289,7 @@ pub struct PrRec {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RepoSnapshot {
     pub repo: String,
-    pub taken_at: DateTime<Utc>,
+    pub taken_at: Timestamp,
     /// GitHub's `totalCount` — authoritative for R1 even if `open_issues` was truncated.
     pub open_issue_total: usize,
     pub open_issues: Vec<IssueRec>,

@@ -107,12 +107,12 @@ impl CargoDeadCodeAnalyzer {
     fn save_cache(
         &self,
         report: &AccurateDeadCodeReport,
-    ) -> Option<(String, chrono::DateTime<chrono::Utc>)> {
+    ) -> Option<(String, jiff::Timestamp)> {
         if !self.use_cache {
             return None;
         }
         let tree_hash = self.get_tree_hash()?;
-        let timestamp = chrono::Utc::now();
+        let timestamp = jiff::Timestamp::now();
         let mut stored = report.clone();
         // A stored entry is never a hit; the reader marks it when it serves it.
         stored.cache = None;
@@ -291,7 +291,7 @@ mod working_tree_key_tests {
         assert!(working_tree_hash(tmp.path()).is_none());
     }
 
-    fn stored_entry(dir: &Path, schema: u32, scan_reason: &str) -> chrono::DateTime<chrono::Utc> {
+    fn stored_entry(dir: &Path, schema: u32, scan_reason: &str) -> jiff::Timestamp {
         let analyzer = CargoDeadCodeAnalyzer::new(dir);
         let tree_hash = analyzer.get_tree_hash().expect("hash");
         let report = AccurateDeadCodeReport {
@@ -303,7 +303,7 @@ mod working_tree_key_tests {
             }),
             ..Default::default()
         };
-        let timestamp = chrono::Utc::now();
+        let timestamp = jiff::Timestamp::now();
         let cached = CachedDeadCodeResult {
             report_schema: schema,
             tree_hash,

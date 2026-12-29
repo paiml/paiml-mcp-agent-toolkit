@@ -5,7 +5,7 @@ impl TdgBaseline {
         Self {
             version: env!("CARGO_PKG_VERSION").to_string(),
             name: None,
-            created_at: Utc::now(),
+            created_at: Timestamp::now(),
             git_context,
             files: BTreeMap::new(),
             summary: BaselineSummary {

@@ -24,11 +24,12 @@
 //! Each `falsify_ghc_00N_*` test is the planted-violation arm; `*_control` is the arm that must pass.
 
 use super::*;
-use chrono::{Duration, TimeZone};
+use jiff::SignedDuration;
+use jiff::Timestamp;
 
-fn t0() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 11, 5, 12, 0, 0)
-        .single()
+fn t0() -> Timestamp {
+    "2026-11-05T12:00:00Z"
+        .parse::<jiff::Timestamp>()
         .expect("fixture")
 }
 
@@ -49,7 +50,7 @@ fn pr(n: u64, age_h: i64, checks: CheckState) -> PrRec {
         number: n,
         title: format!("pr {n}"),
         is_draft: false,
-        created_at: t0() - Duration::hours(age_h),
+        created_at: t0() - SignedDuration::from_hours(age_h),
         head_ref: format!("feat/x{n}"),
         labels: vec![],
         body: "Part of paiml/x#1".into(),
@@ -597,7 +598,7 @@ fn falsify_ghc_004_control_pass_young_exact_boundary_and_draft_do_not_violate() 
 #[test]
 fn r4_age_is_measured_from_the_snapshot_not_the_wall_clock() {
     let mut p = pr(1, 0, CheckState::Pending);
-    p.created_at = t0() - Duration::hours(4) - Duration::minutes(1);
+    p.created_at = t0() - SignedDuration::from_hours(4) - SignedDuration::from_mins(1);
     assert_eq!(rules(&run(&snap(vec![], vec![p]), &[Rule::R4])), [Rule::R4]);
 }
 
@@ -606,7 +607,7 @@ fn r4_age_is_measured_from_the_snapshot_not_the_wall_clock() {
 fn draft(n: u64, age_h: i64, age_min: i64) -> PrRec {
     PrRec {
         is_draft: true,
-        created_at: t0() - Duration::hours(age_h) - Duration::minutes(age_min),
+        created_at: t0() - SignedDuration::from_hours(age_h) - SignedDuration::from_mins(age_min),
         ..pr(n, 0, CheckState::None)
     }
 }

@@ -12,7 +12,7 @@ mod universal_demo_unit_tests {
 
     #[test]
     fn test_quality_gate_with_no_complexity_metrics() {
-        use chrono::Utc;
+        use jiff::Timestamp;
         use pmat::services::deep_context::{
             AnalysisResults, CacheStats, ContextMetadata, DeepContextResult, DefectSummary,
             QualityScorecard,
@@ -22,7 +22,7 @@ mod universal_demo_unit_tests {
         // Create a result with no complexity metrics but with files
         let mut result = DeepContextResult {
             metadata: ContextMetadata {
-                generated_at: Utc::now(),
+                generated_at: Timestamp::now(),
                 tool_version: "test".to_string(),
                 project_root: PathBuf::from("/test"),
                 cache_stats: CacheStats {

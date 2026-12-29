@@ -30,7 +30,7 @@ impl FalsificationEngine {
 
         Ok(SpecFalsificationReport {
             target_file: spec_path.to_path_buf(),
-            timestamp: chrono::Utc::now().to_rfc3339(),
+            timestamp: jiff::Timestamp::now().to_string(),
             verdicts,
             summary,
         })
@@ -150,74 +150,51 @@ impl FalsificationEngine {
         claim
             .entity_refs
             .iter()
-            .map(|entity| {
-                // Use pmat query --literal with --files-with-matches for simpler parsing
-                let output = self.run_self(&[
-                    "query",
-                    "--literal",
-                    entity,
-                    "--files-with-matches",
-                    "--limit",
-                    "5",
-                ]);
-
-                match output {
-                    // The search ran but failed — an empty stdout from a failed
-                    // search is not the same fact as "the entity is absent".
-                    Ok(out) if !out.status.success() => SpecEvidence::unmeasured(
-                        format!("Entity exists: `{}`", entity),
-                        format!("NOT MEASURED: `pmat query` exited with {}", out.status),
-                    ),
-                    Ok(out) => {
-                        let stdout = String::from_utf8_lossy(&out.stdout);
-                        // Strip ANSI codes and count non-empty lines that look like file paths
-                        let ansi_re = Regex::new(r"\x1b\[[0-9;]*m").expect("internal ansi regex");
-                        let clean = ansi_re.replace_all(&stdout, "");
-                        let file_matches: Vec<&str> = clean
-                            .lines()
-                            .filter(|line| {
-                                let trimmed = line.trim();
-                                !trimmed.is_empty()
-                                    && !trimmed.starts_with("Loading")
-                                    && !trimmed.starts_with("Index:")
-                                    && !trimmed.starts_with("Searching")
-                                    && !trimmed.starts_with("query profile")
-                                    && !trimmed.starts_with("Checking")
-                                    && !trimmed.starts_with("Incremental")
-                                    && !trimmed.starts_with("Merging")
-                                    && !trimmed.starts_with("SQLite")
-                                    && !trimmed.starts_with("Workspace")
-                                    && !trimmed.starts_with('+')
-                                    // Exclude spec files from matches (avoid self-reference)
-                                    && !trimmed.contains("specifications/")
-                                    && !trimmed.contains("docs/roadmaps/")
-                            })
-                            .collect();
-
-                        let check = format!("Entity exists: `{}`", entity);
-                        if !file_matches.is_empty() {
-                            let first_file = file_matches[0].trim();
-                            let count = file_matches.len();
-                            SpecEvidence::supports(
-                                check,
-                                format!("Found in {} file(s), e.g. {}", count, first_file),
-                            )
-                        } else {
-                            SpecEvidence::measured(
-                                check,
-                                "NOT found in codebase",
-                                SpecEvidence::FALSIFYING,
-                            )
-                        }
-                    }
-                    // The search never ran — that is not evidence the entity exists.
-                    Err(e) => SpecEvidence::unmeasured(
-                        format!("Entity exists: `{}`", entity),
-                        format!("NOT MEASURED: could not run `pmat query` ({e})"),
-                    ),
-                }
-            })
+            .map(|entity| self.check_code_entity(entity))
             .collect()
+    }
+
+    fn check_code_entity(&self, entity: &str) -> SpecEvidence {
+        let check = format!("Entity exists: `{entity}`");
+        let search = [
+            "query",
+            "--literal",
+            entity,
+            "--files-with-matches",
+            "--limit",
+            "5",
+        ];
+        let output = match self.run_self(&search) {
+            Ok(output) => output,
+            // The search never ran — that is not evidence the entity exists.
+            Err(e) => {
+                let reason = format!("NOT MEASURED: could not run `pmat query` ({e})");
+                return SpecEvidence::unmeasured(check, reason);
+            }
+        };
+        // The search ran but failed — an empty stdout from a failed
+        // search is not the same fact as "the entity is absent".
+        if !output.status.success() {
+            let reason = format!("NOT MEASURED: `pmat query` exited with {}", output.status);
+            return SpecEvidence::unmeasured(check, reason);
+        }
+        let ansi = Regex::new(r"\x1b\[[0-9;]*m").expect("internal ansi regex");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let clean = ansi.replace_all(&stdout, "");
+        let files: Vec<&str> = clean
+            .lines()
+            .map(str::trim)
+            .filter(|l| is_code_match(l))
+            .collect();
+        match files.first() {
+            Some(first) => SpecEvidence::supports(
+                check,
+                format!("Found in {} file(s), e.g. {first}", files.len()),
+            ),
+            None => {
+                SpecEvidence::measured(check, "NOT found in codebase", SpecEvidence::FALSIFYING)
+            }
+        }
     }
 
     /// Check absence claims by searching for counterexamples
@@ -410,4 +387,26 @@ impl FalsificationEngine {
             health_score,
         }
     }
+}
+
+/// Lines of `pmat query` that say what it does, not what it found.
+const PROGRESS: &[&str] = &[
+    "Loading",
+    "Index:",
+    "Searching",
+    "query profile",
+    "Checking",
+    "Incremental",
+    "Merging",
+    "SQLite",
+    "Workspace",
+    "+",
+];
+
+/// True for the path of a source file. A specification does not prove itself.
+fn is_code_match(line: &str) -> bool {
+    !line.is_empty()
+        && !PROGRESS.iter().any(|start| line.starts_with(start))
+        && !line.contains("specifications/")
+        && !line.contains("docs/roadmaps/")
 }

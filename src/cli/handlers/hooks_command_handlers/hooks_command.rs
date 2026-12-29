@@ -8,7 +8,8 @@ use super::types::{
 };
 use crate::services::hook_files::{self, HookWrite};
 use anyhow::Result;
-use chrono::Local;
+use jiff::tz::TimeZone;
+use jiff::Timestamp;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -226,7 +227,7 @@ impl HooksCommand {
         // Get modification time
         let metadata = fs::metadata(&hook_path)?;
         let modified = metadata.modified()?;
-        let datetime = chrono::DateTime::<Local>::from(modified);
+        let datetime = Timestamp::try_from(modified)?.to_zoned_datetime(TimeZone::system());
 
         // Check if config is up-to-date by comparing normalized content
         let config_up_to_date = if is_pmat_managed {
@@ -245,7 +246,7 @@ impl HooksCommand {
             installed: true,
             is_pmat_managed,
             config_up_to_date,
-            last_updated: Some(datetime.format("%Y-%m-%d %H:%M:%S").to_string()),
+            last_updated: Some(datetime.strftime("%Y-%m-%d %H:%M:%S").to_string()),
             hook_content_preview: Some(preview),
         })
     }

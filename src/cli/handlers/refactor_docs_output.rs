@@ -65,7 +65,7 @@ async fn handle_interactive_mode(
 /// Copy the files into a new folder in `backup_dir`
 async fn create_backup(files: &[CruftFile], backup_dir: &Path) -> Result<()> {
     // Create backup directory with timestamp
-    let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S");
+    let timestamp = jiff::ZonedDateTime::now().strftime("%Y%m%d_%H%M%S");
     let backup_path = backup_dir.join(format!("{BACKUP_PREFIX}{timestamp}"));
 
     tokio::fs::create_dir_all(&backup_path).await?;
@@ -240,14 +240,14 @@ fn append_cruft_file_details(output: &mut String, result: &RefactorDocsResult) {
     output.push_str("## Cruft Files Details\n\n");
 
     for file in &result.cruft_files {
-        let modified_date = DateTime::<Utc>::from(file.modified);
+        let modified_date = Timestamp::try_from(file.modified).unwrap_or_default();
         output.push_str(&format!("### {}\n", file.path.display()));
         output.push_str(&format!("- **Category**: {}\n", file.category));
         output.push_str(&format!("- **Size**: {} bytes\n", file.size_bytes));
         output.push_str(&format!("- **Age**: {} days\n", file.age_days));
         output.push_str(&format!(
             "- **Modified**: {}\n",
-            modified_date.format("%Y-%m-%d %H:%M:%S")
+            modified_date.strftime("%Y-%m-%d %H:%M:%S")
         ));
         output.push_str(&format!("- **Pattern**: {}\n", file.pattern_matched));
         output.push_str(&format!("- **Reason**: {}\n\n", file.reason));

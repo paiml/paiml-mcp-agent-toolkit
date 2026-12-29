@@ -4,10 +4,10 @@
 use crate::cli::commands::{ComplyCommands, ComplyOutputFormat, NumericClaimsFormat};
 use anyhow::Result;
 // `handle_report` no longer stamps its own timestamp — it renders the report
-// `compute_compliance_report` built — so `Utc` is reached only by the tests
+// `compute_compliance_report` built — so `Timestamp` is reached only by the tests
 // that construct `ComplianceReport` literals.
 #[cfg(test)]
-use chrono::Utc;
+use jiff::Timestamp;
 use std::fs;
 use std::path::Path;
 

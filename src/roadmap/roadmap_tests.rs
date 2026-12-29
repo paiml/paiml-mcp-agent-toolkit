@@ -108,8 +108,8 @@ mod tests {
         let sprint = Sprint {
             version: "v2.46.0".to_string(),
             title: "Test Sprint".to_string(),
-            start_date: Utc::now(),
-            end_date: Utc::now(),
+            start_date: Timestamp::now(),
+            end_date: Timestamp::now(),
             priority: Priority::P0,
             tasks: vec![],
             definition_of_done: vec![],
@@ -145,8 +145,8 @@ mod tests {
         let sprint = Sprint {
             version: "v2.46.0".to_string(),
             title: "Test Sprint".to_string(),
-            start_date: Utc::now(),
-            end_date: Utc::now(),
+            start_date: Timestamp::now(),
+            end_date: Timestamp::now(),
             priority: Priority::P0,
             tasks: vec![task.clone()],
             definition_of_done: vec![],

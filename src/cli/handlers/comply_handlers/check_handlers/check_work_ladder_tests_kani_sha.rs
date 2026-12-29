@@ -22,7 +22,7 @@ mod tests_work_ladder_kani_sha {
             equation: "eq".into(),
             file: PathBuf::from(yaml_relpath),
             sha: "deadbeef".into(),
-            bound_at: chrono::Utc::now(),
+            bound_at: jiff::Timestamp::now(),
         });
         c
     }
@@ -223,7 +223,7 @@ mod tests_work_ladder_kani_sha {
             equation: "eq".into(),
             file: PathBuf::from("contracts/proto.yaml"),
             sha: "deadbeef".into(),
-            bound_at: chrono::Utc::now(),
+            bound_at: jiff::Timestamp::now(),
         });
         c.save(tmp.path()).unwrap();
         // Drift wouldn't matter — ticket is L3.
@@ -251,7 +251,7 @@ mod tests_work_ladder_kani_sha {
             equation: "eq".into(),
             file: PathBuf::from("contracts/proto.yaml"),
             sha: "deadbeef".into(),
-            bound_at: chrono::Utc::now(),
+            bound_at: jiff::Timestamp::now(),
         });
         c.save(tmp.path()).unwrap();
         write_harness_snapshot(

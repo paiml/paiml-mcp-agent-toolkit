@@ -7,7 +7,7 @@
 /// over an unchanged tree produced five different md5 sums even after the entry
 /// order and the `annotationId`s were made stable:
 ///
-/// * per-annotation `dateVerified` — 1298 copies of one `Utc::now()`. That is
+/// * per-annotation `dateVerified` — 1298 copies of one `Timestamp::now()`. That is
 ///   one measurement of the RUN, not 1298 measurements of the code, and it is
 ///   now reported once on stderr by the handler instead of 1298 times in the
 ///   document.
@@ -304,7 +304,7 @@ fn format_summary_top_files(
 mod top_files_path_tests {
     use super::*;
     use crate::models::unified_ast::{BytePos, EvidenceType, Span};
-    use chrono::Utc;
+    use jiff::Timestamp;
     use std::path::PathBuf;
     use uuid::Uuid;
 
@@ -328,7 +328,7 @@ mod top_files_path_tests {
                 assumptions: vec![],
                 evidence_type: EvidenceType::ImplicitTypeSystemGuarantee,
                 evidence_location: None,
-                date_verified: Utc::now(),
+                date_verified: Timestamp::now(),
             },
         )
     }

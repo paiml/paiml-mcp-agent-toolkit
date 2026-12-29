@@ -12,7 +12,7 @@ pub struct TdgBaseline {
     pub name: Option<String>,
 
     /// When this baseline was created
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
 
     /// Git context (commit, branch, author) when baseline was created
     pub git_context: Option<GitContext>,

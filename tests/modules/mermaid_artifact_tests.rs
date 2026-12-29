@@ -544,7 +544,7 @@ fn test_maintain_mermaid_readme() {
     writeln!(
         &mut content,
         "\nLast validated: {}",
-        chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC")
+        jiff::Timestamp::now().strftime("%Y-%m-%d %H:%M:%S UTC")
     )
     .unwrap();
 

@@ -42,7 +42,7 @@ pub fn resolve_binding(project_path: &Path, token: &str) -> Result<ContractBindi
         equation,
         file,
         sha,
-        bound_at: chrono::Utc::now(),
+        bound_at: jiff::Timestamp::now(),
     })
 }
 

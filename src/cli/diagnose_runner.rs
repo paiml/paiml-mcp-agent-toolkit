@@ -88,7 +88,7 @@ impl SelfDiagnostic {
         DiagnosticReport {
             version: env!("CARGO_PKG_VERSION").to_string(),
             build_info: BuildInfo::current(),
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             duration_ms: start.elapsed().as_millis() as u64,
             features,
             summary,

@@ -206,7 +206,7 @@ pub(crate) fn generate_refactor_chain(hotspot: &LintHotspot, min_confidence: f64
         }
     }
 
-    // DETERMINISM: the id used to embed `Utc::now()`, so the same input never
+    // DETERMINISM: the id used to embed `Timestamp::now()`, so the same input never
     // produced the same output twice and no baseline could be diffed. It is now
     // derived from the file the chain is for.
     let id = format!("lint-hotspot-{}", hotspot.file.display());
@@ -952,7 +952,7 @@ mod tests {
         );
     }
 
-    /// The refactor-chain id used to embed `Utc::now()`, so `enforcement-json`
+    /// The refactor-chain id used to embed `Timestamp::now()`, so `enforcement-json`
     /// changed every second for the same input.
     #[test]
     fn test_refactor_chain_id_is_input_derived_not_clock_derived() {

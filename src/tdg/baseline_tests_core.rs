@@ -16,7 +16,7 @@
             branch: "master".to_string(),
             author_name: "Test Author".to_string(),
             author_email: "test@example.com".to_string(),
-            commit_timestamp: Utc::now(),
+            commit_timestamp: Timestamp::now(),
             commit_message: "Test commit".to_string(),
             tags: vec![],
             parent_commits: vec![],
@@ -43,9 +43,9 @@
 
     #[test]
     fn test_baseline_created_at_is_recent() {
-        let before = Utc::now();
+        let before = Timestamp::now();
         let baseline = TdgBaseline::new(None);
-        let after = Utc::now();
+        let after = Timestamp::now();
 
         assert!(baseline.created_at >= before);
         assert!(baseline.created_at <= after);

@@ -147,7 +147,7 @@ fn extract_sprint_for_ticket(roadmap_content: &str, ticket_id: &str) -> String {
 /// - Time: O(1)
 /// - Cyclomatic: 1
 fn generate_ticket_template(ticket_id: &str, sprint: &str, status: &str) -> String {
-    let today = chrono::Local::now().format("%Y-%m-%d");
+    let today = jiff::ZonedDateTime::now().strftime("%Y-%m-%d");
 
     format!(
         r#"# {ticket_id}: [Title - TODO: Update from roadmap]

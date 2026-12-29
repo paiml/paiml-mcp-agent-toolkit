@@ -358,7 +358,7 @@ mod score_gate_tests {
         print_trend_text(&empty_trend);
         let drift_trend = wc::QualityTrend {
             snapshots: vec![wc::QualityTrendSnapshot {
-                timestamp: chrono::Utc::now(),
+                timestamp: jiff::Timestamp::now(),
                 score: 0.5,
                 grade: wc::ScoreGrade::C,
                 active_claims: 1,
@@ -538,5 +538,5 @@ pub fn eval_ticket_findings(
         Ok(repo) => repo,
         Err(e) => return (format!("not_measured: {e:#}\n"), 2),
     };
-    run::run_findings(graphql, &repo, settings, json, chrono::Utc::now())
+    run::run_findings(graphql, &repo, settings, json, jiff::Timestamp::now())
 }

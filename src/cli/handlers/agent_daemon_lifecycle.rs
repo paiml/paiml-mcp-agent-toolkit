@@ -108,7 +108,7 @@ async fn handle_agent_status(
         crate::cli::OutputFormat::Json => {
             let status = serde_json::json!({
                 "running": is_running,
-                "timestamp": chrono::Utc::now().to_rfc3339(),
+                "timestamp": jiff::Timestamp::now().to_string(),
                 "version": env!("CARGO_PKG_VERSION")
             });
             println!("{}", serde_json::to_string_pretty(&status)?);

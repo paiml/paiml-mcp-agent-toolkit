@@ -125,7 +125,7 @@ pub async fn add_ticket_row_derived(
 
     // Everything about the item except its id, which only the allocator may
     // decide.
-    let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let now = jiff::Timestamp::now().strftime("%Y-%m-%dT%H:%M:%SZ").to_string();
     let item_priority = priority.to_roadmap_priority();
     let item_title = title.clone();
     let acceptance_criteria = if derived.acceptance.is_empty() {
@@ -469,7 +469,7 @@ pub async fn handle_work_edit(
     }
 
     // Update timestamp
-    updated_item.updated = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    updated_item.updated = jiff::Timestamp::now().strftime("%Y-%m-%dT%H:%M:%SZ").to_string();
 
     // Save. PMAT-679 (#1193, #1169): by replacing THIS ROW'S raw text, under
     // the write lock, after the PMAT-676 (#1199) check that refuses a roadmap

@@ -79,8 +79,8 @@ fn test_build_churn_map_single_entry() {
         additions: 50,
         deletions: 10,
         churn_score: 0.3,
-        last_modified: chrono::Utc::now(),
-        first_seen: chrono::Utc::now(),
+        last_modified: jiff::Timestamp::now(),
+        first_seen: jiff::Timestamp::now(),
     }];
     let map = build_churn_map(&metrics);
     assert_eq!(map.len(), 1);
@@ -100,8 +100,8 @@ fn test_build_churn_map_commit_count_u32_conversion() {
         additions: 0,
         deletions: 0,
         churn_score: 1.0,
-        last_modified: chrono::Utc::now(),
-        first_seen: chrono::Utc::now(),
+        last_modified: jiff::Timestamp::now(),
+        first_seen: jiff::Timestamp::now(),
     }];
     let map = build_churn_map(&metrics);
     assert_eq!(map["big.rs"].0, 1000);

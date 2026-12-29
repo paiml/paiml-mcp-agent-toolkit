@@ -432,7 +432,7 @@ fn format_tdg_score_json(
             "branch": git.branch,
             "author_name": git.author_name,
             "author_email": git.author_email,
-            "commit_timestamp": git.commit_timestamp.to_rfc3339(),
+            "commit_timestamp": git.commit_timestamp.to_string(),
             "commit_message": git.commit_message,
             "tags": git.tags,
             "is_clean": git.is_clean,

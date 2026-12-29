@@ -4,7 +4,7 @@
 use super::findings::{self, Evidence, Settings};
 use super::{rubric, source};
 use crate::services::github_comply::source::Graphql;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 /// Exit code of a run that could not read GitHub: not measured, never a pass.
 pub const EXIT_NOT_MEASURED: i32 = 2;
@@ -49,7 +49,7 @@ pub fn run_findings(
     repo: &str,
     settings: &Settings,
     json: bool,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> (String, i32) {
     let read = source::fetch_tickets(g, repo).and_then(|(total, tickets)| {
         let (gone, notes) = source::gone_paths(g, repo, &tickets)?;

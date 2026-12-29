@@ -1,22 +1,7 @@
 /// Judge the roadmap against the snapshot. Pure; deterministic order.
 pub fn check(roadmap: &Roadmap, snapshot: &GithubSnapshot, settings: &Settings) -> SyncReport {
-    let mut report = SyncReport::default();
-
-    let mut open_items = Vec::new();
-    for item in &roadmap.roadmap {
-        if is_open(item) {
-            open_items.push(item);
-        }
-    }
-    report.open_items = open_items.len();
-
-    let mut g_issues = Vec::new();
-    for issue in &snapshot.issues {
-        if issue.in_universe() {
-            g_issues.push(issue);
-        }
-    }
-    report.open_issues = g_issues.len();
+    let open_items: Vec<&RoadmapItem> = roadmap.roadmap.iter().filter(|i| is_open(i)).collect();
+    let issues: Vec<&IssueSnapshot> = snapshot.issues.iter().filter(|i| i.in_universe()).collect();
 
     let mut named_issues: BTreeMap<u64, BTreeSet<String>> = BTreeMap::new();
     for item in &open_items {
@@ -24,170 +9,102 @@ pub fn check(roadmap: &Roadmap, snapshot: &GithubSnapshot, settings: &Settings) 
             named_issues.entry(n).or_default().insert(item.id.clone());
         }
     }
+    let mut findings = collisions(&named_issues);
 
-    let mut collided_ids: BTreeSet<String> = BTreeSet::new();
-    let mut collisions = Vec::new();
-    for (n, ids) in &named_issues {
-        if ids.len() >= 2 {
-            collisions.push(Finding::Collision {
-                number: *n,
-                ids: ids.iter().cloned().collect(),
-            });
-            for id in ids {
-                collided_ids.insert(id.clone());
-            }
+    let collided: BTreeSet<&String> = named_issues.values().filter(|ids| ids.len() >= 2).flatten().collect();
+    let mut orphans = Vec::new();
+    let mut matched = Vec::new();
+    for item in open_items.iter().copied().filter(|item| !collided.contains(&item.id)) {
+        match issue_of(item, snapshot) {
+            Ok(issue) => matched.push((item, issue)),
+            Err(reason) => orphans.push((item, reason)),
         }
     }
-    collisions.sort_by_key(|f| match f {
-        Finding::Collision { number, .. } => *number,
-        _ => 0,
-    });
-    report.findings.extend(collisions);
+    orphans.sort_by_key(|(item, _)| &item.id);
+    findings.extend(orphans.into_iter().map(|(item, reason)| Finding::OrphanRoadmap {
+        id: item.id.clone(),
+        title: item.title.clone(),
+        github_issue: item.github_issue,
+        reason,
+    }));
 
-    let mut orphan_roadmap = Vec::new();
-    let mut matched_pairs = Vec::new(); // (item, issue)
+    let mut unnamed: Vec<_> = issues.iter().filter(|i| !named_issues.contains_key(&i.number)).collect();
+    unnamed.sort_by_key(|issue| issue.number);
+    findings.extend(unnamed.into_iter().map(|issue| Finding::OrphanGithub {
+        number: issue.number,
+        title: issue.title.clone(),
+        milestone: issue.milestone.clone(),
+    }));
 
-    for item in &open_items {
-        if collided_ids.contains(&item.id) {
+    let mut report = SyncReport {
+        open_items: open_items.len(),
+        open_issues: issues.len(),
+        matched: matched.len(),
+        ..SyncReport::default()
+    };
+    matched.sort_by_key(|(item, _)| &item.id);
+    for (item, issue) in matched {
+        let differs = drift(item, issue);
+        let age_minutes = minutes_since_change(item, issue, settings);
+        if age_minutes < settings.grace.as_mins() {
+            report.tolerated += differs.len();
             continue;
         }
-        match item.github_issue {
-            None => {
-                orphan_roadmap.push(Finding::OrphanRoadmap {
-                    id: item.id.clone(),
-                    title: item.title.clone(),
-                    github_issue: None,
-                    reason: OrphanReason::NoIssue,
-                });
-            }
-            Some(n) => {
-                if let Some(issue) = snapshot.issue(n) {
-                    if issue.state == IssueState::Closed {
-                        orphan_roadmap.push(Finding::OrphanRoadmap {
-                            id: item.id.clone(),
-                            title: item.title.clone(),
-                            github_issue: Some(n),
-                            reason: OrphanReason::IssueClosed,
-                        });
-                    } else if !issue.in_universe() {
-                        orphan_roadmap.push(Finding::OrphanRoadmap {
-                            id: item.id.clone(),
-                            title: item.title.clone(),
-                            github_issue: Some(n),
-                            reason: OrphanReason::IssueExcluded,
-                        });
-                    } else {
-                        matched_pairs.push((item, issue));
-                    }
-                } else {
-                    orphan_roadmap.push(Finding::OrphanRoadmap {
-                        id: item.id.clone(),
-                        title: item.title.clone(),
-                        github_issue: Some(n),
-                        reason: OrphanReason::IssueAbsent,
-                    });
-                }
-            }
-        }
+        findings.extend(differs.into_iter().map(|(field, roadmap, github)| Finding::Drift {
+            id: item.id.clone(),
+            number: issue.number,
+            field,
+            roadmap,
+            github,
+            age_minutes,
+        }));
     }
-    orphan_roadmap.sort_by_key(|f| match f {
-        Finding::OrphanRoadmap { id, .. } => id.clone(),
-        _ => String::new(),
-    });
-    report.findings.extend(orphan_roadmap);
-
-    report.matched = matched_pairs.len();
-
-    let mut orphan_github = Vec::new();
-    for issue in &g_issues {
-        if !named_issues.contains_key(&issue.number) {
-            orphan_github.push(Finding::OrphanGithub {
-                number: issue.number,
-                title: issue.title.clone(),
-                milestone: issue.milestone.clone(),
-            });
-        }
-    }
-    orphan_github.sort_by_key(|f| match f {
-        Finding::OrphanGithub { number, .. } => *number,
-        _ => 0,
-    });
-    report.findings.extend(orphan_github);
-
-    let mut drift_findings = Vec::new();
-    for (item, issue) in matched_pairs {
-        let title_differs = item.title.trim() != issue.title.trim();
-        let release_differs = item.release != issue.milestone;
-
-        if title_differs || release_differs {
-            let item_dt = chrono::DateTime::parse_from_rfc3339(&item.updated)
-                .map(|dt| dt.with_timezone(&Utc));
-            let age_minutes = match item_dt {
-                Ok(dt) => {
-                    let max_dt = if dt > issue.updated_at {
-                        dt
-                    } else {
-                        issue.updated_at
-                    };
-                    (settings.now - max_dt).num_minutes()
-                }
-                Err(_) => i64::MAX,
-            };
-
-            if age_minutes < settings.grace.num_minutes() {
-                if title_differs {
-                    report.tolerated += 1;
-                }
-                if release_differs {
-                    report.tolerated += 1;
-                }
-            } else {
-                if title_differs {
-                    drift_findings.push(Finding::Drift {
-                        id: item.id.clone(),
-                        number: issue.number,
-                        field: DriftField::Title,
-                        roadmap: item.title.clone(),
-                        github: issue.title.clone(),
-                        age_minutes,
-                    });
-                }
-                if release_differs {
-                    drift_findings.push(Finding::Drift {
-                        id: item.id.clone(),
-                        number: issue.number,
-                        field: DriftField::Release,
-                        roadmap: item.release.clone().unwrap_or_default(),
-                        github: issue.milestone.clone().unwrap_or_default(),
-                        age_minutes,
-                    });
-                }
-            }
-        }
-    }
-
-    drift_findings.sort_by(|a, b| {
-        let (id_a, field_a) = match a {
-            Finding::Drift { id, field, .. } => (id, field),
-            _ => unreachable!(),
-        };
-        let (id_b, field_b) = match b {
-            Finding::Drift { id, field, .. } => (id, field),
-            _ => unreachable!(),
-        };
-        let f_a = match field_a {
-            DriftField::Title => 0,
-            DriftField::Release => 1,
-        };
-        let f_b = match field_b {
-            DriftField::Title => 0,
-            DriftField::Release => 1,
-        };
-        id_a.cmp(id_b).then(f_a.cmp(&f_b))
-    });
-    report.findings.extend(drift_findings);
-
+    report.findings = findings;
     report
+}
+
+/// An issue that several items name.
+fn collisions(named_issues: &BTreeMap<u64, BTreeSet<String>>) -> Vec<Finding> {
+    let shared = named_issues.iter().filter(|(_, ids)| ids.len() >= 2);
+    shared
+        .map(|(number, ids)| Finding::Collision {
+            number: *number,
+            ids: ids.iter().cloned().collect(),
+        })
+        .collect()
+}
+
+/// The open issue of an item, or why it has none.
+fn issue_of<'a>(item: &RoadmapItem, snapshot: &'a GithubSnapshot) -> Result<&'a IssueSnapshot, OrphanReason> {
+    let number = item.github_issue.ok_or(OrphanReason::NoIssue)?;
+    let issue = snapshot.issue(number).ok_or(OrphanReason::IssueAbsent)?;
+    if issue.state == IssueState::Closed {
+        Err(OrphanReason::IssueClosed)
+    } else if !issue.in_universe() {
+        Err(OrphanReason::IssueExcluded)
+    } else {
+        Ok(issue)
+    }
+}
+
+/// The fields that differ, with the value of the roadmap and the one of GitHub.
+fn drift(item: &RoadmapItem, issue: &IssueSnapshot) -> Vec<(DriftField, String, String)> {
+    let mut differs = Vec::new();
+    if item.title.trim() != issue.title.trim() {
+        differs.push((DriftField::Title, item.title.clone(), issue.title.clone()));
+    }
+    if item.release != issue.milestone {
+        let milestone = |m: &Option<String>| m.clone().unwrap_or_default();
+        differs.push((DriftField::Release, milestone(&item.release), milestone(&issue.milestone)));
+    }
+    differs
+}
+
+/// How long ago one of the two sides changed. Without a readable date: forever.
+fn minutes_since_change(item: &RoadmapItem, issue: &IssueSnapshot, settings: &Settings) -> i64 {
+    item.updated.parse::<Timestamp>().map_or(i64::MAX, |updated| {
+        (settings.now - updated.max(issue.updated_at)).as_mins()
+    })
 }
 
 /// Which side the fixers write to.
@@ -238,153 +155,119 @@ pub fn plan(
     report: &SyncReport,
     direction: Direction,
 ) -> Vec<Action> {
-    let mut actions = Vec::new();
-    for finding in &report.findings {
-        match finding {
-            Finding::Collision { ids, number } => {
-                for id in ids {
-                    let other_ids: Vec<String> = ids.iter().filter(|x| *x != id).cloned().collect();
-                    actions.push(Action::Skip {
-                        id: id.clone(),
-                        reason: format!(
-                            "COLLISION with #{} (§5.4): also named by {}",
-                            number,
-                            other_ids.join(", ")
-                        ),
-                    });
-                }
+    let steps = report.findings.iter().map(|finding| match finding {
+        Finding::Collision { ids, number } => plan_collision(ids, *number),
+        Finding::OrphanRoadmap { id, title, github_issue, reason } => {
+            vec![plan_orphan(id, title, *github_issue, *reason, snapshot, direction)]
+        }
+        Finding::OrphanGithub { number, title, milestone } => vec![if writes_roadmap(direction) {
+            Action::CreateItem {
+                number: *number,
+                title: title.clone(),
+                release: milestone.clone(),
             }
-            Finding::OrphanRoadmap {
-                id,
-                title,
-                github_issue,
-                reason,
-            } => match reason {
-                OrphanReason::NoIssue => match direction {
-                    Direction::YamlToGithub | Direction::Full => {
-                        actions.push(Action::CreateIssue {
-                            id: id.clone(),
-                            title: title.clone(),
-                        });
-                    }
-                    Direction::GithubToYaml => {
-                        actions.push(Action::Skip {
-                            id: id.clone(),
-                            reason: "no issue — run --direction yaml-to-github to open one"
-                                .to_string(),
-                        });
-                    }
+        } else {
+            skip(&format!("#{number}"), ON_THE_ROADMAP_SIDE)
+        }],
+        Finding::Drift { id, number, field, .. } => {
+            vec![plan_drift(id, *number, *field, snapshot, direction)]
+        }
+    });
+    steps.flatten().collect()
+}
+
+const ON_THE_ROADMAP_SIDE: &str = "the fix is on the roadmap side — run --direction github-to-yaml";
+
+fn writes_roadmap(direction: Direction) -> bool {
+    matches!(direction, Direction::GithubToYaml | Direction::Full)
+}
+
+fn skip(id: &str, reason: impl Into<String>) -> Action {
+    Action::Skip {
+        id: id.to_string(),
+        reason: reason.into(),
+    }
+}
+
+fn plan_collision(ids: &[String], number: u64) -> Vec<Action> {
+    let step = |id: &String| {
+        let others: Vec<String> = ids.iter().filter(|x| *x != id).cloned().collect();
+        let others = others.join(", ");
+        skip(id, format!("COLLISION with #{number} (§5.4): also named by {others}"))
+    };
+    ids.iter().map(step).collect()
+}
+
+fn plan_orphan(
+    id: &str,
+    title: &str,
+    issue: Option<u64>,
+    reason: OrphanReason,
+    snapshot: &GithubSnapshot,
+    direction: Direction,
+) -> Action {
+    let n = issue.unwrap_or_default();
+    match reason {
+        OrphanReason::NoIssue if direction == Direction::GithubToYaml => {
+            skip(id, "no issue — run --direction yaml-to-github to open one")
+        }
+        OrphanReason::NoIssue => Action::CreateIssue {
+            id: id.to_string(),
+            title: title.to_string(),
+        },
+        OrphanReason::IssueClosed if writes_roadmap(direction) => {
+            let state = snapshot.issue(n).and_then(|issue| issue.state_reason);
+            Action::CloseItem {
+                id: id.to_string(),
+                number: n,
+                status: match state {
+                    Some(CloseReason::NotPlanned) => ItemStatus::Cancelled,
+                    _ => ItemStatus::Completed,
                 },
-                OrphanReason::IssueClosed => {
-                    let n = github_issue.expect("issue closed must have a number");
-                    match direction {
-                        Direction::GithubToYaml | Direction::Full => {
-                            let status = if let Some(issue) = snapshot.issue(n) {
-                                if issue.state_reason == Some(CloseReason::NotPlanned) {
-                                    ItemStatus::Cancelled
-                                } else {
-                                    ItemStatus::Completed
-                                }
-                            } else {
-                                ItemStatus::Completed
-                            };
-                            actions.push(Action::CloseItem {
-                                id: id.clone(),
-                                number: n,
-                                status,
-                            });
-                        }
-                        Direction::YamlToGithub => {
-                            actions.push(Action::Skip {
-                            id: id.clone(),
-                            reason: format!("#{n} is closed and GitHub is authoritative for state (§5.3) — run --direction github-to-yaml"),
-                        });
-                        }
-                    }
-                }
-                OrphanReason::IssueAbsent => {
-                    actions.push(Action::Skip {
-                        id: id.clone(),
-                        reason: format!(
-                            "#{} does not exist on GitHub — a human decides whether the number is a typo or the item is stale",
-                            github_issue.expect("absent must have number")
-                        ),
-                    });
-                }
-                OrphanReason::IssueExcluded => {
-                    actions.push(Action::Skip {
-                        id: id.clone(),
-                        reason: format!(
-                            "#{} carries the no-roadmap label, so it is outside the universe (§5.1) — a human removes the label or cancels the item",
-                            github_issue.expect("excluded must have number")
-                        ),
-                    });
-                }
-            },
-            Finding::OrphanGithub {
-                number,
-                title,
-                milestone,
-            } => match direction {
-                Direction::GithubToYaml | Direction::Full => {
-                    actions.push(Action::CreateItem {
-                        number: *number,
-                        title: title.clone(),
-                        release: milestone.clone(),
-                    });
-                }
-                Direction::YamlToGithub => {
-                    actions.push(Action::Skip {
-                        id: format!("#{}", number),
-                        reason: "the fix is on the roadmap side — run --direction github-to-yaml"
-                            .to_string(),
-                    });
-                }
-            },
-            Finding::Drift {
-                id,
-                number,
-                field,
-                roadmap: _,
-                github: _,
-                age_minutes: _,
-            } => {
-                match field {
-                    DriftField::Release => match direction {
-                        Direction::GithubToYaml | Direction::Full => {
-                            let issue = snapshot.issue(*number).expect("issue exists");
-                            actions.push(Action::SetRelease {
-                                id: id.clone(),
-                                number: *number,
-                                release: issue.milestone.clone(),
-                            });
-                        }
-                        Direction::YamlToGithub => {
-                            actions.push(Action::Skip {
-                            id: id.clone(),
-                            reason: "the fix is on the roadmap side — run --direction github-to-yaml".to_string(),
-                        });
-                        }
-                    },
-                    DriftField::Title => {
-                        actions.push(Action::Skip {
-                        id: id.clone(),
-                        reason: "the title differs and no side is authoritative for it (§5.3): reported, never written".to_string(),
-                    });
-                    }
-                }
             }
         }
+        OrphanReason::IssueClosed => skip(
+            id,
+            format!("#{n} is closed and GitHub is authoritative for state (§5.3) — run --direction github-to-yaml"),
+        ),
+        OrphanReason::IssueAbsent => skip(
+            id,
+            format!("#{n} does not exist on GitHub — a human decides whether the number is a typo or the item is stale"),
+        ),
+        OrphanReason::IssueExcluded => skip(
+            id,
+            format!("#{n} carries the no-roadmap label, so it is outside the universe (§5.1) — a human removes the label or cancels the item"),
+        ),
     }
-    actions
+}
+
+fn plan_drift(
+    id: &str,
+    number: u64,
+    field: DriftField,
+    snapshot: &GithubSnapshot,
+    direction: Direction,
+) -> Action {
+    match field {
+        DriftField::Release if writes_roadmap(direction) => Action::SetRelease {
+            id: id.to_string(),
+            number,
+            release: snapshot.issue(number).and_then(|issue| issue.milestone.clone()),
+        },
+        DriftField::Release => skip(id, ON_THE_ROADMAP_SIDE),
+        DriftField::Title => skip(
+            id,
+            "the title differs and no side is authoritative for it (§5.3): reported, never written",
+        ),
+    }
 }
 
 /// Apply the roadmap-side actions (`LinkIssue`, `CreateItem`, `CloseItem`,
 /// `SetRelease`) to `roadmap`; `CreateIssue` and `Skip` are no-ops here. Returns
 /// how many actions changed something. Every touched item gets `updated = now`.
-pub fn apply_to_roadmap(roadmap: &mut Roadmap, actions: &[Action], now: DateTime<Utc>) -> usize {
+pub fn apply_to_roadmap(roadmap: &mut Roadmap, actions: &[Action], now: Timestamp) -> usize {
     let mut count = 0;
-    let now_str = now.to_rfc3339();
+    let now_str = now.to_string();
 
     for action in actions {
         match action {

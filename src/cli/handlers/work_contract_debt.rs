@@ -14,7 +14,7 @@ impl WorkContract {
     /// This is the "managed migration path" for existing projects.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub fn acknowledge_legacy_debt(&mut self, project_path: &Path) -> Result<()> {
-        let timestamp = chrono::Utc::now().format("%Y%m%d%H%M%S").to_string();
+        let timestamp = jiff::Timestamp::now().strftime("%Y%m%d%H%M%S").to_string();
         let mut debt_items: Vec<DebtItem> = Vec::new();
 
         // Check coverage against 95% threshold
@@ -41,7 +41,7 @@ impl WorkContract {
                         reason: "Legacy Debt: Project predates strict coverage requirements"
                             .to_string(),
                         ticket_id: ticket_id.clone(),
-                        timestamp: chrono::Utc::now(),
+                        timestamp: jiff::Timestamp::now(),
                     });
                 }
             }
@@ -84,7 +84,7 @@ impl WorkContract {
                         reason: "Legacy Debt: Large files predate strict size requirements"
                             .to_string(),
                         ticket_id: ticket_id.clone(),
-                        timestamp: chrono::Utc::now(),
+                        timestamp: jiff::Timestamp::now(),
                     });
                 }
             }
@@ -132,7 +132,7 @@ resolution:
 "#,
             item.ticket_id,
             item.category,
-            chrono::Utc::now().to_rfc3339(),
+            jiff::Timestamp::now(),
             item.description,
             item.current_value,
             item.required_value,

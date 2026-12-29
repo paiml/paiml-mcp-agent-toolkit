@@ -15,7 +15,7 @@ pub(super) struct CommitMetadata {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) repo_score: Option<f64>,
     pub(super) rust_project_score: Option<f64>,
-    pub(super) timestamp: chrono::DateTime<chrono::Utc>,
+    pub(super) timestamp: jiff::Timestamp,
 }
 
 /// Minimal issue info for API-agnostic GitHub operations

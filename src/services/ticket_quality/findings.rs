@@ -4,7 +4,8 @@
 
 use super::rubric::{self, Ticket};
 use crate::services::github_comply::{self, find_fitting_issue, IssueRec, RepoSnapshot, Rule};
-use chrono::{DateTime, Duration, Utc};
+use jiff::SignedDuration;
+use jiff::Timestamp;
 use regex::Regex;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,7 +29,7 @@ pub enum PrState {
 pub struct TicketRec {
     pub rec: IssueRec,
     pub body: String,
-    pub updated_at: DateTime<Utc>,
+    pub updated_at: Timestamp,
     /// `Some(true)` when the parent is open; `None` when there is no parent.
     pub parent_open: Option<bool>,
     /// The pull requests whose closing keyword names this ticket.
@@ -131,7 +132,7 @@ fn finding(id: &'static str, issue: u64, action: Action, message: String) -> Fin
 pub struct FindingsReport {
     pub schema: &'static str,
     pub repo: String,
-    pub taken_at: DateTime<Utc>,
+    pub taken_at: Timestamp,
     pub open_issues: usize,
     pub pass_mark: u32,
     pub counts: BTreeMap<&'static str, usize>,
@@ -171,7 +172,7 @@ impl FindingsReport {
 /// What was read about the repository, and when.
 pub struct Evidence<'a> {
     pub repo: &'a str,
-    pub now: DateTime<Utc>,
+    pub now: Timestamp,
     /// GitHub's count of open issues (authoritative for P4).
     pub open_total: usize,
     pub tickets: &'a [TicketRec],
@@ -298,12 +299,12 @@ fn v3(t: &TicketRec, gone: &BTreeSet<String>) -> Vec<Finding> {
 const MAX_STALE_DAYS: i64 = 100_000;
 
 /// V4: no activity for `stale_ticket_days` and no open linked pull request.
-fn v4(t: &TicketRec, now: DateTime<Utc>, s: &Settings) -> Option<Finding> {
+fn v4(t: &TicketRec, now: Timestamp, s: &Settings) -> Option<Finding> {
     let idle = now - t.updated_at;
     let open_pr = t.linked_prs.iter().any(|(_, st)| *st == PrState::Open);
-    // Duration::days panics past about 2.5e14 days; a larger limit means no stale ticket.
+    // `24 * days` overflows past about 3.8e17 days; a larger limit means no stale ticket.
     let limit = s.stale_ticket_days.clamp(-MAX_STALE_DAYS, MAX_STALE_DAYS);
-    if open_pr || idle <= Duration::days(limit) {
+    if open_pr || idle <= SignedDuration::from_hours(24 * limit) {
         return None;
     }
     let mut f = finding(
@@ -313,7 +314,7 @@ fn v4(t: &TicketRec, now: DateTime<Utc>, s: &Settings) -> Option<Finding> {
         // Rounded up: 30 days and one hour idle reads as 31, never as the limit it exceeds.
         format!(
             "no activity for {} days (limit {}) and no open linked PR",
-            (idle.num_seconds() + 86_399) / 86_400,
+            (idle.as_secs() + 86_399) / 86_400,
             limit
         ),
     );
@@ -367,7 +368,7 @@ fn p1(t: &TicketRec, all: &[&TicketRec]) -> Option<Finding> {
 
 /// P2: an epic or master whose children are all closed (GHC-001 R6b, reused). The
 /// second value is what R6b could not judge.
-fn p2(repo: &str, now: DateTime<Utc>, recs: &[IssueRec]) -> (Vec<Finding>, Vec<String>) {
+fn p2(repo: &str, now: Timestamp, recs: &[IssueRec]) -> (Vec<Finding>, Vec<String>) {
     let snap = RepoSnapshot {
         repo: repo.to_string(),
         taken_at: now,

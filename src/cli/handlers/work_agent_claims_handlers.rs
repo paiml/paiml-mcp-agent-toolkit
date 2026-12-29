@@ -77,10 +77,12 @@ fn normalize_claim_paths(raw: &[String], project_root: &Path) -> Result<Vec<Stri
 fn conflict_from(
     requested: &str,
     held: &ActiveFileClaim,
-    now: chrono::DateTime<chrono::Utc>,
+    now: jiff::Timestamp,
 ) -> FileClaimConflict {
-    let seconds_remaining = chrono::DateTime::parse_from_rfc3339(&held.expires_at)
-        .map(|t| (t.with_timezone(&chrono::Utc) - now).num_seconds())
+    let seconds_remaining = held
+        .expires_at
+        .parse::<jiff::Timestamp>()
+        .map(|t| (t - now).as_secs())
         .unwrap_or(0);
     FileClaimConflict {
         path: requested.to_string(),
@@ -98,7 +100,7 @@ fn find_conflicts(
     active: &[ActiveFileClaim],
     paths: &[String],
     agent: &str,
-    now: chrono::DateTime<chrono::Utc>,
+    now: jiff::Timestamp,
 ) -> Vec<FileClaimConflict> {
     let mut conflicts = Vec::new();
     for path in paths {
@@ -149,7 +151,7 @@ pub async fn handle_work_claim_acquire(
     }
     let wanted = normalize_claim_paths(&paths, &project_path)?;
     let ledger = FileClaimLedger::new(&project_path);
-    let now = chrono::Utc::now();
+    let now = jiff::Timestamp::now();
     let active = ledger.active_claims(now)?;
 
     let conflicts = find_conflicts(&active, &wanted, &agent, now);
@@ -200,7 +202,7 @@ fn confirm_or_yield(
     ledger: &FileClaimLedger,
     record: &FileClaimRecord,
     wanted: &[String],
-    now: chrono::DateTime<chrono::Utc>,
+    now: jiff::Timestamp,
 ) -> Result<()> {
     let settled = ledger.active_claims(now)?;
     let lost: Vec<&String> = wanted
@@ -241,7 +243,7 @@ pub async fn handle_work_claim_release(
 ) -> Result<()> {
     let project_path = existing_project(path, "claim")?;
     let ledger = FileClaimLedger::new(&project_path);
-    let now = chrono::Utc::now();
+    let now = jiff::Timestamp::now();
     let active = ledger.active_claims(now)?;
 
     let wanted = release_targets(&paths, all, &agent, &active, &project_path)?;
@@ -316,7 +318,7 @@ pub async fn handle_work_claim_list(
 ) -> Result<()> {
     let project_path = existing_project(path, "claim")?;
     let ledger = FileClaimLedger::new(&project_path);
-    let now = chrono::Utc::now();
+    let now = jiff::Timestamp::now();
     let claims: Vec<ActiveFileClaim> = ledger
         .active_claims(now)?
         .into_iter()
@@ -337,7 +339,7 @@ pub async fn handle_work_claim_check(
     let project_path = existing_project(path, "claim")?;
     let wanted = normalize_claim_paths(&paths, &project_path)?;
     let ledger = FileClaimLedger::new(&project_path);
-    let now = chrono::Utc::now();
+    let now = jiff::Timestamp::now();
     let active = ledger.active_claims(now)?;
     let asking_as = agent.unwrap_or_else(|| "\u{0}none".to_string());
     let conflicts = find_conflicts(&active, &wanted, &asking_as, now);

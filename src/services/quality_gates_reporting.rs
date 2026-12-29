@@ -108,7 +108,7 @@ impl QAVerification {
         };
 
         QAVerificationResult {
-            timestamp: chrono::Utc::now().to_rfc3339(),
+            timestamp: jiff::Timestamp::now().to_string(),
             version: env!("CARGO_PKG_VERSION").to_string(),
             dead_code: DeadCodeVerification {
                 status: dead_code_status,

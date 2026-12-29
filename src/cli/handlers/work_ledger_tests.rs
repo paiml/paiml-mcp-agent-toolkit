@@ -187,8 +187,8 @@ mod tests {
         );
 
         // Set timestamp to 48 hours ago
-        let old_time = chrono::Utc::now() - chrono::Duration::hours(48);
-        receipt.timestamp = old_time.to_rfc3339();
+        let old_time = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(48);
+        receipt.timestamp = old_time.to_string();
 
         assert!(!receipt.is_fresh("abc123", MAX_RECEIPT_AGE_SECS));
     }

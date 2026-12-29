@@ -1,7 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Proof annotation system for formal verification metadata.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -38,7 +38,7 @@ pub struct ProofAnnotation {
     pub evidence_location: Option<String>,
 
     #[serde(rename = "dateVerified")]
-    pub date_verified: DateTime<Utc>,
+    pub date_verified: Timestamp,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]

@@ -256,7 +256,7 @@ fn test_cache_miss_stale() {
         tree_hash: manager.get_tree_hash().unwrap(),
         result: CacheResult::Pass,
         gates: std::collections::HashMap::new(),
-        timestamp: chrono::Utc::now() - chrono::Duration::hours(48), // 48 hours old
+        timestamp: jiff::Timestamp::now() - jiff::SignedDuration::from_hours(48), // 48 hours old
         pmat_version: env!("CARGO_PKG_VERSION").to_string(),
         config_hash: manager.get_config_hash().unwrap(),
     };
@@ -287,7 +287,7 @@ fn test_cache_miss_version_changed() {
         tree_hash: manager.get_tree_hash().unwrap(),
         result: CacheResult::Pass,
         gates: std::collections::HashMap::new(),
-        timestamp: chrono::Utc::now(),
+        timestamp: jiff::Timestamp::now(),
         pmat_version: "0.0.1-fake".to_string(), // Different version
         config_hash: manager.get_config_hash().unwrap(),
     };
@@ -319,7 +319,7 @@ fn test_cache_miss_config_changed() {
         tree_hash: manager.get_tree_hash().unwrap(),
         result: CacheResult::Pass,
         gates: std::collections::HashMap::new(),
-        timestamp: chrono::Utc::now(),
+        timestamp: jiff::Timestamp::now(),
         pmat_version: env!("CARGO_PKG_VERSION").to_string(),
         config_hash: "different_hash".to_string(), // Different config
     };

@@ -8,7 +8,7 @@
 //! - Progress tracking and reporting
 
 use anyhow::{Context, Result};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -129,8 +129,8 @@ pub struct Task {
     pub complexity: Complexity,
     pub priority: Priority,
     pub assignee: Option<String>,
-    pub started_at: Option<DateTime<Utc>>,
-    pub completed_at: Option<DateTime<Utc>>,
+    pub started_at: Option<Timestamp>,
+    pub completed_at: Option<Timestamp>,
 }
 
 /// A sprint in the roadmap
@@ -138,8 +138,8 @@ pub struct Task {
 pub struct Sprint {
     pub version: String,
     pub title: String,
-    pub start_date: DateTime<Utc>,
-    pub end_date: DateTime<Utc>,
+    pub start_date: Timestamp,
+    pub end_date: Timestamp,
     pub priority: Priority,
     pub tasks: Vec<Task>,
     pub definition_of_done: Vec<String>,

@@ -40,7 +40,7 @@ mod tests {
 /// Tests all public structs, enums, and functions with edge cases
 mod coverage_tests {
     use super::*;
-    use chrono::Utc;
+    use jiff::Timestamp;
     use proptest::prelude::*;
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};
