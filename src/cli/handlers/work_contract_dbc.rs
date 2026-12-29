@@ -300,7 +300,7 @@ pub struct CheckpointRecord {
     /// Work item this checkpoint belongs to
     pub work_item_id: String,
     /// Timestamp of the checkpoint
-    pub timestamp: chrono::DateTime<chrono::Utc>,
+    pub timestamp: jiff::Timestamp,
     /// Git SHA at checkpoint time
     pub git_sha: String,
     /// Contract iteration number
@@ -341,7 +341,7 @@ impl CheckpointRecord {
         Self {
             checkpoint_id: uuid::Uuid::new_v4().to_string(),
             work_item_id,
-            timestamp: chrono::Utc::now(),
+            timestamp: jiff::Timestamp::now(),
             git_sha,
             iteration,
             invariant_results,

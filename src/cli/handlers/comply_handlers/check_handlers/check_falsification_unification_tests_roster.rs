@@ -57,7 +57,7 @@ mod tests_roster {
             equation: equation.into(),
             file: PathBuf::from(yaml_rel),
             sha: "deadbeef".into(),
-            bound_at: chrono::Utc::now(),
+            bound_at: jiff::Timestamp::now(),
         });
         c
     }
@@ -89,7 +89,7 @@ mod tests_roster {
         let c =
             contract_with_binding_and_provable("PMAT-620", "contracts/k.yaml", "rope", "foo");
         write_contract_json(tmp.path(), "PMAT-620", &c);
-        let pre = NaiveDate::from_ymd_opt(2026, 5, 1).unwrap();
+        let pre = Date::constant(2026, 5, 1);
         let check = check_inherited_roster_coverage_at(tmp.path(), pre);
         assert_eq!(check.status, CheckStatus::Warn, "{}", check.message);
         assert!(check.message.contains("bar"));
@@ -107,7 +107,7 @@ mod tests_roster {
         let c =
             contract_with_binding_and_provable("PMAT-620", "contracts/k.yaml", "rope", "foo");
         write_contract_json(tmp.path(), "PMAT-620", &c);
-        let post = NaiveDate::from_ymd_opt(2026, 5, 17).unwrap();
+        let post = Date::constant(2026, 5, 17);
         let check = check_inherited_roster_coverage_at(tmp.path(), post);
         assert_eq!(check.status, CheckStatus::Fail, "{}", check.message);
         assert!(check.message.contains("bar"));

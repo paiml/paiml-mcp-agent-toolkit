@@ -32,7 +32,7 @@
                 uri: "file://proof.v".to_string(),
             },
             evidence_location: Some("/proofs/memory.v".to_string()),
-            date_verified: Utc::now(),
+            date_verified: Timestamp::now(),
         };
 
         let json = serde_json::to_string(&annotation).expect("serialization failed");

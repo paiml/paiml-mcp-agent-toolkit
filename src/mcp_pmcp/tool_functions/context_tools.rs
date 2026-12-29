@@ -274,7 +274,7 @@ pub async fn generate_deep_context(paths: &[PathBuf], _format: Option<&str>) -> 
                     "metadata": {
                         "project_root": context.metadata.project_root,
                         "tool_version": context.metadata.tool_version,
-                        "generated_at": context.metadata.generated_at.to_rfc3339(),
+                        "generated_at": context.metadata.generated_at.to_string(),
                         "analysis_duration_ms": context.metadata.analysis_duration.as_millis(),
                     },
                     // Same renderer as analyze_deep_context, so the two MCP

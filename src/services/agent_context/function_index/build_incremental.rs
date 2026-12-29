@@ -104,7 +104,7 @@ fn finalize_incremental_index(
 
     let manifest = IndexManifest {
         version: "1.4.0".to_string(),
-        built_at: chrono::Utc::now().to_rfc3339(),
+        built_at: jiff::Timestamp::now().to_string(),
         project_root: project_root.to_string_lossy().to_string(),
         function_count: functions.len(),
         file_count,

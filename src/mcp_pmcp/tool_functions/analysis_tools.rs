@@ -1009,7 +1009,7 @@ pub async fn analyze_churn(
                         "additions": f.additions,
                         "deletions": f.deletions,
                         "churn_score": f.churn_score,
-                        "last_modified": f.last_modified.to_rfc3339(),
+                        "last_modified": f.last_modified.to_string(),
                     })).collect::<Vec<_>>(),
                     "hotspot_files": analysis.summary.hotspot_files.len(),
                 }
@@ -1244,7 +1244,7 @@ pub async fn analyze_deep_context(
             "metadata": {
                 "project_root": context.metadata.project_root,
                 "tool_version": context.metadata.tool_version,
-                "generated_at": context.metadata.generated_at.to_rfc3339(),
+                "generated_at": context.metadata.generated_at.to_string(),
                 "analysis_duration_ms": context.metadata.analysis_duration.as_millis(),
             },
             "quality_scorecard": quality_scorecard_json(&context.quality_scorecard),

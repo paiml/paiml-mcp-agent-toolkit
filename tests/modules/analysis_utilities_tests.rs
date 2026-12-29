@@ -210,7 +210,7 @@ mod churn_formatter_comprehensive {
     use super::*;
     use pmat::models::churn::{ChurnSummary, CodeChurnAnalysis, FileChurnMetrics};
 
-    use chrono::Utc;
+    use jiff::Timestamp;
     use std::path::PathBuf;
 
     fn create_sample_file_churn(path: &str, commits: usize, score: f32) -> FileChurnMetrics {
@@ -228,8 +228,8 @@ mod churn_formatter_comprehensive {
             churn_score: score,
             additions: commits * 50,
             deletions: commits * 30,
-            last_modified: Utc::now(),
-            first_seen: Utc::now(),
+            last_modified: Timestamp::now(),
+            first_seen: Timestamp::now(),
         }
     }
 
@@ -249,7 +249,7 @@ mod churn_formatter_comprehensive {
         author_contributions.insert("bob@example.com".to_string(), file_count.saturating_sub(1));
 
         CodeChurnAnalysis {
-            generated_at: Utc::now(),
+            generated_at: Timestamp::now(),
             period_days: 30,
             repository_root: PathBuf::from("/test/repo"),
             files,

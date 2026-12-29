@@ -12,7 +12,7 @@ mod coverage_tests {
 
     fn custom_metrics(complexity_p90: u32, complexity_p95: u32, complexity_p99: u32) -> Metrics {
         Metrics {
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             complexity_p90,
             complexity_p95,
             complexity_p99,

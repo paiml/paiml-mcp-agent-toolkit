@@ -382,7 +382,7 @@ impl AgentContextIndex {
 
         let manifest = IndexManifest {
             version: "1.4.0".to_string(), // v1.4.0: call graph exclusion, test filtering, lazy corpus_lower
-            built_at: chrono::Utc::now().to_rfc3339(),
+            built_at: jiff::Timestamp::now().to_string(),
             project_root: project_root.to_string_lossy().to_string(),
             function_count: functions.len(),
             file_count,

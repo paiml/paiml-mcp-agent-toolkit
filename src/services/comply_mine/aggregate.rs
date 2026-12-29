@@ -233,7 +233,7 @@ fn build_oip_summary(
             max_cyclomatic_complexity: 10,
         },
         metadata: AnalysisMetadata {
-            analysis_date: chrono::Utc::now().format("%Y-%m-%d").to_string(),
+            analysis_date: jiff::Timestamp::now().strftime("%Y-%m-%d").to_string(),
             repositories_analyzed: repos.len(),
             commits_analyzed: total_commits,
         },

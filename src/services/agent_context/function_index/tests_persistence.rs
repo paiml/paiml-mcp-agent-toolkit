@@ -658,9 +658,10 @@ fn backdated_rewrite_is_reindexed_not_served_from_the_old_checksum() {
 
     std::fs::write(&file, "pub fn beta_only() -> u32 { 2 }\n").expect("rewriting the fixture must succeed");
     // Backdate mtime to one second BEFORE the index was built.
-    let secs = chrono::DateTime::parse_from_rfc3339(&built_at)
+    let secs = built_at
+        .parse::<jiff::Timestamp>()
         .expect("built_at is RFC 3339")
-        .timestamp() as u64;
+        .as_second() as u64;
     let backdated = std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs - 1);
     let handle = std::fs::File::options().write(true).open(&file).expect("the fixture must be openable");
     handle
@@ -826,7 +827,7 @@ fn test_verify_slice_rehashes_a_file_the_stat_fast_path_would_skip() {
     // ahead so both mtime and ctime predate it. This is precisely the state
     // `stats_agree` accepts.
     std::fs::write(project_path.join("src/lib.rs"), "fn omega() { }\n").expect("relaunder lib.rs");
-    let future = chrono::Utc::now() + chrono::Duration::hours(1);
+    let future = jiff::Timestamp::now() + jiff::SignedDuration::from_hours(1);
 
     let slice = super::build::path_slice_hash("src/lib.rs") % super::build::VERIFY_SLICE_DIVISOR;
 
@@ -834,7 +835,7 @@ fn test_verify_slice_rehashes_a_file_the_stat_fast_path_would_skip() {
     // laundered `alpha`. Without this half the test would pass on a build that
     // had simply lost the fast path.
     let mut skipped = original.clone();
-    skipped.manifest.built_at = future.to_rfc3339();
+    skipped.manifest.built_at = future.to_string();
     skipped.manifest.run_counter = slice.wrapping_add(1);
     let skipped =
         AgentContextIndex::build_incremental(project_path, &skipped).expect("incremental (skipped)");
@@ -845,7 +846,7 @@ fn test_verify_slice_rehashes_a_file_the_stat_fast_path_would_skip() {
 
     // Selected: the same file, the same stats, the slice this run sweeps.
     let mut verified = original.clone();
-    verified.manifest.built_at = future.to_rfc3339();
+    verified.manifest.built_at = future.to_string();
     verified.manifest.run_counter = slice.wrapping_sub(1);
     let verified = AgentContextIndex::build_incremental(project_path, &verified)
         .expect("incremental (verified)");

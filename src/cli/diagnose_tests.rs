@@ -544,7 +544,7 @@ fn test_diagnostic_report_serialization() {
     let report = DiagnosticReport {
         version: "1.0.0".to_string(),
         build_info: BuildInfo::current(),
-        timestamp: Utc::now(),
+        timestamp: Timestamp::now(),
         duration_ms: 1000,
         features,
         summary: DiagnosticSummary {
@@ -571,7 +571,7 @@ fn test_diagnostic_report_with_error_context() {
     let report = DiagnosticReport {
         version: "1.0.0".to_string(),
         build_info: BuildInfo::current(),
-        timestamp: Utc::now(),
+        timestamp: Timestamp::now(),
         duration_ms: 1000,
         features,
         summary: DiagnosticSummary {
@@ -1253,7 +1253,7 @@ fn pretty_report_emits_no_escapes_when_colour_is_disabled() {
     let report = DiagnosticReport {
         version: "3.30.0".to_string(),
         build_info: BuildInfo::current(),
-        timestamp: chrono::Utc::now(),
+        timestamp: jiff::Timestamp::now(),
         duration_ms: 42,
         features,
         summary: DiagnosticSummary {

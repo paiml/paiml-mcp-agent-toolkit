@@ -16,7 +16,7 @@ use crate::cli::handlers::comply_cb_detect::{
 };
 use crate::models::comply_config::{ComplyThresholds, PmatYamlConfig};
 use anyhow::Result;
-use chrono::Utc;
+use jiff::Timestamp;
 use std::fs;
 use std::path::Path;
 
@@ -1285,7 +1285,7 @@ fn build_compliance_report(
         checks,
         breaking_changes,
         recommendations,
-        timestamp: Utc::now(),
+        timestamp: Timestamp::now(),
         // `comply check` has no --include-history; only `comply report` does.
         history: None,
     }
@@ -1511,7 +1511,7 @@ mod build_compliance_report_tests {
             checks,
             breaking_changes: vec![],
             recommendations: vec![],
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             history: None,
         }
     }
@@ -1758,7 +1758,7 @@ mod build_compliance_report_tests {
             checks: vec![],
             breaking_changes: vec![],
             recommendations: vec![],
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             history: None,
         };
         // strict=false, no warnings → Ok
@@ -1777,7 +1777,7 @@ mod build_compliance_report_tests {
             checks: vec![check("p", CheckStatus::Pass)],
             breaking_changes: vec![],
             recommendations: vec![],
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             history: None,
         };
         // is_compliant=true, no warnings even with strict → Ok (no exit)
@@ -1795,7 +1795,7 @@ mod build_compliance_report_tests {
             checks,
             breaking_changes: vec![],
             recommendations: vec![],
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             history: None,
         }
     }
@@ -1911,7 +1911,7 @@ mod build_compliance_report_tests {
             ],
             breaking_changes: vec![],
             recommendations: vec![],
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             history: None,
         };
 

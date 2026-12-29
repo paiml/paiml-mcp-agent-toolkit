@@ -61,7 +61,7 @@ fn write_checklist_file(dir: &Path, task_id: &str, checked_count: usize, total_c
     let cl = QaChecklist {
         task_id: task_id.to_string(),
         task_type: "Feature".to_string(),
-        generated: Utc::now(),
+        generated: Timestamp::now(),
         categories: ChecklistCategories {
             safety_ethics: items,
             code_quality: vec![],

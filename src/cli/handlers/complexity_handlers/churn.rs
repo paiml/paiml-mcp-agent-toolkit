@@ -202,7 +202,7 @@ mod churn_handler_tests {
     use super::*;
     use crate::models::churn::{ChurnSummary, CodeChurnAnalysis, FileChurnMetrics};
     use crate::utils::file_filter::FileFilter;
-    use chrono::Utc;
+    use jiff::Timestamp;
     use std::path::PathBuf;
 
     fn make_file(path: &str, commits: usize) -> FileChurnMetrics {
@@ -214,15 +214,15 @@ mod churn_handler_tests {
             additions: 10,
             deletions: 5,
             churn_score: commits as f32 * 0.1,
-            last_modified: Utc::now(),
-            first_seen: Utc::now(),
+            last_modified: Timestamp::now(),
+            first_seen: Timestamp::now(),
         }
     }
 
     fn make_analysis(files: Vec<FileChurnMetrics>) -> CodeChurnAnalysis {
         let total_commits: usize = files.iter().map(|f| f.commit_count).sum();
         CodeChurnAnalysis {
-            generated_at: Utc::now(),
+            generated_at: Timestamp::now(),
             period_days: 30,
             repository_root: PathBuf::from("."),
             files,

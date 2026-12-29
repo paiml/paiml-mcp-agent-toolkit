@@ -48,7 +48,7 @@ fn github_snapshot(
         Some(r) => r.to_string(),
         None => ghc_source::current_repo(path)?,
     };
-    let snap = ghc_source::fetch_snapshot(&ghc_source::GhGraphql, &repo, chrono::Utc::now())?;
+    let snap = ghc_source::fetch_snapshot(&ghc_source::GhGraphql, &repo, jiff::Timestamp::now())?;
     Ok((snap, "github-graphql"))
 }
 
@@ -101,7 +101,7 @@ pub(crate) fn handle_github_command(
 /// Text only for now: clap refuses `--format` together with `--org`.
 pub(crate) fn handle_github_org(path: &Path, org: &str, rules: &[String]) -> Result<()> {
     let policy = ghc::Policy::load(path, &format!("{org}/*"))?;
-    let (gh, now) = (&ghc_source::GhGraphql, chrono::Utc::now());
+    let (gh, now) = (&ghc_source::GhGraphql, jiff::Timestamp::now());
     let report = ghc::org::evaluate_org(gh, org, &policy, &github_rules(None, rules)?, now)?;
     print!("{}", report.render_text());
     if !report.ok() {
@@ -122,7 +122,7 @@ pub(crate) fn handle_github_backfill(
         None => ghc_source::current_repo(path)?,
     };
     let g = ghc_source::GhGraphql;
-    let snap = ghc_source::fetch_snapshot(&g, &repo, chrono::Utc::now())?;
+    let snap = ghc_source::fetch_snapshot(&g, &repo, jiff::Timestamp::now())?;
     let merged = ghc_source::fetch_merged_prs(&g, &repo)?;
     let report = ghc::backfill::backfill(&snap, &merged);
     match format {
@@ -141,7 +141,7 @@ mod github_handler_tests {
     fn snap(issues: usize) -> ghc::RepoSnapshot {
         ghc::RepoSnapshot {
             repo: "paiml/x".into(),
-            taken_at: chrono::Utc::now(),
+            taken_at: jiff::Timestamp::now(),
             open_issue_total: issues,
             open_issues: vec![],
             open_prs: vec![],

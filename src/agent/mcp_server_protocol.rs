@@ -448,7 +448,7 @@ impl ClaudeCodeAgentMcpServer {
     async fn handle_health_check(&self) -> Result<Value> {
         Ok(json!({
             "status": "healthy",
-            "timestamp": chrono::Utc::now().to_rfc3339(),
+            "timestamp": jiff::Timestamp::now().to_string(),
             "version": self.config.version,
             "uptime_seconds": 0 // Uptime tracking managed by daemon lifecycle
         }))

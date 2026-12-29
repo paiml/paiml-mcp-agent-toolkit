@@ -1,9 +1,9 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Roadmap markdown parser and serializer
 
-use super::{Complexity, DateTime, Priority, Roadmap, Sprint, Task, TaskStatus};
+use super::{Complexity, Priority, Roadmap, Sprint, Task, TaskStatus};
 use anyhow::Result;
-use chrono::{NaiveDate, Utc};
+use jiff::Timestamp;
 use regex::Regex;
 use std::collections::HashMap;
 use std::str::FromStr;

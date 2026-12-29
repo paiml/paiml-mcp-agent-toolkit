@@ -48,7 +48,7 @@ impl DefectReportService {
             metadata: ReportMetadata {
                 tool: "pmat".to_string(),
                 version: env!("CARGO_PKG_VERSION").to_string(),
-                generated_at: Utc::now(),
+                generated_at: Timestamp::now(),
                 project_root: project_path.to_path_buf(),
                 total_files_analyzed: project.source_files().len(),
                 analysis_duration_ms: start_time.elapsed().as_millis() as u64,

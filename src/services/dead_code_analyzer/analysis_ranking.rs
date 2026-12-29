@@ -37,7 +37,7 @@ impl DeadCodeAnalyzer {
         config: crate::models::dead_code::DeadCodeAnalysisConfig,
     ) -> anyhow::Result<crate::models::dead_code::DeadCodeRankingResult> {
         use crate::services::context::analyze_project_for_dead_code;
-        use chrono::Utc;
+        use jiff::Timestamp;
 
         // 1. Use optimized dead code analysis that only scans relevant source files
         let project_context = analyze_project_for_dead_code(project_path, "rust").await?;
@@ -76,7 +76,7 @@ impl DeadCodeAnalyzer {
         Ok(crate::models::dead_code::DeadCodeRankingResult {
             summary,
             ranked_files: file_metrics,
-            analysis_timestamp: Utc::now(),
+            analysis_timestamp: Timestamp::now(),
             config,
         })
     }

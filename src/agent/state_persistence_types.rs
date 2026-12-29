@@ -5,7 +5,7 @@ pub struct AgentState {
     pub version: String,
 
     /// Last updated timestamp
-    pub last_updated: DateTime<Utc>,
+    pub last_updated: Timestamp,
 
     /// Currently monitored projects
     pub monitored_projects: HashMap<String, ProjectState>,
@@ -30,10 +30,10 @@ pub struct ProjectState {
     pub path: PathBuf,
 
     /// Monitoring start time
-    pub started_at: DateTime<Utc>,
+    pub started_at: Timestamp,
 
     /// Last analysis time
-    pub last_analyzed: Option<DateTime<Utc>>,
+    pub last_analyzed: Option<Timestamp>,
 
     /// Current quality metrics
     pub current_metrics: QualityMetrics,
@@ -94,7 +94,7 @@ impl Default for QualityThresholds {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QualitySnapshot {
     /// Timestamp of the snapshot
-    pub timestamp: DateTime<Utc>,
+    pub timestamp: Timestamp,
 
     /// Project ID
     pub project_id: String,
@@ -129,7 +129,7 @@ impl Default for AgentState {
     fn default() -> Self {
         Self {
             version: "1.0.0".to_string(),
-            last_updated: Utc::now(),
+            last_updated: Timestamp::now(),
             monitored_projects: HashMap::new(),
             quality_history: Vec::new(),
             config_overrides: HashMap::new(),

@@ -50,7 +50,7 @@ pub struct RescueRecord {
     /// Work item this rescue belongs to
     pub work_item_id: String,
     /// Timestamp of the rescue attempt
-    pub timestamp: chrono::DateTime<chrono::Utc>,
+    pub timestamp: jiff::Timestamp,
     /// Which postcondition clause was violated
     pub violated_clause: String,
     /// Strategy used for rescue
@@ -247,7 +247,7 @@ pub fn execute_rescue(
     RescueRecord {
         rescue_id: uuid::Uuid::new_v4().to_string(),
         work_item_id: work_item_id.to_string(),
-        timestamp: chrono::Utc::now(),
+        timestamp: jiff::Timestamp::now(),
         violated_clause: violated_clause.to_string(),
         strategy: strategy.clone(),
         diagnosis,

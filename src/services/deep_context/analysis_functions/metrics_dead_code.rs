@@ -74,7 +74,7 @@ pub async fn analyze_dead_code(
             unreachable_blocks: 0,
         },
         ranked_files: file_metrics,
-        analysis_timestamp: chrono::Utc::now(),
+        analysis_timestamp: jiff::Timestamp::now(),
         config: DeadCodeAnalysisConfig {
             include_unreachable: true,
             include_tests: false,

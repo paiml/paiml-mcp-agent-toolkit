@@ -17,14 +17,14 @@
 /// (§Migration: "CB-1620 enters warn mode for 30 days, then fail"). CB-1620
 /// landed 2026-04-17, so the window closes 2026-05-17 — on or after that
 /// date, missing inherited entries promote from Warn to Fail.
-fn cb1620_fail_mode_cutoff() -> NaiveDate {
-    NaiveDate::from_ymd_opt(2026, 5, 17).expect("valid date")
+fn cb1620_fail_mode_cutoff() -> Date {
+    Date::constant(2026, 5, 17)
 }
 
 /// Returns `(status, severity)` for a CB-1620 gap finding on `today`. Broken
 /// out so tests can exercise both sides of the cutoff without tampering
 /// with the system clock.
-fn cb1620_gap_severity(today: NaiveDate) -> (CheckStatus, Severity) {
+fn cb1620_gap_severity(today: Date) -> (CheckStatus, Severity) {
     if today >= cb1620_fail_mode_cutoff() {
         (CheckStatus::Fail, Severity::Error)
     } else {
@@ -39,10 +39,13 @@ fn cb1620_gap_severity(today: NaiveDate) -> (CheckStatus, Severity) {
 /// add them; on or after the
 /// cutoff date the same missing entries become failures.
 pub(crate) fn check_inherited_roster_coverage(project_path: &Path) -> ComplianceCheck {
-    check_inherited_roster_coverage_at(project_path, Utc::now().date_naive())
+    check_inherited_roster_coverage_at(
+        project_path,
+        Timestamp::now().to_zoned_datetime(TimeZone::UTC).date(),
+    )
 }
 
-fn check_inherited_roster_coverage_at(project_path: &Path, today: NaiveDate) -> ComplianceCheck {
+fn check_inherited_roster_coverage_at(project_path: &Path, today: Date) -> ComplianceCheck {
     let name = "CB-1620: Inherited Roster Coverage";
     let contracts = load_active_contracts(project_path);
     if contracts.iter().all(|c| c.implements.is_empty()) {

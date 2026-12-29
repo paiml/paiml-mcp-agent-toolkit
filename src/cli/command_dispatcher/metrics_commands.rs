@@ -240,7 +240,7 @@ impl CommandDispatcher {
         let mut store = MetricTrendStore::new()?;
 
         // Use provided timestamp or current time
-        let ts = timestamp.unwrap_or_else(|| chrono::Utc::now().timestamp());
+        let ts = timestamp.unwrap_or_else(|| jiff::Timestamp::now().as_second());
 
         // Record the observation
         store.record(&metric, value, ts)?;
@@ -362,7 +362,7 @@ mod trend_flag_tests {
             .into_iter()
             .rev()
         {
-            let at = chrono::Utc::now().timestamp() - days * 86_400;
+            let at = jiff::Timestamp::now().as_second() - days * 86_400;
             store.record("lint", *value, at).expect("record");
         }
         store

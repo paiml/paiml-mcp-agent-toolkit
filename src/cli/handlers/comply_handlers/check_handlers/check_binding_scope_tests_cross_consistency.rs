@@ -22,7 +22,7 @@ mod tests_cross_consistency {
             equation: equation.to_string(),
             file: yaml_file.to_path_buf(),
             sha: sha.to_string(),
-            bound_at: chrono::Utc::now(),
+            bound_at: jiff::Timestamp::now(),
         });
         c.save(project).unwrap();
     }
@@ -37,14 +37,14 @@ mod tests_cross_consistency {
             equation: "rope".into(),
             file: yaml_a.to_path_buf(),
             sha: "deadbeef".into(),
-            bound_at: chrono::Utc::now(),
+            bound_at: jiff::Timestamp::now(),
         });
         c.implements.push(ContractBinding {
             contract: "k".into(),
             equation: "softmax".into(),
             file: yaml_b.to_path_buf(),
             sha: "deadbeef".into(),
-            bound_at: chrono::Utc::now(),
+            bound_at: jiff::Timestamp::now(),
         });
         c.save(project).unwrap();
     }

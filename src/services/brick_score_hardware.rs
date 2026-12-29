@@ -139,7 +139,7 @@ pub struct HardwareCapability {
 impl Default for HardwareCapability {
     fn default() -> Self {
         Self {
-            timestamp: chrono::Utc::now().to_rfc3339(),
+            timestamp: jiff::Timestamp::now().to_string(),
             hostname: "unknown".to_string(),
             cpu: CpuCapability::default(),
             gpu: None,

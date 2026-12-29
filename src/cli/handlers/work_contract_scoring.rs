@@ -258,12 +258,12 @@ pub struct DriftMetrics {
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn compute_drift_metrics(contract: &WorkContract, project_path: &Path) -> DriftMetrics {
     debug_assert!(project_path.exists(), "project_path must exist: {}", project_path.display());
-    let now = chrono::Utc::now();
-    let hours_since_creation = (now - contract.created_at).num_minutes() as f64 / 60.0;
+    let now = jiff::Timestamp::now();
+    let hours_since_creation = (now - contract.created_at).as_mins() as f64 / 60.0;
 
     let checkpoints = CheckpointRecord::load_all(project_path, &contract.work_item_id);
     let hours_since_checkpoint = if let Some(last) = checkpoints.last() {
-        (now - last.timestamp).num_minutes() as f64 / 60.0
+        (now - last.timestamp).as_mins() as f64 / 60.0
     } else {
         hours_since_creation
     };
@@ -301,7 +301,7 @@ pub fn compute_drift_metrics(contract: &WorkContract, project_path: &Path) -> Dr
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QualityTrendSnapshot {
     /// Timestamp of the snapshot
-    pub timestamp: chrono::DateTime<chrono::Utc>,
+    pub timestamp: jiff::Timestamp,
     /// Contract score at this point
     pub score: f64,
     /// Grade at this point
@@ -366,7 +366,7 @@ pub fn record_trend_snapshot(
         .count();
 
     let snapshot = QualityTrendSnapshot {
-        timestamp: chrono::Utc::now(),
+        timestamp: jiff::Timestamp::now(),
         score: score.total,
         grade: score.grade,
         active_claims: contract.claims.len(),
@@ -383,7 +383,7 @@ pub fn record_trend_snapshot(
 
     let filename = format!(
         "snapshot-{}.json",
-        snapshot.timestamp.format("%Y%m%dT%H%M%S")
+        snapshot.timestamp.strftime("%Y%m%dT%H%M%S")
     );
     let path = trend_dir.join(filename);
     let json = serde_json::to_string_pretty(&snapshot)?;

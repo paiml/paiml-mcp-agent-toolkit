@@ -93,7 +93,7 @@ impl ClaudeCodeAgentMcpServer {
         }
 
         let pending_status = ProjectAnalysisResult {
-            timestamp: chrono::Utc::now().to_rfc3339(),
+            timestamp: jiff::Timestamp::now().to_string(),
             quality_score: 0.0,
             files_analyzed: 0,
             functions_analyzed: 0,

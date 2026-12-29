@@ -10,8 +10,8 @@ fn test_file_churn_metrics_calculate_score() {
         additions: 100,
         deletions: 50,
         churn_score: 0.0,
-        last_modified: Utc::now(),
-        first_seen: Utc::now(),
+        last_modified: Timestamp::now(),
+        first_seen: Timestamp::now(),
     };
 
     metrics.calculate_churn_score(20, 300);
@@ -36,8 +36,8 @@ fn test_file_churn_metrics_zero_max() {
         additions: 100,
         deletions: 50,
         churn_score: 0.0,
-        last_modified: Utc::now(),
-        first_seen: Utc::now(),
+        last_modified: Timestamp::now(),
+        first_seen: Timestamp::now(),
     };
 
     metrics.calculate_churn_score(0, 0);
@@ -73,7 +73,7 @@ fn test_churn_output_format_from_str() {
 #[test]
 fn test_code_churn_analysis_creation() {
     let analysis = CodeChurnAnalysis {
-        generated_at: Utc::now(),
+        generated_at: Timestamp::now(),
         period_days: 30,
         repository_root: PathBuf::from("/test/repo"),
         files: vec![],
@@ -127,8 +127,8 @@ fn test_serialization() {
         additions: 50,
         deletions: 20,
         churn_score: 0.5,
-        last_modified: Utc::now(),
-        first_seen: Utc::now(),
+        last_modified: Timestamp::now(),
+        first_seen: Timestamp::now(),
     };
 
     let json = serde_json::to_string(&metrics).unwrap();

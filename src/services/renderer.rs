@@ -88,7 +88,7 @@ pub fn render_template(
     let mut full_context = context;
     full_context.insert(
         "current_timestamp".to_string(),
-        Value::String(chrono::Utc::now().to_rfc3339()),
+        Value::String(jiff::Timestamp::now().to_string()),
     );
 
     let tmpl =

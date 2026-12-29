@@ -21,7 +21,7 @@ mod validation_format_tests {
         QaChecklist {
             task_id: "PMAT-999".to_string(),
             task_type: "Feature".to_string(),
-            generated: Utc::now(),
+            generated: Timestamp::now(),
             categories: ChecklistCategories {
                 safety_ethics: vec![make_item("A1", true, false)],
                 code_quality: vec![make_item("B1", false, true)],
@@ -76,7 +76,7 @@ mod validation_format_tests {
         let cl = QaChecklist {
             task_id: "EMPTY".to_string(),
             task_type: "T".to_string(),
-            generated: Utc::now(),
+            generated: Timestamp::now(),
             categories: ChecklistCategories {
                 safety_ethics: vec![],
                 code_quality: vec![],
@@ -374,7 +374,7 @@ mod r5_pure_helpers_tests {
 mod impl_spec_tests {
     //! PMAT-652: cover impl_spec.rs sync helpers.
     use super::*;
-    use chrono::Utc;
+    use jiff::Timestamp;
     use serde_json::json;
     use tempfile::TempDir;
 
@@ -416,7 +416,7 @@ mod impl_spec_tests {
         let cl = QaChecklist {
             task_id: "T-1".to_string(),
             task_type: "feat".to_string(),
-            generated: Utc::now(),
+            generated: Timestamp::now(),
             categories: cats,
         };
         let yaml = crate::yaml::to_string(&cl).unwrap();
@@ -600,7 +600,7 @@ mod impl_spec_tests {
 mod checklist_gen_tests {
     //! Wave 39 PR5 — pure-helper tests for impl_checklist_gen.rs.
     //! generate_checklist(&str, QaTaskType) -> QaChecklist is purely
-    //! computational (no I/O, no time except Utc::now() for timestamp).
+    //! computational (no I/O, no time except Timestamp::now() for timestamp).
     use super::*;
 
     #[test]
@@ -921,7 +921,7 @@ mod print_validation_tests {
         );
         QaValidationResult {
             task_id: "PMAT-100".to_string(),
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             categories,
             overall_score: 50.0,
             passed,
@@ -955,7 +955,7 @@ mod print_validation_tests {
         );
         let result = QaValidationResult {
             task_id: "X".to_string(),
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             categories,
             overall_score: 0.0,
             passed: false,

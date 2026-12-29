@@ -176,7 +176,7 @@
 
     #[tokio::test]
     async fn test_record_metric_with_timestamp() {
-        let ts = chrono::Utc::now().timestamp();
+        let ts = jiff::Timestamp::now().as_second();
         let result = CommandDispatcher::execute_record_metric_command(
             "test-duration".to_string(),
             1000.0,

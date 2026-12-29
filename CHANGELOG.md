@@ -57,6 +57,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Rust files made for `include!` are parsed too (`#2779`).** Files named like one, such as `*_tests.rs`, were read word by word, so a function in a string of a test had a complexity, and the function around it had a wrong one. Now only a file that does not parse is read word by word.
 - **`context` names C and C++ items better (`#2779`).** Words in a comment such as "the" or "GOODS" came out as items, and calls with a string or a comment in the brackets as functions. In C++, the namespace of a function behind such a line was lost. In C#, the members of a class no longer include those of the next one.
 - **`comply check` counts all AI commits without a work contract (`#2779`),** not at most five. It still names the first five. A list of workspace members over several lines is read, and only the path inside the project decides whether a file is a test.
+- **pmat's own code uses jiff instead of chrono (`#2470`).** chrono is no longer maintained (RUSTSEC-2026-0543). It is still in `Cargo.lock`, because pmcp depends on it.
+  - A UTC time in JSON, YAML and text ends in `Z`, not in `+00:00`: `2026-12-29T07:00:00Z`. Both are RFC 3339 and mean the same. Files that an older pmat wrote are read as before.
+  - A few reports printed a time as `2026-12-29 07:00:00 UTC`. They print the same form now.
+  - In the library, `chrono::DateTime<Utc>` is `jiff::Timestamp`, and `GitContextError::ChronoError` is `TimeError`.
+  - `roadmap init --duration-days` and a file claim with a time limit beyond the year 9999 no longer stop pmat with a panic.
 - **Large projects are read whole.** Every command that looks for source files stopped at 50,000 files without a word, and which files it had by then changed from run to run. Files more than 15 folders deep were left out too. Both limits are gone. `context` still reads at most 5,000 files for complexity and 10,000 for the syntax tree. These are now always the same files, and a warning says so.
 
 ### Added

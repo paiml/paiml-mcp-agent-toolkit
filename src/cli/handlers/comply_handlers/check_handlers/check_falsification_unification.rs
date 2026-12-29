@@ -50,7 +50,9 @@
 use super::active_contracts::{load_active_contracts, log_entries, text_of};
 use std::path::{Path, PathBuf};
 
-use chrono::{NaiveDate, Utc};
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::Timestamp;
 
 use super::types::*;
 use super::yaml_lines;

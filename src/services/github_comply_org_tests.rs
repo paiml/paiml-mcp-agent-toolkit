@@ -4,7 +4,6 @@
 use super::org::*;
 use super::source::{list_org_repos, Graphql};
 use super::*;
-use chrono::TimeZone;
 use serde_json::{json, Value};
 
 struct Fake(Vec<Vec<&'static str>>);
@@ -40,9 +39,8 @@ impl Graphql for Fake {
 }
 
 fn run(pages: Vec<Vec<&'static str>>) -> anyhow::Result<OrgReport> {
-    let now = chrono::Utc
-        .with_ymd_and_hms(2026, 11, 5, 12, 0, 0)
-        .single()
+    let now = "2026-11-05T12:00:00Z"
+        .parse::<jiff::Timestamp>()
         .unwrap_or_default();
     evaluate_org(
         &Fake(pages),

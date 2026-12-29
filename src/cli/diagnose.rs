@@ -1,7 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 use crate::services::deep_context::DeepContextAnalyzer;
 use anyhow::Result;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -40,7 +40,7 @@ pub struct DiagnoseArgs {
 pub struct DiagnosticReport {
     pub version: String,
     pub build_info: BuildInfo,
-    pub timestamp: DateTime<Utc>,
+    pub timestamp: Timestamp,
     pub duration_ms: u64,
     pub features: BTreeMap<String, FeatureResult>,
     pub summary: DiagnosticSummary,

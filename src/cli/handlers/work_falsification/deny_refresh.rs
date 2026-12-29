@@ -120,7 +120,7 @@ pub(crate) fn refresh_deny_cache(project_path: &Path) -> DenyRefresh {
         "passed": passed,
         "vulnerability_count": count,
         "summary": if passed { String::new() } else { failure_summary(&stdout, &stderr) },
-        "timestamp": chrono::Utc::now().to_rfc3339(),
+        "timestamp": jiff::Timestamp::now().to_string(),
         "source": "pmat work complete (cargo deny check)",
     });
 

@@ -53,7 +53,7 @@ impl DaemonManager {
             "uptime_seconds": 3600,
             "active_projects": 1,
             "events_processed": 42,
-            "last_health_check": chrono::Utc::now().to_rfc3339()
+            "last_health_check": jiff::Timestamp::now().to_string()
         }))
     }
 

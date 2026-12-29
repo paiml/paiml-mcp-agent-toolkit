@@ -41,7 +41,7 @@ impl CapturedError {
             args: args.to_vec(),
             error_message: error_message.to_string(),
             backtrace: None,
-            timestamp: chrono::Utc::now().to_rfc3339(),
+            timestamp: jiff::Timestamp::now().to_string(),
             version: env!("CARGO_PKG_VERSION").to_string(),
             os: std::env::consts::OS.to_string(),
             project_path: std::env::current_dir()

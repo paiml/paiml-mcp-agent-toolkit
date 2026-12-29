@@ -169,7 +169,7 @@ sha2 = { version = "0.11", optional = true }
 # lazy_static removed (#2434, Pillar E1): migrated to std::sync::LazyLock
 semver = { version = "1.0", features = ["serde"], optional = true }
 regex = { version = "1.11", features = ["perf"] }
-chrono = { version = "0.4.38", features = ["serde"] }  # Arrow-compatible (>=0.4.38)
+jiff = { version = "1.1", default-features = false, features = ["std", "serde", "tz-system"] }
 globset = { version = "0.4", optional = true }
 uuid = { version = "1.17", features = ["v4", "v7", "serde"], optional = true }
 parking_lot = { version = "0.12", optional = true }

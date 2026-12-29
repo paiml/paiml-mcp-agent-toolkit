@@ -5,42 +5,29 @@ impl TieredStore {
     /// Supports full SHA, short SHA (7 chars), or git tags.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn get_by_commit(&self, commit_ref: &str) -> Result<Vec<FullTdgRecord>> {
-        let mut results = Vec::new();
-
-        // Search warm storage
-        for item in self.warm_backend.iter()? {
-            let (_key, value) = item?;
-            let decompressed = decompress_size_prepended(&value)?;
-            // NOTE: Using serde_json instead of bincode (see store() method)
-            if let Ok(record) = serde_json::from_slice::<FullTdgRecord>(&decompressed) {
-                if let Some(git_ctx) = &record.git_context {
-                    if git_ctx.commit_sha == commit_ref
-                        || git_ctx.commit_sha_short == commit_ref
-                        || git_ctx.tags.contains(&commit_ref.to_string())
-                    {
-                        results.push(record);
-                    }
-                }
-            }
-        }
-
-        // Search cold storage
-        for item in self.cold_backend.iter()? {
-            let (_key, value) = item?;
-            // NOTE: Using serde_json instead of bincode (see store() method)
-            if let Ok(record) = serde_json::from_slice::<FullTdgRecord>(&value) {
-                if let Some(git_ctx) = &record.git_context {
-                    if git_ctx.commit_sha == commit_ref
-                        || git_ctx.commit_sha_short == commit_ref
-                        || git_ctx.tags.contains(&commit_ref.to_string())
-                    {
-                        results.push(record);
-                    }
-                }
-            }
-        }
-
+        let mut results = self.stored_records()?;
+        results.retain(|record| {
+            record.git_context.as_ref().is_some_and(|git| {
+                git.commit_sha == commit_ref
+                    || git.commit_sha_short == commit_ref
+                    || git.tags.iter().any(|tag| tag == commit_ref)
+            })
+        });
         Ok(results)
+    }
+
+    /// The records of warm and then of cold storage. What does not parse is left out.
+    fn stored_records(&self) -> Result<Vec<FullTdgRecord>> {
+        let mut records = Vec::new();
+        // NOTE: Using serde_json instead of bincode (see store() method)
+        for item in self.warm_backend.iter()? {
+            let decompressed = decompress_size_prepended(&item?.1)?;
+            records.extend(serde_json::from_slice::<FullTdgRecord>(&decompressed));
+        }
+        for item in self.cold_backend.iter()? {
+            records.extend(serde_json::from_slice::<FullTdgRecord>(&item?.1));
+        }
+        Ok(records)
     }
 
     /// Query TDG records in a git commit range (Sprint 65 Phase 3)
@@ -49,45 +36,15 @@ impl TieredStore {
     /// The actual git range resolution happens in the handler (using git2).
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn get_all_with_git_context(&self) -> Result<Vec<FullTdgRecord>> {
-        let mut results = Vec::new();
+        let mut results = self.stored_records()?;
+        results.retain(|record| record.git_context.is_some());
 
-        // Search warm storage
-        for item in self.warm_backend.iter()? {
-            let (_key, value) = item?;
-            let decompressed = decompress_size_prepended(&value)?;
-            // NOTE: Using serde_json instead of bincode (see store() method)
-            if let Ok(record) = serde_json::from_slice::<FullTdgRecord>(&decompressed) {
-                if record.git_context.is_some() {
-                    results.push(record);
-                }
-            }
-        }
-
-        // Search cold storage
-        for item in self.cold_backend.iter()? {
-            let (_key, value) = item?;
-            // NOTE: Using serde_json instead of bincode (see store() method)
-            if let Ok(record) = serde_json::from_slice::<FullTdgRecord>(&value) {
-                if record.git_context.is_some() {
-                    results.push(record);
-                }
-            }
-        }
-
-        // Sort by commit timestamp (newest first)
-        results.sort_by(|a, b| {
-            let a_time = a
-                .git_context
-                .as_ref()
-                .map(|g| g.commit_timestamp.timestamp())
-                .unwrap_or(0);
-            let b_time = b
-                .git_context
-                .as_ref()
-                .map(|g| g.commit_timestamp.timestamp())
-                .unwrap_or(0);
-            b_time.cmp(&a_time) // Reverse order (newest first)
-        });
+        // Newest commit first.
+        let time = |record: &FullTdgRecord| {
+            let git = record.git_context.as_ref();
+            git.map_or(0, |git| git.commit_timestamp.as_second())
+        };
+        results.sort_by_key(|record| std::cmp::Reverse(time(record)));
 
         Ok(results)
     }

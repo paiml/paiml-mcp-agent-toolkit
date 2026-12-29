@@ -6,7 +6,7 @@ impl CommandRegistry {
             version: version.into(),
             commands: HashMap::new(),
             global_flags: Vec::new(),
-            built_at: Some(chrono::Utc::now().to_rfc3339()),
+            built_at: Some(jiff::Timestamp::now().to_string()),
         }
     }
 

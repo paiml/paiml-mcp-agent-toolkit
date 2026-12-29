@@ -453,7 +453,7 @@ mod tests {
             metadata: ReportMetadata {
                 tool: "pmat".to_string(),
                 version: "test".to_string(),
-                generated_at: chrono::Utc::now(),
+                generated_at: jiff::Timestamp::now(),
                 project_root: PathBuf::from("."),
                 total_files_analyzed,
                 analysis_duration_ms: 0,

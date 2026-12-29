@@ -145,7 +145,7 @@ fn filter_by_git_since(
     // Filter records to commits after since_time
     records.retain(|r| {
         if let Some(git_ctx) = &r.git_context {
-            let record_time = git_ctx.commit_timestamp.timestamp();
+            let record_time = git_ctx.commit_timestamp.as_second();
             record_time > since_time
         } else {
             false
@@ -192,7 +192,7 @@ fn filter_by_git_range(
     // Filter records within time range
     records.retain(|r| {
         if let Some(git_ctx) = &r.git_context {
-            let record_time = git_ctx.commit_timestamp.timestamp();
+            let record_time = git_ctx.commit_timestamp.as_second();
             record_time >= start_time && record_time <= end_time
         } else {
             false
@@ -211,7 +211,7 @@ mod commit_ref_resolution_tests {
         AnalysisMetadata, ComponentScores, FileIdentity, FullTdgRecord, SemanticSignature,
     };
     use crate::tdg::TieredStore;
-    use chrono::Utc;
+    use jiff::Timestamp;
     use std::time::SystemTime;
 
     fn git(repo: &Path, args: &[&str]) {
@@ -273,7 +273,7 @@ mod commit_ref_resolution_tests {
                 branch: "main".to_string(),
                 author_name: "T".to_string(),
                 author_email: "t@example.com".to_string(),
-                commit_timestamp: Utc::now(),
+                commit_timestamp: Timestamp::now(),
                 commit_message: "first".to_string(),
                 tags: vec![],
                 parent_commits: vec![],

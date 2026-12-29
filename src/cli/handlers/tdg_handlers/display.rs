@@ -16,7 +16,7 @@ pub(crate) fn format_history_output(
     records: &[crate::tdg::storage::FullTdgRecord],
     format: TdgOutputFormat,
 ) -> Result<String> {
-    use chrono::{DateTime, Utc};
+    use jiff::Timestamp;
 
     if format == TdgOutputFormat::Table {
         let mut output = String::new();
@@ -32,8 +32,8 @@ pub(crate) fn format_history_output(
 
         for record in records {
             if let Some(git_ctx) = &record.git_context {
-                let timestamp: DateTime<Utc> = git_ctx.commit_timestamp;
-                let date_str = timestamp.format("%Y-%m-%d %H:%M").to_string();
+                let timestamp: Timestamp = git_ctx.commit_timestamp;
+                let date_str = timestamp.strftime("%Y-%m-%d %H:%M").to_string();
 
                 output.push_str(&format!(
                     "│  📝 {} - {} ({})                                            │\n",
@@ -340,7 +340,7 @@ pub(in crate::cli::handlers::tdg_handlers) fn display_baseline_table(
     println!(
         "   {} {}",
         c::label("Created:"),
-        baseline.created_at.format("%Y-%m-%d %H:%M:%S")
+        baseline.created_at.strftime("%Y-%m-%d %H:%M:%S")
     );
     println!(
         "   {} {}",

@@ -204,7 +204,7 @@ impl ScoreMetadata {
     /// A run that begins now, scored by this version of its specification.
     pub fn for_spec(repository_path: PathBuf, spec_version: &str) -> Self {
         Self {
-            timestamp: chrono::Utc::now().to_rfc3339(),
+            timestamp: jiff::Timestamp::now().to_string(),
             repository_path,
             git_branch: None,
             git_commit: None,

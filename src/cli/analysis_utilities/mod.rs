@@ -89,7 +89,7 @@ mod churn_tests {
     //! PMAT-650: cover churn.rs pure formatting helpers.
     use super::*;
     use crate::models::churn::{ChurnSummary, CodeChurnAnalysis, FileChurnMetrics};
-    use chrono::Utc;
+    use jiff::Timestamp;
 
     fn empty_summary() -> ChurnSummary {
         ChurnSummary {
@@ -106,7 +106,7 @@ mod churn_tests {
 
     fn empty_analysis() -> CodeChurnAnalysis {
         CodeChurnAnalysis {
-            generated_at: Utc::now(),
+            generated_at: Timestamp::now(),
             period_days: 30,
             repository_root: PathBuf::from("/tmp/repo"),
             files: Vec::new(),
@@ -123,8 +123,8 @@ mod churn_tests {
             additions: 10,
             deletions: 5,
             churn_score: score,
-            last_modified: Utc::now(),
-            first_seen: Utc::now(),
+            last_modified: Timestamp::now(),
+            first_seen: Timestamp::now(),
         }
     }
 

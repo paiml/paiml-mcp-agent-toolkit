@@ -667,7 +667,7 @@ pub async fn handle_work_complete(
 
     // Mark as completed
     item.status = ItemStatus::Completed;
-    item.updated = chrono::Utc::now().to_rfc3339();
+    item.updated = jiff::Timestamp::now().to_string();
 
     // #1426: one row spliced in; a whole-model save re-quoted every other row.
     service.upsert_item_in_place(&item)?;
@@ -1016,7 +1016,7 @@ pub async fn handle_work_event(
     let project_path = path.unwrap_or_else(|| PathBuf::from("."));
     let item_id = resolve_event_ticket(&project_path, id)?;
     let ledger = FalsificationLedger::new(&project_path);
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = jiff::Timestamp::now().to_string();
 
     match (event_type, ack_event) {
         (Some(_), Some(_)) => {
@@ -1256,7 +1256,7 @@ pub async fn handle_work_cot_derive(
         serde_json::to_string_pretty(&serde_json::json!({
             "sha": digest,
             "steps": steps.len(),
-            "derived_at": chrono::Utc::now().to_rfc3339(),
+            "derived_at": jiff::Timestamp::now().to_string(),
         }))
         .context("serialize digest")?,
     )

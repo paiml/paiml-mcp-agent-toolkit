@@ -17,7 +17,7 @@ fn ticket_quality_source_reads_every_open_ticket_in_one_paged_read() {
     let t = &tickets[0];
     assert_eq!((t.rec.number, t.parent_open), (5, Some(true)));
     assert_eq!(t.linked_prs, [(7, PrState::Merged)]);
-    assert_eq!(t.updated_at.to_rfc3339(), "2026-11-26T10:00:00+00:00");
+    assert_eq!(t.updated_at.to_string(), "2026-11-26T10:00:00Z");
     let seen = g.seen.borrow();
     assert_eq!(seen.len(), 2, "the budget, then one page");
     assert!(seen[1].contains("first:100") && seen[1].starts_with("query"));

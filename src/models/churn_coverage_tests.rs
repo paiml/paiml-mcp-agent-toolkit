@@ -19,8 +19,8 @@ mod file_churn_metrics_tests {
             additions: 0,
             deletions: 0,
             churn_score: 0.0,
-            last_modified: Utc::now(),
-            first_seen: Utc::now(),
+            last_modified: Timestamp::now(),
+            first_seen: Timestamp::now(),
         }
     }
 
@@ -127,8 +127,8 @@ mod file_churn_metrics_tests {
             additions: 1000,
             deletions: 200,
             churn_score: 0.8,
-            last_modified: Utc::now(),
-            first_seen: Utc.with_ymd_and_hms(2020, 1, 1, 0, 0, 0).unwrap(),
+            last_modified: Timestamp::now(),
+            first_seen: "2020-01-01T00:00:00Z".parse().unwrap(),
         };
 
         assert_eq!(metrics.unique_authors.len(), 3);
@@ -137,7 +137,7 @@ mod file_churn_metrics_tests {
 
     #[test]
     fn test_file_churn_metrics_serialization_full() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let metrics = FileChurnMetrics {
             path: PathBuf::from("complex/path/to/file.rs"),
             relative_path: "complex/path/to/file.rs".to_string(),

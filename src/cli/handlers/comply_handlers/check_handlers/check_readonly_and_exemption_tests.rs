@@ -264,7 +264,7 @@ mod comply_readonly_and_exemption_tests {
                 checks: vec![],
                 breaking_changes: vec![],
                 recommendations: vec![],
-                timestamp: chrono::Utc::now(),
+                timestamp: jiff::Timestamp::now(),
                 history: None,
             }
         }

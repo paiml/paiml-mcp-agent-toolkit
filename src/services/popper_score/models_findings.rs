@@ -94,7 +94,7 @@ impl PopperMetadata {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn new(project_name: String) -> Self {
         Self {
-            timestamp: chrono::Utc::now().to_rfc3339(),
+            timestamp: jiff::Timestamp::now().to_string(),
             project_name,
             version: "1.1.0".to_string(),
             project_path: None,

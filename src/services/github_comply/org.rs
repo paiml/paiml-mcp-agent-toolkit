@@ -4,7 +4,7 @@
 use super::source::{fetch_snapshot, list_org_repos, Graphql};
 use super::{evaluate, Policy, Report, Rule};
 use anyhow::Result;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 /// One [`Report`] per judged repository.
 #[derive(Debug, Clone, PartialEq)]
@@ -54,7 +54,7 @@ pub fn evaluate_org(
     org: &str,
     policy: &Policy,
     rules: &[Rule],
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<OrgReport> {
     let mut repos = Vec::new();
     for name in list_org_repos(g, org)? {

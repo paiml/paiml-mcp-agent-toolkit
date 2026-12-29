@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::services::work_sync::{GithubSnapshot, IssueSnapshot, IssueState};
-use chrono::Utc;
+use jiff::Timestamp;
 
 fn fm(epic: &str, status: &str) -> String {
     format!("---\nepic: {epic}\nstatus: {status}\nvendors: []\n---\n\n# A title\n\nBody.\n")
@@ -29,7 +29,7 @@ fn issue(
         state_reason: None,
         labels: labels.iter().map(|l| (*l).to_string()).collect(),
         milestone: None,
-        updated_at: Utc::now(),
+        updated_at: Timestamp::now(),
         sub_issues,
     }
 }
@@ -37,7 +37,7 @@ fn issue(
 fn snapshot(issues: Vec<IssueSnapshot>) -> GithubSnapshot {
     GithubSnapshot {
         repo: "paiml/fixture".to_string(),
-        taken_at: Utc::now(),
+        taken_at: Timestamp::now(),
         issues,
         milestones: Vec::new(),
     }
