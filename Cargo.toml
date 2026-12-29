@@ -324,7 +324,7 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "rus
 # presentar-terminal provides: TuiApp, DiffRenderer, BrailleGraph, Meter, Table
 # Benefits: Jidoka verification gates, zero-allocation rendering, 95% coverage
 # presentar-terminal = { version = "0.3.0", path = "../../presentar/crates/presentar-terminal", optional = true }  # Not yet on crates.io
-aprender-present-scene3d = "=0.83.0"
+aprender-present-scene3d = "=0.83.1"
 # crossterm 0.28 matches presentar-terminal's version (ratatui REMOVED)
 # sys-info removed (#2434, Pillar E1): diagnostics now uses sysinfo
 
