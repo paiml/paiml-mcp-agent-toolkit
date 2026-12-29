@@ -10,9 +10,6 @@
 #[path = "../support/pmat_cmd.rs"]
 pub(crate) mod pmat_cmd;
 
-mod agent_integration_tests;
-#[cfg(feature = "mcp-integration")]
-mod agent_mcp_server_tests;
 mod analysis_timeout_test;
 mod analysis_utilities_tests;
 mod analyze_duplicates_test;
@@ -33,7 +30,6 @@ mod bug_010_warning_display_tests;
 mod bug_011_language_detection_tests;
 mod bug_012_multi_language_cli_tests;
 mod bug_064_file_safety_tests;
-mod claude_code_agent_mcp_server_test;
 mod claude_skills_validation_tests;
 #[cfg(feature = "cli-integration")]
 mod cli_comprehensive_integration;

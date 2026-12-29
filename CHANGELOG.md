@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- **Removed the stubbed `pmat agent` daemon CLI and `agent-daemon` Cargo feature (`#2846`).** `DaemonManager::is_running()` always returned `false`, and the daemon status/health/quality-gate/lifecycle methods returned hardcoded values without talking to a running daemon. Use `pmat mcp` for MCP server access and `pmat comply` / `pmat quality-gate` for quality checks.
+
 ### Results that change
 
 - **`analyze complexity` counts TypeScript, JavaScript, Python, Go, C, C++ and Lua from the syntax tree (`#2825`).** It searched the text for words such as `"if "`. It did not see `if(` without a space, `&&`, `||`, `??` and `? :` in most languages, and an `if` that is nested in nothing cost 2 cognitive points instead of 1. Cyclomatic numbers mostly rise, cognitive numbers mostly fall, and `nesting_max` no longer counts the body of the function. On 12,000 functions of real projects the cyclomatic numbers are those of ESLint, radon and gocyclo. Set your limits again.
