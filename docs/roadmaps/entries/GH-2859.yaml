@@ -1,0 +1,16 @@
+- id: GH-2859
+  github_issue: 2859
+  item_type: task
+  title: "[P0][v3.77.0] First-class Lean 4 compliance (CB-1050..CB-1059), Lake TOML workspace discovery, and dead/duplicate proof detection"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-29T06:46:35.867936404+00:00"
+  updated: "2026-12-29T06:46:35.867936404+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
