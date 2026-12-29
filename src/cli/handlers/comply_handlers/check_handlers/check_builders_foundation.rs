@@ -139,11 +139,15 @@ fn build_language_best_practices(
             "cb-1000",
             comply_config,
         ),
-        filter_check_by_config(
-            check_lean_best_practices_with_options(project_path, Some(comply_config), verify_lean),
-            "cb-1050",
-            comply_config,
-        ),
+        if verify_lean {
+            check_lean_best_practices_with_options(project_path, Some(comply_config), true)
+        } else {
+            filter_check_by_config(
+                check_lean_best_practices_with_options(project_path, Some(comply_config), false),
+                "cb-1050",
+                comply_config,
+            )
+        },
         filter_check_by_config(
             check_rattle_antt_best_practices_with_config(project_path, Some(comply_config)),
             "cb-1060",

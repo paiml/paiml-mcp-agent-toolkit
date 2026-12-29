@@ -130,17 +130,34 @@ pub fn detect_cb1056_reservoir_metadata(project_path: &Path) -> Vec<CbPatternVio
     violations
 }
 
-fn line_ignores_lake(line: &str) -> bool {
-    let t = line.trim();
-    if t.is_empty() || t.starts_with('#') || t.starts_with('!') {
-        return false;
-    }
-    let norm = t.trim_start_matches("**/").trim_start_matches('/');
+fn is_lake_dir_pattern(pat: &str) -> bool {
+    let norm = pat
+        .trim_start_matches('/')
+        .trim_start_matches("**/")
+        .trim_start_matches('/');
     let norm = norm
         .trim_end_matches("/**")
         .trim_end_matches("/*")
         .trim_end_matches('/');
     norm == ".lake"
+}
+
+fn gitignore_ignores_lake(content: &str) -> bool {
+    let mut ignored = false;
+    for line in content.lines() {
+        let t = line.trim();
+        if t.is_empty() || t.starts_with('#') {
+            continue;
+        }
+        if let Some(neg) = t.strip_prefix('!') {
+            if is_lake_dir_pattern(neg) {
+                ignored = false;
+            }
+        } else if is_lake_dir_pattern(t) {
+            ignored = true;
+        }
+    }
+    ignored
 }
 
 /// CB-1057: Ensure `.lake` build artifacts are ignored in `.gitignore` on standalone Lean repos.
@@ -153,7 +170,7 @@ pub fn detect_cb1057_lake_build_hygiene(project_path: &Path) -> Vec<CbPatternVio
     let gitignore_path = project_path.join(".gitignore");
     let ignores_lake = fs::read_to_string(&gitignore_path)
         .ok()
-        .is_some_and(|content| content.lines().any(line_ignores_lake));
+        .is_some_and(|content| gitignore_ignores_lake(&content));
     if ignores_lake {
         return Vec::new();
     }
@@ -167,71 +184,37 @@ pub fn detect_cb1057_lake_build_hygiene(project_path: &Path) -> Vec<CbPatternVio
     }]
 }
 
-fn find_matching_bracket(s: &str) -> Option<usize> {
-    let mut depth = 0usize;
-    for (idx, ch) in s.char_indices() {
-        if ch == '[' {
-            depth += 1;
-        } else if ch == ']' {
-            depth = depth.saturating_sub(1);
-            if depth == 0 {
-                return Some(idx);
-            }
+fn tokenize_lean_code(content: &str) -> Vec<(usize, String)> {
+    let mut depth = 0i32;
+    let mut tokens = Vec::new();
+    for (idx, line) in content.lines().enumerate() {
+        let code = strip_lean_comments_and_strings(line, &mut depth);
+        for tok in code.split_whitespace() {
+            tokens.push((idx + 1, tok.to_string()));
         }
     }
-    None
+    tokens
 }
 
-fn strip_leading_attrs(mut rest: &str) -> &str {
-    while rest.starts_with("@[") {
-        let Some(close) = find_matching_bracket(&rest[1..]) else {
-            break;
-        };
-        rest = rest[close + 2..].trim_start();
-    }
-    rest
-}
-
-fn strip_one_modifier(rest: &str) -> Option<&str> {
-    const MODS: &[&str] = &[
-        "private ",
-        "protected ",
-        "noncomputable ",
-        "unsafe ",
-        "scoped ",
-        "local ",
-    ];
-    MODS.iter()
-        .find_map(|prefix| rest.strip_prefix(prefix))
-        .map(str::trim_start)
-}
-
-fn extract_axiom_name(trimmed: &str) -> Option<String> {
-    let mut rest = strip_leading_attrs(trimmed);
-    while let Some(next) = strip_one_modifier(rest) {
-        rest = next;
-    }
-    let after_kw = rest.strip_prefix("axiom")?;
-    if !after_kw.chars().next().is_some_and(char::is_whitespace) {
-        return None;
-    }
-    let raw = after_kw
-        .trim_start()
-        .split(|c: char| c.is_whitespace() || matches!(c, ':' | '(' | '{' | '[' | '<'))
+fn clean_axiom_ident(raw: &str) -> Option<String> {
+    let stripped = raw
+        .split(|c: char| matches!(c, ':' | '(' | '{' | '[' | '<'))
         .next()
-        .unwrap_or("");
-    let clean = raw.trim_end_matches('.');
-    let short = clean.rsplit('.').next().unwrap_or(clean);
-    (!short.is_empty()).then(|| short.to_string())
+        .unwrap_or("")
+        .trim_end_matches('.');
+    let short = stripped.rsplit('.').next().unwrap_or(stripped);
+    let unescaped = short.trim_matches(['«', '»']);
+    (!unescaped.is_empty()).then(|| unescaped.to_string())
 }
 
 fn collect_declared_axioms(content: &str) -> Vec<(usize, String)> {
-    let mut depth = 0i32;
+    let tokens = tokenize_lean_code(content);
     let mut out = Vec::new();
-    for (idx, line) in content.lines().enumerate() {
-        let stripped = strip_lean_comments_and_strings(line, &mut depth);
-        if let Some(name) = extract_axiom_name(stripped.trim()) {
-            out.push((idx + 1, name));
+    for pair in tokens.windows(2) {
+        if pair[0].1 == "axiom" {
+            if let Some(name) = clean_axiom_ident(&pair[1].1) {
+                out.push((pair[0].0, name));
+            }
         }
     }
     out
@@ -244,20 +227,14 @@ fn extract_words_from_axioms_file(path: &Path, words: &mut BTreeSet<String>) {
     let mut depth = 0i32;
     for line in content.lines() {
         let code = strip_lean_comments_and_strings(line, &mut depth);
-        for tok in code.split(|c: char| !c.is_alphanumeric() && c != '_' && c != '\'') {
+        for tok in
+            code.split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '\'' | '?' | '!'))
+        {
             if !tok.is_empty() {
                 words.insert(tok.to_string());
             }
         }
     }
-}
-
-fn collect_documented_axioms(axioms_files: &[&std::path::PathBuf]) -> BTreeSet<String> {
-    let mut words = BTreeSet::new();
-    for path in axioms_files {
-        extract_words_from_axioms_file(path, &mut words);
-    }
-    words
 }
 
 fn check_file_axioms(
@@ -281,20 +258,28 @@ fn check_file_axioms(
     }
 }
 
-fn axiom_scope_dirs(
+fn scope_dir_for(path: &Path, ws: &LeanWorkspace) -> std::path::PathBuf {
+    ws.packages
+        .iter()
+        .filter(|pkg| path.starts_with(&pkg.dir))
+        .max_by_key(|pkg| pkg.dir.components().count())
+        .map(|pkg| pkg.dir.clone())
+        .or_else(|| path.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| ws.root.clone())
+}
+
+fn documented_by_scope(
     ws: &LeanWorkspace,
     axioms_files: &[&std::path::PathBuf],
-) -> Vec<std::path::PathBuf> {
-    axioms_files
-        .iter()
-        .filter_map(|p| {
-            ws.packages
-                .iter()
-                .find(|pkg| p.starts_with(&pkg.dir))
-                .map(|pkg| pkg.dir.clone())
-                .or_else(|| p.parent().map(Path::to_path_buf))
-        })
-        .collect()
+) -> std::collections::BTreeMap<std::path::PathBuf, BTreeSet<String>> {
+    let mut by_scope: std::collections::BTreeMap<std::path::PathBuf, BTreeSet<String>> =
+        std::collections::BTreeMap::new();
+    for path in axioms_files {
+        let scope = scope_dir_for(path, ws);
+        let words = by_scope.entry(scope).or_default();
+        extract_words_from_axioms_file(path, words);
+    }
+    by_scope
 }
 
 /// CB-1058: Verify custom `axiom` declarations are accounted for in `Axioms.lean`
@@ -313,28 +298,42 @@ pub fn detect_cb1058_axioms_bijection(project_path: &Path) -> Vec<CbPatternViola
         return Vec::new();
     }
     let axioms_set: BTreeSet<&Path> = axioms_files.iter().map(|p| p.as_path()).collect();
-    let scope_dirs = axiom_scope_dirs(&ws, &axioms_files);
-    let documented = collect_documented_axioms(&axioms_files);
+    let by_scope = documented_by_scope(&ws, &axioms_files);
+    let empty_words = BTreeSet::new();
     let mut violations = Vec::new();
     for path in &files {
         if axioms_set.contains(path.as_path()) {
             continue;
         }
-        if standalone || scope_dirs.iter().any(|d| path.starts_with(d)) {
-            check_file_axioms(path, &documented, &mut violations);
+        let scope = scope_dir_for(path, &ws);
+        if let Some(words) = by_scope.get(&scope) {
+            check_file_axioms(path, words, &mut violations);
+        } else if standalone {
+            check_file_axioms(path, &empty_words, &mut violations);
         }
     }
     violations
 }
 
-fn is_blanket_mathlib_import(trimmed: &str) -> bool {
-    let toks: Vec<&str> = trimmed.split_whitespace().collect();
-    toks.len() >= 2
-        && toks.last() == Some(&"Mathlib")
-        && toks.contains(&"import")
-        && toks
-            .iter()
-            .all(|t| matches!(*t, "import" | "public" | "meta" | "all" | "Mathlib"))
+fn find_blanket_mathlib_lines(content: &str) -> Vec<usize> {
+    let tokens = tokenize_lean_code(content);
+    let mut lines = Vec::new();
+    for i in 0..tokens.len() {
+        if tokens[i].1 != "import" {
+            continue;
+        }
+        let next_idx = if tokens.get(i + 1).is_some_and(|(_, t)| t == "all") {
+            i + 2
+        } else {
+            i + 1
+        };
+        if let Some((_, target)) = tokens.get(next_idx) {
+            if target.trim_matches(['«', '»']) == "Mathlib" {
+                lines.push(tokens[i].0);
+            }
+        }
+    }
+    lines
 }
 
 /// CB-1059: Flag blanket `import Mathlib` statements (prefer targeted `import Mathlib.<Module>`).
@@ -345,20 +344,16 @@ pub fn detect_cb1059_proof_imports_and_hygiene(project_path: &Path) -> Vec<CbPat
         let Ok(content) = fs::read_to_string(&path) else {
             continue;
         };
-        let mut depth = 0i32;
-        for (idx, line) in content.lines().enumerate() {
-            let stripped = strip_lean_comments_and_strings(line, &mut depth);
-            if is_blanket_mathlib_import(stripped.trim()) {
-                violations.push(CbPatternViolation {
-                    pattern_id: "CB-1059".to_string(),
-                    file: path.display().to_string(),
-                    line: idx + 1,
-                    description:
-                        "Blanket `import Mathlib` slows elaboration; use targeted `import Mathlib.<Module>`"
-                            .to_string(),
-                    severity: Severity::Warning,
-                });
-            }
+        for line in find_blanket_mathlib_lines(&content) {
+            violations.push(CbPatternViolation {
+                pattern_id: "CB-1059".to_string(),
+                file: path.display().to_string(),
+                line,
+                description:
+                    "Blanket `import Mathlib` slows elaboration; use targeted `import Mathlib.<Module>`"
+                        .to_string(),
+                severity: Severity::Warning,
+            });
         }
     }
     violations
@@ -557,16 +552,16 @@ mod tests {
 
         fs::write(
             dir.path().join(".gitignore"),
-            "!.lake/\ndocs/.lake/\n*.lake\n",
+            ".lake/\n!.lake/\ndocs/.lake/\n*.lake\n",
         )
         .expect("gi");
         assert_eq!(
             detect_cb1057_lake_build_hygiene(dir.path()).len(),
             1,
-            "negation, subdir, and suffix patterns must not bypass CB-1057"
+            "re-negation, subdir, and suffix patterns must not bypass CB-1057"
         );
 
-        fs::write(dir.path().join(".gitignore"), ".lake/\n").expect("gi");
+        fs::write(dir.path().join(".gitignore"), "/**/.lake/\n").expect("gi");
         assert!(detect_cb1057_lake_build_hygiene(dir.path()).is_empty());
     }
 
@@ -613,11 +608,11 @@ mod tests {
         fs::write(dir.path().join("lakefile.toml"), "name = \"imp\"\n").expect("write");
         fs::write(
             dir.path().join("Bad.lean"),
-            "import Mathlib\nimport  Mathlib\npublic import Mathlib\nimport Mathlib.Data.Nat.Basic\n",
+            "import Mathlib\nimport  Mathlib\npublic import Mathlib\nimport Init import «Mathlib»\nimport\n  Mathlib\nimport Mathlib.Data.Nat.Basic\n",
         )
         .expect("write");
         let v = detect_cb1059_proof_imports_and_hygiene(dir.path());
-        assert_eq!(v.len(), 3);
+        assert_eq!(v.len(), 5);
         assert_eq!(v[0].line, 1);
     }
 
