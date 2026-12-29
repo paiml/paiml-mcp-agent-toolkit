@@ -293,6 +293,89 @@ mod tests {
     }
 
     #[test]
+    fn latest_receipt_orders_variable_width_jiff_and_mixed_chrono_timestamps() {
+        let temp_dir = tempfile::TempDir::new().expect("tempdir");
+        let ledger = FalsificationLedger::new(temp_dir.path());
+        let report = make_report(true);
+
+        // Case 1: Same-second variable-width jiff `Z` fractions (`.` 46 < `Z` 90, `5` 53 < `Z` 90).
+        let mut r_whole = FalsificationReceipt::from_report(
+            &report,
+            "sha_whole".to_string(),
+            "PMAT-301".to_string(),
+            FalsificationTrigger::WorkComplete,
+            None,
+            None,
+        );
+        r_whole.timestamp = "2026-12-29T08:07:14Z".to_string();
+
+        let mut r_short = FalsificationReceipt::from_report(
+            &report,
+            "sha_short".to_string(),
+            "PMAT-301".to_string(),
+            FalsificationTrigger::WorkComplete,
+            None,
+            None,
+        );
+        r_short.timestamp = "2026-12-29T08:07:14.1Z".to_string();
+
+        let mut r_longer = FalsificationReceipt::from_report(
+            &report,
+            "sha_longer".to_string(),
+            "PMAT-301".to_string(),
+            FalsificationTrigger::WorkComplete,
+            None,
+            None,
+        );
+        r_longer.timestamp = "2026-12-29T08:07:14.15Z".to_string();
+
+        ledger.persist_receipt(&r_whole).expect("persist whole");
+        ledger.persist_receipt(&r_short).expect("persist short");
+        ledger.persist_receipt(&r_longer).expect("persist longer");
+
+        let latest = ledger
+            .latest_receipt("PMAT-301")
+            .expect("read PMAT-301")
+            .expect("PMAT-301 receipt present");
+        assert_eq!(latest.git_sha, "sha_longer");
+
+        // Case 2: Mixed legacy chrono `+00:00` (later) vs jiff `Z` (earlier) in same second
+        // (`5` 53 < `Z` 90 lexicographically, so filename sort would pick the older jiff receipt).
+        let mut r_jiff_early = FalsificationReceipt::from_report(
+            &report,
+            "sha_jiff_early".to_string(),
+            "PMAT-302".to_string(),
+            FalsificationTrigger::WorkComplete,
+            None,
+            None,
+        );
+        r_jiff_early.timestamp = "2026-12-29T08:07:14.1Z".to_string();
+
+        let mut r_chrono_later = FalsificationReceipt::from_report(
+            &report,
+            "sha_chrono_later".to_string(),
+            "PMAT-302".to_string(),
+            FalsificationTrigger::WorkComplete,
+            None,
+            None,
+        );
+        r_chrono_later.timestamp = "2026-12-29T08:07:14.150000000+00:00".to_string();
+
+        ledger
+            .persist_receipt(&r_jiff_early)
+            .expect("persist jiff early");
+        ledger
+            .persist_receipt(&r_chrono_later)
+            .expect("persist chrono later");
+
+        let latest_mixed = ledger
+            .latest_receipt("PMAT-302")
+            .expect("read PMAT-302")
+            .expect("PMAT-302 receipt present");
+        assert_eq!(latest_mixed.git_sha, "sha_chrono_later");
+    }
+
+    #[test]
     fn has_fresh_receipt_true() {
         let temp_dir = tempfile::TempDir::new().unwrap();
         let ledger = FalsificationLedger::new(temp_dir.path());
