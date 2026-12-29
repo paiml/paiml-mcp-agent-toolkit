@@ -295,15 +295,15 @@ bindings:
   status: implemented
 - contract: pmat-no-fabrication-v1.yaml
   equation: detection_mode_superset
-  source_file: src/cli/analysis/duplicates_extraction.rs
-  function: extract_blocks
-  module_path: pmat::cli::analysis::duplicates_extraction::extract_blocks
+  source_file: src/cli/analysis/duplicates/mod.rs
+  function: scope
+  module_path: pmat::cli::analysis::duplicates::scope
   status: implemented
 - contract: pmat-no-fabrication-v1.yaml
   equation: measured_or_absent
-  source_file: src/cli/analysis/duplicates_output.rs
-  function: format_json_output
-  module_path: pmat::cli::analysis::duplicates_output::format_json_output
+  source_file: src/cli/analysis/duplicates/output.rs
+  function: as_json
+  module_path: pmat::cli::analysis::duplicates::output::as_json
   status: implemented
 - contract: pmat-no-fabrication-v1.yaml
   equation: bounded_time_arithmetic
@@ -638,4 +638,34 @@ bindings:
   source_file: src/services/cargo_dead_code_analyzer/parsing.rs
   function: parse_cargo_warnings
   module_path: pmat::services::cargo_dead_code_analyzer::CargoDeadCodeAnalyzer::parse_cargo_warnings
+  status: implemented
+- contract: duplicate-functions-v1.yaml
+  equation: similarity_share_of_average
+  source_file: src/services/duplicate_functions/measure.rs
+  function: similarity
+  module_path: pmat::services::duplicate_functions::measure::similarity
+  status: implemented
+- contract: duplicate-functions-v1.yaml
+  equation: similarity_bounded
+  source_file: src/services/duplicate_functions/measure.rs
+  function: similarity
+  module_path: pmat::services::duplicate_functions::measure::similarity
+  status: implemented
+- contract: duplicate-functions-v1.yaml
+  equation: similarity_one_iff_same
+  source_file: src/services/duplicate_functions/measure.rs
+  function: similarity
+  module_path: pmat::services::duplicate_functions::measure::similarity
+  status: implemented
+- contract: duplicate-functions-v1.yaml
+  equation: size_filter_loses_nothing
+  source_file: src/services/duplicate_functions/measure.rs
+  function: can_reach
+  module_path: pmat::services::duplicate_functions::measure::can_reach
+  status: implemented
+- contract: duplicate-functions-v1.yaml
+  equation: spare_lines_keep_the_longest
+  source_file: src/services/duplicate_functions/measure.rs
+  function: spare_lines
+  module_path: pmat::services::duplicate_functions::measure::spare_lines
   status: implemented

@@ -337,7 +337,7 @@ pub(super) async fn route_duplicates_analysis(cmd: AnalyzeCommands) -> Result<()
     } = cmd
     {
         let path = project_path.unwrap_or(path);
-        let config = crate::cli::handlers::duplication_analysis::DuplicateAnalysisConfig {
+        let config = crate::cli::analysis::DuplicateAnalysisConfig {
             project_path: path,
             detection_type,
             threshold: f64::from(threshold),
@@ -350,7 +350,7 @@ pub(super) async fn route_duplicates_analysis(cmd: AnalyzeCommands) -> Result<()
             output,
             top_files,
         };
-        crate::cli::handlers::duplication_analysis::handle_analyze_duplicates(config).await
+        crate::cli::analysis::handle_analyze_duplicates(config).await
     } else {
         unreachable!("Expected Duplicates command")
     }

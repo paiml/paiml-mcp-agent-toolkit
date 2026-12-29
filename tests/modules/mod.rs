@@ -15,6 +15,7 @@ mod agent_integration_tests;
 mod agent_mcp_server_tests;
 mod analysis_timeout_test;
 mod analysis_utilities_tests;
+mod analyze_duplicates_test;
 #[cfg(feature = "cli-integration")]
 mod analyze_exit_status;
 mod architecture_tests;
@@ -44,8 +45,6 @@ mod cli_documentation_sync;
 mod cli_functional_harness;
 #[cfg(feature = "cli-integration")]
 mod cli_semantic_integration;
-#[cfg(feature = "cli-integration")]
-mod cli_similarity_tests;
 mod cli_smoke_test;
 mod clippy_fix_engine_test;
 mod code_quality_scorer_tests;

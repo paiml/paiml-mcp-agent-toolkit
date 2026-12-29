@@ -136,7 +136,6 @@ mod tests {
         ("tests/modules/cli_docs_enforcement.rs", 12, "MIGRATION"),
         ("tests/modules/cli_functional_harness.rs", 5, "MIGRATION"),
         ("tests/modules/cli_semantic_integration.rs", 15, "MIGRATION"),
-        ("tests/modules/cli_similarity_tests.rs", 8, "MIGRATION"),
         ("tests/modules/cli_smoke_test.rs", 1, "MIGRATION"),
         (
             "tests/modules/command_discoverability_test.rs",

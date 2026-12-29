@@ -204,13 +204,13 @@ async fn dag_still_succeeds_when_files_parsed_but_the_requested_graph_is_empty()
 // ---------------------------------------------------------------- duplicates
 
 async fn run_duplicates(root: &Path, out: Option<std::path::PathBuf>) -> anyhow::Result<()> {
-    use super::duplication_analysis::{handle_analyze_duplicates, DuplicateAnalysisConfig};
+    use crate::cli::analysis::{handle_analyze_duplicates, DuplicateAnalysisConfig};
     handle_analyze_duplicates(DuplicateAnalysisConfig {
         project_path: root.to_path_buf(),
         detection_type: crate::cli::DuplicateType::Exact,
         threshold: 0.8,
         min_lines: 3,
-        max_tokens: 100,
+        max_tokens: None,
         format: crate::cli::DuplicateOutputFormat::Json,
         perf: false,
         include: None,

@@ -90,6 +90,33 @@ mod tests {
 
         // Should only find files up to depth 5
         assert!(files.len() <= 5);
+
+        let all = ProjectFileDiscovery::new(root.to_path_buf());
+        assert_eq!(all.discover_files().expect("a walk").len(), 20);
+    }
+
+    /// The walk stopped at 50,000 files, and which ones it had by then was chance.
+    #[test]
+    fn a_limit_keeps_the_same_files_in_every_run() {
+        let project = TempDir::new().expect("a folder");
+        for i in 0..400 {
+            let folder = project.path().join(format!("d{}", i % 40));
+            fs::create_dir_all(&folder).expect("a folder");
+            fs::write(folder.join(format!("f{i:03}.rs")), "fn f() {}").expect("write");
+        }
+        let discover = |max_files| {
+            let config = FileDiscoveryConfig {
+                max_files,
+                ..Default::default()
+            };
+            let discovery = ProjectFileDiscovery::new(project.path().to_path_buf());
+            discovery.with_config(config).discover_files().expect("a walk")
+        };
+        let all = discover(None);
+        assert_eq!(all.len(), 400);
+        for _ in 0..20 {
+            assert_eq!(discover(Some(30)), all[..30]);
+        }
     }
 
     #[test]

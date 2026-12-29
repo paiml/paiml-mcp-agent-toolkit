@@ -22,7 +22,7 @@ pub mod graph_metrics;
 pub mod name_similarity;
 pub mod symbol_table;
 
-pub use duplicates::handle_analyze_duplicates;
+pub use duplicates::{handle_analyze_duplicates, DuplicateAnalysisConfig};
 pub use graph_metrics::handle_analyze_graph_metrics;
 pub use name_similarity::handle_analyze_name_similarity;
 pub use symbol_table::handle_analyze_symbol_table;

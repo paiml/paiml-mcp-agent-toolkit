@@ -10,4 +10,5 @@ import Theorems.Comply.Ratchet
 import Theorems.Work.Checkpoint
 import Theorems.Comply.QaGate
 import Theorems.Quality.DeadItems
+import Theorems.Quality.DuplicateFunctions
 import Theorems.Comply.DeadlockDivZero

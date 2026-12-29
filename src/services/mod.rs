@@ -132,6 +132,8 @@ mod duplicate_detector_property_tests;
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod duplicate_detector_scaling_tests;
+#[cfg(feature = "standard-deps")]
+pub mod duplicate_functions;
 pub mod embedded_decision_model;
 pub mod embedded_templates;
 pub mod enhanced_ast_visitor;
