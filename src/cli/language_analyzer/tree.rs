@@ -550,33 +550,72 @@ fn is_stmt_wrapper_kind(kind: &str) -> bool {
     )
 }
 
-fn is_case_ignored_child(case_node: Node<'_>, child: Node<'_>) -> bool {
-    matches!(
-        child.kind(),
-        "comment" | "break_statement" | "case_pattern" | "expression_list"
-    ) || case_node.child_by_field_name("value") == Some(child)
-        || case_node.child_by_field_name("type") == Some(child)
+fn is_case_ignored_child(field_name: Option<&str>, child: Node<'_>) -> bool {
+    matches!(field_name, Some("value" | "type"))
+        || matches!(
+            child.kind(),
+            "comment" | "break_statement" | "case_pattern" | "expression_list"
+        )
 }
 
-fn case_stmt_count(case_node: Node<'_>) -> usize {
+fn is_case_terminator(kind: &str) -> bool {
+    matches!(
+        kind,
+        "break_statement" | "return_statement" | "throw_statement"
+    )
+}
+
+fn collect_case_body_children<'a>(case_node: Node<'a>) -> (Vec<Node<'a>>, bool) {
     let mut cursor = case_node.walk();
-    let mut stack: Vec<Node<'_>> = case_node
-        .named_children(&mut cursor)
-        .filter(|&c| !is_case_ignored_child(case_node, c))
-        .collect();
+    let mut body = Vec::new();
+    let mut has_terminator = false;
+    if cursor.goto_first_child() {
+        loop {
+            let child = cursor.node();
+            if is_case_terminator(child.kind()) {
+                has_terminator = true;
+            }
+            if child.is_named() && !is_case_ignored_child(cursor.field_name(), child) {
+                body.push(child);
+            }
+            if !cursor.goto_next_sibling() {
+                break;
+            }
+        }
+    }
+    (body, has_terminator)
+}
+
+fn push_wrapper_children<'a>(node: Node<'a>, stack: &mut Vec<Node<'a>>, has_terminator: &mut bool) {
+    let mut bc = node.walk();
+    for ch in node.named_children(&mut bc) {
+        if is_case_terminator(ch.kind()) {
+            *has_terminator = true;
+        }
+        if !matches!(ch.kind(), "comment" | "break_statement") {
+            stack.push(ch);
+        }
+    }
+}
+
+fn case_is_pure_lookup_arm(case_node: Node<'_>) -> bool {
+    if subtree_has_control_flow(case_node) {
+        return false;
+    }
+    let (mut stack, mut has_terminator) = collect_case_body_children(case_node);
     let mut stmts = 0usize;
     while let Some(node) = stack.pop() {
+        if is_case_terminator(node.kind()) {
+            has_terminator = true;
+        }
         if !is_stmt_wrapper_kind(node.kind()) {
             stmts += 1;
             continue;
         }
-        let mut bc = node.walk();
-        stack.extend(
-            node.named_children(&mut bc)
-                .filter(|c| !matches!(c.kind(), "comment" | "break_statement")),
-        );
+        push_wrapper_children(node, &mut stack, &mut has_terminator);
     }
-    stmts
+    let fallthrough_lang = matches!(case_node.kind(), "switch_case" | "case_statement");
+    stmts <= 1 && !(fallthrough_lang && stmts == 1 && !has_terminator)
 }
 
 fn subtree_has_control_flow(root: Node<'_>) -> bool {
@@ -593,20 +632,18 @@ fn subtree_has_control_flow(root: Node<'_>) -> bool {
     false
 }
 
-fn case_has_control_flow_or_multi_stmt(case_node: Node<'_>) -> bool {
-    case_stmt_count(case_node) > 1 || subtree_has_control_flow(case_node)
-}
-
 fn inspect_switch_child<'a>(
     cur: Node<'a>,
     switch_node: Node<'a>,
     ch: Node<'a>,
-    saw_case: &mut bool,
+    saw_valued_case: &mut bool,
     stack: &mut Vec<Node<'a>>,
 ) -> bool {
     if role(&ch) == Role::Case {
-        *saw_case = true;
-        return !case_has_control_flow_or_multi_stmt(ch);
+        if !is_default(&ch) {
+            *saw_valued_case = true;
+        }
+        return case_is_pure_lookup_arm(ch);
     }
     if is_switch_body_container(ch.kind()) {
         stack.push(ch);
@@ -616,21 +653,29 @@ fn inspect_switch_child<'a>(
 }
 
 /// GH-2849: A `switch`/`match` where every arm (including `default`) has no
-/// guard and at most one expression/return statement with zero nested control
-/// flow is a pure lookup table (+1 cyclomatic total across Rust, Go, TS/JS,
-/// Python, C, C++).
+/// guard, no fallthrough side-effects, and at most one expression/return
+/// statement with zero nested control flow is a pure lookup table (+1
+/// cyclomatic total across Rust, Go, TS/JS, Python, C, C++).
 fn is_pure_lookup_switch(switch_node: Node<'_>) -> bool {
-    let mut saw_case = false;
+    if switch_node.kind() == "select_statement" {
+        return false;
+    }
+    if switch_node.kind() == "expression_switch_statement"
+        && switch_node.child_by_field_name("value").is_none()
+    {
+        return false;
+    }
+    let mut saw_valued_case = false;
     let mut stack = vec![switch_node];
     while let Some(cur) = stack.pop() {
         let mut c = cur.walk();
         for ch in cur.children(&mut c) {
-            if !inspect_switch_child(cur, switch_node, ch, &mut saw_case, &mut stack) {
+            if !inspect_switch_child(cur, switch_node, ch, &mut saw_valued_case, &mut stack) {
                 return false;
             }
         }
     }
-    saw_case
+    saw_valued_case
 }
 
 #[cfg(test)]

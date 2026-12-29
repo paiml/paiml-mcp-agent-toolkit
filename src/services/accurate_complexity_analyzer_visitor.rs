@@ -85,9 +85,16 @@ impl ComplexityVisitor {
             let non_wild_arms = match_expr
                 .arms
                 .iter()
-                .filter(|arm| !(matches!(arm.pat, syn::Pat::Wild(_)) && arm.guard.is_none()))
+                .filter(|arm| !matches!(arm.pat, syn::Pat::Wild(_)))
                 .count();
-            self.add_cyclomatic(non_wild_arms.max(1).min(u32::MAX as usize) as u32);
+            let guard_count = match_expr
+                .arms
+                .iter()
+                .filter(|arm| arm.guard.is_some())
+                .count();
+            if non_wild_arms > 0 || guard_count == 0 {
+                self.add_cyclomatic(non_wild_arms.max(1).min(u32::MAX as usize) as u32);
+            }
             for arm in &match_expr.arms {
                 if let Some((_, guard)) = &arm.guard {
                     self.add_cyclomatic(1);

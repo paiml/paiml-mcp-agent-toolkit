@@ -243,3 +243,26 @@ fn a_long_expression() {
     );
     assert_eq!(only(Language::JavaScript, &text), (255, 1));
 }
+
+#[test]
+fn switch_edge_cases_go_and_fallthrough() {
+    // Go multi-type type_case lookup table -> +1 cyclomatic
+    let go_type = "package p\nfunc kind(x any) string {\n  switch x.(type) {\n  case int, int64:\n    return \"int\"\n  case float32, float64:\n    return \"float\"\n  default:\n    return \"other\"\n  }\n}\n";
+    assert_eq!(only(Language::Go, go_type), (2, 1));
+
+    // Go tagless switch (if/else-if chain) -> NOT a lookup table (+3 arms = 4)
+    let go_tagless = "package p\nfunc classify(a, b, c int) int {\n  switch {\n  case a > 0:\n    return 1\n  case b < 0:\n    return 2\n  case c == 42:\n    return 3\n  default:\n    return 0\n  }\n}\n";
+    assert_eq!(only(Language::Go, go_tagless), (4, 1));
+
+    // Go empty-arm select -> NOT a lookup table (+3 cases = 4)
+    let go_select = "package p\nfunc wait(a, b, c chan struct{}) {\n  select {\n  case <-a:\n  case <-b:\n  case <-c:\n  default:\n  }\n}\n";
+    assert_eq!(only(Language::Go, go_select), (4, 1));
+
+    // Default-only switch -> 0 branches (cyclomatic 1)
+    let default_only = "function f(x) { switch (x) { default: return 0; } }\n";
+    assert_eq!(only(Language::JavaScript, default_only), (1, 1));
+
+    // Non-empty fallthrough switch -> NOT a lookup table (+3 cases = 4)
+    let fallthrough = "function accum(x) { let r = 0; switch (x) { case 1: r += 1; case 2: r += 2; case 3: r += 4; default: r += 8; } return r; }\n";
+    assert_eq!(only(Language::JavaScript, fallthrough), (4, 1));
+}
