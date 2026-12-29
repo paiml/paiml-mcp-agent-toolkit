@@ -1059,3 +1059,72 @@ fn an_invocation_that_points_comply_at_another_tree_is_not_evidence_for_this_one
 fn a_line_judging_from_a_snapshot_file_is_not_evidence_for_the_repository() {
     check_an_invocation_that_points_comply_at_another_tree_is_not_evidence_for_this_one("#!/usr/bin/env bash\nset -uo pipefail\nrepo=$(mktemp -d)\nrc=0\npmat comply check --checks CB-2100 --github-snapshot fixtures/happy.json --path . || rc=$?\n[ \"$rc\" -eq 1 ] || exit 1\n", "snapshot file");
 }
+
+/// GH-2847: a workflow step running `scripts/x.sh --self-test` exercises the
+/// script's fixture self-tests, never the repository, so it must not be
+/// credited as enforcing the CB roster.
+#[test]
+fn gh_2847_script_self_test_hop_is_not_enforcement() {
+    let wf = r#"
+name: CI
+jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    steps:
+      - name: Self-test install script
+        run: bash scripts/clean-room-install.sh --self-test
+"#;
+    let script = "#!/usr/bin/env bash\nset -euo pipefail\npmat comply check\n";
+    let dir = fixture(&[
+        (".github/workflows/ci.yml", wf),
+        ("scripts/clean-room-install.sh", script),
+    ]);
+    let report = run(&dir, &["quality"]);
+    assert!(!report.passed(), "{}", why(&report));
+    assert_eq!(report.enforcing().count(), 0, "{}", why(&report));
+    assert!(
+        report
+            .neutered()
+            .flat_map(|i| i.suppressions.iter())
+            .any(|s| s.contains("--self-test")),
+        "must cite --self-test suppression: {}",
+        why(&report)
+    );
+}
+
+/// GH-2847: a script that mentions `pmat comply check` only inside quoted
+/// strings, `grep` patterns, or a test-harness helper (`try ...`) without
+/// executing `pmat comply check` must not count as an invocation at all.
+#[test]
+fn gh_2847_script_naming_comply_without_running_it_is_not_an_invocation() {
+    let wf = r#"
+name: CI
+jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check install script
+        run: bash scripts/helper.sh
+"#;
+    let script = r#"#!/usr/bin/env bash
+set -euo pipefail
+echo "pmat comply check"
+grep -q '^OK comply check\|^BAD' "$log"
+whole "a package that installs and works passes" 0 "OK comply check"
+try "comply check" 1 "check(s) failed -> exit 1" "$pmat" comply check
+"#;
+    let dir = fixture(&[
+        (".github/workflows/ci.yml", wf),
+        ("scripts/helper.sh", script),
+    ]);
+    let report = run(&dir, &["quality"]);
+    assert!(!report.passed(), "{}", why(&report));
+    assert_eq!(
+        report.invocations.len(),
+        0,
+        "mentions of comply in strings/grep/try must not register as invocations: {}",
+        why(&report)
+    );
+}

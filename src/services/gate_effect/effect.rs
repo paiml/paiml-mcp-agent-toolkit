@@ -261,13 +261,113 @@ fn exit_nonzero(t: &str) -> bool {
     !arg.is_empty() && arg != "0"
 }
 
-/// Index of the first line of `script` containing `needle`, if any.
+/// Index of the first line of `script` containing a real invocation of `needle`.
 pub fn find_line(script: &str, needle: &str) -> Option<usize> {
     script.lines().position(|l| line_invokes(l, needle))
 }
 
-/// A line invokes `needle` only when it is not commented out.
+fn step_quoted(
+    q: char,
+    c: char,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    quote: &mut Option<char>,
+    out: &mut String,
+) {
+    if q == '"' && c == '\\' {
+        chars.next();
+    } else if c == q {
+        *quote = None;
+        out.push(' ');
+    }
+}
+
+fn step_unquoted(
+    c: char,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    quote: &mut Option<char>,
+    out: &mut String,
+) -> bool {
+    match c {
+        '\\' => {
+            chars.next();
+            out.push(' ');
+        }
+        '\'' | '"' => {
+            *quote = Some(c);
+            out.push(' ');
+        }
+        '#' if out.is_empty() || out.ends_with(char::is_whitespace) => return false,
+        _ => out.push(c),
+    }
+    true
+}
+
+/// Blank single- and double-quoted literals and drop trailing `#` comments so
+/// strings like `grep 'comply check'` or `echo "pmat comply check"` cannot be
+/// mistaken for an execution of `needle`.
+fn unquoted_code(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut chars = line.chars().peekable();
+    let mut quote: Option<char> = None;
+    while let Some(c) = chars.next() {
+        if let Some(q) = quote {
+            step_quoted(q, c, &mut chars, &mut quote, &mut out);
+        } else if !step_unquoted(c, &mut chars, &mut quote, &mut out) {
+            break;
+        }
+    }
+    out
+}
+
+fn is_cmd_wrapper_or_keyword(tok: &str) -> bool {
+    matches!(
+        tok,
+        "if" | "!"
+            | "then"
+            | "do"
+            | "else"
+            | "elif"
+            | "exec"
+            | "env"
+            | "time"
+            | "timeout"
+            | "nice"
+            | "nohup"
+            | "command"
+    ) || tok.contains('=')
+        || tok.starts_with('-')
+}
+
+fn stmt_head_runs_needle(stmt: &str, needle: &str) -> bool {
+    let Some(pos) = stmt.find(needle) else {
+        return false;
+    };
+    let prefix = stmt[..pos].trim();
+    let head = prefix
+        .split_whitespace()
+        .map(|t| t.trim_start_matches(['-', '@', '(']))
+        .find(|t| !t.is_empty() && !is_cmd_wrapper_or_keyword(t));
+    match head {
+        None => true,
+        Some(h) => {
+            let base = h.rsplit('/').next().unwrap_or(h);
+            matches!(
+                base,
+                "pmat" | "cargo" | "$pmat" | "${pmat}" | "$PMAT" | "${PMAT}"
+            )
+        }
+    }
+}
+
+/// A line invokes `needle` only when `needle` appears outside comments and
+/// quoted string literals, in a statement whose command executes `pmat` (or
+/// `cargo`), not a string-matching/logging/test-harness helper like `grep`,
+/// `echo`, or `try`.
 fn line_invokes(line: &str, needle: &str) -> bool {
-    let code = line.split('#').next().unwrap_or("");
-    code.contains(needle)
+    let code = unquoted_code(line);
+    if !code.contains(needle) {
+        return false;
+    }
+    code.split([';', '|', '&'])
+        .any(|stmt| stmt_head_runs_needle(stmt, needle))
 }
