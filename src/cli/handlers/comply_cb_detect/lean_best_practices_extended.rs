@@ -157,23 +157,23 @@ fn is_lake_subpath(pat: &str) -> bool {
     p == ".lake" || p.starts_with(".lake/")
 }
 
-fn gitignore_ignores_lake(content: &str) -> bool {
-    let mut state = LakeIgnoreState::None;
-    for line in content.lines() {
-        let t = line.trim();
-        if t.is_empty() || t.starts_with('#') {
-            continue;
-        }
-        if let Some(neg) = t.strip_prefix('!') {
-            if classify_lake_pattern(neg).is_some()
-                || (state == LakeIgnoreState::Glob && is_lake_subpath(neg))
-            {
-                state = LakeIgnoreState::None;
-            }
-        } else if let Some(kind) = classify_lake_pattern(t) {
-            state = kind;
-        }
+fn apply_gitignore_line(line: &str, state: LakeIgnoreState) -> LakeIgnoreState {
+    let t = line.trim();
+    if t.is_empty() || t.starts_with('#') {
+        return state;
     }
+    if let Some(neg) = t.strip_prefix('!') {
+        let clears = classify_lake_pattern(neg).is_some()
+            || (state == LakeIgnoreState::Glob && is_lake_subpath(neg));
+        return if clears { LakeIgnoreState::None } else { state };
+    }
+    classify_lake_pattern(t).unwrap_or(state)
+}
+
+fn gitignore_ignores_lake(content: &str) -> bool {
+    let state = content.lines().fold(LakeIgnoreState::None, |s, line| {
+        apply_gitignore_line(line, s)
+    });
     state != LakeIgnoreState::None
 }
 
