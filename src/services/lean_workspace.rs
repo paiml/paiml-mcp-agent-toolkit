@@ -555,10 +555,19 @@ fn parse_quoted_value(line: &str, key: &str) -> Option<String> {
     (!val.is_empty()).then(|| val.to_string())
 }
 
+fn strip_lean_code(content: &str) -> String {
+    let mut depth = 0i32;
+    content
+        .lines()
+        .map(|l| strip_lean_comments_and_strings(l, &mut depth))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn populate_from_lean_dsl(pkg: &mut LeanPackage, content: &str) {
     // Strip both comments AND string literals for leanOptions soundness checks
     // so string literals like `description := "autoImplicit false"` cannot spoof CB-1054.
-    let code_only = strip_lean_comments_and_strings(content);
+    let code_only = strip_lean_code(content);
     pkg.lean_options.auto_implicit = extract_lean_bool_option(&code_only, "autoImplicit");
     pkg.lean_options.relaxed_auto_implicit =
         extract_lean_bool_option(&code_only, "relaxedAutoImplicit");
