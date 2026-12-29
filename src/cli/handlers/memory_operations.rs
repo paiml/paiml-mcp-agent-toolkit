@@ -211,7 +211,7 @@ async fn handle_memory_pressure(threshold: f64, watch: &Option<u64>) -> Result<(
 
         loop {
             let stats = manager.stats();
-            let timestamp = chrono::Utc::now().format("%H:%M:%S");
+            let timestamp = jiff::Timestamp::now().strftime("%H:%M:%S");
 
             let pressure_pct = stats.allocation_pressure * 100.0;
 

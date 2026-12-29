@@ -71,7 +71,7 @@ pub(super) async fn resolve_yaml_ticket(
         if existing.status == ItemStatus::InProgress {
             println!("   {}", c::dim("Already InProgress: re-activating"));
             let mut item = existing;
-            item.updated = chrono::Utc::now().to_rfc3339();
+            item.updated = jiff::Timestamp::now().to_string();
             return Ok(item);
         }
         // DBC §work_lifecycle: Validate state transition before starting
@@ -85,7 +85,7 @@ pub(super) async fn resolve_yaml_ticket(
         }
         let mut item = existing;
         item.status = ItemStatus::InProgress;
-        item.updated = chrono::Utc::now().to_rfc3339();
+        item.updated = jiff::Timestamp::now().to_string();
         return Ok(item);
     }
 

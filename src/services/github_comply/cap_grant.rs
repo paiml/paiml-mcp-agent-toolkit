@@ -43,19 +43,12 @@ const REQUEST: &str = " | req: ";
 
 /// The Unix time of a stamp the line patterns matched; `None` for a time that does not exist.
 fn unix_time(stamp: &str) -> Option<i64> {
-    let bare = stamp.strip_suffix('Z')?;
-    // chrono reads a leap second; the hook does not, so neither does this.
-    if bare.len() > 16 && bare.ends_with(":60") {
+    // jiff reads a leap second as the second before it; the hook does not, so neither does this.
+    if stamp.ends_with(":60Z") {
         return None;
     }
-    let format = if bare.len() == 16 {
-        "%Y-%m-%dT%H:%M"
-    } else {
-        "%Y-%m-%dT%H:%M:%S"
-    };
-    chrono::NaiveDateTime::parse_from_str(bare, format)
-        .ok()
-        .map(|t| t.and_utc().timestamp())
+    let time: jiff::Timestamp = stamp.parse().ok()?;
+    Some(time.as_second())
 }
 
 /// The two entry patterns, compiled.

@@ -58,7 +58,7 @@ fn print_validation_markdown(result: &QaValidationResult) {
     println!("# QA Validation Report: {}\n", result.task_id);
     println!(
         "**Date**: {}",
-        result.timestamp.format("%Y-%m-%d %H:%M:%S UTC")
+        result.timestamp.strftime("%Y-%m-%d %H:%M:%S UTC")
     );
     println!("**Score**: {:.1}% of the automatic checks\n", result.overall_score);
 
@@ -104,7 +104,7 @@ fn build_report_result(
     let overall_score = calculate_overall_score(&categories);
     QaValidationResult {
         task_id: task_id.to_string(),
-        timestamp: Utc::now(),
+        timestamp: Timestamp::now(),
         categories,
         overall_score,
         // `report` has no --strict flag, so it matches plain `qa-work validate`.
@@ -176,7 +176,7 @@ async fn handle_report(
             md.push_str(&format!("- **Score**: {:.1}%\n", result.overall_score));
             md.push_str(&format!(
                 "- **Date**: {}\n\n",
-                result.timestamp.format("%Y-%m-%d")
+                result.timestamp.strftime("%Y-%m-%d")
             ));
 
             md.push_str("## Checklist Results\n\n");
@@ -311,7 +311,7 @@ mod print_tests {
     fn make_result(categories: HashMap<String, CategoryResult>) -> QaValidationResult {
         QaValidationResult {
             task_id: "PMAT-100".to_string(),
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             categories,
             overall_score: 80.0,
             passed: true,
@@ -426,7 +426,7 @@ mod print_tests {
     fn test_print_validation_markdown_with_manual_checks() {
         let r = QaValidationResult {
             task_id: "X".to_string(),
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             categories: HashMap::new(),
             overall_score: 0.0,
             passed: false,
@@ -499,7 +499,7 @@ mod print_tests {
     fn test_print_validation_markdown_no_manual_checks_section_when_empty() {
         let r = QaValidationResult {
             task_id: "X".to_string(),
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             categories: HashMap::new(),
             overall_score: 100.0,
             passed: true,

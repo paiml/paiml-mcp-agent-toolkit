@@ -18,7 +18,7 @@ pub async fn handle_work_triage_record(
     path: Option<PathBuf>,
 ) -> Result<()> {
     let project_path = existing_project(path, "claim")?;
-    let now = chrono::Utc::now();
+    let now = jiff::Timestamp::now();
     let mut record = new_triage_record(&agent, &scope, examined, acted, now);
     record.deferred = deferred
         .into_iter()

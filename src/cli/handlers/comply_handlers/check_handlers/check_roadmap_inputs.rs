@@ -80,7 +80,7 @@ pub(crate) fn github_inputs(
         Ok(s) => s,
         Err(e) => return Err(not_measured(format!("snapshot {source}: {e}"))),
     };
-    let taken_at = snapshot.taken_at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    let taken_at = snapshot.taken_at.strftime("%Y-%m-%dT%H:%M:%SZ").to_string();
 
     Ok(GithubInputs { snapshot, source, taken_at })
 }

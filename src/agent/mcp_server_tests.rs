@@ -142,7 +142,7 @@ mod coverage_tests {
     #[test]
     fn test_project_analysis_result_creation() {
         let result = ProjectAnalysisResult {
-            timestamp: chrono::Utc::now().to_rfc3339(),
+            timestamp: jiff::Timestamp::now().to_string(),
             quality_score: 0.92,
             files_analyzed: 25,
             functions_analyzed: 100,

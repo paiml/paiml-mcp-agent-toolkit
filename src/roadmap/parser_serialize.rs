@@ -62,8 +62,8 @@ fn format_sprint(sprint: &Sprint, is_current: bool, is_completed: bool) -> Resul
 
     output.push_str(&format!(
         "- **Duration**: {} to {}\n",
-        sprint.start_date.format("%Y-%m-%d"),
-        sprint.end_date.format("%Y-%m-%d")
+        sprint.start_date.strftime("%Y-%m-%d"),
+        sprint.end_date.strftime("%Y-%m-%d")
     ));
     output.push_str(&format!("- **Priority**: {:?}\n", sprint.priority));
 

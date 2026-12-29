@@ -10,7 +10,7 @@ use crate::models::defect_report::{
 use crate::services::defect_analyzer::DefectAnalyzer;
 use crate::utils::csv::csv_row;
 use anyhow::Result;
-use chrono::Utc;
+use jiff::Timestamp;
 use serde_json;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};

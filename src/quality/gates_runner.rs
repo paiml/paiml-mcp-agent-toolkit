@@ -49,7 +49,7 @@ pub fn execute_all_gates(config: &GateConfig, project_dir: &Path) -> Result<Qual
         gates,
         passed,
         total_duration,
-        timestamp: chrono::Utc::now().to_rfc3339(),
+        timestamp: jiff::Timestamp::now().to_string(),
     })
 }
 

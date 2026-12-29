@@ -156,7 +156,7 @@ fn test_analyze_trend_empty() {
 #[test]
 fn test_analyze_trend_single_snapshot() {
     let snapshot = QualityTrendSnapshot {
-        timestamp: chrono::Utc::now(),
+        timestamp: jiff::Timestamp::now(),
         score: 0.75,
         grade: ScoreGrade::B,
         active_claims: 22,
@@ -173,10 +173,10 @@ fn test_analyze_trend_single_snapshot() {
 
 #[test]
 fn test_analyze_trend_improving() {
-    let now = chrono::Utc::now();
+    let now = jiff::Timestamp::now();
     let snapshots = vec![
         QualityTrendSnapshot {
-            timestamp: now - chrono::Duration::hours(2),
+            timestamp: now - jiff::SignedDuration::from_hours(2),
             score: 0.50,
             grade: ScoreGrade::D,
             active_claims: 22,
@@ -201,12 +201,12 @@ fn test_analyze_trend_improving() {
 
 #[test]
 fn test_analyze_trend_drift_detected() {
-    let now = chrono::Utc::now();
+    let now = jiff::Timestamp::now();
     let mut snapshots = Vec::new();
     // 7 snapshots at 0.80
     for i in 0..7 {
         snapshots.push(QualityTrendSnapshot {
-            timestamp: now - chrono::Duration::hours(10 - i),
+            timestamp: now - jiff::SignedDuration::from_hours(10 - i),
             score: 0.80,
             grade: ScoreGrade::B,
             active_claims: 22,

@@ -80,7 +80,7 @@ async fn handle_agent_health(_pid_file: Option<PathBuf>, detailed: bool) -> Resu
                 let basic_health = serde_json::json!({
                     "status": "running",
                     "error": format!("Could not get detailed info: {}", e),
-                    "last_check": chrono::Utc::now().to_rfc3339()
+                    "last_check": jiff::Timestamp::now().to_string()
                 });
                 println!("{}", serde_json::to_string_pretty(&basic_health)?);
             }

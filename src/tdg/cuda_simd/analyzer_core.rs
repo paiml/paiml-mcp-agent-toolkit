@@ -114,7 +114,7 @@ impl CudaSimdAnalyzer {
             coalescing,
             tile_dimensions,
             kaizen,
-            timestamp: chrono::Utc::now().to_rfc3339(),
+            timestamp: jiff::Timestamp::now().to_string(),
             files_analyzed,
             cuda_files,
             simd_files,

@@ -7,7 +7,7 @@ use crate::cli::colors as c;
 use crate::cli::commands::ComplyOutputFormat;
 use crate::models::comply_config::PmatYamlConfig;
 use anyhow::Result;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
@@ -212,7 +212,7 @@ fn audited_commit(project_path: &Path) -> Result<String> {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct AuditArtifact {
     version: String,
-    timestamp: DateTime<Utc>,
+    timestamp: Timestamp,
     git_sha: String,
     git_clean: bool,
     layer1_checks: Vec<ComplianceCheck>,
@@ -270,7 +270,7 @@ pub(crate) async fn handle_audit(
 
     let artifact = AuditArtifact {
         version: PMAT_VERSION.to_string(),
-        timestamp: Utc::now(),
+        timestamp: Timestamp::now(),
         git_sha,
         git_clean,
         layer1_checks,
@@ -419,7 +419,7 @@ mod tests {
     fn artifact_with(checks: Vec<ComplianceCheck>, items: Vec<ReviewItem>) -> AuditArtifact {
         AuditArtifact {
             version: "test-1.0".into(),
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             git_sha: "abc1234".into(),
             git_clean: true,
             layer1_checks: checks,
@@ -600,7 +600,7 @@ mod tests {
         // restore the promise in the help text.
         let artifact = AuditArtifact {
             version: "0.0.0".to_string(),
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             git_sha: "deadbeef".to_string(),
             git_clean: true,
             layer1_checks: vec![],

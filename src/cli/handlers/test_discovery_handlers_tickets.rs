@@ -98,7 +98,7 @@ async fn handle_create_tickets(
     let tickets_report = TicketsReport {
         tickets: tickets.clone(),
         total_tests: report.total_failures,
-        timestamp: chrono::Utc::now().to_rfc3339(),
+        timestamp: jiff::Timestamp::now().to_string(),
     };
 
     // Write output if requested

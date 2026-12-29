@@ -15,7 +15,7 @@ pub async fn git_status(path: &Path) -> Result<Value> {
             "branch": git_context.branch.clone(),
             "author_name": git_context.author_name.clone(),
             "author_email": git_context.author_email.clone(),
-            "commit_timestamp": git_context.commit_timestamp.to_rfc3339(),
+            "commit_timestamp": git_context.commit_timestamp.to_string(),
             "commit_message": git_context.commit_message.clone(),
             "tags": git_context.tags.clone(),
             "parent_commits": git_context.parent_commits.clone(),

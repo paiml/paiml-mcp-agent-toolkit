@@ -19,7 +19,7 @@ async fn handle_categorization(input: &Path, output: &Path) -> Result<()> {
     let cat_report = CategorizationReport {
         total_failures: report.test_failures.len(),
         groups,
-        timestamp: chrono::Utc::now().to_rfc3339(),
+        timestamp: jiff::Timestamp::now().to_string(),
     };
 
     // Write to output

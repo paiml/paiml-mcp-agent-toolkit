@@ -25,8 +25,10 @@ async fn init_sprint(
     let sprint = Sprint {
         version: version.to_string(),
         title: title.to_string(),
-        start_date: Utc::now(),
-        end_date: Utc::now() + chrono::Duration::days(i64::from(duration_days)),
+        start_date: Timestamp::now(),
+        end_date: Timestamp::now()
+            .checked_add(jiff::SignedDuration::from_hours(24 * i64::from(duration_days)))
+            .with_context(|| format!("A sprint of {duration_days} days is too long"))?,
         priority: Priority::from_str(priority).unwrap_or(Priority::P0),
         tasks: Vec::new(),
         definition_of_done: vec![

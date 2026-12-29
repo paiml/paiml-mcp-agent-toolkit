@@ -58,7 +58,7 @@
             assumptions: vec!["no unsafe".to_string()],
             evidence_type: EvidenceType::ImplicitTypeSystemGuarantee,
             evidence_location: Some("/path/to/evidence".to_string()),
-            date_verified: Utc::now(),
+            date_verified: Timestamp::now(),
         }
     }
 
@@ -87,7 +87,7 @@
             assumptions: vec![],
             evidence_type: EvidenceType::ImplicitTypeSystemGuarantee,
             evidence_location: None,
-            date_verified: Utc::now(),
+            date_verified: Timestamp::now(),
         };
 
         let json = serde_json::to_string(&annotation).expect("serialization failed");

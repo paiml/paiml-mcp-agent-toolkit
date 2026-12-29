@@ -22,7 +22,7 @@ impl FileHealthBaseline {
     pub fn new() -> Self {
         Self {
             version: "1.0".to_string(),
-            generated: chrono::Utc::now().to_rfc3339(),
+            generated: jiff::Timestamp::now().to_string(),
             files: HashMap::new(),
         }
     }

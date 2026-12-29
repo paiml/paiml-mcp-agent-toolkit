@@ -1,5 +1,5 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 /// Lines `add_item` bills for a dead item whose real extent is unknown.
@@ -89,7 +89,7 @@ pub enum DeadCodeType {
 pub struct DeadCodeRankingResult {
     pub summary: DeadCodeSummary,
     pub ranked_files: Vec<FileDeadCodeMetrics>,
-    pub analysis_timestamp: DateTime<Utc>,
+    pub analysis_timestamp: Timestamp,
     pub config: DeadCodeAnalysisConfig,
 }
 
@@ -244,7 +244,7 @@ impl Default for DeadCodeAnalysisConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Utc;
+    use jiff::Timestamp;
 
     #[test]
     fn test_file_dead_code_metrics_creation() {
@@ -341,7 +341,7 @@ mod tests {
     fn test_dead_code_ranking_result() {
         let config = DeadCodeAnalysisConfig::default();
         let summary = DeadCodeSummary::from_files(&[]);
-        let timestamp = Utc::now();
+        let timestamp = Timestamp::now();
 
         let result = DeadCodeRankingResult {
             summary: summary.clone(),
@@ -601,7 +601,7 @@ impl CompilerScanReport {
     /// A FULL verdict replayed from the cache: the lint ran when the entry was
     /// written, for this exact working tree, and did not run now.
     #[must_use]
-    pub fn cached(self, written_at: chrono::DateTime<chrono::Utc>) -> Self {
+    pub fn cached(self, written_at: jiff::Timestamp) -> Self {
         Self {
             verdict: COMPILER_SCAN_FULL.to_string(),
             reason: COMPILER_SCAN_REASON_CACHED.to_string(),
@@ -609,8 +609,7 @@ impl CompilerScanReport {
                 "served from the dead-code cache written at {} for this exact working tree; \
                  cargo check did not run in this invocation — it ran when the entry was written \
                  (pass --no-cache to force a fresh compiler pass). It said: {}",
-                written_at.to_rfc3339(),
-                self.detail
+                written_at, self.detail
             ),
             uncertain: self.uncertain,
         }
@@ -706,7 +705,7 @@ pub struct DeadCodeCacheReport {
     /// When the entry was written: the file's own timestamp on a hit, the
     /// moment of writing on a miss, `None` when nothing was written
     /// (`--no-cache`, or no git tree to key on).
-    pub written_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub written_at: Option<jiff::Timestamp>,
     /// The pmat version that wrote the entry.
     pub pmat_version: String,
 }

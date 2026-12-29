@@ -1,6 +1,6 @@
 //! RUSTSEC-2026-0543: chrono is unmaintained (all versions affected, no fixed
-//! release, no vulnerability). pmat uses chrono directly and reaches it through
-//! several dependencies, so it cannot be dropped in one change. `deny.toml` and
+//! release, no vulnerability). pmat's own code uses jiff (#2470); chrono
+//! stays locked only because pmcp depends on it. `deny.toml` and
 //! `.cargo/audit.toml` carry ONE dated ignore for that id (#1814).
 //!
 //! The ignore is only honest while it is bounded; these tests pin it:

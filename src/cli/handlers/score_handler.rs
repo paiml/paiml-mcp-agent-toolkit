@@ -353,7 +353,7 @@ fn md_value(value: Option<f64>) -> String {
 async fn compute_composite(path: &Path) -> Result<CompositeScore> {
     debug_assert!(path.exists(), "path must exist: {}", path.display());
     let sha = get_head_sha(path);
-    let timestamp = chrono::Utc::now().to_rfc3339();
+    let timestamp = jiff::Timestamp::now().to_string();
 
     // 1. RPS — run once, extract percentage + categories
     let (rps, rps_categories) = compute_rps(path);

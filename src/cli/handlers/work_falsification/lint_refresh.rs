@@ -81,7 +81,7 @@ pub(crate) fn refresh_lint_cache(project_path: &Path) -> LintRefresh {
     let value = serde_json::json!({
         "passed": passed,
         "error_count": count_lint_errors(&stderr),
-        "timestamp": chrono::Utc::now().to_rfc3339(),
+        "timestamp": jiff::Timestamp::now().to_string(),
         "source": "pmat work complete (cargo clippy --all-targets)",
     });
 

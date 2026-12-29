@@ -27,7 +27,7 @@ pub struct OverrideInfo {
     pub ticket_id: String,
 
     /// Timestamp of override
-    pub timestamp: chrono::DateTime<chrono::Utc>,
+    pub timestamp: jiff::Timestamp,
 }
 
 /// Methods for attempting to falsify claims

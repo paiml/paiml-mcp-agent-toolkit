@@ -63,7 +63,7 @@ pub struct CachedDeadCodeResult {
     /// PMAT version that computed this cache
     pub pmat_version: String,
     /// Timestamp of cache computation
-    pub timestamp: chrono::DateTime<chrono::Utc>,
+    pub timestamp: jiff::Timestamp,
     /// The actual dead code report
     pub report: AccurateDeadCodeReport,
 }

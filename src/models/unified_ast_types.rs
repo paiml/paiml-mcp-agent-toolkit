@@ -8,7 +8,7 @@
 // - unified_ast_proof.rs: ProofAnnotation system
 // - unified_ast_location.rs: Location, Span, BytePos, QualifiedName
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;

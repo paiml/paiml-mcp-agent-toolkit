@@ -32,7 +32,7 @@ fn write_report_header(
     writeln!(
         output,
         "**Generated**: {}",
-        chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC")
+        jiff::Timestamp::now().strftime("%Y-%m-%d %H:%M:%S UTC")
     )?;
     writeln!(output, "**Project**: {}", project_path.display())?;
     writeln!(output, "**Total proofs**: {total_proofs}\n")?;
@@ -123,7 +123,7 @@ fn write_annotation_basic_info(output: &mut String, ann: &ProofAnnotation) -> Re
     writeln!(
         output,
         "**Verified**: {}",
-        ann.date_verified.format("%Y-%m-%d %H:%M:%S UTC")
+        ann.date_verified.strftime("%Y-%m-%d %H:%M:%S UTC")
     )?;
 
     Ok(())
@@ -189,7 +189,7 @@ fn write_markdown_header(
     writeln!(
         output,
         "**Analysis Date**: {}",
-        chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC")
+        jiff::Timestamp::now().strftime("%Y-%m-%d %H:%M:%S UTC")
     )?;
     writeln!(output, "**Total Proofs**: {total_proofs}\n")?;
 

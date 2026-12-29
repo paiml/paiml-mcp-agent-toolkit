@@ -627,7 +627,7 @@ pub async fn quality_gate_baseline(paths: &[PathBuf], output: Option<&Path>) -> 
         "message": "Quality gate baseline created successfully",
         "baseline": {
             "file_path": file_path,
-            "timestamp": baseline.created_at.to_rfc3339(),
+            "timestamp": baseline.created_at.to_string(),
             // A baseline is the population a later comparison calls "unchanged",
             // so the paths it has NO entry for have to be named here for the
             // same reason `quality_gate` names them: a file absent from both

@@ -58,7 +58,7 @@ mod tests_work_ladder_declaration {
             equation: "rope".into(),
             file: PathBuf::from("contracts/k.yaml"),
             sha: "deadbeef".into(),
-            bound_at: chrono::Utc::now(),
+            bound_at: jiff::Timestamp::now(),
         });
         c.save(tmp.path()).unwrap();
 
@@ -81,7 +81,7 @@ mod tests_work_ladder_declaration {
             equation: "rope".into(),
             file: PathBuf::from("contracts/k.yaml"),
             sha: "deadbeef".into(),
-            bound_at: chrono::Utc::now(),
+            bound_at: jiff::Timestamp::now(),
         });
         c.save(tmp.path()).unwrap();
 
@@ -105,14 +105,14 @@ mod tests_work_ladder_declaration {
             equation: "e".into(),
             file: PathBuf::from("contracts/strong.yaml"),
             sha: "abc".into(),
-            bound_at: chrono::Utc::now(),
+            bound_at: jiff::Timestamp::now(),
         });
         c.implements.push(ContractBinding {
             contract: "weak".into(),
             equation: "e".into(),
             file: PathBuf::from("contracts/weak.yaml"),
             sha: "def".into(),
-            bound_at: chrono::Utc::now(),
+            bound_at: jiff::Timestamp::now(),
         });
         c.save(tmp.path()).unwrap();
 

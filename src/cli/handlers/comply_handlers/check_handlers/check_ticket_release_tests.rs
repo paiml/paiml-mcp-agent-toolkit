@@ -15,11 +15,11 @@ mod tests_ticket_release {
     const LINKAGE: &str = "CB-2112: Ticket Linkage";
     const RELEASE: &str = "CB-2114: Release Binding";
 
-    fn iso(when: chrono::DateTime<chrono::Utc>) -> String {
-        when.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+    fn iso(when: jiff::Timestamp) -> String {
+        when.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
     }
     fn days_ago(n: i64) -> String {
-        iso(chrono::Utc::now() - chrono::Duration::days(n))
+        iso(jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * n))
     }
 
     /// One roadmap item. `release` is written only when given, exactly as the

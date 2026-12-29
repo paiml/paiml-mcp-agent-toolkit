@@ -144,7 +144,7 @@ pub async fn handle_spec_create(
 
     let issue_ref = issue.unwrap_or("#TODO");
     let epic_name = epic.unwrap_or("PMAT-TODO");
-    let date = chrono::Local::now().format("%Y-%m-%d");
+    let date = jiff::ZonedDateTime::now().strftime("%Y-%m-%d");
 
     let template = format!(
         r#"---

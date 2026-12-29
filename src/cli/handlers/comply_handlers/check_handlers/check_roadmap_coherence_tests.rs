@@ -8,14 +8,14 @@ mod tests_roadmap_coherence {
 
     const NAME: &str = "CB-2115: Roadmap Coherence";
 
-    fn iso(when: chrono::DateTime<chrono::Utc>) -> String {
-        when.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+    fn iso(when: jiff::Timestamp) -> String {
+        when.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
     }
     fn days_ago(n: i64) -> String {
-        iso(chrono::Utc::now() - chrono::Duration::days(n))
+        iso(jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * n))
     }
     fn minutes_ago(n: i64) -> String {
-        iso(chrono::Utc::now() - chrono::Duration::minutes(n))
+        iso(jiff::Timestamp::now() - jiff::SignedDuration::from_mins(n))
     }
 
     /// A project whose roadmap names `repo` (or none) and holds `items`.

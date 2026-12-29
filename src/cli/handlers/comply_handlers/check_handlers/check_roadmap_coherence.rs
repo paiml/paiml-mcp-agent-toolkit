@@ -35,7 +35,7 @@ pub(crate) fn check_roadmap_coherence(
         }
     }
 
-    let settings = crate::services::work_sync::Settings::new(chrono::Utc::now(), grace_minutes);
+    let settings = crate::services::work_sync::Settings::new(jiff::Timestamp::now(), grace_minutes);
     let report = crate::services::work_sync::check(&inputs.roadmap, &inputs.snapshot, &settings);
     let n = report.findings.len();
     let pass = format!(

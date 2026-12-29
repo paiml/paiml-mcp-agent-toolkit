@@ -13,7 +13,7 @@
 //! - `git-lib`: Use libgit2 for git operations (faster, more features)
 //! - Default: Use shell `git` commands (no extra dependencies)
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 #[cfg(not(feature = "git-lib"))]
@@ -39,7 +39,7 @@ pub struct GitContext {
     pub author_email: String,
 
     /// Commit timestamp (when code was committed)
-    pub commit_timestamp: DateTime<Utc>,
+    pub commit_timestamp: Timestamp,
 
     /// Commit message (first line only)
     pub commit_message: String,
@@ -76,8 +76,8 @@ pub enum GitContextError {
     #[error("IO error: {0}")]
     IoError(#[from] std::io::Error),
 
-    #[error("Chrono parse error: {0}")]
-    ChronoError(#[from] chrono::ParseError),
+    #[error("Time error: {0}")]
+    TimeError(#[from] jiff::Error),
 }
 
 impl GitContext {
@@ -130,8 +130,8 @@ impl GitContext {
         let timestamp_secs: i64 = timestamp_str.parse().map_err(|_| {
             GitContextError::GitCommandFailed(format!("Invalid timestamp: {timestamp_str}"))
         })?;
-        let commit_timestamp = DateTime::from_timestamp(timestamp_secs, 0)
-            .ok_or_else(|| GitContextError::GitCommandFailed("Invalid timestamp".to_string()))?;
+        let commit_timestamp = Timestamp::from_second(timestamp_secs)
+            .map_err(|_| GitContextError::GitCommandFailed("Invalid timestamp".to_string()))?;
 
         // Get commit message (first line)
         let commit_message = Self::git_cmd(repo_path, &["log", "-1", "--format=%s", sha])?;
@@ -220,7 +220,7 @@ impl GitContext {
         repo: &git2::Repository,
         commit: &git2::Commit,
     ) -> Result<Self, GitContextError> {
-        use chrono::TimeZone;
+        use jiff::Timestamp;
 
         let commit_sha = commit.id().to_string();
         let commit_sha_short = commit_sha.get(..7).unwrap_or(&commit_sha).to_string();
@@ -230,12 +230,9 @@ impl GitContext {
         let author_email = author.email().unwrap_or("unknown@example.com").to_string();
 
         let timestamp_secs = commit.time().seconds();
-        let commit_timestamp = Utc
-            .timestamp_opt(timestamp_secs, 0)
-            .single()
-            .ok_or_else(|| {
-                GitContextError::GitCommandFailed(format!("Invalid timestamp: {timestamp_secs}"))
-            })?;
+        let commit_timestamp = Timestamp::from_second(timestamp_secs).map_err(|_| {
+            GitContextError::GitCommandFailed(format!("Invalid timestamp: {timestamp_secs}"))
+        })?;
 
         let commit_message = commit
             .message()

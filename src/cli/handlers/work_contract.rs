@@ -258,7 +258,7 @@ mod tests {
             equation: "rope".to_string(),
             file: std::path::PathBuf::from("contracts/rope-kernel-v1.yaml"),
             sha: "abc".to_string(),
-            bound_at: chrono::Utc::now(),
+            bound_at: jiff::Timestamp::now(),
         };
         assert_eq!(b.key(), "rope-kernel-v1/rope");
     }
@@ -280,7 +280,7 @@ mod tests {
             equation: "rope".to_string(),
             file: std::path::PathBuf::from("contracts/rope-kernel-v1.yaml"),
             sha: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".to_string(),
-            bound_at: chrono::Utc::now(),
+            bound_at: jiff::Timestamp::now(),
         });
         let json = serde_json::to_string(&c).unwrap();
         let round: WorkContract = serde_json::from_str(&json).unwrap();

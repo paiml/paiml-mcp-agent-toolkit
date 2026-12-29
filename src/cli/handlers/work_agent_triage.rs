@@ -142,11 +142,11 @@ pub fn new_triage_record(
     scope: &str,
     examined: u32,
     acted: u32,
-    now: chrono::DateTime<chrono::Utc>,
+    now: jiff::Timestamp,
 ) -> TriageRecord {
     TriageRecord {
         id: format!("tr-{}", Uuid::now_v7().simple()),
-        recorded_at: now.to_rfc3339(),
+        recorded_at: now.to_string(),
         agent: agent.to_string(),
         scope: scope.to_string(),
         examined,

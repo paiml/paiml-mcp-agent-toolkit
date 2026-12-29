@@ -106,8 +106,8 @@ mod tests {
     #[test]
     fn test_parse_duration_reads_start_midnight_and_end_of_day() {
         let (start, end) = parse_duration("2025-08-20 to 2025-08-21").expect("internal error");
-        assert_eq!(start.to_string(), "2025-08-20 00:00:00 UTC");
-        assert_eq!(end.to_string(), "2025-08-21 23:59:59 UTC");
+        assert_eq!(start.to_string(), "2025-08-20T00:00:00Z");
+        assert_eq!(end.to_string(), "2025-08-21T23:59:59Z");
     }
 
     #[test]

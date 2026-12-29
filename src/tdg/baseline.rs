@@ -7,7 +7,7 @@ use super::{Grade, TdgScore};
 use crate::models::git_context::GitContext;
 use anyhow::{Context, Result};
 use blake3::Hash as Blake3Hash;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

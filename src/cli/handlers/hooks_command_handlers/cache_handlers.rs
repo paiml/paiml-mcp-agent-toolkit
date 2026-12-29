@@ -66,7 +66,7 @@ async fn handle_cache_status(manager: &HooksCacheManager, format: &OutputFormat)
                     CacheCheckResult::Hit { result, cached_at } => serde_json::json!({
                         "type": "hit",
                         "result": format!("{:?}", result),
-                        "cached_at": cached_at.to_rfc3339()
+                        "cached_at": cached_at.to_string()
                     }),
                     CacheCheckResult::Miss { reason } => serde_json::json!({
                         "type": "miss",
@@ -102,7 +102,7 @@ async fn handle_cache_status(manager: &HooksCacheManager, format: &OutputFormat)
                     println!(
                         "   {}: {}",
                         c::dim("Cached at"),
-                        cached_at.format("%Y-%m-%d %H:%M:%S UTC")
+                        cached_at.strftime("%Y-%m-%d %H:%M:%S UTC")
                     );
                     println!();
                     println!(
@@ -194,7 +194,7 @@ async fn handle_cache_metrics(manager: &HooksCacheManager, format: &OutputFormat
                 "avg_cache_hit_time_ms": metrics.avg_cache_hit_time_ms,
                 "avg_cache_miss_time_ms": metrics.avg_cache_miss_time_ms,
                 "cache_size_bytes": metrics.cache_size_bytes,
-                "last_full_rebuild": metrics.last_full_rebuild.map(|t| t.to_rfc3339()),
+                "last_full_rebuild": metrics.last_full_rebuild.map(|t| t.to_string()),
                 "health_status": if is_healthy { "healthy" } else { "degraded" }
             });
             println!("{}", serde_json::to_string_pretty(&output)?);
@@ -251,7 +251,7 @@ async fn handle_cache_metrics(manager: &HooksCacheManager, format: &OutputFormat
                 println!(
                     "   {}: {}",
                     c::dim("Last full rebuild"),
-                    last_rebuild.format("%Y-%m-%d %H:%M:%S UTC")
+                    last_rebuild.strftime("%Y-%m-%d %H:%M:%S UTC")
                 );
             }
             println!();

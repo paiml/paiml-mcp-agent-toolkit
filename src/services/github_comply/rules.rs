@@ -2,7 +2,7 @@
 
 use super::{CheckState, IssueRec, Policy, PrRec, RepoSnapshot, Report, Rule, Violation};
 use anyhow::{bail, Result};
-use chrono::Duration;
+use jiff::SignedDuration;
 use regex::Regex;
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
@@ -238,13 +238,13 @@ fn check_r3_issue(issue: &IssueRec, snap: &RepoSnapshot) -> Option<Violation> {
 }
 
 fn check_r4(snap: &RepoSnapshot, policy: &Policy) -> Vec<Violation> {
-    let limit = Duration::hours(policy.pr_max_age_hours);
+    let limit = SignedDuration::from_hours(policy.pr_max_age_hours);
     snap.open_prs
         .iter()
         .filter(|p| !p.is_draft && p.checks != CheckState::Pass)
         .filter(|p| snap.taken_at - p.created_at > limit)
         .map(|p| {
-            let hours = (snap.taken_at - p.created_at).num_hours();
+            let hours = (snap.taken_at - p.created_at).as_hours();
             violation(
                 Rule::R4,
                 Some(p.number),
@@ -260,12 +260,12 @@ fn check_r4(snap: &RepoSnapshot, policy: &Policy) -> Vec<Violation> {
 /// R4d (OUT-281): a draft is not exempt from age — it expires after `draft_ttl_hours`
 /// whatever its checks say. Reported as its own rule, apart from R4.
 fn check_r4d(snap: &RepoSnapshot, policy: &Policy) -> Vec<Violation> {
-    let limit = Duration::hours(policy.draft_ttl_hours);
+    let limit = SignedDuration::from_hours(policy.draft_ttl_hours);
     snap.open_prs
         .iter()
         .filter(|p| p.is_draft && snap.taken_at - p.created_at > limit)
         .map(|p| {
-            let hours = (snap.taken_at - p.created_at).num_hours();
+            let hours = (snap.taken_at - p.created_at).as_hours();
             violation(
                 Rule::R4d,
                 Some(p.number),

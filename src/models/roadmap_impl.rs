@@ -100,7 +100,7 @@ impl RoadmapItem {
     /// Create a new roadmap item
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn new(id: String, title: String) -> Self {
-        let now = chrono::Utc::now().to_rfc3339();
+        let now = jiff::Timestamp::now().to_string();
         Self {
             id,
             github_issue: None,

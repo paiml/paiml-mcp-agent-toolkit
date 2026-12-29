@@ -222,6 +222,7 @@ mod roadmap_commands_tasks_wave2_tests {
         for version in ["v1.2.0", "1.4"] {
             assert!(init_sprint(&path, version, "Again", 14, "P1").await.is_err());
         }
+        assert!(init_sprint(&path, "v9.0.0", "Too long", u32::MAX, "P1").await.is_err());
         assert_eq!(std::fs::read_to_string(&path).expect("read"), text);
     }
 }

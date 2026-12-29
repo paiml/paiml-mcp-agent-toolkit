@@ -4,7 +4,7 @@ use super::findings::{PrState, TicketRec};
 use super::rubric::Ticket;
 use crate::services::github_comply::source::Graphql;
 use crate::services::github_comply::IssueRec;
-use chrono::{DateTime, TimeZone, Utc};
+use jiff::Timestamp;
 use serde_json::{json, Value};
 
 /// A GitHub that pops one canned reply per query and records the queries.
@@ -19,9 +19,9 @@ impl Graphql for Fake {
     }
 }
 
-pub(super) fn now() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 11, 26, 12, 0, 0)
-        .single()
+pub(super) fn now() -> Timestamp {
+    "2026-11-26T12:00:00Z"
+        .parse()
         .expect("finding fixture time is a valid UTC instant")
 }
 

@@ -14,11 +14,11 @@ impl SATDDetector {
         debts: &[TechnicalDebt],
         project_root: &Path,
     ) -> Result<f64, TemplateError> {
-        use chrono::Utc;
+        use jiff::Timestamp;
 
         let mut total_age_days = 0.0;
         let mut valid_debt_count = 0;
-        let now = Utc::now();
+        let now = Timestamp::now();
 
         for debt in debts {
             if let Some(age_days) = self.calculate_debt_age(debt, project_root, &now).await {
@@ -38,7 +38,7 @@ impl SATDDetector {
         &self,
         debt: &TechnicalDebt,
         project_root: &Path,
-        now: &chrono::DateTime<chrono::Utc>,
+        now: &jiff::Timestamp,
     ) -> Option<f64> {
         let relative_path = self.get_relative_path(&debt.file, project_root)?;
         let blame_output = self
@@ -91,14 +91,10 @@ impl SATDDetector {
         None
     }
 
-    fn calculate_age_from_timestamp(
-        &self,
-        timestamp: i64,
-        now: &chrono::DateTime<chrono::Utc>,
-    ) -> Option<f64> {
-        use chrono::DateTime;
+    fn calculate_age_from_timestamp(&self, timestamp: i64, now: &jiff::Timestamp) -> Option<f64> {
+        use jiff::Timestamp;
 
-        let debt_date = DateTime::from_timestamp(timestamp, 0)?;
-        Some((*now - debt_date).num_days() as f64)
+        let debt_date = Timestamp::from_second(timestamp).ok()?;
+        Some(((*now - debt_date).as_hours() / 24) as f64)
     }
 }

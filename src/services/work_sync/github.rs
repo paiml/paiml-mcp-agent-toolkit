@@ -2,7 +2,7 @@ use crate::services::work_sync::{
     CloseReason, GithubSnapshot, IssueSnapshot, IssueState, MilestoneSnapshot,
 };
 use anyhow::{bail, Context, Result};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::Command;
@@ -88,7 +88,7 @@ pub fn fetch_snapshot(repo: &str) -> Result<GithubSnapshot> {
         MILESTONE_CAP,
         "milestones",
     )?;
-    let mut snapshot = parse_snapshot(repo, Utc::now(), &issues, &milestones)?;
+    let mut snapshot = parse_snapshot(repo, Timestamp::now(), &issues, &milestones)?;
     let epics = snapshot.epic_numbers();
     if !epics.is_empty() {
         let counts = sub_issue_counts(repo, &epics)?;
@@ -171,7 +171,7 @@ pub fn parse_sub_issue_counts(
 
 pub fn parse_snapshot(
     repo: &str,
-    taken_at: DateTime<Utc>,
+    taken_at: Timestamp,
     issues: &serde_json::Value,
     milestones: &serde_json::Value,
 ) -> Result<GithubSnapshot> {
@@ -194,8 +194,7 @@ pub fn parse_snapshot(
         };
         let updated_at = v["updatedAt"]
             .as_str()
-            .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-            .map(|d| d.with_timezone(&Utc))
+            .and_then(|s| s.parse::<Timestamp>().ok())
             .with_context(|| format!("issue #{number}: updatedAt is not RFC 3339"))?;
         out.push(IssueSnapshot {
             number,
@@ -258,7 +257,8 @@ mod tests {
              "labels": [], "milestone": null, "updatedAt": "2026-09-09T11:00:00Z"}
         ]);
         let milestones = serde_json::json!([{"title": "3.42.0", "state": "open"}, {"title": "3.40.0", "state": "closed"}]);
-        let s = parse_snapshot("paiml/pmat", Utc::now(), &issues, &milestones).expect("parses");
+        let s =
+            parse_snapshot("paiml/pmat", Timestamp::now(), &issues, &milestones).expect("parses");
         let seven = s.issue(7).expect("seven");
         assert_eq!(seven.state, IssueState::Closed);
         assert_eq!(seven.state_reason, Some(CloseReason::NotPlanned));
@@ -274,9 +274,9 @@ mod tests {
         assert_eq!(s.milestones[1].state, IssueState::Closed);
 
         let bad = serde_json::json!([{"number": 1, "title": "x", "state": "MAYBE", "updatedAt": "2026-09-09T11:00:00Z"}]);
-        assert!(parse_snapshot("r", Utc::now(), &bad, &serde_json::json!([])).is_err());
+        assert!(parse_snapshot("r", Timestamp::now(), &bad, &serde_json::json!([])).is_err());
         let bad_time = serde_json::json!([{"number": 1, "title": "x", "state": "OPEN", "updatedAt": "yesterday"}]);
-        assert!(parse_snapshot("r", Utc::now(), &bad_time, &serde_json::json!([])).is_err());
+        assert!(parse_snapshot("r", Timestamp::now(), &bad_time, &serde_json::json!([])).is_err());
     }
 
     /// Mutant: a missing alias read as zero, or an extra alias ignored while a
@@ -327,8 +327,13 @@ mod tests {
             {"number": 2, "title": "closed epic", "state": "CLOSED", "labels": [{"name": "epic"}], "updatedAt": "2026-09-09T10:00:00Z"},
             {"number": 3, "title": "plain", "state": "OPEN", "labels": [{"name": "bug"}], "updatedAt": "2026-09-09T10:00:00Z"}
         ]);
-        let mut s = parse_snapshot("paiml/pmat", Utc::now(), &issues, &serde_json::json!([]))
-            .expect("parses");
+        let mut s = parse_snapshot(
+            "paiml/pmat",
+            Timestamp::now(),
+            &issues,
+            &serde_json::json!([]),
+        )
+        .expect("parses");
         assert_eq!(
             s.epic_numbers(),
             vec![1, 2],

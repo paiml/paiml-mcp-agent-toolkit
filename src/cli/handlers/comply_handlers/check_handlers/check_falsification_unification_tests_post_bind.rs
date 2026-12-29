@@ -25,7 +25,7 @@ mod tests_post_bind {
             equation: equation.into(),
             file: PathBuf::from(yaml_rel),
             sha: "abc".into(),
-            bound_at: chrono::Utc::now(),
+            bound_at: jiff::Timestamp::now(),
         });
         for id in seeded_test_ids {
             c.claims.push(FalsifiableClaim {
@@ -177,7 +177,7 @@ mod tests_post_bind {
             equation: "linear".into(),
             file: PathBuf::from("contracts/k.yaml"),
             sha: "abc".into(),
-            bound_at: chrono::Utc::now(),
+            bound_at: jiff::Timestamp::now(),
         });
         // Claim is for equation `rope`, NOT `linear`.
         c.claims.push(FalsifiableClaim {

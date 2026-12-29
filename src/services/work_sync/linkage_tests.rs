@@ -29,14 +29,14 @@ fn issue(
         state_reason: None,
         labels: labels.iter().map(|s| s.to_string()).collect(),
         milestone: milestone.map(str::to_string),
-        updated_at: Utc::now(),
+        updated_at: Timestamp::now(),
         sub_issues: None,
     }
 }
 fn snapshot(issues: Vec<IssueSnapshot>, milestones: &[&str]) -> GithubSnapshot {
     GithubSnapshot {
         repo: "paiml/fixture".into(),
-        taken_at: Utc::now(),
+        taken_at: Timestamp::now(),
         issues,
         milestones: milestones
             .iter()

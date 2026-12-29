@@ -65,7 +65,7 @@ impl FalsificationLedger {
             return Ok(None);
         }
 
-        let mut receipt_files: Vec<PathBuf> = std::fs::read_dir(&falsification_dir)?
+        let receipt_files: Vec<PathBuf> = std::fs::read_dir(&falsification_dir)?
             .filter_map(|e| e.ok())
             .map(|e| e.path())
             .filter(|p| {
@@ -77,19 +77,25 @@ impl FalsificationLedger {
             })
             .collect();
 
-        // Sort by filename (which encodes timestamp) -- latest last
-        receipt_files.sort();
+        // Order by parsed timestamp so variable-width jiff `Z` fractions and
+        // legacy chrono `+00:00` receipts sort chronologically, using path as tie-breaker.
+        let mut latest: Option<(Option<jiff::Timestamp>, PathBuf, FalsificationReceipt)> = None;
+        for path in receipt_files {
+            let content =
+                std::fs::read_to_string(&path).context("Failed to read latest receipt")?;
+            let receipt: FalsificationReceipt =
+                serde_json::from_str(&content).context("Failed to parse receipt JSON")?;
+            let parsed_ts = receipt.timestamp.parse::<jiff::Timestamp>().ok();
+            let is_newer = match &latest {
+                None => true,
+                Some((best_ts, best_path, _)) => (&parsed_ts, &path) > (best_ts, best_path),
+            };
+            if is_newer {
+                latest = Some((parsed_ts, path, receipt));
+            }
+        }
 
-        let Some(latest_path) = receipt_files.last() else {
-            return Ok(None);
-        };
-
-        let content =
-            std::fs::read_to_string(latest_path).context("Failed to read latest receipt")?;
-        let receipt: FalsificationReceipt =
-            serde_json::from_str(&content).context("Failed to parse receipt JSON")?;
-
-        Ok(Some(receipt))
+        Ok(latest.map(|(_, _, receipt)| receipt))
     }
 
     /// O(1) freshness check: load latest receipt and verify it matches HEAD
@@ -126,7 +132,7 @@ impl FalsificationLedger {
         std::fs::create_dir_all(&dir).context("Failed to create work item directory")?;
         let record = WorkEventRecord {
             id: format!("ev-{}", Uuid::now_v7().simple()),
-            recorded_at: chrono::Utc::now().to_rfc3339(),
+            recorded_at: jiff::Timestamp::now().to_string(),
             event,
         };
         let line = serde_json::to_string(&record).context("Failed to serialize event record")?;

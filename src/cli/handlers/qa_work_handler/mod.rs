@@ -10,7 +10,7 @@
 
 use crate::cli::commands::{QaOutputFormat, QaTaskType, QaWorkCommands};
 use anyhow::Result;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -22,7 +22,7 @@ use std::process::Command;
 pub struct QaChecklist {
     pub task_id: String,
     pub task_type: String,
-    pub generated: DateTime<Utc>,
+    pub generated: Timestamp,
     pub categories: ChecklistCategories,
 }
 
@@ -107,7 +107,7 @@ where
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QaValidationResult {
     pub task_id: String,
-    pub timestamp: DateTime<Utc>,
+    pub timestamp: Timestamp,
     pub categories: HashMap<String, CategoryResult>,
     pub overall_score: f64,
     pub passed: bool,

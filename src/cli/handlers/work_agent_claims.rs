@@ -222,20 +222,14 @@ impl FileClaimLedger {
 
     /// Fold the journal into the set of paths currently owned, evaluated at
     /// `now`. Expired claims are retained and flagged, not dropped.
-    pub fn active_claims(
-        &self,
-        now: chrono::DateTime<chrono::Utc>,
-    ) -> Result<Vec<ActiveFileClaim>> {
+    pub fn active_claims(&self, now: jiff::Timestamp) -> Result<Vec<ActiveFileClaim>> {
         Ok(fold_claims(&self.load_records()?, now))
     }
 }
 
 /// Pure fold used by [`FileClaimLedger::active_claims`]; `now` is injected so
 /// expiry is testable without sleeping.
-pub fn fold_claims(
-    records: &[FileClaimRecord],
-    now: chrono::DateTime<chrono::Utc>,
-) -> Vec<ActiveFileClaim> {
+pub fn fold_claims(records: &[FileClaimRecord], now: jiff::Timestamp) -> Vec<ActiveFileClaim> {
     let mut active: Vec<ActiveFileClaim> = Vec::new();
     for (seq, record) in records.iter().enumerate() {
         match record.action {
@@ -257,7 +251,7 @@ fn apply_acquire(
     active: &mut Vec<ActiveFileClaim>,
     record: &FileClaimRecord,
     seq: usize,
-    now: chrono::DateTime<chrono::Utc>,
+    now: jiff::Timestamp,
 ) {
     let expires_at = record.expires_at.clone().unwrap_or_default();
     for path in &record.paths {
@@ -304,9 +298,9 @@ fn apply_release(active: &mut Vec<ActiveFileClaim>, record: &FileClaimRecord) {
 /// True when `now` is at or past an RFC 3339 expiry. An unparseable or empty
 /// expiry counts as expired: a claim whose lifetime cannot be read must not
 /// block the pool forever.
-pub fn is_expired(expires_at: &str, now: chrono::DateTime<chrono::Utc>) -> bool {
-    match chrono::DateTime::parse_from_rfc3339(expires_at) {
-        Ok(t) => now >= t.with_timezone(&chrono::Utc),
+pub fn is_expired(expires_at: &str, now: jiff::Timestamp) -> bool {
+    match expires_at.parse::<jiff::Timestamp>() {
+        Ok(t) => now >= t,
         Err(_) => true,
     }
 }
@@ -316,15 +310,19 @@ pub fn new_acquire_record(
     agent: &str,
     paths: Vec<String>,
     ttl_secs: u64,
-    now: chrono::DateTime<chrono::Utc>,
+    now: jiff::Timestamp,
 ) -> FileClaimRecord {
+    let expires_at = i64::try_from(ttl_secs)
+        .ok()
+        .and_then(|secs| now.checked_add(jiff::SignedDuration::from_secs(secs)).ok())
+        .unwrap_or(jiff::Timestamp::MAX);
     FileClaimRecord {
         id: format!("cl-{}", Uuid::now_v7().simple()),
-        recorded_at: now.to_rfc3339(),
+        recorded_at: now.to_string(),
         action: FileClaimAction::Acquire,
         agent: agent.to_string(),
         paths,
-        expires_at: Some((now + chrono::Duration::seconds(ttl_secs as i64)).to_rfc3339()),
+        expires_at: Some(expires_at.to_string()),
         work_item_id: None,
         note: None,
         forced_reason: None,
@@ -336,11 +334,11 @@ pub fn new_acquire_record(
 pub fn new_release_record(
     agent: &str,
     paths: Vec<String>,
-    now: chrono::DateTime<chrono::Utc>,
+    now: jiff::Timestamp,
 ) -> FileClaimRecord {
     FileClaimRecord {
         id: format!("cl-{}", Uuid::now_v7().simple()),
-        recorded_at: now.to_rfc3339(),
+        recorded_at: now.to_string(),
         action: FileClaimAction::Release,
         agent: agent.to_string(),
         paths,

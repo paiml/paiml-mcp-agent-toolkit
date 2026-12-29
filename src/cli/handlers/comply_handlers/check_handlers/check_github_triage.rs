@@ -264,6 +264,16 @@ pub(crate) fn eval_cb2140(
     )
 }
 
+fn is_milestone_overdue(due: &str, now_rfc3339: &str) -> bool {
+    match (
+        due.parse::<jiff::Timestamp>(),
+        now_rfc3339.parse::<jiff::Timestamp>(),
+    ) {
+        (Ok(due_ts), Ok(now_ts)) => due_ts <= now_ts,
+        _ => due <= now_rfc3339,
+    }
+}
+
 /// Evaluate CB-2141 on a snapshot.
 pub(crate) fn eval_cb2141(
     snap: &GitHubTriageSnapshot,
@@ -273,7 +283,7 @@ pub(crate) fn eval_cb2141(
     for m in &snap.milestones {
         if cfg.forbid_overdue_milestones {
             if let Some(due) = &m.due_on {
-                if due.as_str() <= snap.now_rfc3339.as_str() {
+                if is_milestone_overdue(due, &snap.now_rfc3339) {
                     bad.push(format!("#{} `{}` overdue ({due})", m.number, m.title));
                 }
             }
@@ -502,7 +512,7 @@ fn parse_github_json(ms_bytes: &[u8], items_bytes: &[u8]) -> Result<GitHubTriage
         serde_json::from_slice(items_bytes).map_err(|e| format!("issues JSON: {e}"))?;
     let milestones = ms_val.iter().map(parse_milestone_json).collect();
     let items = items_val.iter().map(parse_issue_json).collect();
-    let now_rfc3339 = chrono::Utc::now().to_rfc3339();
+    let now_rfc3339 = jiff::Timestamp::now().to_string();
     Ok(GitHubTriageSnapshot {
         milestones,
         items,
@@ -733,6 +743,59 @@ mod tests {
         .expect("write hook");
         let hook_fail = check_agent_rule_parity_and_hooks(dir.path());
         assert_eq!(hook_fail.status, CheckStatus::Fail, "{}", hook_fail.message);
+    }
+
+    #[test]
+    fn cb2141_compares_due_on_by_parsed_timestamp_not_raw_text() {
+        let cfg = sample_cfg();
+        let make_snap = |due: &str, now: &str| GitHubTriageSnapshot {
+            milestones: vec![MilestoneEntry {
+                number: 12,
+                title: "v3.77.0 — Jiff Migration".into(),
+                description: "Concrete release scope and binary-cut exit criteria.".into(),
+                due_on: Some(due.into()),
+                open_issues: 3,
+            }],
+            items: vec![],
+            now_rfc3339: now.into(),
+        };
+
+        // Future by 0.5s: `.` (46) < `Z` (90), so raw string compare falsely marked this overdue.
+        assert_eq!(
+            eval_cb2141(
+                &make_snap("2026-12-29T00:00:00.5Z", "2026-12-29T00:00:00Z"),
+                &cfg
+            )
+            .status,
+            CheckStatus::Pass
+        );
+        // Past by 0.5s: `Z` (90) > `.` (46), so raw string compare missed this overdue milestone.
+        assert_eq!(
+            eval_cb2141(
+                &make_snap("2026-12-29T00:00:00Z", "2026-12-29T00:00:00.5Z"),
+                &cfg
+            )
+            .status,
+            CheckStatus::Fail
+        );
+        // Exact equality with mixed `+00:00` vs `Z` is overdue (`<=`).
+        assert_eq!(
+            eval_cb2141(
+                &make_snap("2026-12-29T00:00:00+00:00", "2026-12-29T00:00:00Z"),
+                &cfg
+            )
+            .status,
+            CheckStatus::Fail
+        );
+        // Non-UTC offset: 01:00+02:00 is 23:00Z the previous day -> overdue.
+        assert_eq!(
+            eval_cb2141(
+                &make_snap("2026-12-29T01:00:00+02:00", "2026-12-29T00:00:00Z"),
+                &cfg
+            )
+            .status,
+            CheckStatus::Fail
+        );
     }
 
     #[test]

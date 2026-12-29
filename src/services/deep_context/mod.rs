@@ -24,7 +24,7 @@ use crate::services::{
     quality_gates::QAVerificationResult,
     satd_detector::SATDAnalysisResult,
 };
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};

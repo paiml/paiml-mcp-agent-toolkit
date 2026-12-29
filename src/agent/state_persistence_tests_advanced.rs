@@ -81,7 +81,7 @@
         let project = ProjectState {
             id: "debug_test".to_string(),
             path: PathBuf::from("/debug/path"),
-            started_at: Utc::now(),
+            started_at: Timestamp::now(),
             last_analyzed: None,
             current_metrics: QualityMetrics::default(),
             watch_patterns: vec![],

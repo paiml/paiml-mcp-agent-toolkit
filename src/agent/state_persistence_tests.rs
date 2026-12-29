@@ -107,8 +107,8 @@
         let project = ProjectState {
             id: "proj_123".to_string(),
             path: PathBuf::from("/path/to/project"),
-            started_at: Utc::now(),
-            last_analyzed: Some(Utc::now()),
+            started_at: Timestamp::now(),
+            last_analyzed: Some(Timestamp::now()),
             current_metrics: QualityMetrics::default(),
             watch_patterns: vec!["*.rs".to_string(), "*.toml".to_string()],
             thresholds: QualityThresholds::default(),
@@ -126,7 +126,7 @@
     #[test]
     fn test_quality_snapshot_serialization() {
         let snapshot = QualitySnapshot {
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             project_id: "test_proj".to_string(),
             metrics: QualityMetrics::default(),
             violations: vec!["violation_1".to_string(), "violation_2".to_string()],

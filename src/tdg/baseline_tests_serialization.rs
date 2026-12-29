@@ -128,7 +128,7 @@
             branch: "feature/test".to_string(),
             author_name: "Test Developer".to_string(),
             author_email: "dev@test.com".to_string(),
-            commit_timestamp: Utc::now(),
+            commit_timestamp: Timestamp::now(),
             commit_message: "Test serialization".to_string(),
             tags: vec!["v1.0.0".to_string()],
             parent_commits: vec!["abcdef1234567890abcdef1234567890abcdef12".to_string()],

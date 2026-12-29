@@ -24,8 +24,8 @@ mod tests {
                 additions: 100,
                 deletions: 50,
                 churn_score: (0.9 - (i as f64 * 0.2)) as f32,
-                last_modified: Utc::now(),
-                first_seen: Utc::now(),
+                last_modified: Timestamp::now(),
+                first_seen: Timestamp::now(),
             };
             m.calculate_churn_score(10, 150);
             metrics.push(m);
@@ -107,10 +107,10 @@ mod tests {
                 additions: 100,
                 deletions: 50,
                 churn_score: 0.5,
-                last_modified: Utc::now(),
-                first_seen: Utc::now(),
+                last_modified: Timestamp::now(),
+                first_seen: Timestamp::now(),
             },
-            last_modified: Utc::now(),
+            last_modified: Timestamp::now(),
             git_commit_hash: "abc123".to_string(),
         };
 

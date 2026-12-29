@@ -65,7 +65,7 @@ mod tests {
         let temp_dir = tempfile::TempDir::new().unwrap();
         let mut store = MetricTrendStore::from_path(temp_dir.path().join("trends")).unwrap();
 
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
 
         // Record 10 observations with improving trend
         for i in 0..10 {
@@ -86,7 +86,7 @@ mod tests {
         let temp_dir = tempfile::TempDir::new().unwrap();
         let mut store = MetricTrendStore::from_path(temp_dir.path().join("trends")).unwrap();
 
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
 
         // Record 10 observations with regressing trend
         for i in 0..10 {
@@ -106,7 +106,7 @@ mod tests {
         let temp_dir = tempfile::TempDir::new().unwrap();
         let mut store = MetricTrendStore::from_path(temp_dir.path().join("trends")).unwrap();
 
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
 
         // Record 5 observations
         for i in 0..5 {
@@ -140,7 +140,7 @@ mod tests {
         let temp_dir = tempfile::TempDir::new().unwrap();
         let mut store = MetricTrendStore::from_path(temp_dir.path().join("trends")).unwrap();
 
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
 
         // Record observations for two metrics (different frequencies)
         // lint: 10 observations (accessed frequently)
@@ -193,7 +193,7 @@ mod tests {
         let temp_dir = tempfile::TempDir::new().unwrap();
         let mut store = MetricTrendStore::from_path(temp_dir.path().join("trends")).unwrap();
 
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
 
         // Record 5 observations
         for i in 0..5 {
@@ -227,7 +227,7 @@ mod tests {
         // Phase 4: Test linear regression training
         let temp_dir = tempfile::TempDir::new().unwrap();
         let mut store = MetricTrendStore::from_path(temp_dir.path().join("trends")).unwrap();
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
 
         // Record observations with linear trend (increasing by 100ms/day)
         for i in 0..30 {
@@ -260,7 +260,7 @@ mod tests {
         // Phase 4: Test breach prediction
         let temp_dir = tempfile::TempDir::new().unwrap();
         let mut store = MetricTrendStore::from_path(temp_dir.path().join("trends")).unwrap();
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
 
         // Current: ~25000ms, increasing 200ms/day
         // Threshold: 30000ms
@@ -304,7 +304,7 @@ mod tests {
         // Phase 4: Test no-breach case (improving trend)
         let temp_dir = tempfile::TempDir::new().unwrap();
         let mut store = MetricTrendStore::from_path(temp_dir.path().join("trends")).unwrap();
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
 
         // Decreasing trend (improving) - should never breach
         for i in 0..20 {
@@ -337,7 +337,7 @@ mod tests {
         // Phase 4: Test forecast generation with confidence intervals
         let temp_dir = tempfile::TempDir::new().unwrap();
         let mut store = MetricTrendStore::from_path(temp_dir.path().join("trends")).unwrap();
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
 
         // Record steady upward trend
         for i in 0..15 {
@@ -382,7 +382,7 @@ mod tests {
         // Phase 4: Test urgency-based recommendations
         let temp_dir = tempfile::TempDir::new().unwrap();
         let mut store = MetricTrendStore::from_path(temp_dir.path().join("trends")).unwrap();
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
 
         // Fast-increasing trend (breach in ~5 days)
         for i in 0..10 {
@@ -422,7 +422,7 @@ mod tests {
         let mut store = MetricTrendStore::from_path(temp_dir.path().join("trends")).unwrap();
 
         // Record only 5 observations (< 7 minimum)
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
         for i in 0..5 {
             let ts = now - ((4 - i) * 86400); // 5 days back
             store
@@ -447,7 +447,7 @@ mod tests {
         let mut store = MetricTrendStore::from_path(temp_dir.path().join("trends")).unwrap();
 
         // Record 10 observations, but all > 90 days old
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
         let old_base = now - (100 * 86400); // 100 days ago
         for i in 0..10 {
             let ts = old_base + (i * 86400); // 10 consecutive days, all > 90 days ago
@@ -473,7 +473,7 @@ mod tests {
         let mut store = MetricTrendStore::from_path(temp_dir.path().join("trends")).unwrap();
 
         // Record exactly 7 observations (minimum required)
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
         for i in 0..7 {
             let ts = now - ((6 - i) * 86400); // Last 7 days
             store
@@ -502,7 +502,7 @@ mod tests {
         // before persisting.
         let temp_dir = tempfile::TempDir::new().unwrap();
         let trends = temp_dir.path().join("trends");
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
 
         MetricTrendStore::from_path(&trends)
             .unwrap()
@@ -530,7 +530,7 @@ mod tests {
         let temp_dir = tempfile::TempDir::new().unwrap();
         let trends = temp_dir.path().join("trends");
         std::fs::create_dir_all(&trends).unwrap();
-        let base = chrono::Utc::now().timestamp();
+        let base = jiff::Timestamp::now().as_second();
 
         let handles: Vec<_> = (0..8i64)
             .map(|i| {
@@ -558,7 +558,7 @@ mod tests {
         let trends = temp_dir.path().join("trends");
         let mut store = MetricTrendStore::from_path(&trends).unwrap();
         store
-            .record("lint", 1.0, chrono::Utc::now().timestamp())
+            .record("lint", 1.0, jiff::Timestamp::now().as_second())
             .unwrap();
 
         // Plant the other file kinds that can live in the trends dir:
@@ -578,7 +578,7 @@ mod tests {
         let temp_dir = tempfile::TempDir::new().unwrap();
         let trends = temp_dir.path().join("trends");
         let mut store = MetricTrendStore::from_path(&trends).unwrap();
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
 
         // Create observation files in reverse sorted order.
         let mut expected = vec![
@@ -616,7 +616,7 @@ mod tests {
 
         let mut store = MetricTrendStore::from_path(&trends).unwrap();
         store
-            .record("lint", 1.0, chrono::Utc::now().timestamp())
+            .record("lint", 1.0, jiff::Timestamp::now().as_second())
             .unwrap();
 
         let json = std::fs::read_to_string(trends.join("lint.json")).unwrap();

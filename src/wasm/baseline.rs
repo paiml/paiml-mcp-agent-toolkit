@@ -1,7 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Anchored quality metrics and baseline management
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 /// Multi-point baseline system for quality assessment
@@ -14,7 +14,7 @@ pub struct QualityBaseline {
 /// Quality metrics snapshot
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Metrics {
-    pub timestamp: DateTime<Utc>,
+    pub timestamp: Timestamp,
     pub complexity_p90: u32,
     pub complexity_p95: u32,
     pub complexity_p99: u32,
@@ -30,7 +30,7 @@ pub struct Metrics {
 impl Default for Metrics {
     fn default() -> Self {
         Self {
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             complexity_p90: 10,
             complexity_p95: 15,
             complexity_p99: 20,
