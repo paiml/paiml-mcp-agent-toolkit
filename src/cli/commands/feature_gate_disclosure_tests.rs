@@ -192,13 +192,18 @@ async fn tdg_dashboard_really_refuses_without_the_feature() {
     );
 }
 
-/// Every one of `agent`'s nine subcommands exits with "Agent daemon feature
-/// not enabled" in the shipped build, while the command list advertised
-/// "Start Claude Code background agent for continuous quality monitoring".
-/// Same defect `demo` and `org` were fixed for.
+/// GH-2846: the stubbed `pmat agent` daemon CLI (`ag` alias) was removed.
 #[test]
-fn agent_help_names_the_agent_daemon_feature() {
-    assert_discloses("`pmat agent`", &["agent"], "agent-daemon");
+fn removed_agent_command_is_rejected_by_cli() {
+    use clap::Parser;
+    assert!(
+        crate::cli::Cli::try_parse_from(["pmat", "agent", "status"]).is_err(),
+        "`pmat agent` must no longer be accepted"
+    );
+    assert!(
+        crate::cli::Cli::try_parse_from(["pmat", "ag", "status"]).is_err(),
+        "`pmat ag` alias must no longer be accepted"
+    );
 }
 
 /// `--watch` is documented on `analyze complexity` as "Watch mode for

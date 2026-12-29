@@ -47,9 +47,7 @@ pub mod verify_lint_receipt;
 mod hook_clippy_gate_tests;
 
 // Re-export commonly used types from submodules
-pub use commands::{
-    AgentCommands, AnalyzeCommands, Cli, Commands, EnforceCommands, Mode, RefactorCommands,
-};
+pub use commands::{AnalyzeCommands, Cli, Commands, EnforceCommands, Mode, RefactorCommands};
 pub use enums::*;
 pub use help_generator::HelpGenerator; // Issue #118
 pub use mcp_schema_generator::McpSchemaGenerator; // Issue #118
