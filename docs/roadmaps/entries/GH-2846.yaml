@@ -1,0 +1,19 @@
+- id: GH-2846
+  github_issue: 2846
+  item_type: bug
+  title: "pmat agent status always says not running, and the other agent commands answer with made-up values"
+  status: in_progress
+  priority: medium
+  assigned_to: null
+  created: "2026-12-28T00:00:00+00:00"
+  updated: "2026-12-29T22:30:00+00:00"
+  spec: null
+  acceptance_criteria:
+  - "The stubbed pmat agent daemon CLI commands and agent-daemon feature are removed and listed in CHANGELOG.md"
+  - "No command shows a number that was not measured"
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.77.0 — Dead and Duplicate Code

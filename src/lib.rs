@@ -44,7 +44,6 @@
 //! - `demo` - Demo server, only with the `demo` feature
 //!
 //! ### Infrastructure
-//! - `agent` - Claude Code agent mode, only with the `agent-daemon` feature
 //! - [`ast`] - Unified AST module for multi-language parsing
 //! - [`contracts`] - Uniform contracts across ALL interfaces (CLI, MCP, HTTP)
 //! - [`protocol`] - Unified protocol design per SPECIFICATION.md Section 3
@@ -115,10 +114,7 @@
 //! // Server is ready to handle template requests
 //! ```
 
-// Feature-gated: Experimental module (0% coverage, CLI-only usage via agent_handlers)
-#[cfg(all(feature = "standard-deps", feature = "agent-daemon"))]
-pub mod agent; // Claude Code Agent Mode implementation
-               // Feature-gated: Actor system only used by mcp_integration (0% coverage, ~6,905 lines)
+// Feature-gated: Actor system only used by mcp_integration (0% coverage, ~6,905 lines)
 #[cfg(all(feature = "standard-deps", feature = "mcp-integration"))]
 pub mod agents; // Agent system with Actix actors
 #[cfg(feature = "standard-deps")]

@@ -511,7 +511,6 @@ red-phase-tests = []
 # Disabled by default for fast coverage - enable with --features cli-integration
 cli-integration = []
 mcp-integration = ["actix", "actix-rt"]  # MCP protocol integration experiments
-agent-daemon = ["dep:notify"]  # Claude Code Agent Mode (daemon, MCP server, quality monitor)
 rust-ast = ["quote", "proc-macro2", "tree-sitter", "tree-sitter-rust"]
 typescript-ast = ["rust-ast", "tree-sitter", "tree-sitter-typescript", "tree-sitter-javascript", "polyglot-typescript"]
 typescript-ast-swc = ["typescript-ast", "swc_ecma_parser", "swc_common", "swc_ecma_ast", "swc_ecma_visit"]
