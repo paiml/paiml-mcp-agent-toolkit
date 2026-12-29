@@ -15,7 +15,9 @@
 //! - `analyze_handlers_tests_tdg.rs` — Unit tests (TDG, deserialization, integration)
 
 use crate::mcp_pmcp::tool_functions;
-use crate::mcp_pmcp::tool_schemas::{build_tool_info, one_path_schema, paths_object_schema};
+use crate::mcp_pmcp::tool_schemas::{
+    build_tool_info, one_path_schema, paths_object_schema, paths_tool,
+};
 use async_trait::async_trait;
 use pmcp::types::ToolInfo;
 use pmcp::{Error, RequestHandlerExtra, Result, ToolHandler};

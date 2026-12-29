@@ -31,136 +31,72 @@
 /// `#[pmat_work_contract(id = "<ticket-id>")]` attribute.
 pub(crate) fn check_l2_public_fn_coverage(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1637: L2+ Public Function Coverage";
-    let work_dir = project_path.join(".pmat-work");
-    if !work_dir.exists() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No `.pmat-work/` directory present".into(),
-            severity: Severity::Info,
-        };
-    }
-    let Ok(entries) = std::fs::read_dir(&work_dir) else {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "Unable to read `.pmat-work/`".into(),
-            severity: Severity::Info,
-        };
+    let contracts = match ticket_contracts(project_path) {
+        Ok(contracts) => contracts,
+        Err(reason) => return ComplianceCheck::skip(name, reason),
     };
+    let l2: Vec<&String> = contracts
+        .iter()
+        .filter(|(_, contract)| contract_level_at_least(contract, 2))
+        .map(|(ticket, _)| ticket)
+        .collect();
+    if l2.is_empty() {
+        return ComplianceCheck::skip(name, "No ticket targets L2 or higher");
+    }
+    let modified: Vec<(&String, Vec<String>)> = l2
+        .into_iter()
+        .filter_map(|ticket| Some((ticket, load_modified_files(project_path, ticket)?)))
+        .collect();
+    if modified.is_empty() {
+        return ComplianceCheck::skip(
+            name,
+            "No L2+ ticket has `modified-files.json` — work CLI has not emitted diff receipts yet",
+        );
+    }
 
-    let mut saw_any_ticket = false;
-    let mut saw_any_l2_plus = false;
-    let mut saw_any_modified = false;
     let mut evaluated_files = 0usize;
     let mut violations: Vec<String> = Vec::new();
-
-    for entry in entries.flatten() {
-        if !entry.path().is_dir() {
-            continue;
-        }
-        let Some(ticket_id) = entry.file_name().to_str().map(String::from) else {
-            continue;
-        };
-        if ticket_id.starts_with('.') || ticket_id == "ledger" || ticket_id == "codegen" {
-            continue;
-        }
-        let Some(contract) = load_contract_json(project_path, &ticket_id) else {
-            continue;
-        };
-        saw_any_ticket = true;
-        if !contract_level_at_least(&contract, 2) {
-            continue;
-        }
-        saw_any_l2_plus = true;
-        let Some(modified) = load_modified_files(project_path, &ticket_id) else {
-            continue;
-        };
-        saw_any_modified = true;
-
-        for rel in &modified {
-            if !rel.starts_with("src/") || !rel.ends_with(".rs") {
-                continue;
-            }
-            let abs = project_path.join(rel);
-            let Ok(text) = std::fs::read_to_string(&abs) else {
+    for (ticket, files) in &modified {
+        for file in files {
+            let Some(text) = source_with_pub_fn(project_path, file) else {
                 continue;
             };
-            if !file_has_pub_fn(&text) {
-                continue;
-            }
             evaluated_files += 1;
-            if !file_has_attribute_for_ticket(&text, &ticket_id) {
-                violations.push(format!("  {} → {}", ticket_id, rel));
+            if !file_has_attribute_for_ticket(&text, ticket) {
+                violations.push(format!("  {ticket} → {file}"));
             }
         }
-    }
-
-    if !saw_any_ticket {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No `.pmat-work/<ID>/contract.json` tickets present".into(),
-            severity: Severity::Info,
-        };
-    }
-    if !saw_any_l2_plus {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No ticket targets L2 or higher".into(),
-            severity: Severity::Info,
-        };
-    }
-    if !saw_any_modified {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message:
-                "No L2+ ticket has `modified-files.json` — work CLI has not emitted diff receipts yet"
-                    .into(),
-            severity: Severity::Info,
-        };
     }
     if evaluated_files == 0 {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No L2+ ticket modified a `src/**/*.rs` file declaring `pub fn`".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    if !violations.is_empty() {
-        let mut msg = format!(
-            "{} file(s) declare `pub fn` without matching `#[pmat_work_contract(id = ...)]`:\n",
-            violations.len()
+        return ComplianceCheck::skip(
+            name,
+            "No L2+ ticket modified a `src/**/*.rs` file declaring `pub fn`",
         );
-        let preview: Vec<&String> = violations.iter().take(5).collect();
-        for line in preview {
-            msg.push_str(line);
-            msg.push('\n');
-        }
-        if violations.len() > 5 {
-            msg.push_str(&format!("  …and {} more\n", violations.len() - 5));
-        }
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Fail,
-            message: msg,
-            severity: Severity::Error,
-        };
     }
-
-    ComplianceCheck {
-        name: name.into(),
-        status: CheckStatus::Pass,
-        message: format!(
-            "{} file(s): every `pub fn`-bearing modified file has a matching contract attribute",
-            evaluated_files
+    if !violations.is_empty() {
+        return ComplianceCheck::fail(
+            name,
+            listed_first_five(
+                &violations,
+                "file(s) declare `pub fn` without matching `#[pmat_work_contract(id = ...)]`",
+            ),
+        );
+    }
+    ComplianceCheck::pass(
+        name,
+        format!(
+            "{evaluated_files} file(s): every `pub fn`-bearing modified file has a matching contract attribute"
         ),
-        severity: Severity::Info,
+    )
+}
+
+/// The text of a Rust file in `src/` that declares a `pub fn`.
+fn source_with_pub_fn(project_path: &Path, file: &str) -> Option<String> {
+    if !file.starts_with("src/") || !file.ends_with(".rs") {
+        return None;
     }
+    let text = std::fs::read_to_string(project_path.join(file)).ok()?;
+    file_has_pub_fn(&text).then_some(text)
 }
 
 /// Line-anchored scan for a public function signature. Matches `pub fn`,

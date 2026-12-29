@@ -16,9 +16,7 @@ use tempfile::TempDir;
 // RED TEST 1: No "Key Components" Placeholder
 // =============================================================================
 
-#[test]
-#[ignore = "BUG-008: RED test - will fail until placeholder sections removed"]
-fn test_no_key_components_placeholder() {
+fn check_no_placeholder(absent: &str, message: &str) {
     // Arrange: Create a simple Rust project
     let project = create_simple_rust_project();
 
@@ -29,9 +27,15 @@ fn test_no_key_components_placeholder() {
     assert!(result.is_ok(), "Context generation should succeed");
     let output = result.unwrap();
 
-    assert!(
-        !output.contains("Key architectural components identified in the codebase"),
-        "Should not contain 'Key Components' placeholder text"
+    assert!(!output.contains(absent), "{message}");
+}
+
+#[test]
+#[ignore = "BUG-008: RED test - will fail until placeholder sections removed"]
+fn test_no_key_components_placeholder() {
+    check_no_placeholder(
+        "Key architectural components identified in the codebase",
+        "Should not contain 'Key Components' placeholder text",
     );
 }
 
@@ -42,19 +46,9 @@ fn test_no_key_components_placeholder() {
 #[test]
 #[ignore = "BUG-008: RED test - will fail until placeholder sections removed"]
 fn test_no_big_o_placeholder() {
-    // Arrange: Create a simple Rust project
-    let project = create_simple_rust_project();
-
-    // Act: Generate context
-    let result = generate_context_report(project.path());
-
-    // Assert: Should NOT contain generic placeholder
-    assert!(result.is_ok(), "Context generation should succeed");
-    let output = result.unwrap();
-
-    assert!(
-        !output.contains("Complexity analysis results integrated in function annotations above"),
-        "Should not contain 'Big-O' placeholder text"
+    check_no_placeholder(
+        "Complexity analysis results integrated in function annotations above",
+        "Should not contain 'Big-O' placeholder text",
     );
 }
 
@@ -65,19 +59,9 @@ fn test_no_big_o_placeholder() {
 #[test]
 #[ignore = "BUG-008: RED test - will fail until placeholder sections removed"]
 fn test_no_entropy_placeholder() {
-    // Arrange: Create a simple Rust project
-    let project = create_simple_rust_project();
-
-    // Act: Generate context
-    let result = generate_context_report(project.path());
-
-    // Assert: Should NOT contain generic placeholder
-    assert!(result.is_ok(), "Context generation should succeed");
-    let output = result.unwrap();
-
-    assert!(
-        !output.contains("Code entropy and organization metrics"),
-        "Should not contain 'Entropy' placeholder text"
+    check_no_placeholder(
+        "Code entropy and organization metrics",
+        "Should not contain 'Entropy' placeholder text",
     );
 }
 
@@ -88,19 +72,9 @@ fn test_no_entropy_placeholder() {
 #[test]
 #[ignore = "BUG-008: RED test - will fail until placeholder sections removed"]
 fn test_no_provability_placeholder() {
-    // Arrange: Create a simple Rust project
-    let project = create_simple_rust_project();
-
-    // Act: Generate context
-    let result = generate_context_report(project.path());
-
-    // Assert: Should NOT contain generic placeholder
-    assert!(result.is_ok(), "Context generation should succeed");
-    let output = result.unwrap();
-
-    assert!(
-        !output.contains("Formal verification and provability insights"),
-        "Should not contain 'Provability' placeholder text"
+    check_no_placeholder(
+        "Formal verification and provability insights",
+        "Should not contain 'Provability' placeholder text",
     );
 }
 
@@ -111,19 +85,9 @@ fn test_no_provability_placeholder() {
 #[test]
 #[ignore = "BUG-008: RED test - will fail until placeholder sections removed"]
 fn test_no_graph_metrics_placeholder() {
-    // Arrange: Create a simple Rust project
-    let project = create_simple_rust_project();
-
-    // Act: Generate context
-    let result = generate_context_report(project.path());
-
-    // Assert: Should NOT contain generic placeholder
-    assert!(result.is_ok(), "Context generation should succeed");
-    let output = result.unwrap();
-
-    assert!(
-        !output.contains("Dependency graph and PageRank analysis"),
-        "Should not contain 'Graph Metrics' placeholder text"
+    check_no_placeholder(
+        "Dependency graph and PageRank analysis",
+        "Should not contain 'Graph Metrics' placeholder text",
     );
 }
 
@@ -134,19 +98,9 @@ fn test_no_graph_metrics_placeholder() {
 #[test]
 #[ignore = "BUG-008: RED test - will fail until placeholder sections removed"]
 fn test_no_tdg_placeholder() {
-    // Arrange: Create a simple Rust project
-    let project = create_simple_rust_project();
-
-    // Act: Generate context
-    let result = generate_context_report(project.path());
-
-    // Assert: Should NOT contain generic placeholder
-    assert!(result.is_ok(), "Context generation should succeed");
-    let output = result.unwrap();
-
-    assert!(
-        !output.contains("Technical debt progression and accumulation patterns"),
-        "Should not contain 'TDG' placeholder text"
+    check_no_placeholder(
+        "Technical debt progression and accumulation patterns",
+        "Should not contain 'TDG' placeholder text",
     );
 }
 
@@ -157,19 +111,9 @@ fn test_no_tdg_placeholder() {
 #[test]
 #[ignore = "BUG-008: RED test - will fail until placeholder sections removed"]
 fn test_no_dead_code_placeholder() {
-    // Arrange: Create a simple Rust project
-    let project = create_simple_rust_project();
-
-    // Act: Generate context
-    let result = generate_context_report(project.path());
-
-    // Assert: Should NOT contain generic placeholder
-    assert!(result.is_ok(), "Context generation should succeed");
-    let output = result.unwrap();
-
-    assert!(
-        !output.contains("Unused code detection and removal recommendations"),
-        "Should not contain 'Dead Code' placeholder text"
+    check_no_placeholder(
+        "Unused code detection and removal recommendations",
+        "Should not contain 'Dead Code' placeholder text",
     );
 }
 
@@ -180,19 +124,9 @@ fn test_no_dead_code_placeholder() {
 #[test]
 #[ignore = "BUG-008: RED test - will fail until placeholder sections removed"]
 fn test_no_satd_placeholder() {
-    // Arrange: Create a simple Rust project
-    let project = create_simple_rust_project();
-
-    // Act: Generate context
-    let result = generate_context_report(project.path());
-
-    // Assert: Should NOT contain generic placeholder
-    assert!(result.is_ok(), "Context generation should succeed");
-    let output = result.unwrap();
-
-    assert!(
-        !output.contains("TODO, FIXME, and HACK comments indicating technical debt"),
-        "Should not contain 'SATD' placeholder text"
+    check_no_placeholder(
+        "TODO, FIXME, and HACK comments indicating technical debt",
+        "Should not contain 'SATD' placeholder text",
     );
 }
 
@@ -203,19 +137,9 @@ fn test_no_satd_placeholder() {
 #[test]
 #[ignore = "BUG-008: RED test - will fail until placeholder sections removed"]
 fn test_no_quality_insights_placeholder() {
-    // Arrange: Create a simple Rust project
-    let project = create_simple_rust_project();
-
-    // Act: Generate context
-    let result = generate_context_report(project.path());
-
-    // Assert: Should NOT contain generic placeholder
-    assert!(result.is_ok(), "Context generation should succeed");
-    let output = result.unwrap();
-
-    assert!(
-        !output.contains("Overall code quality assessment and trends"),
-        "Should not contain 'Quality Insights' placeholder text"
+    check_no_placeholder(
+        "Overall code quality assessment and trends",
+        "Should not contain 'Quality Insights' placeholder text",
     );
 }
 
@@ -226,19 +150,9 @@ fn test_no_quality_insights_placeholder() {
 #[test]
 #[ignore = "BUG-008: RED test - will fail until placeholder sections removed"]
 fn test_no_recommendations_placeholder() {
-    // Arrange: Create a simple Rust project
-    let project = create_simple_rust_project();
-
-    // Act: Generate context
-    let result = generate_context_report(project.path());
-
-    // Assert: Should NOT contain generic placeholder
-    assert!(result.is_ok(), "Context generation should succeed");
-    let output = result.unwrap();
-
-    assert!(
-        !output.contains("Actionable suggestions for code improvement"),
-        "Should not contain 'Recommendations' placeholder text"
+    check_no_placeholder(
+        "Actionable suggestions for code improvement",
+        "Should not contain 'Recommendations' placeholder text",
     );
 }
 
@@ -277,30 +191,7 @@ fn test_report_still_contains_file_analysis() {
 // =============================================================================
 
 fn create_simple_rust_project() -> TempDir {
-    use std::fs;
-
-    let temp = TempDir::new().unwrap();
-
-    // Create a simple main.rs file
-    let code = r#"
-fn main() {
-    println!("Hello, world!");
-}
-
-fn add(a: i32, b: i32) -> i32 {
-    a + b
-}
-"#;
-
-    fs::create_dir_all(temp.path().join("src")).unwrap();
-    fs::write(temp.path().join("src/main.rs"), code).unwrap();
-    fs::write(
-        temp.path().join("Cargo.toml"),
-        "[package]\nname = \"test\"\nversion = \"0.1.0\"\n",
-    )
-    .unwrap();
-
-    temp
+    super::rust_projects::hello_world_project("\nfn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n")
 }
 
 fn generate_context_report(path: &std::path::Path) -> Result<String, String> {

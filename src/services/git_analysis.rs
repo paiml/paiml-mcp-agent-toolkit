@@ -546,26 +546,28 @@ mod tests {
         assert!(result.is_none());
     }
 
-    #[test]
-    fn test_parse_numstat_line_valid() {
-        let line = "10\t20\tsrc/main.rs";
+    fn check_parse_numstat_line(
+        line: &str,
+        expected_additions: usize,
+        expected_deletions: usize,
+        expected_path: &str,
+    ) {
         let result = GitAnalysisService::parse_numstat_line(line);
         assert!(result.is_some());
         let (additions, deletions, path) = result.unwrap();
-        assert_eq!(additions, 10);
-        assert_eq!(deletions, 20);
-        assert_eq!(path, "src/main.rs");
+        assert_eq!(additions, expected_additions);
+        assert_eq!(deletions, expected_deletions);
+        assert_eq!(path, expected_path);
+    }
+
+    #[test]
+    fn test_parse_numstat_line_valid() {
+        check_parse_numstat_line("10\t20\tsrc/main.rs", 10, 20, "src/main.rs");
     }
 
     #[test]
     fn test_parse_numstat_line_with_spaces() {
-        let line = "5\t15\tpath/to file.rs";
-        let result = GitAnalysisService::parse_numstat_line(line);
-        assert!(result.is_some());
-        let (additions, deletions, path) = result.unwrap();
-        assert_eq!(additions, 5);
-        assert_eq!(deletions, 15);
-        assert_eq!(path, "path/to file.rs");
+        check_parse_numstat_line("5\t15\tpath/to file.rs", 5, 15, "path/to file.rs");
     }
 
     /// `git log --numstat` prints a rename as `old => new` or

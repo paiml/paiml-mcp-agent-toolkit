@@ -777,15 +777,19 @@ mod project_has_library_tests {
         assert!(project_has_library(tmp.path()));
     }
 
-    #[test]
-    fn test_detects_explicit_lib_section() {
+    fn check_detects_explicit_lib_section(content: &str) {
         let tmp = tempfile::tempdir().unwrap();
         std::fs::write(
             tmp.path().join("Cargo.toml"),
-            "[package]\nname = \"x\"\nversion = \"0.1.0\"\n[lib]\nname = \"x\"\npath = \"src/x.rs\"\n",
+            content,
         )
         .unwrap();
         assert!(project_has_library(tmp.path()));
+    }
+
+    #[test]
+    fn test_detects_explicit_lib_section() {
+        check_detects_explicit_lib_section("[package]\nname = \"x\"\nversion = \"0.1.0\"\n[lib]\nname = \"x\"\npath = \"src/x.rs\"\n");
     }
 
     #[test]
@@ -812,13 +816,7 @@ mod project_has_library_tests {
     #[test]
     fn test_lib_section_with_dotted_target_detected() {
         // PIN: `[lib.something]` (dotted form) is also recognized as a lib section.
-        let tmp = tempfile::tempdir().unwrap();
-        std::fs::write(
-            tmp.path().join("Cargo.toml"),
-            "[package]\nname = \"x\"\nversion = \"0.1.0\"\n[lib.foo]\n",
-        )
-        .unwrap();
-        assert!(project_has_library(tmp.path()));
+        check_detects_explicit_lib_section("[package]\nname = \"x\"\nversion = \"0.1.0\"\n[lib.foo]\n");
     }
 }
 

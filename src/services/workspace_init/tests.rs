@@ -16,6 +16,7 @@
 //!   only way to know it does not is to write a file and read it back.
 
 use super::*;
+use crate::cli::handlers::qa_mcp_sweep::tests::code_of;
 
 fn root() -> tempfile::TempDir {
     tempfile::tempdir().expect("tempdir")
@@ -266,19 +267,6 @@ fn every_refusal_is_actionable() {
 }
 
 // ── #1032: the ultracode judgment workflow ─────────────────────────────────
-
-/// Strip `//` line comments so prose *about* a forbidden token cannot fail a
-/// check about the code. Mirrors `qa_mcp_sweep::tests::code_of`, which guards
-/// the committed workflow this one is modelled on.
-fn code_of(src: &str) -> String {
-    src.lines()
-        .map(|l| match l.find("//") {
-            Some(i) if !l[..i].contains('"') => &l[..i],
-            _ => l,
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
 
 fn workflow() -> &'static str {
     templates::ULTRACODE_WORKFLOW_MJS

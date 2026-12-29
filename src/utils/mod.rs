@@ -38,6 +38,7 @@ pub mod scratch;
 pub mod string_truncate;
 pub(crate) mod toml_text;
 pub mod verdict_hygiene;
+pub(crate) mod words;
 #[cfg(feature = "standard-deps")]
 pub mod yaml;
 

@@ -76,9 +76,21 @@ fn control_roster_is_not_empty() {
 
 // ── FALSIFY-2100-1: job carries continue-on-error ───────────────────────────
 
+fn check_falsify_2100_level_continue_on_error_fails(wf: &str, part: &str, message: &str) {
+    let dir = fixture(&[(".github/workflows/ci.yml", wf)]);
+    let report = run(&dir, &["quality"]);
+    assert!(!report.passed(), "{}", why(&report));
+    let cited = report
+        .neutered()
+        .flat_map(|i| i.suppressions.iter())
+        .any(|s| s.contains(part) && s.contains("continue-on-error"));
+    assert!(cited, "must cite the {message}: {}", why(&report));
+}
+
 #[test]
 fn falsify_2100_1_job_level_continue_on_error_fails() {
-    let wf = r#"
+    check_falsify_2100_level_continue_on_error_fails(
+        r#"
 name: CI
 jobs:
   quality:
@@ -88,20 +100,16 @@ jobs:
     steps:
       - name: comply
         run: pmat comply check
-"#;
-    let dir = fixture(&[(".github/workflows/ci.yml", wf)]);
-    let report = run(&dir, &["quality"]);
-    assert!(!report.passed(), "{}", why(&report));
-    let cited = report
-        .neutered()
-        .flat_map(|i| i.suppressions.iter())
-        .any(|s| s.contains("job `quality`") && s.contains("continue-on-error"));
-    assert!(cited, "must cite the job and the key: {}", why(&report));
+"#,
+        "job `quality`",
+        "job and the key",
+    );
 }
 
 #[test]
 fn falsify_2100_1b_step_level_continue_on_error_fails() {
-    let wf = r#"
+    check_falsify_2100_level_continue_on_error_fails(
+        r#"
 name: CI
 jobs:
   quality:
@@ -111,22 +119,24 @@ jobs:
       - name: Ladder gate
         continue-on-error: true
         run: pmat comply check --failures-only
-"#;
+"#,
+        "Ladder gate",
+        "step",
+    );
+}
+
+fn check_continue_on_error_expression_is_not_proof_of_propagation(wf: &str, text: &str) {
     let dir = fixture(&[(".github/workflows/ci.yml", wf)]);
-    let report = run(&dir, &["quality"]);
+    let report = run(&dir, &[text]);
     assert!(!report.passed(), "{}", why(&report));
-    let cited = report
-        .neutered()
-        .flat_map(|i| i.suppressions.iter())
-        .any(|s| s.contains("Ladder gate") && s.contains("continue-on-error"));
-    assert!(cited, "must cite the step: {}", why(&report));
 }
 
 #[test]
 fn continue_on_error_expression_is_not_proof_of_propagation() {
     // `${{ ... }}` cannot be evaluated statically. "Might be false" is not
     // "provably propagates".
-    let wf = r#"
+    check_continue_on_error_expression_is_not_proof_of_propagation(
+        r#"
 name: CI
 jobs:
   quality:
@@ -134,10 +144,9 @@ jobs:
     continue-on-error: ${{ github.event_name == 'push' }}
     steps:
       - run: pmat comply check
-"#;
-    let dir = fixture(&[(".github/workflows/ci.yml", wf)]);
-    let report = run(&dir, &["quality"]);
-    assert!(!report.passed(), "{}", why(&report));
+"#,
+        "quality",
+    );
 }
 
 // ── FALSIFY-2100-2: `pmat comply check || true` ─────────────────────────────
@@ -167,7 +176,8 @@ jobs:
 
 #[test]
 fn falsify_2100_2b_exit_code_captured_never_compared_fails() {
-    let wf = r#"
+    check_continue_on_error_expression_is_not_proof_of_propagation(
+        r#"
 name: CI
 jobs:
   quality:
@@ -177,31 +187,37 @@ jobs:
           set +e
           pmat comply check
           echo "comply finished"
-"#;
-    let dir = fixture(&[(".github/workflows/ci.yml", wf)]);
-    let report = run(&dir, &["quality"]);
-    assert!(!report.passed(), "{}", why(&report));
+"#,
+        "quality",
+    );
 }
 
 #[test]
 fn falsify_2100_2c_piped_invocation_loses_its_status() {
     // GitHub runs `run:` under `bash -e`, which does NOT set pipefail.
-    let wf = r#"
+    check_continue_on_error_expression_is_not_proof_of_propagation(
+        r#"
 name: CI
 jobs:
   quality:
     runs-on: ubuntu-latest
     steps:
       - run: pmat comply check | tee comply.log
-"#;
+"#,
+        "quality",
+    );
+}
+
+fn check_a_pipeline_with_pipefail_still_propagates(wf: &str, text: &str) {
     let dir = fixture(&[(".github/workflows/ci.yml", wf)]);
-    let report = run(&dir, &["quality"]);
-    assert!(!report.passed(), "{}", why(&report));
+    let report = run(&dir, &[text]);
+    assert!(report.passed(), "{}", why(&report));
 }
 
 #[test]
 fn a_pipeline_with_pipefail_still_propagates() {
-    let wf = r#"
+    check_a_pipeline_with_pipefail_still_propagates(
+        r#"
 name: CI
 jobs:
   quality:
@@ -210,15 +226,37 @@ jobs:
       - run: |
           set -o pipefail
           pmat comply check | tee comply.log
-"#;
-    let dir = fixture(&[(".github/workflows/ci.yml", wf)]);
-    let report = run(&dir, &["quality"]);
-    assert!(report.passed(), "{}", why(&report));
+"#,
+        "quality",
+    );
+}
+
+/// The control for INV-2100-5, and the one that keeps it honest: `exit 1`
+/// inside an `if` is a working gate, not a job that can never succeed. Without
+/// this, the detector would fail every correctly-written workflow in the fleet.
+#[test]
+fn inv_2100_5_a_guarded_exit_is_a_gate_not_an_impossibility() {
+    check_a_pipeline_with_pipefail_still_propagates(
+        r#"
+name: CI
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          pmat comply check
+          if [ ! -f report.json ]; then
+            exit 1
+          fi
+"#,
+        "quality",
+    );
 }
 
 #[test]
 fn an_if_wrapper_that_exits_nonzero_still_propagates() {
-    let wf = r#"
+    check_a_pipeline_with_pipefail_still_propagates(
+        r#"
 name: CI
 jobs:
   quality:
@@ -229,10 +267,9 @@ jobs:
             echo "::error::comply failed"
             exit 1
           fi
-"#;
-    let dir = fixture(&[(".github/workflows/ci.yml", wf)]);
-    let report = run(&dir, &["quality"]);
-    assert!(report.passed(), "{}", why(&report));
+"#,
+        "quality",
+    );
 }
 
 // ── FALSIFY-2100-3: display name vs context string (INV-2100-3) ─────────────
@@ -332,16 +369,25 @@ jobs:
 
 // ── FALSIFY-2100-4: zero jobs ───────────────────────────────────────────────
 
-#[test]
-fn falsify_2100_4_workflow_with_zero_jobs_fails() {
+fn check_falsify_2100_4_workflow_with_zero_jobs_fails(text: &str) {
     let dir = fixture(&[(".github/workflows/ci.yml", "name: CI\non:\n  push: {}\n")]);
-    let report = run(&dir, &["ci / gate"]);
+    let report = run(&dir, &[text]);
     assert!(!report.passed(), "{}", why(&report));
     assert!(
         report.holes.iter().any(|h| h.contains("zero jobs")),
         "{}",
         why(&report)
     );
+}
+
+#[test]
+fn falsify_2100_4_workflow_with_zero_jobs_fails() {
+    check_falsify_2100_4_workflow_with_zero_jobs_fails("ci / gate");
+}
+
+#[test]
+fn f4_zero_jobs_fails_closed() {
+    check_falsify_2100_4_workflow_with_zero_jobs_fails("anything");
 }
 
 #[test]
@@ -375,7 +421,8 @@ fn an_unparsable_workflow_is_a_hole() {
 
 #[test]
 fn a_needed_job_carries_the_gate_when_the_edge_propagates() {
-    let wf = r#"
+    check_a_pipeline_with_pipefail_still_propagates(
+        r#"
 name: CI
 jobs:
   comply:
@@ -387,15 +434,15 @@ jobs:
     needs: [comply]
     steps:
       - run: echo ok
-"#;
-    let dir = fixture(&[(".github/workflows/ci.yml", wf)]);
-    let report = run(&dir, &["gate"]);
-    assert!(report.passed(), "{}", why(&report));
+"#,
+        "gate",
+    );
 }
 
 #[test]
 fn if_always_without_a_result_check_breaks_the_edge() {
-    let wf = r#"
+    check_continue_on_error_expression_is_not_proof_of_propagation(
+        r#"
 name: CI
 jobs:
   comply:
@@ -408,15 +455,15 @@ jobs:
     if: always()
     steps:
       - run: echo "always green"
-"#;
-    let dir = fixture(&[(".github/workflows/ci.yml", wf)]);
-    let report = run(&dir, &["gate"]);
-    assert!(!report.passed(), "{}", why(&report));
+"#,
+        "gate",
+    );
 }
 
 #[test]
 fn if_always_that_inspects_the_result_keeps_the_edge() {
-    let wf = r#"
+    check_a_pipeline_with_pipefail_still_propagates(
+        r#"
 name: CI
 jobs:
   comply:
@@ -432,10 +479,9 @@ jobs:
           if [ "${{ needs.comply.result }}" != "success" ]; then
             exit 1
           fi
-"#;
-    let dir = fixture(&[(".github/workflows/ci.yml", wf)]);
-    let report = run(&dir, &["gate"]);
-    assert!(report.passed(), "{}", why(&report));
+"#,
+        "gate",
+    );
 }
 
 // ── one hop of indirection ──────────────────────────────────────────────────
@@ -501,17 +547,17 @@ jobs:
 
 #[test]
 fn a_rule_subsetting_invocation_cannot_stand_for_the_whole_roster() {
-    let wf = r#"
+    check_continue_on_error_expression_is_not_proof_of_propagation(
+        r#"
 name: CI
 jobs:
   quality:
     runs-on: ubuntu-latest
     steps:
       - run: pmat comply check --checks cb-050
-"#;
-    let dir = fixture(&[(".github/workflows/ci.yml", wf)]);
-    let report = run(&dir, &["quality"]);
-    assert!(!report.passed(), "{}", why(&report));
+"#,
+        "quality",
+    );
 }
 
 #[test]
@@ -945,8 +991,10 @@ fn enforces_rule_needs_more_than_coverage() {
     assert!(!inv.is_enforcing());
 }
 
-#[test]
-fn an_invocation_that_points_comply_at_another_tree_is_not_evidence_for_this_one() {
+fn check_an_invocation_that_points_comply_at_another_tree_is_not_evidence_for_this_one(
+    script: &str,
+    part: &str,
+) {
     // Quorum lanes 1-3: the control step runs the same `--checks CB-2113` line
     // against a planted fixture (`--path "$repo"`). If the direct step were
     // deleted, `rule_status`'s fallback would credit that fixture run with
@@ -962,7 +1010,6 @@ jobs:
       - name: control only
         run: bash scripts/control.sh
 "#;
-    let script = "#!/usr/bin/env bash\nset -uo pipefail\nrepo=$(mktemp -d)\nrc=0\npmat comply check --checks CB-2100 --path \"$repo\" || rc=$?\n[ \"$rc\" -eq 1 ] || exit 1\n";
     let dir = fixture(&[
         (".github/workflows/ci.yml", wf),
         ("scripts/control.sh", script),
@@ -971,7 +1018,7 @@ jobs:
     assert_eq!(report.invocations.len(), 1, "{}", why(&report));
     let inv = &report.invocations[0];
     assert!(
-        inv.suppressions.iter().any(|s| s.contains("another tree")),
+        inv.suppressions.iter().any(|s| s.contains(part)),
         "the --path to a fixture must be named as the reason: {:?}",
         inv.suppressions
     );
@@ -1000,60 +1047,15 @@ jobs:
     }
 }
 
+#[test]
+fn an_invocation_that_points_comply_at_another_tree_is_not_evidence_for_this_one() {
+    check_an_invocation_that_points_comply_at_another_tree_is_not_evidence_for_this_one("#!/usr/bin/env bash\nset -uo pipefail\nrepo=$(mktemp -d)\nrc=0\npmat comply check --checks CB-2100 --path \"$repo\" || rc=$?\n[ \"$rc\" -eq 1 ] || exit 1\n", "another tree");
+}
+
 /// PMAT-722: `--github-snapshot FILE` judges CB-2115 from a fixture, not
 /// GitHub. A CI line carrying it on the real tree must not be credited as
 /// enforcing the rule, exactly as a `--path` into another tree is not.
 #[test]
 fn a_line_judging_from_a_snapshot_file_is_not_evidence_for_the_repository() {
-    // Quorum lanes 1-3: the control step runs the same `--checks CB-2113` line
-    // against a planted fixture (`--path "$repo"`). If the direct step were
-    // deleted, `rule_status`'s fallback would credit that fixture run with
-    // enforcing the rule on the repository. A `--path` that is not this tree
-    // is a suppression, so the hop is NEUTERED and the fallback cannot see it.
-    let wf = r#"
-name: CI
-jobs:
-  quality:
-    name: quality
-    runs-on: ubuntu-latest
-    steps:
-      - name: control only
-        run: bash scripts/control.sh
-"#;
-    let script = "#!/usr/bin/env bash\nset -uo pipefail\nrepo=$(mktemp -d)\nrc=0\npmat comply check --checks CB-2100 --github-snapshot fixtures/happy.json --path . || rc=$?\n[ \"$rc\" -eq 1 ] || exit 1\n";
-    let dir = fixture(&[
-        (".github/workflows/ci.yml", wf),
-        ("scripts/control.sh", script),
-    ]);
-    let report = run(&dir, &["quality"]);
-    assert_eq!(report.invocations.len(), 1, "{}", why(&report));
-    let inv = &report.invocations[0];
-    assert!(
-        inv.suppressions.iter().any(|s| s.contains("snapshot file")),
-        "the --path to a fixture must be named as the reason: {:?}",
-        inv.suppressions
-    );
-    assert!(
-        report.unreachable_rules.iter().any(|r| r == "CB-2100"),
-        "a fixture run enforces nothing on this repository: {}",
-        why(&report)
-    );
-    // `--path .` and the workspace itself are this tree, not another one.
-    for here in [
-        "--path .",
-        "-p .",
-        "--path \"$GITHUB_WORKSPACE\"",
-        "--path=.",
-    ] {
-        let wf = format!(
-            "name: CI\njobs:\n  quality:\n    runs-on: ubuntu-latest\n    steps:\n      - run: pmat comply check --checks CB-2100 {here}\n"
-        );
-        let dir = fixture(&[(".github/workflows/ci.yml", &wf)]);
-        let report = run(&dir, &["quality"]);
-        assert!(
-            !report.unreachable_rules.iter().any(|r| r == "CB-2100"),
-            "{here} is this tree: {}",
-            why(&report)
-        );
-    }
+    check_an_invocation_that_points_comply_at_another_tree_is_not_evidence_for_this_one("#!/usr/bin/env bash\nset -uo pipefail\nrepo=$(mktemp -d)\nrc=0\npmat comply check --checks CB-2100 --github-snapshot fixtures/happy.json --path . || rc=$?\n[ \"$rc\" -eq 1 ] || exit 1\n", "snapshot file");
 }

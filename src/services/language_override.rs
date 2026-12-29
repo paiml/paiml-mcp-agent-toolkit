@@ -149,17 +149,21 @@ mod tests {
         assert!(result.unwrap_err().to_string().contains("not supported"));
     }
 
-    #[test]
-    fn test_single_language_override() {
+    fn check_override(expected_language: &str) {
         let temp = create_test_project();
 
         let override_opts = LanguageOverride {
-            language: Some("python".to_string()),
+            language: Some(expected_language.to_string()),
             languages: None,
         };
 
         let langs = get_effective_languages(&override_opts, temp.path()).unwrap();
         assert_eq!(langs, vec!["python"]);
+    }
+
+    #[test]
+    fn test_single_language_override() {
+        check_override("python");
     }
 
     #[test]
@@ -201,15 +205,8 @@ mod tests {
 
     #[test]
     fn test_case_insensitive_override() {
-        let temp = create_test_project();
-
-        let override_opts = LanguageOverride {
-            language: Some("PYTHON".to_string()),
-            languages: None,
-        };
-
-        let langs = get_effective_languages(&override_opts, temp.path()).unwrap();
-        assert_eq!(langs, vec!["python"]); // Normalized to lowercase
+        // Normalized to lowercase
+        check_override("PYTHON");
     }
 
     fn create_test_project() -> TempDir {
@@ -219,16 +216,6 @@ mod tests {
     }
 
     fn create_rust_project() -> TempDir {
-        use std::fs;
-
-        let temp = TempDir::new().unwrap();
-        fs::create_dir_all(temp.path().join("src")).unwrap();
-        fs::write(temp.path().join("src/main.rs"), "fn main() {}").unwrap();
-        fs::write(
-            temp.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"\n",
-        )
-        .unwrap();
-        temp
+        crate::test_support::write_rust_project("[package]\nname = \"test\"\n", "fn main() {}")
     }
 }

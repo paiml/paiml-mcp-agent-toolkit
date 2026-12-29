@@ -395,3 +395,6 @@ mod make_gate_tests;
 // target would never run. `cargo test --lib -- chrono_advisory_bounds_tests`.
 #[cfg(test)]
 mod chrono_advisory_bounds_tests;
+
+#[cfg(test)]
+pub(crate) mod test_support;

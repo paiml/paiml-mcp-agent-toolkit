@@ -208,19 +208,28 @@ fn test_cognitive_complexity_rule_evaluate_error() {
 // Struct Construction Tests
 // ===================
 
-#[test]
-fn test_function_complexity_struct() {
+fn check_function_complexity(name: &str, line_end: u32, text: u16, expected_line_end: u32) {
     let fc = FunctionComplexity {
-        name: "test_fn".to_string(),
+        name: name.to_string(),
         line_start: 10,
-        line_end: 25,
-        metrics: ComplexityMetrics::new(3, 4, 2, 15),
+        line_end,
+        metrics: ComplexityMetrics::new(3, 4, 2, text),
     };
 
-    assert_eq!(fc.name, "test_fn");
+    assert_eq!(fc.name, name);
     assert_eq!(fc.line_start, 10);
-    assert_eq!(fc.line_end, 25);
+    assert_eq!(fc.line_end, expected_line_end);
     assert_eq!(fc.metrics.cyclomatic, 3);
+}
+
+#[test]
+fn test_function_complexity_struct() {
+    check_function_complexity("test_fn", 25, 15, 25);
+}
+
+#[test]
+fn test_function_complexity_creation() {
+    check_function_complexity("test_function", 20, 11, 20);
 }
 
 #[test]

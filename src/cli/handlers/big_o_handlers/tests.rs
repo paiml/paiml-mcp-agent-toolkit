@@ -679,24 +679,26 @@ mod tests {
 
     #[test]
     fn test_format_big_o_detailed_includes_summary() {
+        // Should contain summary section
+        check_format_big_o_detailed(&[
+            "Big-O Complexity Analysis Summary",
+            "Total Functions Analyzed:",
+        ]);
+    }
+
+    fn check_format_big_o_detailed(parts: &[&str]) {
         let report = create_test_report_with_functions();
         let output = format_big_o_detailed(&report);
         let plain = strip_ansi(&output);
 
-        // Should contain summary section
-        assert!(plain.contains("Big-O Complexity Analysis Summary"));
-        assert!(plain.contains("Total Functions Analyzed:"));
+        for part in parts {
+            assert!(plain.contains(part), "{part}");
+        }
     }
 
     #[test]
     fn test_format_big_o_detailed_function_list() {
-        let report = create_test_report_with_functions();
-        let output = format_big_o_detailed(&report);
-        let plain = strip_ansi(&output);
-
-        assert!(plain.contains("High Complexity Functions:"));
-        assert!(plain.contains("bubble_sort"));
-        assert!(plain.contains("matrix_mult"));
+        check_format_big_o_detailed(&["High Complexity Functions:", "bubble_sort", "matrix_mult"]);
     }
 
     #[test]
@@ -714,12 +716,7 @@ mod tests {
 
     #[test]
     fn test_format_big_o_detailed_complexity_info() {
-        let report = create_test_report_with_functions();
-        let output = format_big_o_detailed(&report);
-        let plain = strip_ansi(&output);
-
-        assert!(plain.contains("Time Complexity:"));
-        assert!(plain.contains("Space Complexity:"));
+        check_format_big_o_detailed(&["Time Complexity:", "Space Complexity:"]);
     }
 
     #[test]
@@ -739,13 +736,7 @@ mod tests {
 
     #[test]
     fn test_format_big_o_detailed_pattern_matches() {
-        let report = create_test_report_with_functions();
-        let output = format_big_o_detailed(&report);
-        let plain = strip_ansi(&output);
-
-        assert!(plain.contains("Pattern Matches:"));
-        assert!(plain.contains("Sorting operation"));
-        assert!(plain.contains("5 occurrences"));
+        check_format_big_o_detailed(&["Pattern Matches:", "Sorting operation", "5 occurrences"]);
     }
 
     #[test]
@@ -862,22 +853,23 @@ mod tests {
         print_analysis_summary(&report, elapsed, false);
     }
 
-    #[test]
-    fn test_print_analysis_summary_with_functions() {
+    fn check_print_analysis_summary_with(value: u64, perf: bool) {
         use crate::cli::handlers::big_o_handlers::handlers::print_analysis_summary;
         let report = create_test_report_with_functions();
-        let elapsed = std::time::Duration::from_millis(500);
+        let elapsed = std::time::Duration::from_millis(value);
+        print_analysis_summary(&report, elapsed, perf);
+    }
+
+    #[test]
+    fn test_print_analysis_summary_with_functions() {
         // Should not panic
-        print_analysis_summary(&report, elapsed, false);
+        check_print_analysis_summary_with(500, false);
     }
 
     #[test]
     fn test_print_analysis_summary_with_perf() {
-        use crate::cli::handlers::big_o_handlers::handlers::print_analysis_summary;
-        let report = create_test_report_with_functions();
-        let elapsed = std::time::Duration::from_millis(1000);
         // Should not panic and should print performance metrics
-        print_analysis_summary(&report, elapsed, true);
+        check_print_analysis_summary_with(1000, true);
     }
 
     // ============================================

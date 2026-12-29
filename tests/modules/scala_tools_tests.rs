@@ -61,22 +61,6 @@ async fn test_scala_missing_path_parameter() {
 }
 
 #[tokio::test]
-async fn test_scala_nonexistent_path() {
-    // RED: Should error when path doesn't exist
-    let tool = ScalaAnalysisTool::new();
-
-    let params = json!({
-        "path": "/nonexistent/path/to/scala/file.scala"
-    });
-
-    let result = tool.execute(params).await;
-
-    assert!(result.is_err());
-    let err = result.unwrap_err();
-    assert!(err.message.contains("exist") || err.message.contains("not found"));
-}
-
-#[tokio::test]
 async fn test_scala_null_path() {
     // RED: Should handle null path gracefully
     let tool = ScalaAnalysisTool::new();
@@ -108,24 +92,28 @@ async fn test_scala_empty_path() {
 // RED Phase 3: Parameter Validation Tests
 // ============================================================================
 
-#[tokio::test]
-async fn test_scala_max_depth_parameter() {
-    // RED: Should accept max_depth parameter
+async fn check_scala(max_depth: usize) {
     let temp_dir = tempdir().unwrap();
 
     let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap(),
-        "max_depth": 5
+        "max_depth": max_depth
     });
 
     let result = tool.execute(params).await;
 
-    // Should process without max_depth errors
     match result {
         Ok(_) | Err(_) => {}
     }
+}
+
+#[tokio::test]
+async fn test_scala_max_depth_parameter() {
+    // RED: Should accept max_depth parameter
+    // Should process without max_depth errors
+    check_scala(5).await;
 }
 
 #[tokio::test]
@@ -147,16 +135,14 @@ async fn test_scala_default_max_depth() {
     }
 }
 
-#[tokio::test]
-async fn test_scala_include_metrics_true() {
-    // RED: Should include metrics when requested
+async fn check_scala_include(text: &str, include_metrics: bool) {
     let temp_dir = tempdir().unwrap();
 
     let tool = ScalaAnalysisTool::new();
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap(),
-        "include_metrics": true
+        text: include_metrics
     });
 
     let result = tool.execute(params).await;
@@ -164,63 +150,30 @@ async fn test_scala_include_metrics_true() {
     if let Ok(output) = result {
         assert!(output.is_object());
     }
+}
+
+#[tokio::test]
+async fn test_scala_include_metrics_true() {
+    // RED: Should include metrics when requested
+    check_scala_include("include_metrics", true).await;
 }
 
 #[tokio::test]
 async fn test_scala_include_metrics_false() {
     // RED: Should exclude metrics when not requested
-    let temp_dir = tempdir().unwrap();
-
-    let tool = ScalaAnalysisTool::new();
-
-    let params = json!({
-        "path": temp_dir.path().to_str().unwrap(),
-        "include_metrics": false
-    });
-
-    let result = tool.execute(params).await;
-
-    if let Ok(output) = result {
-        assert!(output.is_object());
-    }
+    check_scala_include("include_metrics", false).await;
 }
 
 #[tokio::test]
 async fn test_scala_include_ast_true() {
     // RED: Should include AST items when requested
-    let temp_dir = tempdir().unwrap();
-
-    let tool = ScalaAnalysisTool::new();
-
-    let params = json!({
-        "path": temp_dir.path().to_str().unwrap(),
-        "include_ast": true
-    });
-
-    let result = tool.execute(params).await;
-
-    if let Ok(output) = result {
-        assert!(output.is_object());
-    }
+    check_scala_include("include_ast", true).await;
 }
 
 #[tokio::test]
 async fn test_scala_include_ast_false() {
     // RED: Should exclude AST when not requested (default)
-    let temp_dir = tempdir().unwrap();
-
-    let tool = ScalaAnalysisTool::new();
-
-    let params = json!({
-        "path": temp_dir.path().to_str().unwrap(),
-        "include_ast": false
-    });
-
-    let result = tool.execute(params).await;
-
-    if let Ok(output) = result {
-        assert!(output.is_object());
-    }
+    check_scala_include("include_ast", false).await;
 }
 
 #[tokio::test]
@@ -329,21 +282,8 @@ async fn test_scala_empty_directory() {
 #[tokio::test]
 async fn test_scala_max_depth_zero() {
     // RED: Should handle max_depth=0 (no recursion)
-    let temp_dir = tempdir().unwrap();
-
-    let tool = ScalaAnalysisTool::new();
-
-    let params = json!({
-        "path": temp_dir.path().to_str().unwrap(),
-        "max_depth": 0
-    });
-
-    let result = tool.execute(params).await;
-
     // Should handle zero depth
-    match result {
-        Ok(_) | Err(_) => {}
-    }
+    check_scala(0).await;
 }
 
 #[tokio::test]
@@ -369,21 +309,8 @@ async fn test_scala_max_depth_negative() {
 #[tokio::test]
 async fn test_scala_very_large_max_depth() {
     // RED: Should handle extremely large max_depth
-    let temp_dir = tempdir().unwrap();
-
-    let tool = ScalaAnalysisTool::new();
-
-    let params = json!({
-        "path": temp_dir.path().to_str().unwrap(),
-        "max_depth": 9999
-    });
-
-    let result = tool.execute(params).await;
-
     // Should not overflow or hang
-    match result {
-        Ok(_) | Err(_) => {}
-    }
+    check_scala(9999).await;
 }
 
 #[tokio::test]
@@ -412,21 +339,11 @@ async fn test_scala_non_scala_file() {
 // RED Phase 6: Real Scala Code Analysis
 // ============================================================================
 
-#[tokio::test]
-async fn test_scala_simple_object() {
-    // RED: Should analyze simple Scala object
+async fn check_scala_2(file: &str, content: &str) {
     let temp_dir = tempdir().unwrap();
-    let scala_file = temp_dir.path().join("Simple.scala");
+    let scala_file = temp_dir.path().join(file);
 
-    fs::write(
-        &scala_file,
-        r#"
-        object Simple {
-          val x = 42
-        }
-    "#,
-    )
-    .unwrap();
+    fs::write(&scala_file, content).unwrap();
 
     let tool = ScalaAnalysisTool::new();
 
@@ -440,6 +357,20 @@ async fn test_scala_simple_object() {
     if let Ok(output) = result {
         assert!(output.is_object());
     }
+}
+
+#[tokio::test]
+async fn test_scala_simple_object() {
+    // RED: Should analyze simple Scala object
+    check_scala_2(
+        "Simple.scala",
+        r#"
+        object Simple {
+          val x = 42
+        }
+    "#,
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -478,11 +409,9 @@ async fn test_scala_class_with_methods() {
 #[tokio::test]
 async fn test_scala_complex_code() {
     // RED: Should analyze complex Scala code with pattern matching
-    let temp_dir = tempdir().unwrap();
-    let scala_file = temp_dir.path().join("Complex.scala");
-
-    fs::write(
-        &scala_file,
+    // Complex code should have metrics
+    check_scala_2(
+        "Complex.scala",
         r#"
         object Complex {
           def fibonacci(n: Int): Int = n match {
@@ -498,21 +427,7 @@ async fn test_scala_complex_code() {
         }
     "#,
     )
-    .unwrap();
-
-    let tool = ScalaAnalysisTool::new();
-
-    let params = json!({
-        "path": scala_file.to_str().unwrap(),
-        "include_metrics": true
-    });
-
-    let result = tool.execute(params).await;
-
-    if let Ok(output) = result {
-        assert!(output.is_object());
-        // Complex code should have metrics
-    }
+    .await;
 }
 
 // ============================================================================

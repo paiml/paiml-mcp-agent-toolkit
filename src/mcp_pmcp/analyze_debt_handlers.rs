@@ -86,14 +86,13 @@ impl ToolHandler for SatdTool {
         // (#997) reaching the MCP surface, `analyze_dead_code` next door
         // advertises the identical flag, and un-honouring it would restore the
         // CLI-vs-MCP contradiction instead of removing one.
-        let extra = json!({
-            "include_resolved": { "type": "boolean", "description": "Include comments that say DONE, FIXED or RESOLVED (default: false)" },
-            "include_tests":    { "type": "boolean", "description": "Include test files and #[cfg(test)] blocks (default: false, matching `pmat analyze satd`)" }
-        });
-        Some(build_tool_info(
+        Some(paths_tool(
             "analyze_satd",
             "Detect self-admitted technical debt (TODO, FIXME, HACK markers) in source code.",
-            paths_object_schema(extra, vec!["paths"]),
+            &[
+                ("include_resolved", "boolean", "Include comments that say DONE, FIXED or RESOLVED (default: false)"),
+                ("include_tests", "boolean", "Include test files and #[cfg(test)] blocks (default: false, matching `pmat analyze satd`)"),
+            ],
         ))
     }
 }

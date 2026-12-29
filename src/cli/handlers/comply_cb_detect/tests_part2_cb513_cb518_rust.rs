@@ -42,13 +42,19 @@ fs::read_to_string("f.txt").map_err(|_| MyError::IoFailed)
     assert!(violations[0].description.contains("map_err"));
 }
 
-#[test]
-fn test_cb513_skips_test_code() {
+fn check_cb513_skips(content: &str) {
     let temp = TempDir::new().unwrap();
     let src = temp.path().join("src");
     fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("lib.rs"),
+    fs::write(src.join("lib.rs"), content).unwrap();
+
+    let violations = detect_cb513_silent_error_swallowing(temp.path());
+    assert!(violations.is_empty());
+}
+
+#[test]
+fn test_cb513_skips_test_code() {
+    check_cb513_skips(
         r#"
 #[cfg(test)]
 mod tests {
@@ -59,29 +65,17 @@ fn test_it() {
 }
 }
 "#,
-    )
-    .unwrap();
-
-    let violations = detect_cb513_silent_error_swallowing(temp.path());
-    assert!(violations.is_empty());
+    );
 }
 
 #[test]
 fn test_cb513_skips_comments() {
-    let temp = TempDir::new().unwrap();
-    let src = temp.path().join("src");
-    fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("lib.rs"),
+    check_cb513_skips(
         r#"
 // Note: we could use .unwrap_or_else(|_| default) here
 fn foo() -> i32 { 42 }
 "#,
-    )
-    .unwrap();
-
-    let violations = detect_cb513_silent_error_swallowing(temp.path());
-    assert!(violations.is_empty());
+    );
 }
 
 // ---- CB-514: Debug Eprintln Leaks ----
@@ -117,34 +111,27 @@ fn test_cb514_detects_trace_eprintln() {
     assert_eq!(violations.len(), 1);
 }
 
-#[test]
-fn test_cb514_allows_normal_eprintln() {
+fn check_cb514(file: &str, content: &str) {
     let temp = TempDir::new().unwrap();
     let src = temp.path().join("src");
     fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("main.rs"),
-        "fn main() {\n    eprintln!(\"Error: file not found\");\n}\n",
-    )
-    .unwrap();
+    fs::write(src.join(file), content).unwrap();
 
     let violations = detect_cb514_debug_eprintln_leaks(temp.path());
     assert!(violations.is_empty());
 }
 
 #[test]
-fn test_cb514_skips_test_code() {
-    let temp = TempDir::new().unwrap();
-    let src = temp.path().join("src");
-    fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("lib.rs"),
-        "#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {\n        eprintln!(\"[DEBUG] test output\");\n    }\n}\n",
-    )
-    .unwrap();
+fn test_cb514_allows_normal_eprintln() {
+    check_cb514(
+        "main.rs",
+        "fn main() {\n    eprintln!(\"Error: file not found\");\n}\n",
+    );
+}
 
-    let violations = detect_cb514_debug_eprintln_leaks(temp.path());
-    assert!(violations.is_empty());
+#[test]
+fn test_cb514_skips_test_code() {
+    check_cb514("lib.rs", "#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {\n        eprintln!(\"[DEBUG] test output\");\n    }\n}\n");
 }
 
 // ---- CB-515: Catch-All Match Default ----
@@ -174,13 +161,20 @@ match name {
     assert!(violations[0].description.contains("Architecture::Qwen2"));
 }
 
-#[test]
-fn test_cb515_allows_error_catch_all() {
+fn check_cb515(file: &str, content: &str) {
     let temp = TempDir::new().unwrap();
     let src = temp.path().join("src");
     fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("parse.rs"),
+    fs::write(src.join(file), content).unwrap();
+
+    let violations = detect_cb515_catch_all_match_default(temp.path());
+    assert!(violations.is_empty());
+}
+
+#[test]
+fn test_cb515_allows_error_catch_all() {
+    check_cb515(
+        "parse.rs",
         r#"
 fn parse_mode(s: &str) -> Result<Mode, Error> {
 match s {
@@ -190,20 +184,13 @@ match s {
 }
 }
 "#,
-    )
-    .unwrap();
-
-    let violations = detect_cb515_catch_all_match_default(temp.path());
-    assert!(violations.is_empty());
+    );
 }
 
 #[test]
 fn test_cb515_allows_none_catch_all() {
-    let temp = TempDir::new().unwrap();
-    let src = temp.path().join("src");
-    fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("lookup.rs"),
+    check_cb515(
+        "lookup.rs",
         r#"
 fn find(key: &str) -> Option<Value> {
 match key {
@@ -212,20 +199,13 @@ match key {
 }
 }
 "#,
-    )
-    .unwrap();
-
-    let violations = detect_cb515_catch_all_match_default(temp.path());
-    assert!(violations.is_empty());
+    );
 }
 
 #[test]
 fn test_cb515_skips_test_code() {
-    let temp = TempDir::new().unwrap();
-    let src = temp.path().join("src");
-    fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("lib.rs"),
+    check_cb515(
+        "lib.rs",
         r#"
 #[cfg(test)]
 mod tests {
@@ -239,11 +219,7 @@ fn test_match() {
 }
 }
 "#,
-    )
-    .unwrap();
-
-    let violations = detect_cb515_catch_all_match_default(temp.path());
-    assert!(violations.is_empty());
+    );
 }
 
 // ---- CB-516: Hardcoded Magic Numbers ----
@@ -272,47 +248,40 @@ Config {
     assert!(violations[0].description.contains("10000.0"));
 }
 
-#[test]
-fn test_cb516_skips_const_declarations() {
+fn check_cb516_skips(file: &str, content: &str) {
     let temp = TempDir::new().unwrap();
     let src = temp.path().join("src");
     fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("lib.rs"),
-        "const MAX_RETRY: usize = 10000;\nstatic TIMEOUT: u64 = 30000;\n",
-    )
-    .unwrap();
+    fs::write(src.join(file), content).unwrap();
 
     let violations = detect_cb516_hardcoded_magic_numbers(temp.path());
     assert!(violations.is_empty());
 }
 
 #[test]
+fn test_cb516_skips_const_declarations() {
+    check_cb516_skips(
+        "lib.rs",
+        "const MAX_RETRY: usize = 10000;\nstatic TIMEOUT: u64 = 30000;\n",
+    );
+}
+
+#[test]
 fn test_cb516_skips_common_values() {
-    let temp = TempDir::new().unwrap();
-    let src = temp.path().join("src");
-    fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("buf.rs"),
+    check_cb516_skips(
+        "buf.rs",
         r#"
 fn create_buffer() -> Buffer {
 Buffer { size: Some(1024) }
 }
 "#,
-    )
-    .unwrap();
-
-    let violations = detect_cb516_hardcoded_magic_numbers(temp.path());
-    assert!(violations.is_empty());
+    );
 }
 
 #[test]
 fn test_cb516_skips_test_code() {
-    let temp = TempDir::new().unwrap();
-    let src = temp.path().join("src");
-    fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("lib.rs"),
+    check_cb516_skips(
+        "lib.rs",
         r#"
 #[cfg(test)]
 mod tests {
@@ -322,11 +291,7 @@ fn t() {
 }
 }
 "#,
-    )
-    .unwrap();
-
-    let violations = detect_cb516_hardcoded_magic_numbers(temp.path());
-    assert!(violations.is_empty());
+    );
 }
 
 // ---- CB-517: Stale Debug Artifacts ----
@@ -422,13 +387,20 @@ for item in items {
     assert!(violations[0].description.contains("4 .clone()"));
 }
 
-#[test]
-fn test_cb518_allows_few_clones() {
+fn check_cb518(file: &str, content: &str) {
     let temp = TempDir::new().unwrap();
     let src = temp.path().join("src");
     fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("small.rs"),
+    fs::write(src.join(file), content).unwrap();
+
+    let violations = detect_cb518_expensive_clone_in_loop(temp.path());
+    assert!(violations.is_empty());
+}
+
+#[test]
+fn test_cb518_allows_few_clones() {
+    check_cb518(
+        "small.rs",
         r#"
 fn process(items: &[Item]) {
 for item in items {
@@ -437,20 +409,13 @@ for item in items {
 }
 }
 "#,
-    )
-    .unwrap();
-
-    let violations = detect_cb518_expensive_clone_in_loop(temp.path());
-    assert!(violations.is_empty());
+    );
 }
 
 #[test]
 fn test_cb518_skips_test_code() {
-    let temp = TempDir::new().unwrap();
-    let src = temp.path().join("src");
-    fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("lib.rs"),
+    check_cb518(
+        "lib.rs",
         r#"
 #[cfg(test)]
 mod tests {
@@ -465,11 +430,7 @@ fn t() {
 }
 }
 "#,
-    )
-    .unwrap();
-
-    let violations = detect_cb518_expensive_clone_in_loop(temp.path());
-    assert!(violations.is_empty());
+    );
 }
 
 #[test]

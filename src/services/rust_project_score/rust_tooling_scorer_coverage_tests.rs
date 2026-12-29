@@ -107,54 +107,71 @@ fn test_parse_audit_json_no_vulnerabilities() {
     assert_eq!(counts.high, 0);
 }
 
+fn check_parse_audit_json(
+    json: &str,
+    expected_critical: u32,
+    expected_high: u32,
+    expected_medium: u32,
+    expected_low: u32,
+) {
+    let scorer = RustToolingScorer::new();
+    let counts = scorer.parse_audit_json(json).expect("a report");
+    assert_eq!(counts.critical, expected_critical);
+    assert_eq!(counts.high, expected_high);
+    assert_eq!(counts.medium, expected_medium);
+    assert_eq!(counts.low, expected_low);
+}
+
 #[test]
 fn test_parse_audit_json_single_critical() {
-    let scorer = RustToolingScorer::new();
-    let json = r#"{"vulnerabilities": {"list": [{"advisory": {"severity": "critical"}}]}}"#;
-    let counts = scorer.parse_audit_json(json).expect("a report");
-    assert_eq!(counts.critical, 1);
-    assert_eq!(counts.high, 0);
-    assert_eq!(counts.medium, 0);
-    assert_eq!(counts.low, 0);
+    check_parse_audit_json(
+        r#"{"vulnerabilities": {"list": [{"advisory": {"severity": "critical"}}]}}"#,
+        1,
+        0,
+        0,
+        0,
+    );
 }
 
 #[test]
 fn test_parse_audit_json_single_high() {
-    let scorer = RustToolingScorer::new();
-    let json = r#"{"vulnerabilities": {"list": [{"advisory": {"severity": "high"}}]}}"#;
-    let counts = scorer.parse_audit_json(json).expect("a report");
-    assert_eq!(counts.critical, 0);
-    assert_eq!(counts.high, 1);
-    assert_eq!(counts.medium, 0);
-    assert_eq!(counts.low, 0);
+    check_parse_audit_json(
+        r#"{"vulnerabilities": {"list": [{"advisory": {"severity": "high"}}]}}"#,
+        0,
+        1,
+        0,
+        0,
+    );
 }
 
 #[test]
 fn test_parse_audit_json_single_medium() {
-    let scorer = RustToolingScorer::new();
-    let json = r#"{"vulnerabilities": {"list": [{"advisory": {"severity": "medium"}}]}}"#;
-    let counts = scorer.parse_audit_json(json).expect("a report");
-    assert_eq!(counts.critical, 0);
-    assert_eq!(counts.high, 0);
-    assert_eq!(counts.medium, 1);
-    assert_eq!(counts.low, 0);
+    check_parse_audit_json(
+        r#"{"vulnerabilities": {"list": [{"advisory": {"severity": "medium"}}]}}"#,
+        0,
+        0,
+        1,
+        0,
+    );
 }
 
 #[test]
 fn test_parse_audit_json_single_low() {
-    let scorer = RustToolingScorer::new();
-    let json = r#"{"vulnerabilities": {"list": [{"advisory": {"severity": "low"}}]}}"#;
-    let counts = scorer.parse_audit_json(json).expect("a report");
-    assert_eq!(counts.critical, 0);
-    assert_eq!(counts.high, 0);
-    assert_eq!(counts.medium, 0);
-    assert_eq!(counts.low, 1);
+    check_parse_audit_json(
+        r#"{"vulnerabilities": {"list": [{"advisory": {"severity": "low"}}]}}"#,
+        0,
+        0,
+        0,
+        1,
+    );
 }
 
 #[test]
 fn test_parse_audit_json_mixed_severities() {
-    let scorer = RustToolingScorer::new();
-    let json = r#"{
+    // CRITICAL and Critical
+    // HIGH and the unknown one
+    check_parse_audit_json(
+        r#"{
             "vulnerabilities": {
                 "list": [
                     {"advisory": {"severity": "CRITICAL"}},
@@ -165,12 +182,12 @@ fn test_parse_audit_json_mixed_severities() {
                     {"advisory": {"severity": "Unknown"}}
                 ]
             }
-        }"#;
-    let counts = scorer.parse_audit_json(json).expect("a report");
-    assert_eq!(counts.critical, 2); // CRITICAL and Critical
-    assert_eq!(counts.high, 2); // HIGH and the unknown one
-    assert_eq!(counts.medium, 1);
-    assert_eq!(counts.low, 1);
+        }"#,
+        2,
+        2,
+        1,
+        1,
+    );
 }
 
 // score_cargo_deny Tests
@@ -306,117 +323,123 @@ fn test_workspace_lints_clippy_toml_not_in_cache() {
 
 // score_ci_cd_integration Tests - Additional Coverage
 
-#[test]
-fn test_ci_cd_stress_loom_workflows() {
+fn check_ci_cd_2(
+    [file, content, file_2, content_2, file_3, content_3, message]: [&str; 7],
+    expected_score: f64,
+) {
     let temp_dir = create_temp_project();
     let workflows_dir = temp_dir.path().join(".github/workflows");
     fs::create_dir_all(&workflows_dir).expect("Failed to create dir");
 
-    // Create stress test workflow
-    fs::write(workflows_dir.join("stress.yml"), "name: Stress Test").expect("Failed to write");
-    // Need at least 2 more for the workflow count bonus
-    fs::write(workflows_dir.join("ci.yml"), "name: CI").expect("Failed to write");
-    fs::write(workflows_dir.join("test.yml"), "name: Test").expect("Failed to write");
+    fs::write(workflows_dir.join(file), content).expect("Failed to write");
+    fs::write(workflows_dir.join(file_2), content_2).expect("Failed to write");
+    fs::write(workflows_dir.join(file_3), content_3).expect("Failed to write");
 
     let scorer = RustToolingScorer::new();
     let score = scorer
         .score_ci_cd_integration(temp_dir.path(), None)
         .unwrap();
+    assert_eq!(score, expected_score, "{message}");
+}
+
+#[test]
+fn test_ci_cd_stress_loom_workflows() {
+    // Create stress test workflow
+    // Need at least 2 more for the workflow count bonus
     // +3 for stress workflow + +6 for >=3 workflows
-    assert_eq!(
-        score, 9.0,
-        "Should get 9pts for stress workflow + 3+ workflows"
+    check_ci_cd_2(
+        [
+            "stress.yml",
+            "name: Stress Test",
+            "ci.yml",
+            "name: CI",
+            "test.yml",
+            "name: Test",
+            "Should get 9pts for stress workflow + 3+ workflows",
+        ],
+        9.0,
     );
+}
+
+fn check_ci_cd(file: &str, file_2: &str, content: &str, expected_score: f64, message: &str) {
+    let temp_dir = create_temp_project();
+    let workflows_dir = temp_dir.path().join(file);
+    fs::create_dir_all(&workflows_dir).expect("Failed to create dir");
+
+    fs::write(workflows_dir.join(file_2), content).expect("Failed to write");
+
+    let scorer = RustToolingScorer::new();
+    let score = scorer
+        .score_ci_cd_integration(temp_dir.path(), None)
+        .unwrap();
+    assert_eq!(score, expected_score, "{message}");
 }
 
 #[test]
 fn test_ci_cd_loom_workflow() {
-    let temp_dir = create_temp_project();
-    let workflows_dir = temp_dir.path().join(".github/workflows");
-    fs::create_dir_all(&workflows_dir).expect("Failed to create dir");
-
-    fs::write(workflows_dir.join("loom.yml"), "name: Loom Test").expect("Failed to write");
-
-    let scorer = RustToolingScorer::new();
-    let score = scorer
-        .score_ci_cd_integration(temp_dir.path(), None)
-        .unwrap();
     // +3 for loom workflow
-    assert_eq!(score, 3.0, "Should get 3pts for loom workflow");
+    check_ci_cd(
+        ".github/workflows",
+        "loom.yml",
+        "name: Loom Test",
+        3.0,
+        "Should get 3pts for loom workflow",
+    );
 }
 
 #[test]
 fn test_ci_cd_security_workflow_filename() {
-    let temp_dir = create_temp_project();
-    let workflows_dir = temp_dir.path().join(".github/workflows");
-    fs::create_dir_all(&workflows_dir).expect("Failed to create dir");
-
-    fs::write(workflows_dir.join("security.yml"), "name: Security").expect("Failed to write");
-
-    let scorer = RustToolingScorer::new();
-    let score = scorer
-        .score_ci_cd_integration(temp_dir.path(), None)
-        .unwrap();
-    assert_eq!(score, 4.0, "Should get 4pts for security workflow");
+    check_ci_cd(
+        ".github/workflows",
+        "security.yml",
+        "name: Security",
+        4.0,
+        "Should get 4pts for security workflow",
+    );
 }
 
 #[test]
 fn test_ci_cd_benchmark_workflow_filename() {
-    let temp_dir = create_temp_project();
-    let workflows_dir = temp_dir.path().join(".github/workflows");
-    fs::create_dir_all(&workflows_dir).expect("Failed to create dir");
-
-    fs::write(workflows_dir.join("benchmark.yml"), "name: Benchmark").expect("Failed to write");
-
-    let scorer = RustToolingScorer::new();
-    let score = scorer
-        .score_ci_cd_integration(temp_dir.path(), None)
-        .unwrap();
-    assert_eq!(score, 3.0, "Should get 3pts for benchmark workflow");
+    check_ci_cd(
+        ".github/workflows",
+        "benchmark.yml",
+        "name: Benchmark",
+        3.0,
+        "Should get 3pts for benchmark workflow",
+    );
 }
 
 #[test]
 fn test_ci_cd_clippy_workflow_filename() {
-    let temp_dir = create_temp_project();
-    let workflows_dir = temp_dir.path().join(".github/workflows");
-    fs::create_dir_all(&workflows_dir).expect("Failed to create dir");
-
-    fs::write(workflows_dir.join("clippy.yml"), "name: Clippy").expect("Failed to write");
-
-    let scorer = RustToolingScorer::new();
-    let score = scorer
-        .score_ci_cd_integration(temp_dir.path(), None)
-        .unwrap();
-    assert_eq!(score, 2.0, "Should get 2pts for clippy workflow");
+    check_ci_cd(
+        ".github/workflows",
+        "clippy.yml",
+        "name: Clippy",
+        2.0,
+        "Should get 2pts for clippy workflow",
+    );
 }
 
 #[test]
 fn test_ci_cd_spell_workflow_filename() {
-    let temp_dir = create_temp_project();
-    let workflows_dir = temp_dir.path().join(".github/workflows");
-    fs::create_dir_all(&workflows_dir).expect("Failed to create dir");
-
-    fs::write(workflows_dir.join("spell-check.yml"), "name: Spell Check").expect("Failed to write");
-
-    let scorer = RustToolingScorer::new();
-    let score = scorer
-        .score_ci_cd_integration(temp_dir.path(), None)
-        .unwrap();
-    assert_eq!(score, 2.0, "Should get 2pts for spell-check workflow");
+    check_ci_cd(
+        ".github/workflows",
+        "spell-check.yml",
+        "name: Spell Check",
+        2.0,
+        "Should get 2pts for spell-check workflow",
+    );
 }
 
 #[test]
 fn test_ci_cd_cargo_xtask() {
-    let temp_dir = create_temp_project();
-    let xtask_dir = temp_dir.path().join("xtask");
-    fs::create_dir_all(&xtask_dir).expect("Failed to create dir");
-    fs::write(xtask_dir.join("Cargo.toml"), "[package]\nname=\"xtask\"").expect("Failed to write");
-
-    let scorer = RustToolingScorer::new();
-    let score = scorer
-        .score_ci_cd_integration(temp_dir.path(), None)
-        .unwrap();
-    assert_eq!(score, 5.0, "Should get 5pts for cargo-xtask");
+    check_ci_cd(
+        "xtask",
+        "Cargo.toml",
+        "[package]\nname=\"xtask\"",
+        5.0,
+        "Should get 5pts for cargo-xtask",
+    );
 }
 
 #[test]
@@ -431,11 +454,20 @@ fn test_ci_cd_justfile_missing_targets() {
     assert_eq!(score, 5.0, "Should get 5pts for justfile but no targets");
 }
 
+fn check_ci_cd_makefile_with(content: &str, message: &str) {
+    let temp_dir = create_temp_project();
+    fs::write(temp_dir.path().join("Makefile"), content).expect("Failed to write");
+
+    let scorer = RustToolingScorer::new();
+    let score = scorer
+        .score_ci_cd_integration(temp_dir.path(), None)
+        .unwrap();
+    assert_eq!(score, 8.0, "{message}");
+}
+
 #[test]
 fn test_ci_cd_makefile_with_all_targets() {
-    let temp_dir = create_temp_project();
-    fs::write(
-        temp_dir.path().join("Makefile"),
+    check_ci_cd_makefile_with(
         r#"
 build:
 	cargo build
@@ -449,24 +481,13 @@ lint:
 bench:
 	cargo bench
 "#,
-    )
-    .expect("Failed to write");
-
-    let scorer = RustToolingScorer::new();
-    let score = scorer
-        .score_ci_cd_integration(temp_dir.path(), None)
-        .unwrap();
-    assert_eq!(
-        score, 8.0,
-        "Should get 8pts (5 for Makefile + 3 for targets) (#244)"
+        "Should get 8pts (5 for Makefile + 3 for targets) (#244)",
     );
 }
 
 #[test]
 fn test_ci_cd_makefile_with_clippy_target() {
-    let temp_dir = create_temp_project();
-    fs::write(
-        temp_dir.path().join("Makefile"),
+    check_ci_cd_makefile_with(
         r#"
 build:
 	cargo build
@@ -480,36 +501,26 @@ clippy:
 bench:
 	cargo bench
 "#,
-    )
-    .expect("Failed to write");
-
-    let scorer = RustToolingScorer::new();
-    let score = scorer
-        .score_ci_cd_integration(temp_dir.path(), None)
-        .unwrap();
-    assert_eq!(
-        score, 8.0,
-        "Should get 8pts (5 for Makefile + 3 for clippy targets) (#244)"
+        "Should get 8pts (5 for Makefile + 3 for clippy targets) (#244)",
     );
 }
 
 #[test]
 fn test_ci_cd_yaml_extension() {
-    let temp_dir = create_temp_project();
-    let workflows_dir = temp_dir.path().join(".github/workflows");
-    fs::create_dir_all(&workflows_dir).expect("Failed to create dir");
-
     // Use .yaml instead of .yml
-    fs::write(workflows_dir.join("ci.yaml"), "name: CI").expect("Failed to write");
-    fs::write(workflows_dir.join("test.yaml"), "name: Test").expect("Failed to write");
-    fs::write(workflows_dir.join("lint.yaml"), "name: Lint").expect("Failed to write");
-
-    let scorer = RustToolingScorer::new();
-    let score = scorer
-        .score_ci_cd_integration(temp_dir.path(), None)
-        .unwrap();
     // +6 for >=3 workflows + +2 for lint workflow
-    assert_eq!(score, 8.0, "Should work with .yaml extension");
+    check_ci_cd_2(
+        [
+            "ci.yaml",
+            "name: CI",
+            "test.yaml",
+            "name: Test",
+            "lint.yaml",
+            "name: Lint",
+            "Should work with .yaml extension",
+        ],
+        8.0,
+    );
 }
 
 #[test]
@@ -749,29 +760,32 @@ fn test_release_profiles_no_cargo_toml() {
     assert_eq!(score, 0.0, "Should get 0pts without Cargo.toml");
 }
 
-#[test]
-fn test_release_profiles_lto_fat() {
+fn check_release_profiles(content: &str, expected_score: f64, message: &str) {
     let temp_dir = create_temp_project();
-    create_cargo_toml(
-        &temp_dir,
-        r#"
-[profile.release]
-lto = "fat"
-"#,
-    );
+    create_cargo_toml(&temp_dir, content);
 
     let scorer = RustToolingScorer::new();
     let score = scorer
         .score_release_profiles(temp_dir.path(), None)
         .unwrap();
-    assert_eq!(score, 4.0, "Should get 4pts for fat LTO");
+    assert_eq!(score, expected_score, "{message}");
+}
+
+#[test]
+fn test_release_profiles_lto_fat() {
+    check_release_profiles(
+        r#"
+[profile.release]
+lto = "fat"
+"#,
+        4.0,
+        "Should get 4pts for fat LTO",
+    );
 }
 
 #[test]
 fn test_release_profiles_panic_single_quotes() {
-    let temp_dir = create_temp_project();
-    create_cargo_toml(
-        &temp_dir,
+    check_release_profiles(
         r#"
 [profile.release]
 panic = 'abort'
@@ -779,20 +793,15 @@ panic = 'abort'
 [profile.dev]
 panic = 'abort'
 "#,
+        4.0,
+        "Should detect single-quoted panic values",
     );
-
-    let scorer = RustToolingScorer::new();
-    let score = scorer
-        .score_release_profiles(temp_dir.path(), None)
-        .unwrap();
-    assert_eq!(score, 4.0, "Should detect single-quoted panic values");
 }
 
 #[test]
 fn test_release_profiles_lto_single_quotes() {
-    let temp_dir = create_temp_project();
-    create_cargo_toml(
-        &temp_dir,
+    // +4 for release LTO, -3 for dev LTO = 1
+    check_release_profiles(
         r#"
 [profile.release]
 lto = 'fat'
@@ -800,14 +809,9 @@ lto = 'fat'
 [profile.dev]
 lto = 'thin'
 "#,
+        1.0,
+        "Should detect single-quoted LTO values",
     );
-
-    let scorer = RustToolingScorer::new();
-    let score = scorer
-        .score_release_profiles(temp_dir.path(), None)
-        .unwrap();
-    // +4 for release LTO, -3 for dev LTO = 1
-    assert_eq!(score, 1.0, "Should detect single-quoted LTO values");
 }
 
 #[test]
@@ -986,30 +990,26 @@ fn test_recommendations_with_deny_toml() {
     assert!(!recommendations.iter().any(|r| r.contains("deny.toml")));
 }
 
-#[test]
-fn test_recommendations_without_deny_toml() {
+fn check_recommendations(part: &str) {
     let temp_dir = create_temp_project();
     create_cargo_toml(&temp_dir, "[package]\nname = \"test\"");
 
     let scorer = RustToolingScorer::new();
     let recommendations = scorer.recommendations(temp_dir.path());
 
+    assert!(recommendations.iter().any(|r| r.contains(part)));
+}
+
+#[test]
+fn test_recommendations_without_deny_toml() {
     // Should recommend deny.toml if missing
-    assert!(recommendations.iter().any(|r| r.contains("deny.toml")));
+    check_recommendations("deny.toml");
 }
 
 #[test]
 fn test_recommendations_no_workspace_lints() {
-    let temp_dir = create_temp_project();
-    create_cargo_toml(&temp_dir, "[package]\nname = \"test\"");
-
-    let scorer = RustToolingScorer::new();
-    let recommendations = scorer.recommendations(temp_dir.path());
-
     // Should recommend workspace lints
-    assert!(recommendations
-        .iter()
-        .any(|r| r.contains("workspace.lints")));
+    check_recommendations("workspace.lints");
 }
 
 #[test]
@@ -1037,14 +1037,8 @@ unsafe_op_in_unsafe_fn = "warn"
 
 #[test]
 fn test_recommendations_no_clippy_toml() {
-    let temp_dir = create_temp_project();
-    create_cargo_toml(&temp_dir, "[package]\nname = \"test\"");
-
-    let scorer = RustToolingScorer::new();
-    let recommendations = scorer.recommendations(temp_dir.path());
-
     // Should recommend .clippy.toml
-    assert!(recommendations.iter().any(|r| r.contains(".clippy.toml")));
+    check_recommendations(".clippy.toml");
 }
 
 #[test]

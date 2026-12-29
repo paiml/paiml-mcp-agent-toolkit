@@ -5,24 +5,11 @@
 //! unknown, but it only reads what a run compiles: not test code in a run without tests,
 //! and nothing inside a feature that is switched off. This test reads the source instead.
 
+use crate::test_support::rust_files_below as rust_files;
 use proc_macro2::{TokenStream, TokenTree};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 const MARKER: &str = "pmat_broken_tests";
-
-fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            rust_files(&path, out);
-        } else if path.extension().is_some_and(|e| e == "rs") {
-            out.push(path);
-        }
-    }
-}
 
 fn has_marker(tokens: TokenStream) -> bool {
     tokens.into_iter().any(|token| match token {

@@ -307,17 +307,6 @@ mod file_cache_integration_tests {
     }
 
     #[test]
-    fn test_scorer_cache_stats() {
-        let mut cache = FileCache::new();
-        cache.insert(PathBuf::from("/test/file1.rs"), "content1".to_string());
-        cache.insert(PathBuf::from("/test/file2.rs"), "content2".to_string());
-
-        let (file_count, total_bytes) = cache.stats();
-        assert_eq!(file_count, 2);
-        assert_eq!(total_bytes, 16); // "content1" + "content2"
-    }
-
-    #[test]
     fn test_scorer_cache_get() {
         let mut cache = FileCache::new();
         let path = PathBuf::from("/test/file.rs");

@@ -118,15 +118,17 @@ fn analyze_wasm_help_names_the_wasm_ast_feature() {
     assert_discloses("`pmat analyze wasm`", &["analyze", "wasm"], "wasm-ast");
 }
 
-/// The reality the help above has to match, measured rather than assumed.
-#[cfg(not(feature = "wasm-ast"))]
-#[tokio::test]
-async fn analyze_wasm_really_refuses_without_the_feature() {
+async fn check_really_refuses_without_the_feature(
+    analysis: &'static str,
+    path: &'static str,
+    message: &'static str,
+    refusal: &str,
+    feature: &str,
+) {
     let cmd = on_big_stack(|| {
-        let cli = <crate::cli::Cli as clap::Parser>::try_parse_from([
-            "pmat", "analyze", "wasm", "mod.wasm",
-        ])
-        .expect("clap accepts `pmat analyze wasm mod.wasm`");
+        let cli =
+            <crate::cli::Cli as clap::Parser>::try_parse_from(["pmat", "analyze", analysis, path])
+                .expect(message);
         match cli.command {
             crate::cli::Commands::Analyze(a) => a,
             _ => panic!("must parse as an analyze command"),
@@ -134,12 +136,26 @@ async fn analyze_wasm_really_refuses_without_the_feature() {
     });
     let err = crate::cli::handlers::analysis_handlers::route_analyze_command(cmd)
         .await
-        .expect_err("`analyze wasm` must refuse without --features wasm-ast")
+        .expect_err(refusal)
         .to_string();
     assert!(
-        err.contains("wasm-ast"),
+        err.contains(feature),
         "the refusal names the feature, got: {err}"
     );
+}
+
+/// The reality the help above has to match, measured rather than assumed.
+#[cfg(not(feature = "wasm-ast"))]
+#[tokio::test]
+async fn analyze_wasm_really_refuses_without_the_feature() {
+    check_really_refuses_without_the_feature(
+        "wasm",
+        "mod.wasm",
+        "clap accepts `pmat analyze wasm mod.wasm`",
+        "`analyze wasm` must refuse without --features wasm-ast",
+        "wasm-ast",
+    )
+    .await;
 }
 
 /// `pmat tdg --help` listed `dashboard  Start TDG web dashboard server`, and
@@ -200,27 +216,14 @@ fn complexity_watch_flag_names_the_watch_feature() {
 #[cfg(not(feature = "watch"))]
 #[tokio::test]
 async fn complexity_watch_really_refuses_without_the_feature() {
-    let cmd = on_big_stack(|| {
-        let cli = <crate::cli::Cli as clap::Parser>::try_parse_from([
-            "pmat",
-            "analyze",
-            "complexity",
-            "--watch",
-        ])
-        .expect("clap accepts `pmat analyze complexity --watch`");
-        match cli.command {
-            crate::cli::Commands::Analyze(a) => a,
-            _ => panic!("must parse as an analyze command"),
-        }
-    });
-    let err = crate::cli::handlers::analysis_handlers::route_analyze_command(cmd)
-        .await
-        .expect_err("`--watch` must refuse without --features watch")
-        .to_string();
-    assert!(
-        err.contains("watch"),
-        "the refusal names the feature, got: {err}"
-    );
+    check_really_refuses_without_the_feature(
+        "complexity",
+        "--watch",
+        "clap accepts `pmat analyze complexity --watch`",
+        "`--watch` must refuse without --features watch",
+        "watch",
+    )
+    .await;
 }
 
 /// COUNTER-TEST. Green before the disclosures were added and green after: the

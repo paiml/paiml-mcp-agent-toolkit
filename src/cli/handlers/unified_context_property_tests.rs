@@ -140,12 +140,38 @@ mod extreme_tdd_tests {
         );
     }
 
+    async fn check_javascript_descriptive_names(
+        js_content: &str,
+        file: &str,
+        text: &str,
+        limit: usize,
+        message: &str,
+    ) {
+        let temp_dir = TempDir::new().unwrap();
+
+        fs::write(temp_dir.path().join(file), js_content).unwrap();
+
+        let analyzer = SimpleDeepContext::new();
+        let config = SimpleAnalysisConfig {
+            project_path: temp_dir.path().to_path_buf(),
+            include_patterns: vec![text.to_string()],
+            exclude_patterns: vec![],
+        };
+
+        let analysis_result = analyzer.analyze(config).await.unwrap();
+
+        assert!(
+            analysis_result.complexity_metrics.total_functions >= limit,
+            "Should detect {message}. Found: {}",
+            analysis_result.complexity_metrics.total_functions
+        );
+    }
+
     #[tokio::test]
     async fn test_javascript_descriptive_names() {
         // Test JavaScript function name extraction
-        let temp_dir = TempDir::new().unwrap();
-
-        let js_content = r#"
+        // Should detect multiple JavaScript functions
+        check_javascript_descriptive_names(r#"
 function calculateTotal() {
     return 42;
 }
@@ -169,31 +195,15 @@ const utils = {
         return "formatted";
     }
 };
-"#;
-
-        fs::write(temp_dir.path().join("test.js"), js_content).unwrap();
-
-        let analyzer = SimpleDeepContext::new();
-        let config = SimpleAnalysisConfig {
-            project_path: temp_dir.path().to_path_buf(),
-            include_patterns: vec!["**/*.js".to_string()],
-            exclude_patterns: vec![],
-        };
-
-        let analysis_result = analyzer.analyze(config).await.unwrap();
-
-        // Should detect multiple JavaScript functions
-        assert!(analysis_result.complexity_metrics.total_functions >= 5,
-                "Should detect all JavaScript functions: calculateTotal, processData, createUser, validateUser, formatMessage. Found: {}",
-                analysis_result.complexity_metrics.total_functions);
+"#, "test.js", "**/*.js", 5, "all JavaScript functions: calculateTotal, processData, createUser, validateUser, formatMessage").await;
     }
 
     #[tokio::test]
     async fn test_typescript_interface_detection() {
         // Test TypeScript interface and enum detection
-        let temp_dir = TempDir::new().unwrap();
-
-        let ts_content = r#"
+        // Should detect TypeScript functions
+        check_javascript_descriptive_names(
+            r#"
 interface User {
     id: number;
     name: string;
@@ -215,25 +225,13 @@ class UserManager {
         // implementation
     }
 }
-"#;
-
-        fs::write(temp_dir.path().join("test.ts"), ts_content).unwrap();
-
-        let analyzer = SimpleDeepContext::new();
-        let config = SimpleAnalysisConfig {
-            project_path: temp_dir.path().to_path_buf(),
-            include_patterns: vec!["**/*.ts".to_string()],
-            exclude_patterns: vec![],
-        };
-
-        let analysis_result = analyzer.analyze(config).await.unwrap();
-
-        // Should detect TypeScript functions
-        assert!(
-            analysis_result.complexity_metrics.total_functions >= 2,
-            "Should detect TypeScript functions: processUser, updateUser. Found: {}",
-            analysis_result.complexity_metrics.total_functions
-        );
+"#,
+            "test.ts",
+            "**/*.ts",
+            2,
+            "TypeScript functions: processUser, updateUser",
+        )
+        .await;
     }
 }
 

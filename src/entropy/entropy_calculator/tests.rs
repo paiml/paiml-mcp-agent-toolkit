@@ -289,18 +289,20 @@ mod coverage_tests {
         assert_eq!(report.reduction_percentage(), 0.0);
     }
 
+    fn check_entropy_report_reduction_percentage(value: usize, value_2: f64) {
+        let violations = vec![create_test_violation(Severity::High, value)];
+        let report = create_test_report(violations, 1000);
+        assert!((report.reduction_percentage() - value_2).abs() < 0.001);
+    }
+
     #[test]
     fn test_entropy_report_reduction_percentage_normal() {
-        let violations = vec![create_test_violation(Severity::High, 100)];
-        let report = create_test_report(violations, 1000);
-        assert!((report.reduction_percentage() - 10.0).abs() < 0.001);
+        check_entropy_report_reduction_percentage(100, 10.0);
     }
 
     #[test]
     fn test_entropy_report_reduction_percentage_large() {
-        let violations = vec![create_test_violation(Severity::High, 500)];
-        let report = create_test_report(violations, 1000);
-        assert!((report.reduction_percentage() - 50.0).abs() < 0.001);
+        check_entropy_report_reduction_percentage(500, 50.0);
     }
 
     #[test]

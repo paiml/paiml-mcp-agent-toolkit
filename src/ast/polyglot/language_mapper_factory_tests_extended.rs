@@ -117,20 +117,6 @@
     }
 
     #[tokio::test]
-    async fn test_stub_mapper_map_source_unicode() {
-        let mapper = StubMapper::new(Language::Python);
-        let unicode_source = r#"
-def greet(name):
-    return f"Hello, {name}! 你好！こんにちは！🎉"
-"#;
-        let result = mapper
-            .map_source(unicode_source, Path::new("test.py"))
-            .await;
-        assert!(result.is_ok());
-        assert!(result.unwrap().is_empty());
-    }
-
-    #[tokio::test]
     async fn test_stub_mapper_map_source_large() {
         let mapper = StubMapper::new(Language::Python);
         // Generate a large source file

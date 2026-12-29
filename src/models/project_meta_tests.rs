@@ -292,12 +292,11 @@ mod tests {
         );
     }
 
-    #[test]
-    fn test_compressed_readme_extracts_api() {
+    fn check_compressed_readme_extracts(title: &str, content: &str) {
         let readme = CompressedReadme {
             sections: vec![CompressedSection {
-                title: "API Reference".to_string(),
-                content: "GET /users returns list".to_string(),
+                title: title.to_string(),
+                content: content.to_string(),
             }],
             project_description: None,
             key_features: vec![],
@@ -305,26 +304,17 @@ mod tests {
 
         let summary = readme.to_summary();
 
-        assert_eq!(
-            summary.api_summary,
-            Some("GET /users returns list".to_string())
-        );
+        assert_eq!(summary.api_summary, Some(content.to_string()));
+    }
+
+    #[test]
+    fn test_compressed_readme_extracts_api() {
+        check_compressed_readme_extracts("API Reference", "GET /users returns list");
     }
 
     #[test]
     fn test_compressed_readme_extracts_interface() {
-        let readme = CompressedReadme {
-            sections: vec![CompressedSection {
-                title: "User Interface".to_string(),
-                content: "React-based UI".to_string(),
-            }],
-            project_description: None,
-            key_features: vec![],
-        };
-
-        let summary = readme.to_summary();
-
-        assert_eq!(summary.api_summary, Some("React-based UI".to_string()));
+        check_compressed_readme_extracts("User Interface", "React-based UI");
     }
 
     #[test]

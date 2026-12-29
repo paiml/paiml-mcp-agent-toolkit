@@ -47,41 +47,17 @@
 //   * _tests_shared.rs      Cross-CB test fixtures (module-scope, #[cfg(test)])
 //   * _tests_<group>.rs     One test module per CB group.
 
+use super::active_contracts::{load_active_contracts, log_entries, text_of};
 use std::path::{Path, PathBuf};
 
 use chrono::{NaiveDate, Utc};
 
 use super::types::*;
+use super::yaml_lines;
 use crate::cli::handlers::work_contract::{FalsificationMethod, WorkContract};
 use crate::cli::handlers::work_verification_level::VerificationLevel;
 
 // ─── Shared production helpers ───────────────────────────────────────────────
-
-fn load_active_contracts(project_path: &Path) -> Vec<WorkContract> {
-    let dir = project_path.join(".pmat-work");
-    if !dir.exists() {
-        return Vec::new();
-    }
-    let mut out = Vec::new();
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return out;
-    };
-    for entry in entries.flatten() {
-        if !entry.path().is_dir() {
-            continue;
-        }
-        let Some(ticket_id) = entry.file_name().to_str().map(|s| s.to_string()) else {
-            continue;
-        };
-        if ticket_id.starts_with('.') || ticket_id == "ledger" {
-            continue;
-        }
-        if let Ok(c) = WorkContract::load(project_path, &ticket_id) {
-            out.push(c);
-        }
-    }
-    out
-}
 
 /// Collect every `FalsificationMethod::ProvableContract` entry in a contract's
 /// claims. Returns `(yaml_path, equation, test_id)` triples.
@@ -108,35 +84,8 @@ fn provable_contract_entries(c: &WorkContract) -> Vec<(PathBuf, String, String)>
 ///     - id: rope_periodicity_test
 ///     - id: "rope_linearity_test"
 pub(crate) fn yaml_falsification_test_ids(yaml: &str) -> Vec<String> {
-    let mut ids = Vec::new();
-    let mut in_section = false;
-    for line in yaml.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        if !line.starts_with(' ') {
-            in_section = trimmed.starts_with("falsification_tests:");
-            continue;
-        }
-        if !in_section {
-            continue;
-        }
-        // "- id: foo" or continuation "id: foo"
-        if let Some(rest) = trimmed
-            .strip_prefix("- id:")
-            .or_else(|| trimmed.strip_prefix("id:"))
-        {
-            let id = rest
-                .trim()
-                .trim_matches(|c: char| c == '"' || c == '\'')
-                .trim();
-            if !id.is_empty() {
-                ids.push(id.to_string());
-            }
-        }
-    }
-    ids
+    let tests = yaml_lines::list_items(yaml, "falsification_tests").unwrap_or_default();
+    tests.iter().filter_map(|test| test.text("id")).collect()
 }
 
 fn has_any_provable_contract_entries(contracts: &[WorkContract]) -> bool {

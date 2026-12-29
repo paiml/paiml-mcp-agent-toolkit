@@ -9,6 +9,7 @@ pub(crate) mod scale_guard;
 pub(crate) mod sqlite_backend;
 mod types;
 
+pub(crate) use build::path_slice_hash;
 pub use scale_guard::verify_db_scale;
 pub use types::{
     AgentContextIndex, FreshnessStatus, FunctionEntry, GraphMetrics, IndexManifest, IndexStats,

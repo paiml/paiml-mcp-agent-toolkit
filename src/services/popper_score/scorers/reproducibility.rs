@@ -24,6 +24,47 @@ use std::path::Path;
 /// Scorer for Category B: Reproducibility Infrastructure (25 points)
 pub struct ReproducibilityScorer;
 
+/// The points of a sub-category and what they are for.
+#[derive(Default)]
+struct Score {
+    earned: f64,
+    reasons: Vec<String>,
+}
+
+impl Score {
+    fn add(&mut self, points: f64, reason: impl Into<String>) {
+        self.earned += points;
+        self.reasons.push(reason.into());
+    }
+
+    fn of(mut self, id: &str, name: &str, max: f64, nothing: &str) -> PopperSubScore {
+        if self.reasons.is_empty() {
+            self.reasons.push(nothing.to_string());
+        }
+        PopperSubScore::new(
+            id,
+            name,
+            self.earned.min(max),
+            max,
+            &self.reasons.join(", "),
+        )
+    }
+}
+
+/// The first of the files that the project has.
+fn first_present<'a>(project_path: &Path, files: &[&'a str]) -> Option<&'a str> {
+    let mut files = files.iter().copied();
+    files.find(|file| project_path.join(file).exists())
+}
+
+/// A DOI, or an archive for research data.
+fn names_an_archive(readme: &str) -> bool {
+    let lower = readme.to_lowercase();
+    let archives = ["doi", "zenodo", "figshare", "osf.io"];
+    readme.contains("10.") && readme.contains('/')
+        || archives.iter().any(|archive| lower.contains(archive))
+}
+
 impl ReproducibilityScorer {
     /// Create a new reproducibility scorer
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -38,71 +79,40 @@ impl ReproducibilityScorer {
     /// - DOI or archival reference (3 points)
     /// - Release artifacts (2 points)
     fn score_artifact_availability(&self, project_path: &Path) -> PopperSubScore {
-        let mut earned: f64 = 0.0;
-        let max: f64 = 10.0;
-        let mut description = Vec::new();
+        let mut score = Score::default();
 
         // Check for lock files (5 points)
         let lock_files = [
-            ("Cargo.lock", 5.0, "Cargo.lock found"),
-            ("package-lock.json", 5.0, "package-lock.json found"),
-            ("yarn.lock", 5.0, "yarn.lock found"),
-            ("pnpm-lock.yaml", 5.0, "pnpm-lock.yaml found"),
-            ("poetry.lock", 5.0, "poetry.lock found"),
-            ("Pipfile.lock", 5.0, "Pipfile.lock found"),
-            ("Gemfile.lock", 5.0, "Gemfile.lock found"),
-            ("go.sum", 5.0, "go.sum found"),
-            ("flake.lock", 5.0, "flake.lock found"),
-            ("uv.lock", 5.0, "uv.lock found"),
+            "Cargo.lock",
+            "package-lock.json",
+            "yarn.lock",
+            "pnpm-lock.yaml",
+            "poetry.lock",
+            "Pipfile.lock",
+            "Gemfile.lock",
+            "go.sum",
+            "flake.lock",
+            "uv.lock",
         ];
-
-        let mut lock_found = false;
-        for (file, points, desc) in lock_files {
-            if project_path.join(file).exists() {
-                earned += points;
-                description.push(desc);
-                lock_found = true;
-                break;
-            }
+        if let Some(file) = first_present(project_path, &lock_files) {
+            score.add(5.0, format!("{file} found"));
         }
 
         // Check for DOI or archival (3 points)
-        let readme_path = project_path.join("README.md");
-        if readme_path.exists() {
-            if let Ok(content) = std::fs::read_to_string(&readme_path) {
-                let content_lower = content.to_lowercase();
-                if content.contains("10.") && content.contains("/")
-                    || content_lower.contains("doi")
-                    || content_lower.contains("zenodo")
-                    || content_lower.contains("figshare")
-                    || content_lower.contains("osf.io")
-                {
-                    earned += 3.0;
-                    description.push("DOI/archival reference found");
-                }
-            }
+        let readme = std::fs::read_to_string(project_path.join("README.md"));
+        if readme.is_ok_and(|readme| names_an_archive(&readme)) {
+            score.add(3.0, "DOI/archival reference found");
         }
 
         // Check CITATION.cff (2 points)
         if project_path.join("CITATION.cff").exists() {
-            earned += 2.0;
-            description.push("CITATION.cff found");
+            score.add(2.0, "CITATION.cff found");
         } else if project_path.join("CITATION").exists() {
-            earned += 1.0;
-            description.push("CITATION file found");
+            score.add(1.0, "CITATION file found");
         }
 
-        if !lock_found && description.is_empty() {
-            description.push("no lock files or archival references");
-        }
-
-        PopperSubScore::new(
-            "B1",
-            "Artifact Availability",
-            earned.min(max),
-            max,
-            &description.join(", "),
-        )
+        let nothing = "no lock files or archival references";
+        score.of("B1", "Artifact Availability", 10.0, nothing)
     }
 
     /// B2: Environment Reproducibility (8 points)
@@ -112,65 +122,38 @@ impl ReproducibilityScorer {
     /// - Docker/Containerfile (3 points)
     /// - Dev container config (2 points)
     fn score_environment_reproducibility(&self, project_path: &Path) -> PopperSubScore {
-        let mut earned: f64 = 0.0;
-        let max: f64 = 8.0;
-        let mut description: Vec<String> = Vec::new();
+        let present = |files: &[&'static str]| first_present(project_path, files);
+        let mut score = Score::default();
 
         // Nix/Guix hermetic builds (5 points - preferred per Heijunka)
-        let nix_files = ["flake.nix", "shell.nix", "default.nix"];
-        for nix_file in nix_files {
-            if project_path.join(nix_file).exists() {
-                earned += 5.0;
-                description.push(format!("{} found (hermetic)", nix_file));
-                break;
-            }
-        }
-
-        // Guix (5 points)
-        if project_path.join("guix.scm").exists() {
-            earned = earned.max(5.0);
-            description.push("guix.scm found (hermetic)".to_string());
+        let nix = present(&["flake.nix", "shell.nix", "default.nix"]);
+        let hermetic: Vec<&str> = nix.into_iter().chain(present(&["guix.scm"])).collect();
+        for file in &hermetic {
+            score.add(0.0, format!("{file} found (hermetic)"));
         }
 
         // Docker (3 points - less preferred)
-        if earned < 3.0 {
-            let docker_files = ["Dockerfile", "docker-compose.yml", "docker-compose.yaml"];
-            for docker_file in docker_files {
-                if project_path.join(docker_file).exists() {
-                    earned = earned.max(3.0);
-                    description.push(format!("{} found", docker_file));
-                    break;
-                }
-            }
-
-            // Containerfile (3 points)
-            if project_path.join("Containerfile").exists() {
-                earned = earned.max(3.0);
-                description.push("Containerfile found".to_string());
+        let docker = present(&["Dockerfile", "docker-compose.yml", "docker-compose.yaml"]);
+        let containers: Vec<&str> = docker
+            .into_iter()
+            .chain(present(&["Containerfile"]))
+            .collect();
+        if !hermetic.is_empty() {
+            score.earned = 5.0;
+        } else if !containers.is_empty() {
+            score.earned = 3.0;
+            for file in &containers {
+                score.add(0.0, format!("{file} found"));
             }
         }
 
         // Dev container (2 points)
-        let devcontainer_paths = [".devcontainer/devcontainer.json", ".devcontainer.json"];
-        for devcontainer in devcontainer_paths {
-            if project_path.join(devcontainer).exists() {
-                earned = (earned + 2.0).min(max);
-                description.push("devcontainer config found".to_string());
-                break;
-            }
+        if present(&[".devcontainer/devcontainer.json", ".devcontainer.json"]).is_some() {
+            score.add(2.0, "devcontainer config found");
         }
 
-        if description.is_empty() {
-            description.push("no environment reproducibility config".to_string());
-        }
-
-        PopperSubScore::new(
-            "B2",
-            "Environment Reproducibility",
-            earned.min(max),
-            max,
-            &description.join(", "),
-        )
+        let nothing = "no environment reproducibility config";
+        score.of("B2", "Environment Reproducibility", 8.0, nothing)
     }
 
     /// B3: Result Reproduction (7 points)
@@ -181,68 +164,38 @@ impl ReproducibilityScorer {
     /// - Makefile/justfile with documented targets (2 points)
     /// - Documented reproduction steps (1 point)
     fn score_result_reproduction(&self, project_path: &Path) -> PopperSubScore {
-        let mut earned: f64 = 0.0;
-        let max: f64 = 7.0;
-        let mut description = Vec::new();
+        let mut score = Score::default();
 
         // Check for Makefile/justfile (2 points)
-        if project_path.join("Makefile").exists() {
-            earned += 2.0;
-            description.push("Makefile found");
-        } else if project_path.join("justfile").exists() {
-            earned += 2.0;
-            description.push("justfile found");
+        if let Some(file) = first_present(project_path, &["Makefile", "justfile"]) {
+            score.add(2.0, format!("{file} found"));
         }
 
         // Check for standard build commands (2 points)
-        let cargo_toml = project_path.join("Cargo.toml");
-        let package_json = project_path.join("package.json");
-        let pyproject = project_path.join("pyproject.toml");
-
-        if cargo_toml.exists() || package_json.exists() || pyproject.exists() {
-            earned += 2.0;
-            description.push("standard build config found");
+        let build_files = ["Cargo.toml", "package.json", "pyproject.toml"];
+        if first_present(project_path, &build_files).is_some() {
+            score.add(2.0, "standard build config found");
         }
 
-        // Check README for reproduction steps (2 points)
-        let readme_path = project_path.join("README.md");
-        if readme_path.exists() {
-            if let Ok(content) = std::fs::read_to_string(&readme_path) {
-                let content_lower = content.to_lowercase();
-
-                // Check for installation/build instructions
-                if content_lower.contains("## install")
-                    || content_lower.contains("## build")
-                    || content_lower.contains("## getting started")
-                    || content_lower.contains("```bash")
-                    || content_lower.contains("```shell")
-                {
-                    earned += 2.0;
-                    description.push("installation instructions found");
-                }
-
-                // Check for reproduction/usage instructions (1 point)
-                if content_lower.contains("## usage")
-                    || content_lower.contains("## reproduce")
-                    || content_lower.contains("## quickstart")
-                {
-                    earned += 1.0;
-                    description.push("usage documentation found");
-                }
-            }
+        // Check README for reproduction steps (2 points) and usage (1 point)
+        let readme = std::fs::read_to_string(project_path.join("README.md"));
+        let readme = readme.unwrap_or_default().to_lowercase();
+        let names = |words: &[&str]| words.iter().any(|word| readme.contains(word));
+        if names(&[
+            "## install",
+            "## build",
+            "## getting started",
+            "```bash",
+            "```shell",
+        ]) {
+            score.add(2.0, "installation instructions found");
+        }
+        if names(&["## usage", "## reproduce", "## quickstart"]) {
+            score.add(1.0, "usage documentation found");
         }
 
-        if description.is_empty() {
-            description.push("no reproduction infrastructure");
-        }
-
-        PopperSubScore::new(
-            "B3",
-            "Result Reproduction",
-            earned.min(max),
-            max,
-            &description.join(", "),
-        )
+        let nothing = "no reproduction infrastructure";
+        score.of("B3", "Result Reproduction", 7.0, nothing)
     }
 }
 
@@ -317,34 +270,34 @@ mod tests {
     use std::fs;
     use tempfile::tempdir;
 
-    #[test]
-    fn test_project_with_cargo_lock() {
+    fn check_project_with(file: &str, content: &str, expected_id: &str) {
         let temp_dir = tempdir().unwrap();
 
-        // Create Cargo.lock
-        fs::write(temp_dir.path().join("Cargo.lock"), "# Lock file").unwrap();
+        fs::write(temp_dir.path().join(file), content).unwrap();
 
         let scorer = ReproducibilityScorer::new();
         let result = scorer.score(temp_dir.path()).unwrap();
 
-        // Should have earned points for lock file
-        let b1 = result.sub_scores.iter().find(|s| s.id == "B1").unwrap();
+        let b1 = result
+            .sub_scores
+            .iter()
+            .find(|s| s.id == expected_id)
+            .unwrap();
         assert!(b1.earned >= 5.0);
     }
 
     #[test]
+    fn test_project_with_cargo_lock() {
+        // Create Cargo.lock
+        // Should have earned points for lock file
+        check_project_with("Cargo.lock", "# Lock file", "B1");
+    }
+
+    #[test]
     fn test_project_with_nix_flake() {
-        let temp_dir = tempdir().unwrap();
-
         // Create flake.nix
-        fs::write(temp_dir.path().join("flake.nix"), "{ outputs = ... }").unwrap();
-
-        let scorer = ReproducibilityScorer::new();
-        let result = scorer.score(temp_dir.path()).unwrap();
-
         // Should have earned bonus points for Nix
-        let b2 = result.sub_scores.iter().find(|s| s.id == "B2").unwrap();
-        assert!(b2.earned >= 5.0);
+        check_project_with("flake.nix", "{ outputs = ... }", "B2");
     }
 
     #[test]

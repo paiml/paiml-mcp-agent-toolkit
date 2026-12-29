@@ -604,12 +604,35 @@ mod unimplemented_flag_tests {
         .is_ok());
     }
 
+    fn check_is_refused_rather_than_ignored(
+        full: bool,
+        dag_type: bool,
+        cache_strategy: bool,
+        why: &str,
+        part: &str,
+    ) {
+        let err = reject_unimplemented_deep_context_flags(
+            full,
+            &[],
+            &[],
+            None,
+            false,
+            dag_type,
+            cache_strategy,
+        )
+        .expect_err(why);
+        assert!(err.to_string().contains(part), "{err}");
+    }
+
     #[test]
     fn full_is_refused_rather_than_ignored() {
-        let err =
-            reject_unimplemented_deep_context_flags(true, &[], &[], None, false, false, false)
-                .expect_err("--full changes nothing, so it must not be accepted");
-        assert!(err.to_string().contains("--full"), "{err}");
+        check_is_refused_rather_than_ignored(
+            true,
+            false,
+            false,
+            "--full changes nothing, so it must not be accepted",
+            "--full",
+        );
     }
 
     /// `--dag-type` was exempt from the refusal because clap gave it a default,
@@ -618,20 +641,26 @@ mod unimplemented_flag_tests {
     /// after stripping the duration) because deep-context builds no DAG at all.
     #[test]
     fn dag_type_is_refused_rather_than_ignored() {
-        let err =
-            reject_unimplemented_deep_context_flags(false, &[], &[], None, false, true, false)
-                .expect_err("--dag-type changes nothing, so it must not be accepted");
-        assert!(err.to_string().contains("--dag-type"), "{err}");
+        check_is_refused_rather_than_ignored(
+            false,
+            true,
+            false,
+            "--dag-type changes nothing, so it must not be accepted",
+            "--dag-type",
+        );
     }
 
     /// Same story for `--cache-strategy`: this path consults and writes no
     /// cache, so `normal`, `force-refresh` and `offline` were one report.
     #[test]
     fn cache_strategy_is_refused_rather_than_ignored() {
-        let err =
-            reject_unimplemented_deep_context_flags(false, &[], &[], None, false, false, true)
-                .expect_err("--cache-strategy changes nothing, so it must not be accepted");
-        assert!(err.to_string().contains("--cache-strategy"), "{err}");
+        check_is_refused_rather_than_ignored(
+            false,
+            false,
+            true,
+            "--cache-strategy changes nothing, so it must not be accepted",
+            "--cache-strategy",
+        );
     }
 
     #[tokio::test]

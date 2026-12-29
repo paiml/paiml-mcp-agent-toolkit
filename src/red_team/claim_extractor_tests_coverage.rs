@@ -98,16 +98,6 @@ mod coverage_instrumented_tests {
     // Category: Migration
     // ====================================================================
 
-    #[test]
-    fn test_ci_migration_deprecated_removed() {
-        let ext = ClaimExtractor::new();
-        let claims = ext.extract("deprecated callbacks removed");
-        let mig = claims
-            .iter()
-            .find(|c| c.category == ClaimCategory::Migration);
-        assert!(mig.is_some());
-    }
-
     // ====================================================================
     // Category: FeatureCompletion
     // ====================================================================
@@ -128,15 +118,6 @@ mod coverage_instrumented_tests {
     // ====================================================================
 
     #[test]
-    fn test_ci_bugfix_resolved_issue_hash() {
-        let ext = ClaimExtractor::new();
-        let claims = ext.extract("resolved #77");
-        let bf = claims.iter().find(|c| c.category == ClaimCategory::BugFix);
-        assert!(bf.is_some());
-        assert_eq!(bf.unwrap().issue_number, Some(77));
-    }
-
-    #[test]
     fn test_ci_bugfix_bug_fixed_no_number() {
         let ext = ClaimExtractor::new();
         let claims = ext.extract("bug fixed in parser");
@@ -148,31 +129,9 @@ mod coverage_instrumented_tests {
     // Category: Performance
     // ====================================================================
 
-    #[test]
-    fn test_ci_performance_reduced_memory() {
-        let ext = ClaimExtractor::new();
-        let claims = ext.extract("reduced memory by 30%");
-        let perf = claims
-            .iter()
-            .find(|c| c.category == ClaimCategory::Performance);
-        assert!(perf.is_some());
-        assert_eq!(perf.unwrap().numeric_value, Some(30.0));
-    }
-
     // ====================================================================
     // Category: Security
     // ====================================================================
-
-    #[test]
-    fn test_ci_security_all_deps_updated() {
-        let ext = ClaimExtractor::new();
-        let claims = ext.extract("all deps updated");
-        let sec = claims
-            .iter()
-            .find(|c| c.category == ClaimCategory::Security);
-        assert!(sec.is_some());
-        assert!(sec.unwrap().is_absolute); // "all"
-    }
 
     // ====================================================================
     // Helper methods

@@ -101,6 +101,7 @@ pub fn build_test_command(modules: &[String]) -> Option<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::git;
 
     #[test]
     fn test_module_of_a_file() {
@@ -118,21 +119,6 @@ mod tests {
         ] {
             assert_eq!(module_of(file).as_deref(), module, "{file}");
         }
-    }
-
-    fn git(root: &Path, args: &[&str]) {
-        let mut git = crate::services::git_snapshot::git_command(root);
-        // The developer may sign every commit, or have hooks for every repository.
-        for setting in [
-            "user.name=t",
-            "user.email=t@example.com",
-            "commit.gpgsign=false",
-            "core.hooksPath=.git/hooks",
-        ] {
-            git.args(["-c", setting]);
-        }
-        let done = git.args(args).output();
-        assert!(done.expect("git runs").status.success(), "git {args:?}");
     }
 
     /// Every project had "No Rust files changed", so `work complete` never ran a test.

@@ -2,20 +2,17 @@
 //!
 //! Tests the ML-based prediction engine for quality metrics threshold breaches.
 
+use super::pmat_cmd::pmat;
 use std::fs;
-use std::path::PathBuf;
 use tempfile::TempDir;
 
 /// Test basic threshold breach prediction
 #[test]
-#[ignore] // Slow test - requires pmat binary (>200s in coverage)
 fn test_predict_quality_basic_prediction() {
     let temp_dir = TempDir::new().unwrap();
     create_test_metric_data(&temp_dir, "lint", 8);
 
-    let binary_path = get_pmat_binary_path();
-
-    let output = std::process::Command::new(&binary_path)
+    let output = pmat()
         .env("PMAT_METRICS_DIR", temp_dir.path())
         .args([
             "predict-quality",
@@ -52,14 +49,11 @@ fn test_predict_quality_basic_prediction() {
 
 /// Test JSON output format
 #[test]
-#[ignore] // Slow test - requires pmat binary (>200s in coverage)
 fn test_predict_quality_json_output() {
     let temp_dir = TempDir::new().unwrap();
     create_test_metric_data(&temp_dir, "lint", 8);
 
-    let binary_path = get_pmat_binary_path();
-
-    let output = std::process::Command::new(&binary_path)
+    let output = pmat()
         .env("PMAT_METRICS_DIR", temp_dir.path())
         .args([
             "predict-quality",
@@ -143,15 +137,12 @@ fn test_predict_quality_json_output() {
 
 /// Test --all flag for multiple metrics
 #[test]
-#[ignore] // Slow test - requires pmat binary (>180s in coverage)
 fn test_predict_quality_all_metrics() {
     let temp_dir = TempDir::new().unwrap();
     create_test_metric_data(&temp_dir, "lint", 8);
     create_test_metric_data(&temp_dir, "test-fast", 8);
 
-    let binary_path = get_pmat_binary_path();
-
-    let output = std::process::Command::new(&binary_path)
+    let output = pmat()
         .env("PMAT_METRICS_DIR", temp_dir.path())
         .args(["predict-quality", "--all"])
         .output()
@@ -176,14 +167,11 @@ fn test_predict_quality_all_metrics() {
 
 /// Test insufficient data handling
 #[test]
-#[ignore] // Slow test - requires pmat binary (>180s in coverage)
 fn test_predict_quality_insufficient_data() {
     let temp_dir = TempDir::new().unwrap();
     create_test_metric_data(&temp_dir, "lint", 5); // Only 5 observations (need 7+)
 
-    let binary_path = get_pmat_binary_path();
-
-    let output = std::process::Command::new(&binary_path)
+    let output = pmat()
         .env("PMAT_METRICS_DIR", temp_dir.path())
         .args([
             "predict-quality",
@@ -209,14 +197,11 @@ fn test_predict_quality_insufficient_data() {
 
 /// Test high confidence prediction (R² > 0.85)
 #[test]
-#[ignore] // Slow test - requires pmat binary (>180s in coverage)
 fn test_predict_quality_high_confidence() {
     let temp_dir = TempDir::new().unwrap();
     create_test_metric_data(&temp_dir, "lint", 10); // More data = higher confidence
 
-    let binary_path = get_pmat_binary_path();
-
-    let output = std::process::Command::new(&binary_path)
+    let output = pmat()
         .env("PMAT_METRICS_DIR", temp_dir.path())
         .args([
             "predict-quality",
@@ -255,14 +240,11 @@ fn test_predict_quality_high_confidence() {
 
 /// Test recommendations generation
 #[test]
-#[ignore] // Slow test - requires pmat binary (>180s in coverage)
 fn test_predict_quality_recommendations() {
     let temp_dir = TempDir::new().unwrap();
     create_test_metric_data(&temp_dir, "lint", 8);
 
-    let binary_path = get_pmat_binary_path();
-
-    let output = std::process::Command::new(&binary_path)
+    let output = pmat()
         .env("PMAT_METRICS_DIR", temp_dir.path())
         .args([
             "predict-quality",
@@ -311,11 +293,14 @@ fn create_test_metric_data(temp_dir: &TempDir, metric_name: &str, num_observatio
     fs::create_dir_all(&trends_dir).expect("Failed to create trends directory");
 
     let mut observations = Vec::new();
-    let base_timestamp = 1761740295i64; // Fixed base timestamp
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after 1970")
+        .as_secs();
     let base_value = 20000.0; // 20 seconds
 
     for i in 0..num_observations {
-        let timestamp = base_timestamp + (i as i64 * 5 * 86400); // 5 days apart
+        let timestamp = now - ((num_observations - i) as u64 * 5 * 86400); // 5 days apart, the last one 5 days ago
         let value = base_value + (i as f64 * 1000.0); // Increase by 1s per observation
 
         observations.push(serde_json::json!({
@@ -331,33 +316,4 @@ fn create_test_metric_data(temp_dir: &TempDir, metric_name: &str, num_observatio
         serde_json::to_string_pretty(&observations).unwrap(),
     )
     .expect("Failed to write metric data");
-}
-
-/// Gets the path to the pmat binary, building it if necessary
-fn get_pmat_binary_path() -> PathBuf {
-    // Get the workspace root (parent of server directory)
-    let workspace_root = std::env::current_dir()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .to_path_buf();
-
-    let binary_path = workspace_root.join("target").join("debug").join("pmat");
-
-    if !binary_path.exists() {
-        // Build the binary if it doesn't exist from workspace root
-        std::process::Command::new("cargo")
-            .current_dir(&workspace_root)
-            .args(["build", "--bin", "pmat", "-p", "pmat"])
-            .output()
-            .expect("Failed to build pmat binary");
-    }
-
-    assert!(
-        binary_path.exists(),
-        "pmat binary should exist at {:?}",
-        binary_path
-    );
-
-    binary_path
 }

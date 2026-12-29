@@ -179,36 +179,29 @@ fn test_defect_report_with_defects() {
 // is_hidden function tests
 // =========================================================================
 
-#[test]
-fn test_is_hidden_dotfile() {
+fn check_is_hidden(file: &str, message: &str) {
     let temp_dir = TempDir::new().expect("temp dir");
-    let hidden_path = temp_dir.path().join(".hidden");
+    let hidden_path = temp_dir.path().join(file);
     std::fs::create_dir_all(&hidden_path).expect("create dir");
 
     for entry in walkdir::WalkDir::new(temp_dir.path())
         .into_iter()
         .filter_map(|e| e.ok())
     {
-        if entry.file_name() == ".hidden" {
-            assert!(is_hidden(&entry), ".hidden should be detected as hidden");
+        if entry.file_name() == file {
+            assert!(is_hidden(&entry), "{message}");
         }
     }
 }
 
 #[test]
-fn test_is_hidden_target_dir() {
-    let temp_dir = TempDir::new().expect("temp dir");
-    let target_path = temp_dir.path().join("target");
-    std::fs::create_dir_all(&target_path).expect("create dir");
+fn test_is_hidden_dotfile() {
+    check_is_hidden(".hidden", ".hidden should be detected as hidden");
+}
 
-    for entry in walkdir::WalkDir::new(temp_dir.path())
-        .into_iter()
-        .filter_map(|e| e.ok())
-    {
-        if entry.file_name() == "target" {
-            assert!(is_hidden(&entry), "target should be detected as hidden");
-        }
-    }
+#[test]
+fn test_is_hidden_target_dir() {
+    check_is_hidden("target", "target should be detected as hidden");
 }
 
 #[test]

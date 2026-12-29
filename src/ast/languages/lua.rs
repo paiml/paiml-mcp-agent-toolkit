@@ -9,10 +9,10 @@ use std::path::Path;
 use tree_sitter::{Parser as TsParser, Tree};
 
 use super::LanguageStrategy;
-use crate::ast::core::{AstDag, AstKind, Language, NodeFlags, UnifiedAstNode};
+use crate::ast::core::{AstDag, AstKind, Language, UnifiedAstNode};
 
 #[cfg(feature = "lua-ast")]
-use crate::ast::core::{ClassKind, FunctionKind, ImportKind, StmtKind, VarKind};
+use crate::ast::core::{ClassKind, FunctionKind, ImportKind, NodeFlags, StmtKind, VarKind};
 
 /// Lua language parsing strategy
 pub struct LuaStrategy;
@@ -51,23 +51,7 @@ impl LuaStrategy {
 
     #[cfg(feature = "lua-ast")]
     fn has_syntax_errors(tree: &Tree) -> bool {
-        let root = tree.root_node();
-        Self::node_has_error(&root)
-    }
-
-    #[cfg(feature = "lua-ast")]
-    fn node_has_error(node: &tree_sitter::Node) -> bool {
-        if node.kind() == "ERROR" || node.is_error() || node.is_missing() {
-            return true;
-        }
-
-        for child in node.children(&mut node.walk()) {
-            if Self::node_has_error(&child) {
-                return true;
-            }
-        }
-
-        false
+        tree.root_node().has_error()
     }
 
     #[cfg(not(feature = "lua-ast"))]
@@ -112,30 +96,6 @@ impl LanguageStrategy for LuaStrategy {
         ))
     }
 
-    fn extract_imports(&self, ast: &AstDag) -> Vec<String> {
-        let mut imports = Vec::new();
-        for i in 0..ast.nodes.len() {
-            if let Some(node) = ast.nodes.get(i as u32) {
-                if matches!(node.kind, AstKind::Import(_)) {
-                    imports.push(format!("import_{i}"));
-                }
-            }
-        }
-        imports
-    }
-
-    fn extract_functions(&self, ast: &AstDag) -> Vec<UnifiedAstNode> {
-        let mut functions = Vec::new();
-        for i in 0..ast.nodes.len() {
-            if let Some(node) = ast.nodes.get(i as u32) {
-                if matches!(node.kind, AstKind::Function(_)) {
-                    functions.push(node.clone());
-                }
-            }
-        }
-        functions
-    }
-
     fn extract_types(&self, ast: &AstDag) -> Vec<UnifiedAstNode> {
         let mut types = Vec::new();
         for i in 0..ast.nodes.len() {
@@ -146,22 +106,6 @@ impl LanguageStrategy for LuaStrategy {
             }
         }
         types
-    }
-
-    fn calculate_complexity(&self, ast: &AstDag) -> (u32, u32) {
-        let mut cyclomatic = 1;
-        let mut cognitive = 0;
-
-        for i in 0..ast.nodes.len() {
-            if let Some(node) = ast.nodes.get(i as u32) {
-                if node.flags.has(NodeFlags::CONTROL_FLOW) {
-                    cyclomatic += 1;
-                    cognitive += 1;
-                }
-            }
-        }
-
-        (cyclomatic, cognitive)
     }
 }
 

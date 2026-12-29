@@ -200,23 +200,14 @@ fn sibling_lock_path(roadmap_path: &Path) -> PathBuf {
 /// falling back to a sibling lock.
 fn anchor_and_tail(roadmap_path: &Path) -> Option<(PathBuf, PathBuf)> {
     let mut tail = PathBuf::from(roadmap_path.file_name()?);
-    let mut dir = parent_dir(roadmap_path);
+    let mut dir = crate::services::roadmap_fragments::parent_or_dot(roadmap_path);
     loop {
         if dir.is_dir() {
             return Some((dir, tail));
         }
         let name = dir.file_name()?;
         tail = Path::new(name).join(tail);
-        dir = parent_dir(&dir);
-    }
-}
-
-/// `path`'s parent, with the empty path spelled `.` — `Path::parent` returns
-/// `""` for a bare file name, and `git -C ""` is not the current directory.
-fn parent_dir(path: &Path) -> PathBuf {
-    match path.parent() {
-        Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
-        _ => PathBuf::from("."),
+        dir = crate::services::roadmap_fragments::parent_or_dot(&dir);
     }
 }
 

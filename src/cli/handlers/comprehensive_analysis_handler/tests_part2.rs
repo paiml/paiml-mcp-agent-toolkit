@@ -5,8 +5,7 @@ mod tests_part2 {
     use crate::cli::handlers::comprehensive_analysis_handler::output::{
         format_complexity_section, format_dead_code_section, format_satd_section,
     };
-    use crate::cli::handlers::comprehensive_analysis_handler::types::ComprehensiveAnalysisConfig;
-    use crate::cli::ComprehensiveOutputFormat;
+
     use crate::services::facades::complexity_facade::{
         ComplexityAnalysisResult, ComplexityViolation,
     };
@@ -14,29 +13,8 @@ mod tests_part2 {
         DeadCodeAnalysisResult, DeadCodeItem, DeadCodeType,
     };
     use crate::services::facades::satd_facade::{SatdAnalysisResult, SatdSeverity, SatdViolation};
-    use std::path::PathBuf;
 
-    fn make_default_config() -> ComprehensiveAnalysisConfig {
-        ComprehensiveAnalysisConfig {
-            project_path: PathBuf::from("/test/project"),
-            file: None,
-            files: Vec::new(),
-            format: ComprehensiveOutputFormat::Json,
-            include_duplicates: false,
-            include_dead_code: true,
-            include_defects: false,
-            include_complexity: true,
-            include_tdg: false,
-            confidence_threshold: 0.7,
-            min_lines: 50,
-            include: None,
-            exclude: None,
-            output: None,
-            perf: false,
-            executive_summary: true,
-            top_files: 10,
-        }
-    }
+    use crate::cli::handlers::comprehensive_analysis_handler::tests::helpers::create_default_config as make_default_config;
 
     #[test]
     fn test_format_complexity_section() {

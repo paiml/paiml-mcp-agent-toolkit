@@ -155,6 +155,66 @@ pub(crate) struct ComplianceCheck {
     pub severity: Severity,
 }
 
+impl ComplianceCheck {
+    fn of(name: &str, status: CheckStatus, severity: Severity, message: impl Into<String>) -> Self {
+        Self {
+            name: name.to_string(),
+            status,
+            message: message.into(),
+            severity,
+        }
+    }
+
+    /// Nothing was measured, for the reason in `message`.
+    pub(crate) fn skip(name: &str, message: impl Into<String>) -> Self {
+        Self::of(name, CheckStatus::Skip, Severity::Info, message)
+    }
+
+    pub(crate) fn pass(name: &str, message: impl Into<String>) -> Self {
+        Self::of(name, CheckStatus::Pass, Severity::Info, message)
+    }
+
+    pub(crate) fn warn(name: &str, message: impl Into<String>) -> Self {
+        Self::of(name, CheckStatus::Warn, Severity::Warning, message)
+    }
+
+    pub(crate) fn fail(name: &str, message: impl Into<String>) -> Self {
+        Self::of(name, CheckStatus::Fail, Severity::Error, message)
+    }
+}
+
+/// How many lines there are, what they are, and then each of them. Nothing for none.
+pub(crate) fn listed(lines: &[String], what: &str) -> String {
+    if lines.is_empty() {
+        return String::new();
+    }
+    format!("{} {what}:\n{}\n", lines.len(), lines.join("\n"))
+}
+
+/// Like [`listed`], but with the first five lines only.
+pub(crate) fn listed_first_five(lines: &[String], what: &str) -> String {
+    if lines.len() <= 5 {
+        return listed(lines, what);
+    }
+    let shown = lines[..5].join("\n");
+    let more = lines.len() - 5;
+    format!("{} {what}:\n{shown}\n  …and {more} more\n", lines.len())
+}
+
+/// A work-item id as a file name.
+pub(crate) fn sanitize_work_id(id: &str) -> String {
+    let is_safe = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
+    id.chars()
+        .map(|c| if is_safe(c) { c } else { '_' })
+        .collect()
+}
+
+/// The last part of a path.
+pub(crate) fn file_name_of(path: &std::path::Path) -> String {
+    let name = path.file_name().unwrap_or_default();
+    name.to_string_lossy().to_string()
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub(crate) enum CheckStatus {
     Pass,

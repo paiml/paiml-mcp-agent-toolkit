@@ -41,222 +41,92 @@
 /// ticket's generated contract macros (the orphan case).
 pub(crate) fn check_kani_harness_macro_reference(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1639: Kani Harnesses Reference Generated Macros";
-    let work_dir = project_path.join(".pmat-work");
-    if !work_dir.exists() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No `.pmat-work/` directory present".into(),
-            severity: Severity::Info,
-        };
-    }
-    let Ok(entries) = std::fs::read_dir(&work_dir) else {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "Unable to read `.pmat-work/`".into(),
-            severity: Severity::Info,
-        };
+    let contracts = match ticket_contracts(project_path) {
+        Ok(contracts) => contracts,
+        Err(reason) => return ComplianceCheck::skip(name, reason),
     };
-
-    let mut saw_any_ticket = false;
-    let mut saw_any_l4 = false;
-    let mut saw_any_binding = false;
-    let mut saw_any_harness = false;
-    let mut evaluated_bodies = 0usize;
-    let mut violations: Vec<String> = Vec::new();
-
-    for entry in entries.flatten() {
-        if !entry.path().is_dir() {
-            continue;
-        }
-        let Some(ticket_id) = entry.file_name().to_str().map(String::from) else {
-            continue;
-        };
-        if ticket_id.starts_with('.') || ticket_id == "ledger" || ticket_id == "codegen" {
-            continue;
-        }
-        let Some(contract) = load_contract_json(project_path, &ticket_id) else {
-            continue;
-        };
-        saw_any_ticket = true;
-        if !contract_level_at_least(&contract, 4) {
-            continue;
-        }
-        saw_any_l4 = true;
-
-        let Some(implements) = contract.get("implements").and_then(|v| v.as_array()) else {
-            continue;
-        };
-        if implements.is_empty() {
-            continue;
-        }
-        saw_any_binding = true;
-
-        for binding in implements {
-            let Some(yaml_rel) = binding.get("file").and_then(|v| v.as_str()) else {
-                continue;
-            };
-            let yaml_path = if Path::new(yaml_rel).is_absolute() {
-                PathBuf::from(yaml_rel)
-            } else {
-                project_path.join(yaml_rel)
-            };
-            let Ok(yaml_text) = std::fs::read_to_string(&yaml_path) else {
-                continue;
-            };
-            let harnesses = yaml_kani_harness_names(&yaml_text);
-            if harnesses.is_empty() {
-                continue;
-            }
-            saw_any_harness = true;
-
-            for h in &harnesses {
-                let Some(body_file) = find_file_declaring_harness(project_path, h) else {
-                    continue;
-                };
-                evaluated_bodies += 1;
-                let Ok(body_text) = std::fs::read_to_string(&body_file) else {
-                    continue;
-                };
-                if !file_references_generated_macros(&body_text, &ticket_id) {
-                    let rel = body_file
-                        .strip_prefix(project_path)
-                        .unwrap_or(&body_file)
-                        .display();
-                    violations.push(format!(
-                        "  {} harness `{}` in {} — no reference to `contracts::work::{}` or `#[pmat_work_contract(id = \"{}\")]`",
-                        ticket_id, h, rel, ticket_id, ticket_id
-                    ));
-                }
-            }
-        }
+    let l4: Vec<_> = contracts
+        .iter()
+        .filter(|(_, contract)| contract_level_at_least(contract, 4))
+        .collect();
+    if l4.is_empty() {
+        return ComplianceCheck::skip(name, "No ticket targets L4 or higher");
     }
 
-    if !saw_any_ticket {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No `.pmat-work/<ID>/contract.json` tickets present".into(),
-            severity: Severity::Info,
-        };
-    }
-    if !saw_any_l4 {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No ticket targets L4 or higher".into(),
-            severity: Severity::Info,
-        };
-    }
-    if !saw_any_binding {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No L4+ ticket has `implements:` bindings".into(),
-            severity: Severity::Info,
-        };
-    }
-    if !saw_any_harness {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No L4+ bound YAML declares `kani_harnesses:`".into(),
-            severity: Severity::Info,
-        };
-    }
-    if evaluated_bodies == 0 {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message:
-                "No declared harness has a `fn <name>` body in `kani/`, `tests/`, `harnesses/`, or `src/` — Kani integration pending"
-                    .into(),
-            severity: Severity::Info,
-        };
+    let bindings: Vec<(&str, &serde_json::Value)> = l4
+        .iter()
+        .flat_map(|(ticket, contract)| {
+            let implements = contract.get("implements").and_then(|v| v.as_array());
+            let implements = implements.into_iter().flatten();
+            implements.map(move |binding| (ticket.as_str(), binding))
+        })
+        .collect();
+    if bindings.is_empty() {
+        return ComplianceCheck::skip(name, "No L4+ ticket has `implements:` bindings");
     }
 
-    if !violations.is_empty() {
-        let mut msg = format!(
-            "{} Kani harness(es) do not reference generated contract macros:\n",
-            violations.len()
+    let harnesses: Vec<(&str, String)> = bindings
+        .iter()
+        .flat_map(|(ticket, binding)| {
+            let names = harnesses_of_binding(project_path, binding).into_iter();
+            names.map(move |harness| (*ticket, harness))
+        })
+        .collect();
+    if harnesses.is_empty() {
+        return ComplianceCheck::skip(name, "No L4+ bound YAML declares `kani_harnesses:`");
+    }
+
+    let bodies: Vec<(&str, &str, PathBuf)> = harnesses
+        .iter()
+        .filter_map(|(ticket, harness)| {
+            let body = find_file_declaring_harness(project_path, harness)?;
+            Some((*ticket, harness.as_str(), body))
+        })
+        .collect();
+    if bodies.is_empty() {
+        return ComplianceCheck::skip(
+            name,
+            "No declared harness has a `fn <name>` body in `kani/`, `tests/`, `harnesses/`, or `src/` — Kani integration pending",
         );
-        let preview: Vec<&String> = violations.iter().take(5).collect();
-        for line in preview {
-            msg.push_str(line);
-            msg.push('\n');
-        }
-        if violations.len() > 5 {
-            msg.push_str(&format!("  …and {} more\n", violations.len() - 5));
-        }
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Fail,
-            message: msg,
-            severity: Severity::Error,
-        };
     }
 
-    ComplianceCheck {
-        name: name.into(),
-        status: CheckStatus::Pass,
-        message: format!(
-            "{} Kani harness body(ies) reference generated contract macros",
-            evaluated_bodies
-        ),
-        severity: Severity::Info,
+    let violations: Vec<String> = bodies
+        .iter()
+        .filter(|(ticket, _, body)| {
+            let text = std::fs::read_to_string(body);
+            text.is_ok_and(|text| !file_references_generated_macros(&text, ticket))
+        })
+        .map(|(ticket, harness, body)| {
+            let relative = body.strip_prefix(project_path).unwrap_or(body).display();
+            format!(
+                "  {ticket} harness `{harness}` in {relative} — no reference to `contracts::work::{ticket}` or `#[pmat_work_contract(id = \"{ticket}\")]`"
+            )
+        })
+        .collect();
+    if !violations.is_empty() {
+        return ComplianceCheck::fail(
+            name,
+            listed_first_five(
+                &violations,
+                "Kani harness(es) do not reference generated contract macros",
+            ),
+        );
     }
+    ComplianceCheck::pass(
+        name,
+        format!(
+            "{} Kani harness body(ies) reference generated contract macros",
+            bodies.len()
+        ),
+    )
 }
 
-/// Scan a YAML's top-level `kani_harnesses:` block and return every harness
-/// name, regardless of whether the entry carries a `sha:` sibling. Handles
-/// both string-form entries (`- verify_foo`) and object-form entries
-/// (`- name: verify_foo\n    sha: abc`).
-///
-/// Line-based parser tolerating the subset of YAML used in practice; full
-/// YAML loading is Component 29's concern.
-fn yaml_kani_harness_names(content: &str) -> Vec<String> {
-    let mut names: Vec<String> = Vec::new();
-    let mut in_section = false;
-    for line in content.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        if !line.starts_with(' ') && !line.starts_with('-') && !line.starts_with('\t') {
-            in_section = trimmed == "kani_harnesses:";
-            continue;
-        }
-        if !in_section {
-            continue;
-        }
-        if let Some(item) = trimmed.strip_prefix('-') {
-            let item = item.trim();
-            if item.is_empty() {
-                continue;
-            }
-            if let Some(rest) = item.strip_prefix("name:") {
-                let val = rest.trim().trim_matches('"').trim_matches('\'');
-                if !val.is_empty() {
-                    names.push(val.to_string());
-                }
-                continue;
-            }
-            if item.contains(':') {
-                continue;
-            }
-            let val = item.trim_matches('"').trim_matches('\'');
-            if !val.is_empty() {
-                names.push(val.to_string());
-            }
-        } else if let Some(rest) = trimmed.strip_prefix("name:") {
-            let val = rest.trim().trim_matches('"').trim_matches('\'');
-            if !val.is_empty() {
-                names.push(val.to_string());
-            }
-        }
-    }
-    names
+/// The Kani harnesses that the YAML of a binding declares.
+fn harnesses_of_binding(project_path: &Path, binding: &serde_json::Value) -> Vec<String> {
+    let file = binding.get("file").and_then(|v| v.as_str());
+    let yaml = file.and_then(|file| std::fs::read_to_string(project_path.join(file)).ok());
+    yaml.and_then(|yaml| yaml_lines::kani_harness_names(&yaml))
+        .unwrap_or_default()
 }
 
 /// Walk `kani/`, `tests/`, `harnesses/`, `src/` (in that order) and return

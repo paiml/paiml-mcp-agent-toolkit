@@ -14,35 +14,7 @@ use pmat::services::rust_project_score::{CodeQualityScorer, Scorer};
 
 // Test fixture: Create temporary test project
 fn create_test_project() -> tempfile::TempDir {
-    let temp = tempfile::tempdir().unwrap();
-    let cargo_toml = temp.path().join("Cargo.toml");
-    std::fs::write(
-        &cargo_toml,
-        r#"
-[package]
-name = "test-project"
-version = "0.1.0"
-edition = "2021"
-
-[dependencies]
-"#,
-    )
-    .unwrap();
-
-    // Create src directory with main.rs
-    let src_dir = temp.path().join("src");
-    std::fs::create_dir(&src_dir).unwrap();
-    std::fs::write(
-        src_dir.join("main.rs"),
-        r#"
-fn main() {
-    println!("Hello, world!");
-}
-"#,
-    )
-    .unwrap();
-
-    temp
+    super::rust_projects::hello_world_project("")
 }
 
 // ============================================================================
@@ -115,14 +87,26 @@ fn add(a: i32, b: i32) -> i32 {
     assert!(score.earned >= 3.0 || score.earned == 0.0);
 }
 
-#[test]
-fn test_complexity_scoring_high_complexity() {
+fn check_complexity_scoring_high_complexity(content: &str) {
     let temp = create_test_project();
 
-    // Create code with high complexity (>20)
     let src_main = temp.path().join("src").join("main.rs");
-    std::fs::write(
-        &src_main,
+    std::fs::write(&src_main, content).unwrap();
+
+    let scorer = CodeQualityScorer::new();
+    let result = scorer.score(temp.path());
+
+    assert!(result.is_ok());
+    let score = result.unwrap();
+
+    assert!(score.earned < 26.0);
+}
+
+#[test]
+fn test_complexity_scoring_high_complexity() {
+    // Create code with high complexity (>20)
+    // Should lose complexity points
+    check_complexity_scoring_high_complexity(
         r#"
 fn main() {
     complex_function(5);
@@ -152,8 +136,18 @@ fn complex_function(x: i32) -> i32 {
     } else { 0 }
 }
 "#,
-    )
-    .unwrap();
+    );
+}
+
+// ============================================================================
+// Test 4: Unsafe Code Scoring (9pts)
+// ============================================================================
+
+fn check_unsafe_code_with_proper_documentation(content: &str) {
+    let temp = create_test_project();
+
+    let src_main = temp.path().join("src").join("main.rs");
+    std::fs::write(&src_main, content).unwrap();
 
     let scorer = CodeQualityScorer::new();
     let result = scorer.score(temp.path());
@@ -161,22 +155,14 @@ fn complex_function(x: i32) -> i32 {
     assert!(result.is_ok());
     let score = result.unwrap();
 
-    // Should lose complexity points
-    assert!(score.earned < 26.0);
+    assert!(score.earned >= 0.0);
 }
-
-// ============================================================================
-// Test 4: Unsafe Code Scoring (9pts)
-// ============================================================================
 
 #[test]
 fn test_unsafe_code_with_proper_documentation() {
-    let temp = create_test_project();
-
     // Create unsafe code WITH proper safety comments
-    let src_main = temp.path().join("src").join("main.rs");
-    std::fs::write(
-        &src_main,
+    // Should get points for documented unsafe
+    check_unsafe_code_with_proper_documentation(
         r#"
 fn main() {
     let x = 5;
@@ -188,27 +174,14 @@ fn main() {
     }
 }
 "#,
-    )
-    .unwrap();
-
-    let scorer = CodeQualityScorer::new();
-    let result = scorer.score(temp.path());
-
-    assert!(result.is_ok());
-    let score = result.unwrap();
-
-    // Should get points for documented unsafe
-    assert!(score.earned >= 0.0);
+    );
 }
 
 #[test]
 fn test_unsafe_code_without_documentation() {
-    let temp = create_test_project();
-
     // Create unsafe code WITHOUT safety comments
-    let src_main = temp.path().join("src").join("main.rs");
-    std::fs::write(
-        &src_main,
+    // Should lose points for undocumented unsafe
+    check_complexity_scoring_high_complexity(
         r#"
 fn main() {
     let x = 5;
@@ -218,17 +191,7 @@ fn main() {
     }
 }
 "#,
-    )
-    .unwrap();
-
-    let scorer = CodeQualityScorer::new();
-    let result = scorer.score(temp.path());
-
-    assert!(result.is_ok());
-    let score = result.unwrap();
-
-    // Should lose points for undocumented unsafe
-    assert!(score.earned < 26.0);
+    );
 }
 
 // ============================================================================
@@ -361,12 +324,9 @@ fn unused_function() {
 
 #[test]
 fn test_complexity_threshold_enforcement() {
-    let temp = create_test_project();
-
     // Create function with exactly 20 complexity
-    let src_main = temp.path().join("src").join("main.rs");
-    std::fs::write(
-        &src_main,
+    // Should pass threshold check
+    check_unsafe_code_with_proper_documentation(
         r#"
 fn main() {
     boundary_complexity(10);
@@ -388,17 +348,7 @@ fn boundary_complexity(x: i32) -> i32 {
     }
 }
 "#,
-    )
-    .unwrap();
-
-    let scorer = CodeQualityScorer::new();
-    let result = scorer.score(temp.path());
-
-    assert!(result.is_ok());
-    let score = result.unwrap();
-
-    // Should pass threshold check
-    assert!(score.earned >= 0.0);
+    );
 }
 
 // ============================================================================
@@ -407,12 +357,9 @@ fn boundary_complexity(x: i32) -> i32 {
 
 #[test]
 fn test_unsafe_ratio_scoring() {
-    let temp = create_test_project();
-
     // Create code with reasonable unsafe ratio
-    let src_main = temp.path().join("src").join("main.rs");
-    std::fs::write(
-        &src_main,
+    // Low unsafe ratio should get points
+    check_unsafe_code_with_proper_documentation(
         r#"
 fn main() {
     safe_function();
@@ -439,17 +386,7 @@ fn yet_another_safe_function() {
     println!("Even more safe code");
 }
 "#,
-    )
-    .unwrap();
-
-    let scorer = CodeQualityScorer::new();
-    let result = scorer.score(temp.path());
-
-    assert!(result.is_ok());
-    let score = result.unwrap();
-
-    // Low unsafe ratio should get points
-    assert!(score.earned >= 0.0);
+    );
 }
 
 // ============================================================================

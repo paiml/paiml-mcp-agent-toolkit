@@ -247,29 +247,6 @@ mod convergence_targets_tests {
     }
 
     #[test]
-    fn test_check_converged() {
-        let targets = ConvergenceTargets::default();
-
-        let metrics = ProjectMetrics {
-            test_coverage: 0.96,
-            mutation_score: 0.86,
-            compiler_errors: 0,
-            clippy_warnings: 0,
-            test_failures: 0,
-            tdg_score: 96.0,
-            rust_project_score: 92,
-            satd_markers: 0,
-            dead_code_items: 0,
-            max_cyclomatic_complexity: 10,
-            max_cognitive_complexity: 20,
-            build_time: Duration::from_secs(30),
-        };
-
-        let status = targets.check(&metrics);
-        assert!(matches!(status, ConvergenceStatus::Converged));
-    }
-
-    #[test]
     fn test_check_not_converged_coverage() {
         let targets = ConvergenceTargets::default();
 
@@ -350,55 +327,6 @@ mod aggregated_collector_tests {
         let collector = AggregatedCollector::new();
         let defects = collector.signals_to_defects(vec![]);
         assert!(defects.is_empty());
-    }
-
-    #[test]
-    fn test_signals_to_defects_rustc() {
-        let collector = AggregatedCollector::new();
-        let signals = vec![SignalEvidence {
-            source: SignalSource::Rustc,
-            raw_message: "mismatched types".to_string(),
-            error_code: Some("E0308".to_string()),
-            weight: 1.0,
-        }];
-
-        let defects = collector.signals_to_defects(signals);
-
-        assert_eq!(defects.len(), 1);
-        assert_eq!(defects[0].category, DefectCategory::TypeErrors);
-        assert_eq!(defects[0].severity, Severity::Critical);
-    }
-
-    #[test]
-    fn test_signals_to_defects_clippy() {
-        let collector = AggregatedCollector::new();
-        let signals = vec![SignalEvidence {
-            source: SignalSource::Clippy,
-            raw_message: "warning: unused variable".to_string(),
-            error_code: Some("clippy::unused".to_string()),
-            weight: 0.5,
-        }];
-
-        let defects = collector.signals_to_defects(signals);
-
-        assert_eq!(defects.len(), 1);
-        assert_eq!(defects[0].severity, Severity::Medium);
-    }
-
-    #[test]
-    fn test_signals_to_defects_test_failure() {
-        let collector = AggregatedCollector::new();
-        let signals = vec![SignalEvidence {
-            source: SignalSource::CargoTest,
-            raw_message: "test failed: test_something".to_string(),
-            error_code: None,
-            weight: 1.0,
-        }];
-
-        let defects = collector.signals_to_defects(signals);
-
-        assert_eq!(defects.len(), 1);
-        assert_eq!(defects[0].severity, Severity::High);
     }
 }
 

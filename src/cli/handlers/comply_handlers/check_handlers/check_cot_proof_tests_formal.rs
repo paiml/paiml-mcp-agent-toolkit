@@ -4,19 +4,10 @@
 
 #[cfg(all(test, not(coverage_nightly)))]
 mod tests_cot_formal {
+    use super::tests_cot_agent_run::write_contract;
     use super::*;
     use serde_json::json;
     use tempfile::tempdir;
-
-    fn write_contract(project: &Path, ticket: &str, contract: Value) {
-        let dir = project.join(".pmat-work").join(ticket);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(
-            dir.join("contract.json"),
-            serde_json::to_string_pretty(&contract).unwrap(),
-        )
-        .unwrap();
-    }
 
     // ── CB-1648 L4 Axiomatic discharge bounded tests ─────────────────────
 
@@ -235,8 +226,52 @@ mod tests_cot_formal {
         assert!(r.message.contains("migration pending"));
     }
 
+    fn check_cb1649_passes_when_step_has_lean_key(
+        text: &str,
+        predicate: &str,
+        text_2: &str,
+        lean_theorem: &str,
+    ) {
+        let project = tempdir().unwrap();
+        write_contract(
+            project.path(),
+            "T1",
+            json!({
+                "verification_level": "L5",
+                "chain_of_thought": [
+                    {
+                        "id": "CoT-1",
+                        text: { "predicate": predicate },
+                        text_2: lean_theorem
+                    }
+                ]
+            }),
+        );
+        let r = check_l5_lean_theorem_mapping(project.path());
+        assert_eq!(r.status, CheckStatus::Pass, "{}", r.message);
+    }
+
     #[test]
     fn cb1649_passes_when_step_has_lean_theorem_key() {
+        check_cb1649_passes_when_step_has_lean_key(
+            "assumption",
+            "p",
+            "lean_theorem",
+            "Rope.preserves_norm",
+        );
+    }
+
+    #[test]
+    fn cb1649_passes_when_step_has_lean_lemma_key() {
+        check_cb1649_passes_when_step_has_lean_key(
+            "implication",
+            "q",
+            "lean_lemma",
+            "Arith.add_comm",
+        );
+    }
+
+    fn check_cb1649_passes_when(text: &str, text_2: &str, text_3: &str, name: &str) {
         let project = tempdir().unwrap();
         write_contract(
             project.path(),
@@ -247,28 +282,7 @@ mod tests_cot_formal {
                     {
                         "id": "CoT-1",
                         "assumption": { "predicate": "p" },
-                        "lean_theorem": "Rope.preserves_norm"
-                    }
-                ]
-            }),
-        );
-        let r = check_l5_lean_theorem_mapping(project.path());
-        assert_eq!(r.status, CheckStatus::Pass, "{}", r.message);
-    }
-
-    #[test]
-    fn cb1649_passes_when_step_has_lean_lemma_key() {
-        let project = tempdir().unwrap();
-        write_contract(
-            project.path(),
-            "T1",
-            json!({
-                "verification_level": "L5",
-                "chain_of_thought": [
-                    {
-                        "id": "CoT-1",
-                        "implication": { "predicate": "q" },
-                        "lean_lemma": "Arith.add_comm"
+                        text: { text_2: { text_3: name } }
                     }
                 ]
             }),
@@ -279,44 +293,12 @@ mod tests_cot_formal {
 
     #[test]
     fn cb1649_passes_when_evidence_method_is_lean_theorem() {
-        let project = tempdir().unwrap();
-        write_contract(
-            project.path(),
-            "T1",
-            json!({
-                "verification_level": "L5",
-                "chain_of_thought": [
-                    {
-                        "id": "CoT-1",
-                        "assumption": { "predicate": "p" },
-                        "evidence_method": { "LeanTheorem": { "name": "Rope.norm" } }
-                    }
-                ]
-            }),
-        );
-        let r = check_l5_lean_theorem_mapping(project.path());
-        assert_eq!(r.status, CheckStatus::Pass, "{}", r.message);
+        check_cb1649_passes_when("evidence_method", "LeanTheorem", "name", "Rope.norm");
     }
 
     #[test]
     fn cb1649_passes_when_discharged_by_lean() {
-        let project = tempdir().unwrap();
-        write_contract(
-            project.path(),
-            "T1",
-            json!({
-                "verification_level": "L5",
-                "chain_of_thought": [
-                    {
-                        "id": "CoT-1",
-                        "assumption": { "predicate": "p" },
-                        "discharged_by": { "Lean": { "lemma": "FinSet.nonempty" } }
-                    }
-                ]
-            }),
-        );
-        let r = check_l5_lean_theorem_mapping(project.path());
-        assert_eq!(r.status, CheckStatus::Pass, "{}", r.message);
+        check_cb1649_passes_when("discharged_by", "Lean", "lemma", "FinSet.nonempty");
     }
 
     #[test]

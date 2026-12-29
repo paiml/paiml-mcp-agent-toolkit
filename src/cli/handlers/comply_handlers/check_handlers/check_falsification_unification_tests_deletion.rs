@@ -9,10 +9,8 @@ mod tests_deletion {
     use super::*;
     use tempfile::tempdir;
 
-    fn write_roster_mutations(project: &Path, body: &str) {
-        let dir = project.join(".pmat-work").join("ledger");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("roster-mutations.json"), body).unwrap();
+    fn write_roster_mutations(project: &Path, text: &str) {
+        crate::test_support::write_work_file(project, "ledger", "roster-mutations.json", text);
     }
 
     #[test]
@@ -87,34 +85,34 @@ mod tests_deletion {
         assert!(r.message.contains("without `via_unbind: true`"));
     }
 
+    fn check_manual_deletion(body: &str, part: &str) {
+        let tmp = tempdir().unwrap();
+        write_roster_mutations(tmp.path(), body);
+        let r = check_no_manual_deletion(tmp.path());
+        assert_eq!(r.status, CheckStatus::Fail);
+        assert!(r.message.contains(part));
+    }
+
     #[test]
     fn manual_deletion_fails_when_via_unbind_is_false() {
-        let tmp = tempdir().unwrap();
-        write_roster_mutations(
-            tmp.path(),
+        check_manual_deletion(
             r#"[
                 {"ticket":"T-1","action":"delete","target":{"yaml":"a.yaml","test_id":"t1"},"via_unbind":false}
             ]"#,
+            "T-1",
         );
-        let r = check_no_manual_deletion(tmp.path());
-        assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("T-1"));
     }
 
     #[test]
     fn manual_deletion_detects_capitalized_action_variants() {
-        let tmp = tempdir().unwrap();
-        write_roster_mutations(
-            tmp.path(),
+        check_manual_deletion(
             r#"[
                 {"ticket":"T-1","action":"Delete","target":{"yaml":"a.yaml","test_id":"t1"}},
                 {"ticket":"T-2","action":"DELETED","target":{"yaml":"b.yaml","test_id":"t2"}},
                 {"ticket":"T-3","action":"deletion","target":{"yaml":"c.yaml","test_id":"t3"}}
             ]"#,
+            "3 deletion(s) without",
         );
-        let r = check_no_manual_deletion(tmp.path());
-        assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("3 deletion(s) without"));
     }
 
     #[test]
@@ -137,33 +135,21 @@ mod tests_deletion {
 
     #[test]
     fn manual_deletion_fails_on_malformed_json() {
-        let tmp = tempdir().unwrap();
-        write_roster_mutations(tmp.path(), "{not-json");
-        let r = check_no_manual_deletion(tmp.path());
-        assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("not valid JSON"));
+        check_manual_deletion("{not-json", "not valid JSON");
     }
 
     #[test]
     fn manual_deletion_fails_on_non_array_ledger() {
-        let tmp = tempdir().unwrap();
-        write_roster_mutations(tmp.path(), r#"{"ticket":"T-1"}"#);
-        let r = check_no_manual_deletion(tmp.path());
-        assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("JSON array"));
+        check_manual_deletion(r#"{"ticket":"T-1"}"#, "JSON array");
     }
 
     #[test]
     fn manual_deletion_handles_missing_target_field() {
-        let tmp = tempdir().unwrap();
-        write_roster_mutations(
-            tmp.path(),
+        check_manual_deletion(
             r#"[
                 {"ticket":"T-1","action":"delete"}
             ]"#,
+            "T-1",
         );
-        let r = check_no_manual_deletion(tmp.path());
-        assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("T-1"));
     }
 }

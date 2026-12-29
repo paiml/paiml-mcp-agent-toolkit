@@ -195,58 +195,71 @@ mod coverage_tests {
     // Input Validation Tests
     // ============================================================================
 
+    async fn check_analyze_rejects(text: &str, value: u8, part: &str, message: &str) {
+        let analyzer = create_analyzer();
+        let result = analyzer.analyze(text, Path::new("."), value).await;
+
+        assert!(result.is_err());
+        let err_msg = result.err().unwrap().to_string();
+        assert!(err_msg.contains(part), "{message}");
+    }
+
     #[tokio::test]
     async fn test_analyze_rejects_empty_issue() {
+        check_analyze_rejects("", 5, "empty", "Error should mention empty issue").await;
+    }
+
+    async fn check_analyze_rejects_2(
+        text: &str,
+        value: u8,
+        part: &str,
+        part_2: &str,
+        message: &str,
+    ) {
         let analyzer = create_analyzer();
-        let result = analyzer.analyze("", Path::new("."), 5).await;
+        let result = analyzer.analyze("Test issue", Path::new(text), value).await;
 
         assert!(result.is_err());
         let err_msg = result.err().unwrap().to_string();
         assert!(
-            err_msg.contains("empty"),
-            "Error should mention empty issue"
+            err_msg.contains(part) || err_msg.contains(part_2),
+            "{message}"
         );
     }
 
     #[tokio::test]
     async fn test_analyze_rejects_depth_zero() {
-        let analyzer = create_analyzer();
-        let result = analyzer.analyze("Test issue", Path::new("."), 0).await;
-
-        assert!(result.is_err());
-        let err_msg = result.err().unwrap().to_string();
-        assert!(
-            err_msg.contains("Depth") || err_msg.contains("1 and 10"),
-            "Error should mention depth range"
-        );
+        check_analyze_rejects_2(
+            ".",
+            0,
+            "Depth",
+            "1 and 10",
+            "Error should mention depth range",
+        )
+        .await;
     }
 
     #[tokio::test]
     async fn test_analyze_rejects_depth_above_ten() {
-        let analyzer = create_analyzer();
-        let result = analyzer.analyze("Test issue", Path::new("."), 11).await;
-
-        assert!(result.is_err());
-        let err_msg = result.err().unwrap().to_string();
-        assert!(
-            err_msg.contains("11"),
-            "Error should mention the invalid depth value"
-        );
+        check_analyze_rejects(
+            "Test issue",
+            11,
+            "11",
+            "Error should mention the invalid depth value",
+        )
+        .await;
     }
 
     #[tokio::test]
     async fn test_analyze_rejects_nonexistent_path() {
-        let analyzer = create_analyzer();
-        let result = analyzer
-            .analyze("Test issue", Path::new("/nonexistent/path/12345"), 5)
-            .await;
-
-        assert!(result.is_err());
-        let err_msg = result.err().unwrap().to_string();
-        assert!(
-            err_msg.contains("not exist") || err_msg.contains("Path"),
-            "Error should mention path does not exist"
-        );
+        check_analyze_rejects_2(
+            "/nonexistent/path/12345",
+            5,
+            "not exist",
+            "Path",
+            "Error should mention path does not exist",
+        )
+        .await;
     }
 
     #[tokio::test]
@@ -266,12 +279,11 @@ mod coverage_tests {
         }
     }
 
-    #[tokio::test]
-    async fn test_analyze_accepts_minimum_depth() {
+    async fn check_analyze_accepts_depth(value: u8) {
         let analyzer = create_analyzer();
         let temp_dir = create_temp_dir();
 
-        let result = analyzer.analyze("Test issue", temp_dir.path(), 1).await;
+        let result = analyzer.analyze("Test issue", temp_dir.path(), value).await;
         assert!(result.is_ok());
 
         let analysis = result.expect("should succeed");
@@ -279,16 +291,14 @@ mod coverage_tests {
     }
 
     #[tokio::test]
+    async fn test_analyze_accepts_minimum_depth() {
+        check_analyze_accepts_depth(1).await;
+    }
+
+    #[tokio::test]
     async fn test_analyze_accepts_maximum_depth() {
-        let analyzer = create_analyzer();
-        let temp_dir = create_temp_dir();
-
-        let result = analyzer.analyze("Test issue", temp_dir.path(), 10).await;
-        assert!(result.is_ok());
-
-        let analysis = result.expect("should succeed");
         // May terminate early due to high confidence
-        assert!(!analysis.whys.is_empty());
+        check_analyze_accepts_depth(10).await;
     }
 
     // ============================================================================
@@ -355,13 +365,12 @@ mod coverage_tests {
         let _ = analysis.evidence_summary;
     }
 
-    #[tokio::test]
-    async fn test_analyze_preserves_issue_description() {
+    async fn check_analyze(issue_2: &str, value: u8) {
         let analyzer = create_analyzer();
         let temp_dir = create_temp_dir();
 
-        let issue = "Stack overflow in recursive parser";
-        let result = analyzer.analyze(issue, temp_dir.path(), 5).await;
+        let issue = issue_2;
+        let result = analyzer.analyze(issue, temp_dir.path(), value).await;
         assert!(result.is_ok());
 
         let analysis = result.expect("should succeed");
@@ -369,16 +378,13 @@ mod coverage_tests {
     }
 
     #[tokio::test]
+    async fn test_analyze_preserves_issue_description() {
+        check_analyze("Stack overflow in recursive parser", 5).await;
+    }
+
+    #[tokio::test]
     async fn test_analyze_with_unicode_issue() {
-        let analyzer = create_analyzer();
-        let temp_dir = create_temp_dir();
-
-        let issue = "Error in 日本語 module: 🔥 critical failure";
-        let result = analyzer.analyze(issue, temp_dir.path(), 3).await;
-        assert!(result.is_ok());
-
-        let analysis = result.expect("should succeed");
-        assert_eq!(analysis.issue, issue);
+        check_analyze("Error in 日本語 module: 🔥 critical failure", 3).await;
     }
 
     #[tokio::test]

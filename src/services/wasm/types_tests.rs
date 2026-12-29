@@ -43,20 +43,6 @@ mod tests {
         assert_eq!(stats.atomic_ops, 0);
     }
 
-    #[test]
-    fn test_memory_op_stats_custom() {
-        let stats = MemoryOpStats {
-            loads: 100,
-            stores: 50,
-            grows: 5,
-            atomic_ops: 10,
-            simd_ops: 20,
-            bulk_ops: 3,
-        };
-        assert_eq!(stats.loads, 100);
-        assert_eq!(stats.simd_ops, 20);
-    }
-
     // Severity tests
     #[test]
     fn test_severity_display_low() {

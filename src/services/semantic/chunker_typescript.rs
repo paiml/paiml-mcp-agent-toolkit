@@ -48,24 +48,6 @@ fn extract_ts_class(node: Node, source: &str, chunks: &mut Vec<CodeChunk>) {
     }
 }
 
-/// Extract TypeScript interface declaration
-fn extract_ts_interface(node: Node, source: &str, chunks: &mut Vec<CodeChunk>) {
-    if let Some(name_node) = node.child_by_field_name("name") {
-        let name = source[name_node.byte_range()].to_string();
-        let content = source[node.byte_range()].to_string();
-
-        chunks.push(CodeChunk {
-            chunk_type: ChunkType::Class, // Treat interface as class-like
-            chunk_name: name,
-            language: "typescript".to_string(),
-            start_line: node.start_position().row + 1,
-            end_line: node.end_position().row + 1,
-            content: content.clone(),
-            content_checksum: compute_checksum(&content),
-        });
-    }
-}
-
 /// Extract TypeScript function declaration
 fn extract_ts_function(node: Node, source: &str, chunks: &mut Vec<CodeChunk>) {
     if let Some(name_node) = node.child_by_field_name("name") {
@@ -126,8 +108,10 @@ fn extract_ts_arrow_function(node: Node, source: &str, chunks: &mut Vec<CodeChun
 /// Extract items from TypeScript AST
 fn extract_typescript_items(node: Node, source: &str, chunks: &mut Vec<CodeChunk>) {
     match node.kind() {
-        "class_declaration" | "abstract_class_declaration" => extract_ts_class(node, source, chunks),
-        "interface_declaration" => extract_ts_interface(node, source, chunks),
+        // An interface is taken for a class.
+        "class_declaration" | "abstract_class_declaration" | "interface_declaration" => {
+            extract_ts_class(node, source, chunks)
+        },
         "function_declaration" | "function" | "generator_function_declaration" => {
             extract_ts_function(node, source, chunks)
         }

@@ -13,15 +13,13 @@
 //!   `if let`, `for`), while ignoring `let _ = ...`, immediate `.clone()`/`.len()`,
 //!   and closures / `tokio::spawn(async move { ... })`.
 
+use super::production_rust::{collect_prod_rs, find_line_for_needle, has_test_attr};
 use super::types::{CbPatternViolation, Severity};
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use syn::visit::{self, Visit};
-use syn::{
-    Attribute, Block, Expr, ExprCall, ExprMethodCall, ImplItem, ImplItemFn, Item, ItemImpl, Pat,
-    Stmt,
-};
+use syn::{Block, Expr, ExprCall, ExprMethodCall, ImplItem, ImplItemFn, Item, ItemImpl, Pat, Stmt};
 
 /// Blocking lock acquisition kind on a single `self.<field>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -432,7 +430,7 @@ fn report_if_conflicts(
         for (callee_field, callee_kind) in &callee_locks {
             if held_field == callee_field && same_lock_conflicts(*held_kind, *callee_kind) {
                 let needle = format!("self.{callee}(");
-                let line = find_line(ctx.source, &needle);
+                let line = find_line_for_needle(ctx.source, &needle);
                 ctx.out.push(CbPatternViolation {
                     pattern_id: "CB-1227".to_string(),
                     file: ctx.file.to_string(),
@@ -568,66 +566,6 @@ fn extract_drop_arg(expr: &Expr) -> Option<String> {
         return arg_p.path.get_ident().map(ToString::to_string);
     }
     None
-}
-
-fn find_line(source: &str, needle: &str) -> usize {
-    source
-        .lines()
-        .enumerate()
-        .find(|(_, l)| l.contains(needle))
-        .map_or(1, |(i, _)| i + 1)
-}
-
-fn has_test_attr(attrs: &[Attribute]) -> bool {
-    attrs.iter().any(|attr| {
-        if attr.path().is_ident("test") {
-            return true;
-        }
-        if attr.path().is_ident("cfg") {
-            let mut found = false;
-            let _ = attr.parse_nested_meta(|meta| {
-                if meta.path.is_ident("test") {
-                    found = true;
-                }
-                Ok(())
-            });
-            return found;
-        }
-        false
-    })
-}
-
-fn is_ignored_dir(path: &Path) -> bool {
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    matches!(
-        name,
-        ".git" | "target" | "tests" | "benches" | "examples" | "fixtures" | ".pmat"
-    )
-}
-
-fn is_prod_rs_file(path: &Path) -> bool {
-    if path.extension().and_then(|e| e.to_str()) != Some("rs") {
-        return false;
-    }
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    !name.ends_with("_tests.rs")
-        && !name.ends_with("_test.rs")
-        && !name.starts_with("tests_")
-        && name != "tests.rs"
-}
-
-fn collect_prod_rs(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() && !is_ignored_dir(&path) {
-            collect_prod_rs(&path, out);
-        } else if is_prod_rs_file(&path) {
-            out.push(path);
-        }
-    }
 }
 
 #[cfg(test)]

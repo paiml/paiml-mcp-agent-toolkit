@@ -1,13 +1,12 @@
     // Visual Stability Tests (G3) - Additional edge cases
 
-    #[tokio::test]
-    async fn test_visual_stability_package_json_libs() {
+    async fn check_visual_stability_libs(file: &str, content: &str, message: &str) {
         let temp_dir = create_temp_repo();
         let repo_path = temp_dir.path();
 
         fs::write(
-            repo_path.join("package.json"),
-            r#"{"dependencies": {"chalk": "^5.0.0", "ora": "^6.0.0"}}"#,
+            repo_path.join(file),
+            content,
         )
         .expect("Write failed");
 
@@ -19,36 +18,23 @@
 
         assert!(
             result.score >= 0.5,
-            "Should detect JS rich output libraries"
+            "{message}"
         );
     }
 
     #[tokio::test]
-    async fn test_visual_stability_pyproject_libs() {
-        let temp_dir = create_temp_repo();
-        let repo_path = temp_dir.path();
+    async fn test_visual_stability_package_json_libs() {
+        check_visual_stability_libs("package.json", r#"{"dependencies": {"chalk": "^5.0.0", "ora": "^6.0.0"}}"#, "Should detect JS rich output libraries").await;
+    }
 
-        fs::write(
-            repo_path.join("pyproject.toml"),
-            r#"[project]
+    #[tokio::test]
+    async fn test_visual_stability_pyproject_libs() {
+        check_visual_stability_libs("pyproject.toml", r#"[project]
 dependencies = [
     "rich",
     "tqdm",
 ]
-"#,
-        )
-        .expect("Write failed");
-
-        let scorer = DemoScorer::new();
-        let result = scorer
-            .score_visual_stability(repo_path)
-            .await
-            .expect("Scoring failed");
-
-        assert!(
-            result.score >= 0.5,
-            "Should detect Python rich output libraries"
-        );
+"#, "Should detect Python rich output libraries").await;
     }
 
     #[tokio::test]

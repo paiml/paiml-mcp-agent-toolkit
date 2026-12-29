@@ -540,9 +540,9 @@ mod eof_drain_tests {
         }
     }
 
-    fn a_request() -> TransportMessage {
+    pub(super) fn a_request(id: i64) -> TransportMessage {
         TransportMessage::Request {
-            id: RequestId::from(1i64),
+            id: RequestId::from(id),
             request: pmcp::types::Request::Client(Box::new(pmcp::types::ClientRequest::ListTools(
                 Default::default(),
             ))),
@@ -562,7 +562,7 @@ mod eof_drain_tests {
     #[tokio::test(start_paused = true)]
     async fn eof_does_not_signal_while_a_request_is_in_flight() {
         let (mut transport, mut session_end) =
-            EofSignalingTransport::new(ScriptedTransport::new(vec![Some(a_request()), None]));
+            EofSignalingTransport::new(ScriptedTransport::new(vec![Some(a_request(1)), None]));
 
         assert!(transport.receive().await.is_ok(), "request should arrive");
         assert!(transport.receive().await.is_err(), "then EOF");
@@ -601,8 +601,8 @@ mod eof_drain_tests {
     async fn waits_for_every_outstanding_request() {
         let (mut transport, mut session_end) =
             EofSignalingTransport::new(ScriptedTransport::new(vec![
-                Some(a_request()),
-                Some(a_request()),
+                Some(a_request(1)),
+                Some(a_request(1)),
                 None,
             ]));
 
@@ -984,8 +984,8 @@ mod eof_shutdown_tests {
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod recoverable_frame_tests {
+    use super::eof_drain_tests::a_request;
     use super::*;
-    use pmcp::types::RequestId;
 
     /// Transport whose `receive()` replays a script of Ok/Err outcomes.
     ///
@@ -1035,15 +1035,6 @@ mod recoverable_frame_tests {
         }
     }
 
-    fn a_request() -> TransportMessage {
-        TransportMessage::Request {
-            id: RequestId::from(7i64),
-            request: pmcp::types::Request::Client(Box::new(pmcp::types::ClientRequest::ListTools(
-                Default::default(),
-            ))),
-        }
-    }
-
     fn unparseable() -> pmcp::Error {
         pmcp::Error::Transport(pmcp::error::TransportError::InvalidMessage(
             "not json".to_string(),
@@ -1059,7 +1050,7 @@ mod recoverable_frame_tests {
     /// NEXT valid message instead.
     #[tokio::test]
     async fn recoverable_error_does_not_end_the_session() {
-        let inner = FlakyTransport::new(vec![Err(unparseable()), Ok(a_request())]);
+        let inner = FlakyTransport::new(vec![Err(unparseable()), Ok(a_request(7))]);
         let (mut transport, mut rx) = EofSignalingTransport::new(inner);
 
         let got = transport.receive().await;
@@ -1085,7 +1076,7 @@ mod recoverable_frame_tests {
             Err(unparseable()),
             Err(unparseable()),
             Err(unparseable()),
-            Ok(a_request()),
+            Ok(a_request(7)),
         ]);
         let (mut transport, mut rx) = EofSignalingTransport::new(inner);
 

@@ -55,7 +55,7 @@ impl InfraScoreAggregator {
         let recommendations = self.generate_recommendations(&categories);
 
         // Build metadata
-        let mut metadata = InfraScoreMetadata::new(repo_path.to_path_buf());
+        let mut metadata = InfraScoreMetadata::for_spec(repo_path.to_path_buf(), SPEC_VERSION);
         metadata.execution_time_ms = start.elapsed().as_millis() as u64;
 
         // Try to get git context
@@ -177,16 +177,9 @@ fn estimate_effort(max_score: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
-    use tempfile::TempDir;
 
-    fn create_file(repo_path: &Path, relative_path: &str, content: &str) {
-        let file_path = repo_path.join(relative_path);
-        if let Some(parent) = file_path.parent() {
-            fs::create_dir_all(parent).unwrap();
-        }
-        fs::write(file_path, content).unwrap();
-    }
+    use crate::test_support::write_file as create_file;
+    use tempfile::TempDir;
 
     #[tokio::test]
     async fn test_empty_repo_auto_fail() {

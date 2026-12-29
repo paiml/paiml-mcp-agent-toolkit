@@ -32,18 +32,24 @@ mod tests {
         assert!(debug.contains("127"));
     }
 
+    fn check_performance_targets_values(
+        [startup_cold_ms, startup_hot_ms, loc_per_sec_st, loc_per_sec_mt, base_rss_mb, per_kloc_kb, expected_startup_cold_ms, expected_loc_per_sec_st]: [u64; 8],
+    ) {
+        let targets = PerformanceTargets {
+            startup_cold_ms,
+            startup_hot_ms,
+            loc_per_sec_st,
+            loc_per_sec_mt,
+            base_rss_mb,
+            per_kloc_kb,
+        };
+        assert_eq!(targets.startup_cold_ms, expected_startup_cold_ms);
+        assert_eq!(targets.loc_per_sec_st, expected_loc_per_sec_st);
+    }
+
     #[test]
     fn test_performance_targets_custom_values() {
-        let targets = PerformanceTargets {
-            startup_cold_ms: 200,
-            startup_hot_ms: 10,
-            loc_per_sec_st: 500_000,
-            loc_per_sec_mt: 4_000_000,
-            base_rss_mb: 50,
-            per_kloc_kb: 300,
-        };
-        assert_eq!(targets.startup_cold_ms, 200);
-        assert_eq!(targets.loc_per_sec_st, 500_000);
+        check_performance_targets_values([200, 10, 500_000, 4_000_000, 50, 300, 200, 500_000]);
     }
 
     // ============ PerformanceTestConfig Tests ============
@@ -57,18 +63,25 @@ mod tests {
         assert_eq!(config.test_iterations, 3);
     }
 
-    #[test]
-    fn test_performance_test_config_custom() {
+    fn check_performance_test_config_custom(
+        test_iterations: usize,
+        expected_test_iterations: usize,
+    ) {
         let config = PerformanceTestConfig {
             enable_regression_tests: false,
             enable_memory_tests: false,
             enable_throughput_tests: true,
-            test_iterations: 10,
+            test_iterations,
         };
         assert!(!config.enable_regression_tests);
         assert!(!config.enable_memory_tests);
         assert!(config.enable_throughput_tests);
-        assert_eq!(config.test_iterations, 10);
+        assert_eq!(config.test_iterations, expected_test_iterations);
+    }
+
+    #[test]
+    fn test_performance_test_config_custom() {
+        check_performance_test_config_custom(10, 10);
     }
 
     #[test]
@@ -259,32 +272,14 @@ mod tests {
 
     #[test]
     fn test_config_only_throughput() {
-        let config = PerformanceTestConfig {
-            enable_regression_tests: false,
-            enable_memory_tests: false,
-            enable_throughput_tests: true,
-            test_iterations: 100,
-        };
-        assert!(!config.enable_regression_tests);
-        assert!(!config.enable_memory_tests);
-        assert!(config.enable_throughput_tests);
-        assert_eq!(config.test_iterations, 100);
+        check_performance_test_config_custom(100, 100);
     }
 
     // ============ PerformanceTargets Boundary Tests ============
 
     #[test]
     fn test_performance_targets_zero_values() {
-        let targets = PerformanceTargets {
-            startup_cold_ms: 0,
-            startup_hot_ms: 0,
-            loc_per_sec_st: 0,
-            loc_per_sec_mt: 0,
-            base_rss_mb: 0,
-            per_kloc_kb: 0,
-        };
-        assert_eq!(targets.startup_cold_ms, 0);
-        assert_eq!(targets.loc_per_sec_st, 0);
+        check_performance_targets_values([0, 0, 0, 0, 0, 0, 0, 0]);
     }
 
     #[test]

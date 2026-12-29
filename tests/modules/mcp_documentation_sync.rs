@@ -1,9 +1,7 @@
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::fs;
 use std::io::Write;
-use std::path::Path;
 use std::process::Stdio;
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -33,34 +31,8 @@ struct ToolDefinition {
 }
 
 /// The documentation this suite grades, or `None` when it was never shipped.
-///
-/// `None` has exactly ONE cause: the published crate excludes `/docs/`
-/// (Cargo.toml:26) while shipping `tests/`, so a consumer running `cargo test` on
-/// the crates.io tarball has the tests but not the document. That is not drift and
-/// not something this suite can measure, so it says so and stops.
-///
-/// Everything else PANICS. If `docs/` is present — which it is in every source
-/// checkout and every CI job — then a missing or renamed `mcp-methods.md` is drift, and
-/// #1228 is the record of what happens when that reads as "ok": five green tests,
-/// 0.00s, asserting nothing, while the document they guard drifted 60 commands.
 fn mcp_methods_doc() -> Option<String> {
-    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    if !repo_root.join("docs").is_dir() {
-        eprintln!(
-            "NOT-SHIPPED: docs/ is absent, so this is the packaged crate rather \
-             than a source checkout; mcp-methods.md was never included. Nothing to compare."
-        );
-        return None;
-    }
-    let doc_path = repo_root.join("docs/mcp-methods.md");
-    Some(fs::read_to_string(&doc_path).unwrap_or_else(|e| {
-        panic!(
-            "mcp-methods.md not found at {} ({e}), but docs/ exists — so this is a \
-             source checkout and the document has been moved, renamed or deleted. \
-             That is drift; it must fail rather than skip (#1228).",
-            doc_path.display()
-        )
-    }))
+    super::rust_projects::unshipped_document("docs", "mcp-methods.md")
 }
 
 fn parse_documented_mcp_tools() -> Vec<DocumentedTool> {
@@ -332,7 +304,6 @@ fn test_mcp_tool_schemas_match_documentation() {
             "capabilities": {}
         }
     });
-
     send_mcp_request(init_request).expect("Failed to initialize");
 
     // Get tools
@@ -341,55 +312,41 @@ fn test_mcp_tool_schemas_match_documentation() {
         "id": 2,
         "method": "tools/list"
     });
-
     let tools_response = send_mcp_request(tools_request).expect("Failed to get tools list");
-
     let tools_result = tools_response.result.expect("No result in tools response");
     let tools_array = tools_result["tools"]
         .as_array()
         .expect("Tools result should contain a tools array");
 
-    let documented_tools = parse_documented_mcp_tools();
-
-    // Check schemas for each documented tool
-    for doc_tool in &documented_tools {
-        // Find the actual tool definition
-        let actual_tool = tools_array
+    for documented in &parse_documented_mcp_tools() {
+        let name = Some(documented.name.as_str());
+        let actual = tools_array
             .iter()
-            .find(|t| t["name"].as_str() == Some(&doc_tool.name));
+            .find(|tool| tool["name"].as_str() == name);
+        if let Some(schema) = actual.and_then(|tool| tool.get("inputSchema")) {
+            check_required_parameters(documented, schema);
+        }
+    }
+}
 
-        if let Some(tool) = actual_tool {
-            // Check input schema if present
-            if let Some(schema) = tool.get("inputSchema") {
-                if let Some(properties) = schema.get("properties").and_then(|p| p.as_object()) {
-                    // Check documented required params exist
-                    for req_param in &doc_tool.required_params {
-                        assert!(
-                            properties.contains_key(req_param),
-                            "Documented required parameter '{}' not found in schema for tool '{}'",
-                            req_param,
-                            doc_tool.name
-                        );
-                    }
-                }
-
-                // Check required array matches
-                if let Some(required) = schema.get("required").and_then(|r| r.as_array()) {
-                    let actual_required: Vec<String> = required
-                        .iter()
-                        .filter_map(|v| v.as_str().map(std::string::ToString::to_string))
-                        .collect();
-
-                    for doc_req in &doc_tool.required_params {
-                        assert!(
-                            actual_required.contains(doc_req),
-                            "Documented parameter '{}' should be required for tool '{}' but isn't",
-                            doc_req,
-                            doc_tool.name
-                        );
-                    }
-                }
-            }
+/// Every documented required parameter is in the schema, and required there.
+fn check_required_parameters(documented: &DocumentedTool, schema: &Value) {
+    for parameter in &documented.required_params {
+        if let Some(properties) = schema["properties"].as_object() {
+            assert!(
+                properties.contains_key(parameter),
+                "Documented required parameter '{}' not found in schema for tool '{}'",
+                parameter,
+                documented.name
+            );
+        }
+        if let Some(required) = schema["required"].as_array() {
+            assert!(
+                required.iter().any(|name| name.as_str() == Some(parameter)),
+                "Documented parameter '{}' should be required for tool '{}' but isn't",
+                parameter,
+                documented.name
+            );
         }
     }
 }

@@ -5,8 +5,8 @@
 //!
 //! Sub-spec: `docs/specifications/components/pmat-work-contract-binding.md`.
 
+use crate::services::hex::sha256_hex;
 use anyhow::{anyhow, Context, Result};
-use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
 use crate::cli::handlers::work_contract::ContractBinding;
@@ -34,7 +34,7 @@ pub fn resolve_binding(project_path: &Path, token: &str) -> Result<ContractBindi
 
     let bytes =
         std::fs::read(&file).with_context(|| format!("failed to read {}", file.display()))?;
-    let sha = hex_digest(&bytes);
+    let sha = sha256_hex(&bytes);
     require_equation(&file, &bytes, &equation)?;
 
     Ok(ContractBinding {
@@ -112,18 +112,6 @@ fn candidate_paths(project_path: &Path, contract: &str) -> Vec<PathBuf> {
     out
 }
 
-fn hex_digest(bytes: &[u8]) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(bytes);
-    let digest = hasher.finalize();
-    let mut s = String::with_capacity(digest.len() * 2);
-    for b in digest {
-        use std::fmt::Write;
-        let _ = write!(&mut s, "{:02x}", b);
-    }
-    s
-}
-
 /// Resolve many tokens at once. Accumulates errors across tokens rather than
 /// failing on the first malformed entry — a user running
 /// `--implements a/b --implements c/d` gets a complete report.
@@ -166,12 +154,8 @@ mod tests {
     use super::*;
     use tempfile::tempdir;
 
-    fn write_yaml(dir: &Path, contract: &str, body: &str) -> PathBuf {
-        let contracts_dir = dir.join("contracts");
-        std::fs::create_dir_all(&contracts_dir).unwrap();
-        let path = contracts_dir.join(format!("{}.yaml", contract));
-        std::fs::write(&path, body).unwrap();
-        path
+    fn write_yaml(project: &Path, name: &str, text: &str) -> PathBuf {
+        crate::test_support::write_file(project, &format!("contracts/{name}.yaml"), text)
     }
 
     #[test]

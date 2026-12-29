@@ -8,17 +8,26 @@
         assert_eq!(chunks[0].start_line, chunks[0].end_line);
     }
 
-    #[test]
-    fn test_rust_unicode_in_strings() {
-        let source = "fn greet() {\n    println!(\"Hello, Alex!\");\n}\n";
+    fn check_rust(source: &str, expected_chunk_name: &str) {
         let chunks = chunk_code(source, Language::Rust).unwrap();
         assert_eq!(chunks.len(), 1);
-        assert_eq!(chunks[0].chunk_name, "greet");
+        assert_eq!(chunks[0].chunk_name, expected_chunk_name);
+    }
+
+    #[test]
+    fn test_rust_unicode_in_strings() {
+        check_rust("fn greet() {\n    println!(\"Hello, Alex!\");\n}\n", "greet");
+    }
+
+    fn check_typescript_multiline_arrow(source: &str, expected_chunk_name: &str) {
+        let chunks = chunk_code(source, Language::TypeScript).unwrap();
+        assert_eq!(chunks.len(), 1);
+        assert_eq!(chunks[0].chunk_name, expected_chunk_name);
     }
 
     #[test]
     fn test_typescript_multiline_arrow() {
-        let source = r#"
+        check_typescript_multiline_arrow(r#"
 const complexFunc = (
     a: number,
     b: number,
@@ -26,10 +35,16 @@ const complexFunc = (
 ): number => {
     return a + b + c;
 };
-"#;
-        let chunks = chunk_code(source, Language::TypeScript).unwrap();
-        assert_eq!(chunks.len(), 1);
-        assert_eq!(chunks[0].chunk_name, "complexFunc");
+"#, "complexFunc");
+    }
+
+    #[test]
+    fn test_typescript_export_function() {
+        check_typescript_multiline_arrow(r#"
+export function exportedFunc(): void {
+    console.log("exported");
+}
+"#, "exportedFunc");
     }
 
     // Checksum Tests
@@ -101,12 +116,15 @@ const complexFunc = (
         assert!(chunks[0].content.contains("/// Third line"));
     }
 
-    #[test]
-    fn test_rust_block_doc_comment() {
-        let source = "/** This is a block doc comment */\nfn block_documented() {}\n";
+    fn check_rust_2(source: &str, part: &str) {
         let chunks = chunk_code(source, Language::Rust).unwrap();
         assert_eq!(chunks.len(), 1);
-        assert!(chunks[0].content.contains("block doc comment"));
+        assert!(chunks[0].content.contains(part));
+    }
+
+    #[test]
+    fn test_rust_block_doc_comment() {
+        check_rust_2("/** This is a block doc comment */\nfn block_documented() {}\n", "block doc comment");
     }
 
     // Nested Structure Tests
@@ -197,10 +215,7 @@ impl Greeter for Person {
 
     #[test]
     fn test_rust_leading_whitespace() {
-        let source = "    fn indented() {}";
-        let chunks = chunk_code(source, Language::Rust).unwrap();
-        assert_eq!(chunks.len(), 1);
-        assert_eq!(chunks[0].chunk_name, "indented");
+        check_rust("    fn indented() {}", "indented");
     }
 
     #[test]
@@ -212,10 +227,7 @@ impl Greeter for Person {
 
     #[test]
     fn test_rust_tabs_in_content() {
-        let source = "fn tabbed() {\n\tlet x = 1;\n}";
-        let chunks = chunk_code(source, Language::Rust).unwrap();
-        assert_eq!(chunks.len(), 1);
-        assert!(chunks[0].content.contains("\t"));
+        check_rust_2("fn tabbed() {\n\tlet x = 1;\n}", "\t");
     }
 
     // Parser Edge Cases
@@ -256,21 +268,34 @@ impl Greeter for Person {
     // Function Declarator Name Tests (C/C++)
 
     #[cfg(feature = "c-ast")]
-    #[test]
-    fn test_find_function_declarator_name_direct_identifier() {
-        let source = "int test() { return 0; }";
+    fn check_find_function_declarator_name_direct_identifier(source: &str, expected_chunk_name: &str) {
         let chunks = chunk_code(source, Language::C).unwrap();
         assert_eq!(chunks.len(), 1);
-        assert_eq!(chunks[0].chunk_name, "test");
+        assert_eq!(chunks[0].chunk_name, expected_chunk_name);
+    }
+
+    #[cfg(feature = "c-ast")]
+    #[test]
+    fn test_find_function_declarator_name_direct_identifier() {
+        check_find_function_declarator_name_direct_identifier("int test() { return 0; }", "test");
+    }
+
+    #[cfg(feature = "c-ast")]
+    #[test]
+    fn test_c_main_function() {
+        check_find_function_declarator_name_direct_identifier("int main(int argc, char *argv[]) {\n    return 0;\n}\n", "main");
+    }
+
+    #[cfg(feature = "c-ast")]
+    #[test]
+    fn test_c_pointer_return_function() {
+        check_find_function_declarator_name_direct_identifier("char *get_string() {\n    return \"hello\";\n}\n", "get_string");
     }
 
     #[cfg(feature = "c-ast")]
     #[test]
     fn test_find_function_declarator_name_pointer() {
-        let source = "int *test() { return 0; }";
-        let chunks = chunk_code(source, Language::C).unwrap();
-        assert_eq!(chunks.len(), 1);
-        assert_eq!(chunks[0].chunk_name, "test");
+        check_find_function_declarator_name_direct_identifier("int *test() { return 0; }", "test");
     }
 
     // TypeScript Arrow Function Edge Cases
@@ -289,10 +314,7 @@ impl Greeter for Person {
 
     #[test]
     fn test_extract_ts_arrow_function_with_let() {
-        let source = "let myFunc = () => {};";
-        let chunks = chunk_code(source, Language::TypeScript).unwrap();
-        assert_eq!(chunks.len(), 1);
-        assert_eq!(chunks[0].chunk_name, "myFunc");
+        check_typescript_multiline_arrow("let myFunc = () => {};", "myFunc");
     }
 
     // Coverage for extract_* helper functions
@@ -368,12 +390,31 @@ function outer() {
     // Block Comment Tests for C-family
 
     #[cfg(feature = "c-ast")]
-    #[test]
-    fn test_c_block_comment_before_function() {
-        let source = "/* Block comment */\nvoid test() {}\n";
+    fn check_c_block_comment_before_function(source: &str, part: &str) {
         let chunks = chunk_code(source, Language::C).unwrap();
         assert_eq!(chunks.len(), 1);
-        assert!(chunks[0].content.contains("Block comment"));
+        assert!(chunks[0].content.contains(part));
+    }
+
+    #[cfg(feature = "c-ast")]
+    #[test]
+    fn test_c_block_comment_before_function() {
+        check_c_block_comment_before_function("/* Block comment */\nvoid test() {}\n", "Block comment");
+    }
+
+    #[test]
+    fn test_chunk_c_with_comments() {
+        check_c_block_comment_before_function(r#"
+        /**
+         * Adds two integers
+         * @param a First integer
+         * @param b Second integer
+         * @return Sum of a and b
+         */
+        int add(int a, int b) {
+            return a + b;
+        }
+    "#, "Adds two integers");
     }
 
     #[cfg(feature = "cpp-ast")]

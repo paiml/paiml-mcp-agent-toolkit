@@ -513,14 +513,12 @@ fn check_timeout(content: &str) -> InfraCheck {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
+
     use tempfile::TempDir;
 
     fn setup_repo_with_workflow(content: &str) -> TempDir {
         let tmp = TempDir::new().unwrap();
-        let wf_dir = tmp.path().join(".github/workflows");
-        fs::create_dir_all(&wf_dir).unwrap();
-        fs::write(wf_dir.join("ci.yml"), content).unwrap();
+        crate::test_support::write_file(tmp.path(), ".github/workflows/ci.yml", content);
         tmp
     }
 

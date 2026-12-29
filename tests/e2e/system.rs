@@ -12,40 +12,53 @@ fn test_binary_exists() {
     let _ = std::path::Path::new("../target/release/pmat").exists();
 }
 
-#[test]
-fn test_help_command() {
-    // Test that help works (if binary exists)
+fn check_command(
+    argument: &str,
+    message: &str,
+    why: &str,
+    part: &str,
+    part_2: &str,
+    message_3: &str,
+) {
     if std::path::Path::new("../target/release/pmat").exists() {
         let output = Command::new("../target/release/pmat")
-            .arg("--help")
+            .arg(argument)
             .output()
-            .expect("Failed to execute help command");
+            .expect(message);
 
-        assert!(output.status.success(), "Help command should succeed");
+        assert!(output.status.success(), "{why}");
         let stdout = String::from_utf8_lossy(&output.stdout);
         assert!(
-            stdout.contains("Usage") || stdout.contains("USAGE"),
-            "Help should contain usage info"
+            stdout.contains(part) || stdout.contains(part_2),
+            "{message_3}"
         );
     }
 }
 
 #[test]
+fn test_help_command() {
+    // Test that help works (if binary exists)
+    check_command(
+        "--help",
+        "Failed to execute help command",
+        "Help command should succeed",
+        "Usage",
+        "USAGE",
+        "Help should contain usage info",
+    );
+}
+
+#[test]
 fn test_version_command() {
     // Test that version works (if binary exists)
-    if std::path::Path::new("../target/release/pmat").exists() {
-        let output = Command::new("../target/release/pmat")
-            .arg("--version")
-            .output()
-            .expect("Failed to execute version command");
-
-        assert!(output.status.success(), "Version command should succeed");
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        assert!(
-            stdout.contains("paiml-mcp-agent-toolkit") || stdout.contains("pmat"),
-            "Should show version"
-        );
-    }
+    check_command(
+        "--version",
+        "Failed to execute version command",
+        "Version command should succeed",
+        "paiml-mcp-agent-toolkit",
+        "pmat",
+        "Should show version",
+    );
 }
 
 #[test]

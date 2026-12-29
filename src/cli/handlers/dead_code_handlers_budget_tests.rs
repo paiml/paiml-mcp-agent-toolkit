@@ -50,15 +50,19 @@ fn filters(min_dead_lines: usize) -> DeadCodeAnalysisFilters {
 /// A bin crate: `main` is a live root rustc and the reachability heuristic both
 /// recognise, so the two analyzers agree on the findings and any disagreement
 /// between the two SURFACES is the report's own doing.
-fn write_bin_crate(root: &std::path::Path, name: &str, main_rs: &str) {
+fn write_package(root: &std::path::Path, name: &str, file: &str, code: &str) {
     std::fs::create_dir_all(root.join("src")).expect("src dir");
     std::fs::write(
         root.join("Cargo.toml"),
         format!("[package]\nname=\"{name}\"\nversion=\"0.1.0\"\nedition=\"2021\"\n\n[workspace]\n"),
     )
     .expect("Cargo.toml");
-    std::fs::write(root.join("src/main.rs"), main_rs).expect("main.rs");
+    std::fs::write(root.join(file), code).expect(file);
     crate::services::cargo_dead_code_analyzer::write_fixture_lockfile(root);
+}
+
+fn write_bin_crate(root: &std::path::Path, name: &str, code: &str) {
+    write_package(root, name, "src/main.rs", code);
 }
 
 /// One dead function, worth 5 estimated dead lines — under the 10 that
@@ -206,18 +210,8 @@ async fn a_cargo_check_that_outruns_the_budget_is_killed_and_reported() {
     );
 }
 
-/// A lib crate. This is the case the earlier version of these tests could not
-/// see: for a LIBRARY, an un-called `pub` item is not dead — the public API is
-/// the entry point — and it is the case the reachability analyzer gets wrong.
-fn write_lib_crate(root: &std::path::Path, name: &str, lib_rs: &str) {
-    std::fs::create_dir_all(root.join("src")).expect("src dir");
-    std::fs::write(
-        root.join("Cargo.toml"),
-        format!("[package]\nname=\"{name}\"\nversion=\"0.1.0\"\nedition=\"2021\"\n\n[workspace]\n"),
-    )
-    .expect("Cargo.toml");
-    std::fs::write(root.join("src/lib.rs"), lib_rs).expect("lib.rs");
-    crate::services::cargo_dead_code_analyzer::write_fixture_lockfile(root);
+fn write_lib_crate(root: &std::path::Path, name: &str, code: &str) {
+    write_package(root, name, "src/lib.rs", code);
 }
 
 /// One dead function and TWO dead types, in a bin crate.

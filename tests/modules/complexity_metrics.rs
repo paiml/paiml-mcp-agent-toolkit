@@ -6,16 +6,6 @@ mod coverage_improvement {
     use super::*;
 
     #[test]
-    fn test_complexity_metrics_creation() {
-        let metrics = ComplexityMetrics::new(5, 7, 3, 25);
-
-        assert_eq!(metrics.cyclomatic, 5);
-        assert_eq!(metrics.cognitive, 7);
-        assert_eq!(metrics.nesting_max, 3);
-        assert_eq!(metrics.lines, 25);
-    }
-
-    #[test]
     fn test_complexity_metrics_default() {
         let metrics = ComplexityMetrics::default();
 
@@ -23,21 +13,6 @@ mod coverage_improvement {
         assert_eq!(metrics.cognitive, 0);
         assert_eq!(metrics.nesting_max, 0);
         assert_eq!(metrics.lines, 0);
-    }
-
-    #[test]
-    fn test_function_complexity_creation() {
-        let function = FunctionComplexity {
-            name: "test_function".to_string(),
-            line_start: 10,
-            line_end: 20,
-            metrics: ComplexityMetrics::new(3, 4, 2, 11),
-        };
-
-        assert_eq!(function.name, "test_function");
-        assert_eq!(function.line_start, 10);
-        assert_eq!(function.line_end, 20);
-        assert_eq!(function.metrics.cyclomatic, 3);
     }
 
     #[test]

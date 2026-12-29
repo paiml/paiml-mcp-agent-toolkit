@@ -1,7 +1,7 @@
 // Helper constructors shared by all tests_*.rs include! files.
 // No `use` statements allowed here — callers bring their own imports.
 
-fn create_test_entry(name: &str, complexity: u32, tdg_score: f32) -> FunctionEntry {
+pub(super) fn create_test_entry(name: &str, complexity: u32, tdg_score: f32) -> FunctionEntry {
     FunctionEntry {
         file_path: "test.rs".to_string(),
         function_name: name.to_string(),

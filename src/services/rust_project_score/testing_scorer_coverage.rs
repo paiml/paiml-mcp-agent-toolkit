@@ -25,13 +25,8 @@ impl TestingScorer {
     }
 
     fn coverage_to_score(coverage: f64) -> f64 {
-        match () {
-            _ if coverage >= 85.0 => 8.0,
-            _ if coverage >= 70.0 => 6.0,
-            _ if coverage >= 50.0 => 4.0,
-            _ if coverage >= 30.0 => 2.0,
-            _ => 0.0,
-        }
+        let steps = [(85.0, 8.0), (70.0, 6.0), (50.0, 4.0), (30.0, 2.0)];
+        points_for(coverage, &steps).unwrap_or(0.0)
     }
 
     /// Parse coverage from cached JSON (e.g., .pmat-metrics/coverage.result)

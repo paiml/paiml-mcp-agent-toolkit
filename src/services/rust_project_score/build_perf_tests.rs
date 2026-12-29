@@ -67,6 +67,14 @@ mod construction_tests {
     }
 }
 
+/// The points for the link-time optimization of a package with this `Cargo.toml`.
+fn check_lto(manifest: &str, points: f64) {
+    let package = TempDir::new().unwrap();
+    create_cargo_toml(package.path(), manifest);
+    let result = BuildPerfScorer::new().score_lto(package.path(), None);
+    assert_eq!(result.unwrap(), points);
+}
+
 // ==========================================================================
 // LTO Scoring Tests
 // ==========================================================================
@@ -76,113 +84,89 @@ mod lto_tests {
 
     #[test]
     fn test_lto_enabled_true() {
-        let temp_dir = TempDir::new().unwrap();
-        let content = r#"
+        check_lto(
+            r#"
 [package]
 name = "test"
 version = "0.1.0"
 
 [profile.release]
 lto = true
-"#;
-        create_cargo_toml(temp_dir.path(), content);
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_lto(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 2.0);
+"#,
+            2.0,
+        );
     }
 
     #[test]
     fn test_lto_thin() {
-        let temp_dir = TempDir::new().unwrap();
-        let content = r#"
+        check_lto(
+            r#"
 [package]
 name = "test"
 version = "0.1.0"
 
 [profile.release]
 lto = "thin"
-"#;
-        create_cargo_toml(temp_dir.path(), content);
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_lto(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 2.0);
+"#,
+            2.0,
+        );
     }
 
     #[test]
     fn test_lto_fat() {
-        let temp_dir = TempDir::new().unwrap();
-        let content = r#"
+        check_lto(
+            r#"
 [package]
 name = "test"
 version = "0.1.0"
 
 [profile.release]
 lto = "fat"
-"#;
-        create_cargo_toml(temp_dir.path(), content);
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_lto(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 2.0);
+"#,
+            2.0,
+        );
     }
 
     #[test]
     fn test_lto_disabled() {
-        let temp_dir = TempDir::new().unwrap();
-        let content = r#"
+        check_lto(
+            r#"
 [package]
 name = "test"
 version = "0.1.0"
 
 [profile.release]
 lto = false
-"#;
-        create_cargo_toml(temp_dir.path(), content);
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_lto(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 0.0);
+"#,
+            0.0,
+        );
     }
 
     #[test]
     fn test_lto_missing() {
-        let temp_dir = TempDir::new().unwrap();
-        let content = r#"
+        check_lto(
+            r#"
 [package]
 name = "test"
 version = "0.1.0"
 
 [profile.release]
 opt-level = 3
-"#;
-        create_cargo_toml(temp_dir.path(), content);
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_lto(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 0.0);
+"#,
+            0.0,
+        );
     }
 
     #[test]
     fn test_lto_no_release_profile() {
-        let temp_dir = TempDir::new().unwrap();
-        let content = r#"
+        check_lto(
+            r#"
 [package]
 name = "test"
 version = "0.1.0"
-"#;
-        create_cargo_toml(temp_dir.path(), content);
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_lto(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 0.0);
+"#,
+            0.0,
+        );
     }
 
     #[test]
@@ -214,8 +198,8 @@ lto = true
 
     #[test]
     fn test_lto_in_dev_profile_not_counted() {
-        let temp_dir = TempDir::new().unwrap();
-        let content = r#"
+        check_lto(
+            r#"
 [package]
 name = "test"
 
@@ -224,19 +208,15 @@ lto = true
 
 [profile.release]
 debug = true
-"#;
-        create_cargo_toml(temp_dir.path(), content);
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_lto(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 0.0);
+"#,
+            0.0,
+        );
     }
 
     #[test]
     fn test_lto_multiple_profiles() {
-        let temp_dir = TempDir::new().unwrap();
-        let content = r#"
+        check_lto(
+            r#"
 [package]
 name = "test"
 
@@ -248,13 +228,9 @@ lto = "thin"
 
 [profile.bench]
 debug = true
-"#;
-        create_cargo_toml(temp_dir.path(), content);
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_lto(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 2.0);
+"#,
+            2.0,
+        );
     }
 }
 
@@ -324,15 +300,19 @@ mod target_dir_tests {
 mod cargo_lock_tests {
     use super::*;
 
-    #[test]
-    fn test_cargo_lock_exists() {
+    fn check_cargo_lock(content: &str) {
         let temp_dir = TempDir::new().unwrap();
-        std::fs::write(temp_dir.path().join("Cargo.lock"), "# Cargo.lock").unwrap();
+        std::fs::write(temp_dir.path().join("Cargo.lock"), content).unwrap();
 
         let scorer = BuildPerfScorer::new();
         let result = scorer.score_cargo_lock(temp_dir.path(), None);
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), 2.0);
+    }
+
+    #[test]
+    fn test_cargo_lock_exists() {
+        check_cargo_lock("# Cargo.lock");
     }
 
     #[test]
@@ -347,13 +327,7 @@ mod cargo_lock_tests {
 
     #[test]
     fn test_cargo_lock_empty() {
-        let temp_dir = TempDir::new().unwrap();
-        std::fs::write(temp_dir.path().join("Cargo.lock"), "").unwrap();
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_cargo_lock(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 2.0);
+        check_cargo_lock("");
     }
 }
 
@@ -364,12 +338,28 @@ mod cargo_lock_tests {
 mod cargo_config_tests {
     use super::*;
 
-    #[test]
-    fn test_config_toml_with_build_section() {
+    fn check_config_toml_with_build_section(file: &str, content: &str, expected: f64) {
         let temp_dir = TempDir::new().unwrap();
         let cargo_dir = temp_dir.path().join(".cargo");
         std::fs::create_dir(&cargo_dir).unwrap();
-        std::fs::write(cargo_dir.join("config.toml"), "[build]\njobs = 4").unwrap();
+        std::fs::write(cargo_dir.join(file), content).unwrap();
+
+        let scorer = BuildPerfScorer::new();
+        let result = scorer.score_cargo_config(temp_dir.path(), None);
+        assert!(result.is_ok());
+        assert_eq!(result.unwrap(), expected);
+    }
+
+    #[test]
+    fn test_config_toml_with_build_section() {
+        check_config_toml_with_build_section("config.toml", "[build]\njobs = 4", 2.0);
+    }
+
+    fn check_config_toml_with_section(content: &str) {
+        let temp_dir = TempDir::new().unwrap();
+        let cargo_dir = temp_dir.path().join(".cargo");
+        std::fs::create_dir(&cargo_dir).unwrap();
+        std::fs::write(cargo_dir.join("config.toml"), content).unwrap();
 
         let scorer = BuildPerfScorer::new();
         let result = scorer.score_cargo_config(temp_dir.path(), None);
@@ -379,75 +369,28 @@ mod cargo_config_tests {
 
     #[test]
     fn test_config_toml_with_target_section() {
-        let temp_dir = TempDir::new().unwrap();
-        let cargo_dir = temp_dir.path().join(".cargo");
-        std::fs::create_dir(&cargo_dir).unwrap();
-        std::fs::write(
-            cargo_dir.join("config.toml"),
-            "[target.x86_64-unknown-linux-gnu]\nlinker = \"clang\"",
-        )
-        .unwrap();
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_cargo_config(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 2.0);
+        check_config_toml_with_section("[target.x86_64-unknown-linux-gnu]\nlinker = \"clang\"");
     }
 
     #[test]
     fn test_config_toml_with_env_section() {
-        let temp_dir = TempDir::new().unwrap();
-        let cargo_dir = temp_dir.path().join(".cargo");
-        std::fs::create_dir(&cargo_dir).unwrap();
-        std::fs::write(
-            cargo_dir.join("config.toml"),
-            "[env]\nRUST_BACKTRACE = \"1\"",
-        )
-        .unwrap();
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_cargo_config(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 2.0);
+        check_config_toml_with_section("[env]\nRUST_BACKTRACE = \"1\"");
     }
 
     #[test]
     fn test_config_toml_with_alias_section() {
-        let temp_dir = TempDir::new().unwrap();
-        let cargo_dir = temp_dir.path().join(".cargo");
-        std::fs::create_dir(&cargo_dir).unwrap();
-        std::fs::write(cargo_dir.join("config.toml"), "[alias]\nb = \"build\"").unwrap();
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_cargo_config(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 2.0);
+        check_config_toml_with_build_section("config.toml", "[alias]\nb = \"build\"", 2.0);
     }
 
     #[test]
     fn test_config_toml_minimal() {
-        let temp_dir = TempDir::new().unwrap();
-        let cargo_dir = temp_dir.path().join(".cargo");
-        std::fs::create_dir(&cargo_dir).unwrap();
-        std::fs::write(cargo_dir.join("config.toml"), "# Just a comment\n").unwrap();
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_cargo_config(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 1.0); // Exists but minimal
+        // Exists but minimal
+        check_config_toml_with_build_section("config.toml", "# Just a comment\n", 1.0);
     }
 
     #[test]
     fn test_legacy_config_file() {
-        let temp_dir = TempDir::new().unwrap();
-        let cargo_dir = temp_dir.path().join(".cargo");
-        std::fs::create_dir(&cargo_dir).unwrap();
-        std::fs::write(cargo_dir.join("config"), "[build]\njobs = 2").unwrap();
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_cargo_config(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 2.0);
+        check_config_toml_with_build_section("config", "[build]\njobs = 2", 2.0);
     }
 
     #[test]
@@ -512,37 +455,40 @@ mod incremental_builds_tests {
         assert_eq!(result.unwrap(), 2.0);
     }
 
+    fn check_incremental(content: &str, expected: f64) {
+        let temp_dir = TempDir::new().unwrap();
+        create_cargo_toml(temp_dir.path(), content);
+
+        let scorer = BuildPerfScorer::new();
+        let result = scorer.score_incremental_builds(temp_dir.path(), None);
+        assert!(result.is_ok());
+        assert_eq!(result.unwrap(), expected);
+    }
+
     #[test]
     fn test_incremental_disabled_in_cargo_toml() {
-        let temp_dir = TempDir::new().unwrap();
-        let content = r#"
+        check_incremental(
+            r#"
 [package]
 name = "test"
 
 [profile.dev]
 incremental = false
-"#;
-        create_cargo_toml(temp_dir.path(), content);
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_incremental_builds(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 0.0);
+"#,
+            0.0,
+        );
     }
 
     #[test]
     fn test_incremental_default_behavior() {
-        let temp_dir = TempDir::new().unwrap();
-        let content = r#"
+        // Partial credit for default
+        check_incremental(
+            r#"
 [package]
 name = "test"
-"#;
-        create_cargo_toml(temp_dir.path(), content);
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_incremental_builds(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 1.5); // Partial credit for default
+"#,
+            1.5,
+        );
     }
 
     #[test]
@@ -582,55 +528,53 @@ name = "test"
 mod codegen_units_tests {
     use super::*;
 
+    fn check_codegen_units(content: &str, expected: f64) {
+        let temp_dir = TempDir::new().unwrap();
+        create_cargo_toml(temp_dir.path(), content);
+
+        let scorer = BuildPerfScorer::new();
+        let result = scorer.score_codegen_units(temp_dir.path(), None);
+        assert!(result.is_ok());
+        assert_eq!(result.unwrap(), expected);
+    }
+
     #[test]
     fn test_codegen_units_optimal() {
-        let temp_dir = TempDir::new().unwrap();
-        let content = r#"
+        check_codegen_units(
+            r#"
 [package]
 name = "test"
 
 [profile.release]
 codegen-units = 1
-"#;
-        create_cargo_toml(temp_dir.path(), content);
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_codegen_units(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 2.0);
+"#,
+            2.0,
+        );
     }
 
     #[test]
     fn test_codegen_units_missing() {
-        let temp_dir = TempDir::new().unwrap();
-        let content = r#"
+        check_codegen_units(
+            r#"
 [package]
 name = "test"
 
 [profile.release]
 lto = true
-"#;
-        create_cargo_toml(temp_dir.path(), content);
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_codegen_units(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 0.0);
+"#,
+            0.0,
+        );
     }
 
     #[test]
     fn test_codegen_units_no_release_profile() {
-        let temp_dir = TempDir::new().unwrap();
-        let content = r#"
+        check_codegen_units(
+            r#"
 [package]
 name = "test"
-"#;
-        create_cargo_toml(temp_dir.path(), content);
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_codegen_units(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 0.0);
+"#,
+            0.0,
+        );
     }
 
     #[test]
@@ -663,8 +607,8 @@ codegen-units = 1
 
     #[test]
     fn test_codegen_units_in_dev_profile_not_counted() {
-        let temp_dir = TempDir::new().unwrap();
-        let content = r#"
+        check_codegen_units(
+            r#"
 [package]
 name = "test"
 
@@ -673,13 +617,9 @@ codegen-units = 1
 
 [profile.release]
 debug = true
-"#;
-        create_cargo_toml(temp_dir.path(), content);
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_codegen_units(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 0.0);
+"#,
+            0.0,
+        );
     }
 }
 
@@ -690,48 +630,34 @@ debug = true
 mod build_system_tests {
     use super::*;
 
-    #[test]
-    fn test_makefile_detection() {
+    fn check_detection(file: &str, content: &str, expected: f64) {
         let temp_dir = TempDir::new().unwrap();
-        std::fs::write(temp_dir.path().join("Makefile"), "all:\n\techo hello").unwrap();
+        std::fs::write(temp_dir.path().join(file), content).unwrap();
 
         let scorer = BuildPerfScorer::new();
         let result = scorer.score_build_system(temp_dir.path(), None);
         assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 1.5);
+        assert_eq!(result.unwrap(), expected);
+    }
+
+    #[test]
+    fn test_makefile_detection() {
+        check_detection("Makefile", "all:\n\techo hello", 1.5);
     }
 
     #[test]
     fn test_justfile_lowercase_detection() {
-        let temp_dir = TempDir::new().unwrap();
-        std::fs::write(temp_dir.path().join("justfile"), "all:\n\techo hello").unwrap();
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_build_system(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 1.5);
+        check_detection("justfile", "all:\n\techo hello", 1.5);
     }
 
     #[test]
     fn test_justfile_uppercase_detection() {
-        let temp_dir = TempDir::new().unwrap();
-        std::fs::write(temp_dir.path().join("Justfile"), "all:\n\techo hello").unwrap();
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_build_system(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 1.5);
+        check_detection("Justfile", "all:\n\techo hello", 1.5);
     }
 
     #[test]
     fn test_build_rs_detection() {
-        let temp_dir = TempDir::new().unwrap();
-        std::fs::write(temp_dir.path().join("build.rs"), "fn main() {}").unwrap();
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_build_system(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 1.0);
+        check_detection("build.rs", "fn main() {}", 1.0);
     }
 
     #[test]
@@ -1037,68 +963,59 @@ mod dir_size_tests {
 mod edge_case_tests {
     use super::*;
 
-    #[test]
-    fn test_empty_cargo_toml() {
+    fn check_cargo_toml(content: &str) {
         let temp_dir = TempDir::new().unwrap();
-        create_cargo_toml(temp_dir.path(), "");
+        create_cargo_toml(temp_dir.path(), content);
 
         let scorer = BuildPerfScorer::new();
         let result = scorer.score(temp_dir.path());
         assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_empty_cargo_toml() {
+        check_cargo_toml("");
     }
 
     #[test]
     fn test_malformed_cargo_toml() {
-        let temp_dir = TempDir::new().unwrap();
-        create_cargo_toml(temp_dir.path(), "not valid toml {{{}}}");
-
-        let scorer = BuildPerfScorer::new();
         // Should still work - we just do string matching
-        let result = scorer.score(temp_dir.path());
-        assert!(result.is_ok());
+        check_cargo_toml("not valid toml {{{}}}");
     }
 
     #[test]
     fn test_unicode_in_cargo_toml() {
-        let temp_dir = TempDir::new().unwrap();
-        let content = r#"
+        check_lto(
+            r#"
 [package]
 name = "测试项目"
 version = "0.1.0"
 
 [profile.release]
 lto = true
-"#;
-        create_cargo_toml(temp_dir.path(), content);
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_lto(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 2.0);
+"#,
+            2.0,
+        );
     }
 
     #[test]
     fn test_whitespace_variations_in_lto() {
-        let temp_dir = TempDir::new().unwrap();
-        let content = r#"
+        check_lto(
+            r#"
 [package]
 name = "test"
 
 [profile.release]
 lto   =   true
-"#;
-        create_cargo_toml(temp_dir.path(), content);
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_lto(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 2.0);
+"#,
+            2.0,
+        );
     }
 
     #[test]
     fn test_comments_in_cargo_toml() {
-        let temp_dir = TempDir::new().unwrap();
-        let content = r#"
+        check_lto(
+            r#"
 [package]
 name = "test"
 
@@ -1106,13 +1023,9 @@ name = "test"
 [profile.release]
 # lto = false  # commented out
 lto = true  # actual setting
-"#;
-        create_cargo_toml(temp_dir.path(), content);
-
-        let scorer = BuildPerfScorer::new();
-        let result = scorer.score_lto(temp_dir.path(), None);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), 2.0);
+"#,
+            2.0,
+        );
     }
 
     #[test]

@@ -17,47 +17,24 @@ impl FormalVerificationScorer {
     /// Also gives partial credit to consumer repos that reference Lean theorems
     /// via `lean_theorem:` in their contract YAML files (even without lean/ subdir).
     fn score_lean(&self, project_path: &Path) -> f64 {
-        if self.is_lean_project(project_path) {
-            let is_rust = project_path.join("Cargo.toml").exists();
-            let lean_max = if is_rust {
-                LEAN_POINTS
-            } else {
-                MAX_POINTS - MIRI_POINTS
-            };
-
-            let theorems = self.count_lean_theorems(project_path);
-            let sorrys = self.count_lean_sorrys(project_path);
-
-            return if theorems > 0 {
-                let proven = theorems.saturating_sub(sorrys);
-                let ratio = proven as f64 / theorems as f64;
-                lean_max * ratio
-            } else {
-                lean_max * 0.1
-            };
+        if !self.is_lean_project(project_path) {
+            // Consumer repos: contracts that refer to Lean proofs, which stand in
+            // provable-contracts. Partial credit: at most 80%.
+            let ratio = (count_lean_references(project_path) as f64 / 10.0).min(1.0);
+            return LEAN_POINTS * ratio * 0.8;
         }
-
-        // Consumer repos: check for lean_theorem references in contracts/ YAML
-        let contracts_dir = project_path.join("contracts");
-        if contracts_dir.exists() {
-            let mut lean_refs = 0usize;
-            if let Ok(entries) = std::fs::read_dir(&contracts_dir) {
-                for entry in entries.flatten() {
-                    if entry.path().extension().is_some_and(|e| e == "yaml") {
-                        if let Ok(content) = std::fs::read_to_string(entry.path()) {
-                            lean_refs += content.matches("lean_theorem:").count();
-                        }
-                    }
-                }
-            }
-            if lean_refs > 0 {
-                // Partial credit: contracts reference Lean proofs (proven in provable-contracts)
-                let ratio = (lean_refs as f64 / 10.0).min(1.0);
-                return LEAN_POINTS * ratio * 0.8; // 80% of max (proofs are external)
-            }
+        let is_rust = project_path.join("Cargo.toml").exists();
+        let lean_max = if is_rust {
+            LEAN_POINTS
+        } else {
+            MAX_POINTS - MIRI_POINTS
+        };
+        let theorems = self.count_lean_theorems(project_path);
+        if theorems == 0 {
+            return lean_max * 0.1;
         }
-
-        0.0
+        let proven = theorems.saturating_sub(self.count_lean_sorrys(project_path));
+        lean_max * (proven as f64 / theorems as f64)
     }
 
     /// Count theorems and lemmas in .lean files
@@ -116,13 +93,13 @@ impl FormalVerificationScorer {
 
             // Strip block comments inline for same-line handling
             let cleaned =
-                Self::strip_lean_block_comments_inline(trimmed, &mut in_block_comment);
+                crate::services::lean_text::strip_lean_block_comments(trimmed, &mut in_block_comment);
 
             if in_block_comment > 0 {
                 continue;
             }
 
-            if Self::contains_sorry_word(&cleaned) {
+            if crate::services::lean_text::contains_sorry_word(&cleaned) {
                 count += 1;
             }
         }
@@ -130,53 +107,13 @@ impl FormalVerificationScorer {
         count
     }
 
-    /// Strips block comment content from a line, updating nesting depth.
-    fn strip_lean_block_comments_inline(line: &str, depth: &mut i32) -> String {
-        let bytes = line.as_bytes();
-        let mut result = String::with_capacity(line.len());
-        let mut i = 0;
+}
 
-        while i < bytes.len() {
-            if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'-' {
-                *depth += 1;
-                i += 2;
-                continue;
-            }
-            if i + 1 < bytes.len() && bytes[i] == b'-' && bytes[i + 1] == b'/' && *depth > 0 {
-                *depth -= 1;
-                i += 2;
-                continue;
-            }
-            if *depth == 0 {
-                result.push(bytes[i] as char);
-            }
-            i += 1;
-        }
-
-        result
-    }
-
-    /// Checks if line contains "sorry" as a standalone word.
-    fn contains_sorry_word(line: &str) -> bool {
-        let bytes = line.as_bytes();
-        let sorry = b"sorry";
-        let mut pos = 0;
-        while pos + sorry.len() <= bytes.len() {
-            if let Some(idx) = line[pos..].find("sorry") {
-                let abs_idx = pos + idx;
-                let before_ok = abs_idx == 0
-                    || !(bytes[abs_idx - 1].is_ascii_alphanumeric() || bytes[abs_idx - 1] == b'_');
-                let after_ok = abs_idx + sorry.len() >= bytes.len()
-                    || !(bytes[abs_idx + sorry.len()].is_ascii_alphanumeric()
-                        || bytes[abs_idx + sorry.len()] == b'_');
-                if before_ok && after_ok {
-                    return true;
-                }
-                pos = abs_idx + 1;
-            } else {
-                break;
-            }
-        }
-        false
-    }
+/// How often the contracts in `contracts/*.yaml` name a Lean theorem.
+fn count_lean_references(project_path: &Path) -> usize {
+    let entries = std::fs::read_dir(project_path.join("contracts"));
+    let paths = entries.into_iter().flatten().flatten().map(|entry| entry.path());
+    let yamls = paths.filter(|path| path.extension().is_some_and(|e| e == "yaml"));
+    let texts = yamls.filter_map(|path| std::fs::read_to_string(path).ok());
+    texts.map(|text| text.matches("lean_theorem:").count()).sum()
 }

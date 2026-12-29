@@ -175,7 +175,7 @@ impl ViolationDetector {
                     ),
                     fix_suggestion: format!(
                         "Extract to shared module: {}",
-                        self.suggest_module_name(pattern.pattern_type)
+                        names_of(pattern.pattern_type).0
                     ),
                     estimated_loc_reduction: self.estimate_loc_reduction(pattern),
                     affected_files: unique_files,
@@ -209,7 +209,7 @@ impl ViolationDetector {
                     ),
                     fix_suggestion: format!(
                         "Standardize {} pattern across codebase",
-                        self.pattern_name(pattern.pattern_type)
+                        names_of(pattern.pattern_type).1
                     ),
                     // estimated_loc already covers all `frequency` instances;
                     // multiplying by frequency again counted every line twice over.
@@ -306,30 +306,6 @@ impl ViolationDetector {
         severity_score + loc_score
     }
 
-    /// Suggest module name for extracted pattern
-    fn suggest_module_name(&self, pattern_type: PatternType) -> &'static str {
-        match pattern_type {
-            PatternType::ErrorHandling => "error_handler",
-            PatternType::DataValidation => "validators",
-            PatternType::ResourceManagement => "resource_guards",
-            PatternType::ControlFlow => "control_flow",
-            PatternType::DataTransformation => "transformers",
-            PatternType::ApiCall => "api_client",
-        }
-    }
-
-    /// Get human-readable pattern name
-    fn pattern_name(&self, pattern_type: PatternType) -> &'static str {
-        match pattern_type {
-            PatternType::ErrorHandling => "error handling",
-            PatternType::DataValidation => "validation",
-            PatternType::ResourceManagement => "resource management",
-            PatternType::ControlFlow => "control flow",
-            PatternType::DataTransformation => "data transformation",
-            PatternType::ApiCall => "API call",
-        }
-    }
-
     /// Extract context name from pattern
     fn context_name(&self, _pattern: &AstPattern) -> &'static str {
         // Extract meaningful name from pattern
@@ -389,5 +365,17 @@ impl ViolationDetector {
                 )
             },
         )
+    }
+}
+
+/// A module that could hold such a pattern, and the name of the pattern in a sentence.
+fn names_of(pattern_type: PatternType) -> (&'static str, &'static str) {
+    match pattern_type {
+        PatternType::ErrorHandling => ("error_handler", "error handling"),
+        PatternType::DataValidation => ("validators", "validation"),
+        PatternType::ResourceManagement => ("resource_guards", "resource management"),
+        PatternType::ControlFlow => ("control_flow", "control flow"),
+        PatternType::DataTransformation => ("transformers", "data transformation"),
+        PatternType::ApiCall => ("api_client", "API call"),
     }
 }

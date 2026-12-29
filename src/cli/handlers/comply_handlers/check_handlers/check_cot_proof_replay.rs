@@ -16,116 +16,59 @@ pub(crate) fn check_agent_run_replayable(project_path: &Path) -> ComplianceCheck
     let name = "CB-1644: Agent Run Replayable";
     let work_dir = project_path.join(".pmat-work");
     if !work_dir.exists() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No `.pmat-work/` directory — agent run writer hasn't executed yet".into(),
-            severity: Severity::Info,
-        };
+        return ComplianceCheck::skip(
+            name,
+            "No `.pmat-work/` directory — agent run writer hasn't executed yet",
+        );
     }
-
-    const REQUIRED_FIELDS: &[&str] = &["prompt_sha", "tool_calls", "commit_sha"];
-
-    let mut checked_runs = 0usize;
-    let mut malformed: Vec<String> = Vec::new();
-    let mut incomplete: Vec<String> = Vec::new();
-
-    let Ok(ticket_entries) = std::fs::read_dir(&work_dir) else {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "`.pmat-work/` unreadable — agent run writer hasn't executed yet".into(),
-            severity: Severity::Info,
-        };
+    let Ok(entries) = std::fs::read_dir(&work_dir) else {
+        return ComplianceCheck::skip(
+            name,
+            "`.pmat-work/` unreadable — agent run writer hasn't executed yet",
+        );
     };
 
-    for entry in ticket_entries.flatten() {
-        if !entry.path().is_dir() {
-            continue;
-        }
-        let Some(ticket_id) = entry.file_name().to_str().map(|s| s.to_string()) else {
-            continue;
-        };
-        if ticket_id.starts_with('.') || ticket_id == "ledger" {
-            continue;
-        }
-        let runs_dir = entry.path().join("agent-runs");
-        if !runs_dir.exists() {
-            continue;
-        }
-        let Ok(run_files) = std::fs::read_dir(&runs_dir) else {
-            continue;
-        };
-        for run in run_files.flatten() {
-            let path = run.path();
-            if !path.is_file() || path.extension().and_then(|e| e.to_str()) != Some("json") {
-                continue;
-            }
-            let run_id = path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("<unknown>")
-                .to_string();
-            checked_runs += 1;
-            let Ok(bytes) = std::fs::read(&path) else {
-                malformed.push(format!("{}:{}", ticket_id, run_id));
-                continue;
-            };
-            let Ok(value) = serde_json::from_slice::<Value>(&bytes) else {
-                malformed.push(format!("{}:{}", ticket_id, run_id));
-                continue;
-            };
-            let Value::Object(map) = value else {
-                malformed.push(format!("{}:{} (not an object)", ticket_id, run_id));
-                continue;
-            };
-            let missing: Vec<&str> = REQUIRED_FIELDS
-                .iter()
-                .filter(|f| {
-                    // Field is absent or null
-                    map.get(**f).map(|v| v.is_null()).unwrap_or(true)
-                })
-                .copied()
-                .collect();
-            // `tool_calls` must specifically be an array, not any non-null shape
-            let tool_calls_ok = map.get("tool_calls").map(|v| v.is_array()).unwrap_or(false);
-            if !missing.is_empty() {
-                incomplete.push(format!(
-                    "{}:{} missing {}",
-                    ticket_id,
-                    run_id,
-                    missing.join(", ")
-                ));
-            } else if !tool_calls_ok {
-                incomplete.push(format!(
-                    "{}:{} tool_calls is not an array",
-                    ticket_id, run_id
-                ));
-            }
-        }
+    let tickets = entries
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|id| !id.starts_with('.') && id != "ledger");
+    let runs: Vec<(String, std::path::PathBuf)> = tickets
+        .flat_map(|ticket| {
+            let runs = std::fs::read_dir(work_dir.join(&ticket).join("agent-runs"));
+            let paths = runs.into_iter().flatten().flatten().map(|run| run.path());
+            let json = paths.filter(|p| p.is_file() && p.extension().is_some_and(|e| e == "json"));
+            json.map(move |path| {
+                let run = path.file_stem().unwrap_or_default().to_string_lossy();
+                (format!("{ticket}:{run}"), path.clone())
+            })
+        })
+        .collect();
+    if runs.is_empty() {
+        return ComplianceCheck::skip(
+            name,
+            "No `.pmat-work/<ID>/agent-runs/*.json` files — Component 10 writer hasn't emitted runs yet",
+        );
     }
 
-    if checked_runs == 0 {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No `.pmat-work/<ID>/agent-runs/*.json` files — Component 10 writer hasn't emitted runs yet".into(),
-            severity: Severity::Info,
-        };
+    let mut malformed: Vec<String> = Vec::new();
+    let mut incomplete: Vec<String> = Vec::new();
+    for (run, path) in &runs {
+        match gap_in_run(path) {
+            Ok(None) => {}
+            Ok(Some(gap)) => incomplete.push(format!("{run} {gap}")),
+            Err(fault) => malformed.push(format!("{run}{fault}")),
+        }
     }
 
     if malformed.is_empty() && incomplete.is_empty() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Pass,
-            message: format!(
+        return ComplianceCheck::pass(
+            name,
+            format!(
                 "{} agent run(s) carry prompt_sha/tool_calls/commit_sha",
-                checked_runs
+                runs.len()
             ),
-            severity: Severity::Info,
-        };
+        );
     }
-
     let mut msg = String::new();
     if !malformed.is_empty() {
         msg.push_str(&format!(
@@ -141,10 +84,24 @@ pub(crate) fn check_agent_run_replayable(project_path: &Path) -> ComplianceCheck
             incomplete.join("\n  ")
         ));
     }
-    ComplianceCheck {
-        name: name.into(),
-        status: CheckStatus::Fail,
-        message: msg,
-        severity: Severity::Error,
+    ComplianceCheck::fail(name, msg)
+}
+
+/// What a recorded run lacks to be replayed, or why it cannot be read.
+fn gap_in_run(path: &Path) -> Result<Option<String>, &'static str> {
+    let bytes = std::fs::read(path).map_err(|_| "")?;
+    let value: Value = serde_json::from_slice(&bytes).map_err(|_| "")?;
+    let run = value.as_object().ok_or(" (not an object)")?;
+
+    let is_absent = |field: &&str| run.get(*field).is_none_or(|v| v.is_null());
+    let missing: Vec<&str> = ["prompt_sha", "tool_calls", "commit_sha"]
+        .into_iter()
+        .filter(is_absent)
+        .collect();
+    if !missing.is_empty() {
+        return Ok(Some(format!("missing {}", missing.join(", "))));
     }
+    // `tool_calls` must specifically be an array, not any non-null shape
+    let is_array = run.get("tool_calls").is_some_and(|v| v.is_array());
+    Ok((!is_array).then(|| "tool_calls is not an array".to_string()))
 }

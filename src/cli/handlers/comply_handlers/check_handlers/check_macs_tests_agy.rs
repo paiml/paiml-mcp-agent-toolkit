@@ -260,22 +260,22 @@ mod tests_macs_agy {
         );
     }
 
-    #[test]
-    fn cb1664_red_on_malformed_json() {
+    fn check_cb1664_red_on(content: &str, part: &str) {
         let dir = valid_tree();
-        write(dir.path(), ".agents/hooks.json", "{ nope");
+        write(dir.path(), ".agents/hooks.json", content);
         let check = check_agy_hooks_schema(dir.path());
         assert_eq!(check.status, CheckStatus::Fail, "{}", check.message);
-        assert!(check.message.contains("not valid JSON"), "{}", check.message);
+        assert!(check.message.contains(part), "{}", check.message);
+    }
+
+    #[test]
+    fn cb1664_red_on_malformed_json() {
+        check_cb1664_red_on("{ nope", "not valid JSON");
     }
 
     #[test]
     fn cb1664_red_on_empty_object() {
-        let dir = valid_tree();
-        write(dir.path(), ".agents/hooks.json", "{}");
-        let check = check_agy_hooks_schema(dir.path());
-        assert_eq!(check.status, CheckStatus::Fail, "{}", check.message);
-        assert!(check.message.contains("declares 0 hooks"), "{}", check.message);
+        check_cb1664_red_on("{}", "declares 0 hooks");
     }
 
     // ---- CB-1665: SKILL.md frontmatter ----------------------------------
@@ -296,51 +296,35 @@ mod tests_macs_agy {
         assert!(check.message.contains("judged 1 SKILL.md"), "{}", check.message);
     }
 
-    #[test]
-    fn cb1665_names_the_missing_key() {
+    fn check_cb1665(content: &str, part: &str) {
         let dir = valid_tree();
         write(
             dir.path(),
             ".agents/skills/dogfood/SKILL.md",
-            "---\neffort: medium\n---\n\n# Dogfood\n",
+            content,
         );
         let check = check_agy_skill_frontmatter(dir.path());
         assert_eq!(check.status, CheckStatus::Fail, "{}", check.message);
         assert!(
-            check.message.contains("missing required frontmatter key `description`"),
+            check.message.contains(part),
             "{}",
             check.message
         );
+    }
+
+    #[test]
+    fn cb1665_names_the_missing_key() {
+        check_cb1665("---\neffort: medium\n---\n\n# Dogfood\n", "missing required frontmatter key `description`");
     }
 
     #[test]
     fn cb1665_names_a_missing_effort_key() {
-        let dir = valid_tree();
-        write(
-            dir.path(),
-            ".agents/skills/dogfood/SKILL.md",
-            "---\ndescription: x\n---\n\n# Dogfood\n",
-        );
-        let check = check_agy_skill_frontmatter(dir.path());
-        assert_eq!(check.status, CheckStatus::Fail, "{}", check.message);
-        assert!(
-            check.message.contains("missing required frontmatter key `effort`"),
-            "{}",
-            check.message
-        );
+        check_cb1665("---\ndescription: x\n---\n\n# Dogfood\n", "missing required frontmatter key `effort`");
     }
 
     #[test]
     fn cb1665_red_on_session_only_effort() {
-        let dir = valid_tree();
-        write(
-            dir.path(),
-            ".agents/skills/dogfood/SKILL.md",
-            "---\neffort: ultracode\ndescription: x\n---\n",
-        );
-        let check = check_agy_skill_frontmatter(dir.path());
-        assert_eq!(check.status, CheckStatus::Fail, "{}", check.message);
-        assert!(check.message.contains("session-only"), "{}", check.message);
+        check_cb1665("---\neffort: ultracode\ndescription: x\n---\n", "session-only");
     }
 
     #[test]
@@ -433,18 +417,22 @@ mod tests_macs_agy {
         );
     }
 
-    #[test]
-    fn cb1666_accepts_serve_with_mode_mcp_because_that_one_works() {
-        // Measured: `pmat serve --mode mcp` does return a JSON-RPC initialize
-        // result. Only the stdio-transport and bare-serve forms are dead.
+    fn check_cb1666(content: &str) {
         let dir = valid_tree();
         write(
             dir.path(),
             ".agents/mcp_config.json",
-            r#"{"mcpServers":{"pmat":{"command":"pmat","args":["serve","--mode","mcp"]}}}"#,
+            content,
         );
         let check = check_agy_mcp_config(dir.path());
         assert_eq!(check.status, CheckStatus::Pass, "{}", check.message);
+    }
+
+    #[test]
+    fn cb1666_accepts_serve_with_mode_mcp_because_that_one_works() {
+        // Measured: `pmat serve --mode mcp` does return a JSON-RPC initialize
+        // result. Only the stdio-transport and bare-serve forms are dead.
+        check_cb1666(r#"{"mcpServers":{"pmat":{"command":"pmat","args":["serve","--mode","mcp"]}}}"#);
     }
 
     #[test]
@@ -460,35 +448,28 @@ mod tests_macs_agy {
         assert!(check.message.contains("missing `command`"), "{}", check.message);
     }
 
-    #[test]
-    fn cb1666_red_on_missing_mcp_servers_key() {
+    fn check_cb1666_red_on(content: &str, part: &str) {
         let dir = valid_tree();
-        write(dir.path(), ".agents/mcp_config.json", r#"{"servers":{}}"#);
+        write(dir.path(), ".agents/mcp_config.json", content);
         let check = check_agy_mcp_config(dir.path());
         assert_eq!(check.status, CheckStatus::Fail, "{}", check.message);
-        assert!(check.message.contains("no `mcpServers` object"), "{}", check.message);
+        assert!(check.message.contains(part), "{}", check.message);
+    }
+
+    #[test]
+    fn cb1666_red_on_missing_mcp_servers_key() {
+        check_cb1666_red_on(r#"{"servers":{}}"#, "no `mcpServers` object");
     }
 
     #[test]
     fn cb1666_red_on_zero_servers() {
-        let dir = valid_tree();
-        write(dir.path(), ".agents/mcp_config.json", r#"{"mcpServers":{}}"#);
-        let check = check_agy_mcp_config(dir.path());
-        assert_eq!(check.status, CheckStatus::Fail, "{}", check.message);
-        assert!(check.message.contains("declares 0 MCP servers"), "{}", check.message);
+        check_cb1666_red_on(r#"{"mcpServers":{}}"#, "declares 0 MCP servers");
     }
 
     #[test]
     fn cb1666_does_not_score_a_foreign_server_against_pmats_facts() {
         // #1007's lesson: this binary has no source of truth for other servers.
-        let dir = valid_tree();
-        write(
-            dir.path(),
-            ".agents/mcp_config.json",
-            r#"{"mcpServers":{"other":{"command":"node","args":["serve","--transport","stdio"]}}}"#,
-        );
-        let check = check_agy_mcp_config(dir.path());
-        assert_eq!(check.status, CheckStatus::Pass, "{}", check.message);
+        check_cb1666(r#"{"mcpServers":{"other":{"command":"node","args":["serve","--transport","stdio"]}}}"#);
     }
 
     // ---- the real tree ---------------------------------------------------

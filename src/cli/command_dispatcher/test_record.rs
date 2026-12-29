@@ -167,26 +167,36 @@ fn print_dry_run(result: &CargoTestResult, short_sha: &str, timestamp: &str) {
 mod tests {
     use super::*;
 
+    fn check_parse(
+        output: &str,
+        expected_passed: u64,
+        expected_failed: u64,
+        expected_ignored: u64,
+        expected_total: u64,
+    ) {
+        let result = parse_cargo_test_output(output).unwrap();
+        assert_eq!(result.passed, expected_passed);
+        assert_eq!(result.failed, expected_failed);
+        assert_eq!(result.ignored, expected_ignored);
+        assert_eq!(result.total, expected_total);
+    }
+
     #[test]
     fn test_parse_single_result_line() {
-        let output = "test result: ok. 19795 passed; 0 failed; 167 ignored; 0 measured; 0 filtered out; finished in 45.32s";
-        let result = parse_cargo_test_output(output).unwrap();
-        assert_eq!(result.passed, 19795);
-        assert_eq!(result.failed, 0);
-        assert_eq!(result.ignored, 167);
-        assert_eq!(result.total, 19795);
+        check_parse("test result: ok. 19795 passed; 0 failed; 167 ignored; 0 measured; 0 filtered out; finished in 45.32s", 19795, 0, 167, 19795);
     }
 
     #[test]
     fn test_parse_multiple_result_lines() {
-        let output = "\
+        check_parse(
+            "\
 test result: ok. 100 passed; 2 failed; 10 ignored; 0 measured; 0 filtered out
-test result: ok. 50 passed; 1 failed; 5 ignored; 0 measured; 0 filtered out";
-        let result = parse_cargo_test_output(output).unwrap();
-        assert_eq!(result.passed, 150);
-        assert_eq!(result.failed, 3);
-        assert_eq!(result.ignored, 15);
-        assert_eq!(result.total, 153);
+test result: ok. 50 passed; 1 failed; 5 ignored; 0 measured; 0 filtered out",
+            150,
+            3,
+            15,
+            153,
+        );
     }
 
     #[test]

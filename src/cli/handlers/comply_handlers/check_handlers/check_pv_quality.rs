@@ -162,202 +162,97 @@ pub(crate) fn check_precondition_quality(project_path: &Path) -> ComplianceCheck
 /// to checking for known placeholder patterns in any generated_contracts.rs file.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_codegen_fidelity(project_path: &Path) -> ComplianceCheck {
-    let contracts_dir = match resolve_contracts_dir(project_path) {
-        Some(d) => d,
-        None => {
-            return ComplianceCheck {
-                name: "CB-1211: Codegen Fidelity".into(),
-                status: CheckStatus::Skip,
-                message: "No preconditions in YAML contracts".into(),
-                severity: Severity::Info,
-            };
-        }
+    let name = "CB-1211: Codegen Fidelity";
+    let nothing = || ComplianceCheck::skip(name, "No preconditions in YAML contracts");
+    let Some(contracts_dir) = resolve_contracts_dir(project_path) else {
+        return nothing();
     };
-
-    // Count YAML preconditions per equation
-    let mut yaml_pre_count = 0usize;
-    let mut yaml_equation_count = 0usize;
-
-    for entry in walkdir::WalkDir::new(&contracts_dir)
-        .max_depth(3)
-        .into_iter()
-        .filter_map(|e| e.ok())
-    {
-        let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
-        if !path.extension().is_some_and(|e| e == "yaml" || e == "yml") {
-            continue;
-        }
-        if path.file_name().is_some_and(|n| n.to_string_lossy().contains("binding")) {
-            continue;
-        }
-        if let Ok(content) = std::fs::read_to_string(path) {
-            let mut in_preconditions = false;
-            let mut has_pre_in_eq = false;
-            for line in content.lines() {
-                let trimmed = line.trim();
-                if trimmed == "preconditions:" {
-                    if has_pre_in_eq {
-                        yaml_equation_count += 1;
-                    }
-                    in_preconditions = true;
-                    has_pre_in_eq = false;
-                    continue;
-                }
-                if !trimmed.starts_with('-')
-                    && !trimmed.starts_with('#')
-                    && !line.starts_with(' ')
-                {
-                    in_preconditions = false;
-                }
-                if in_preconditions && trimmed.starts_with("- ") {
-                    yaml_pre_count += 1;
-                    has_pre_in_eq = true;
-                }
-            }
-            if has_pre_in_eq {
-                yaml_equation_count += 1;
-            }
+    let (mut preconditions, mut equations) = (0usize, 0usize);
+    for (path, content) in yaml_files(&contracts_dir) {
+        if !file_name_of(&path).contains("binding") {
+            let (items, lists) = count_preconditions(&content);
+            preconditions += items;
+            equations += lists;
         }
     }
+    if preconditions == 0 {
+        return nothing();
+    }
 
-    if yaml_pre_count == 0 {
-        return ComplianceCheck {
-            name: "CB-1211: Codegen Fidelity".into(),
-            status: CheckStatus::Skip,
-            message: "No preconditions in YAML contracts".into(),
-            severity: Severity::Info,
+    let generated = find_generated_contracts(project_path);
+    if let Some(content) = generated.and_then(|path| std::fs::read_to_string(path).ok()) {
+        let (assertions, placeholders) = count_debug_assertions(&content);
+        if is_mostly(placeholders, assertions) {
+            return ComplianceCheck::fail(name, format!("Generated file has {placeholders}/{assertions} placeholder assertions — codegen not emitting YAML preconditions"));
+        }
+        if assertions == 0 {
+            return ComplianceCheck::warn(name, format!("Generated file: 0 assertions from {preconditions} YAML preconditions — all skipped (unbound vars)"));
+        }
+        // Many more assertions than local YAML: a file generated from the full corpus
+        let source = if assertions > preconditions * 5 {
+            format!("{assertions} assertions (full-corpus file), {preconditions} local YAML preconditions, 0 placeholders")
+        } else {
+            format!("{assertions} assertions from {preconditions} YAML preconditions across {equations} equations")
         };
+        return ComplianceCheck::pass(name, format!("Generated file: {source}"));
     }
 
-    // Check for generated_contracts.rs in the project
-    let generated_file = find_generated_contracts(project_path);
-    if let Some(gen_path) = generated_file {
-        if let Ok(content) = std::fs::read_to_string(&gen_path) {
-            // Only count debug_assert! in code lines, not comments
-            let gen_assert_count = content
-                .lines()
-                .filter(|l| {
-                    let t = l.trim();
-                    !t.starts_with("//") && t.contains("debug_assert!")
-                })
-                .count();
-            let placeholder_count = content
-                .lines()
-                .filter(|l| {
-                    let t = l.trim();
-                    !t.starts_with("//")
-                        && t.contains("debug_assert!")
-                        && t.contains("_contract_input.is_empty()")
-                })
-                .count();
+    // No generated file found — run pv codegen if available
+    let Some(content) = pv_codegen(&contracts_dir) else {
+        return ComplianceCheck::skip(name, format!("{preconditions} YAML preconditions across {equations} equations (pv not available, no generated file)"));
+    };
+    let (assertions, placeholders) = count_debug_assertions(&content);
+    if is_mostly(placeholders, assertions) {
+        ComplianceCheck::fail(name, format!("pv codegen: {placeholders}/{assertions} placeholder assertions — YAML has {preconditions} real preconditions"))
+    } else if assertions == 0 {
+        ComplianceCheck::warn(name, format!("pv codegen: 0 assertions from {preconditions} YAML preconditions — all skipped (unbound vars)"))
+    } else {
+        ComplianceCheck::pass(name, format!("pv codegen: {assertions} assertions match {preconditions} YAML preconditions"))
+    }
+}
 
-            if placeholder_count > 0 && placeholder_count as f64 / gen_assert_count.max(1) as f64 > 0.5 {
-                return ComplianceCheck {
-                    name: "CB-1211: Codegen Fidelity".into(),
-                    status: CheckStatus::Fail,
-                    message: format!(
-                        "Generated file has {placeholder_count}/{gen_assert_count} placeholder assertions — codegen not emitting YAML preconditions"
-                    ),
-                    severity: Severity::Error,
-                };
-            }
-
-            // Detect full-corpus generated file (assertions >> local YAML)
-            let source_note = if gen_assert_count > yaml_pre_count * 5 && yaml_pre_count > 0 {
-                format!("{gen_assert_count} assertions (full-corpus file), {yaml_pre_count} local YAML preconditions, 0 placeholders")
-            } else {
-                format!("{gen_assert_count} assertions from {yaml_pre_count} YAML preconditions across {yaml_equation_count} equations")
-            };
-
-            if gen_assert_count == 0 && yaml_pre_count > 0 {
-                return ComplianceCheck {
-                    name: "CB-1211: Codegen Fidelity".into(),
-                    status: CheckStatus::Warn,
-                    message: format!("Generated file: 0 assertions from {yaml_pre_count} YAML preconditions — all skipped (unbound vars)"),
-                    severity: Severity::Warning,
-                };
-            }
-
-            return ComplianceCheck {
-                name: "CB-1211: Codegen Fidelity".into(),
-                status: CheckStatus::Pass,
-                message: format!("Generated file: {source_note}"),
-                severity: Severity::Info,
-            };
+/// How many preconditions there are, and in how many lists.
+fn count_preconditions(yaml: &str) -> (usize, usize) {
+    let (mut items, mut lists) = (0usize, 0usize);
+    let mut in_list = false;
+    let mut is_empty = true;
+    for line in yaml.lines() {
+        let trimmed = line.trim();
+        if trimmed == "preconditions:" {
+            (in_list, is_empty) = (true, true);
+            continue;
+        }
+        in_list &= line.starts_with([' ', '-', '#']);
+        if in_list && trimmed.starts_with("- ") {
+            items += 1;
+            lists += usize::from(is_empty);
+            is_empty = false;
         }
     }
+    (items, lists)
+}
 
-    // No generated file found — run pv codegen to temp file if available
-    let pv_result = std::process::Command::new("pv")
-        .args(["codegen", contracts_dir.to_str().unwrap_or("contracts/"), "-o", "/dev/stdout"])
-        .output();
+/// How many `debug_assert!` lines there are outside comments, and how many of them
+/// only check that there is some input.
+fn count_debug_assertions(source: &str) -> (usize, usize) {
+    let lines = source.lines().map(str::trim);
+    let assertions = lines.filter(|l| !l.starts_with("//") && l.contains("debug_assert!"));
+    let is_placeholder = |line: &&str| line.contains("_contract_input.is_empty()");
+    let placeholders = assertions.clone().filter(is_placeholder).count();
+    (assertions.count(), placeholders)
+}
 
-    match pv_result {
-        Ok(output) if output.status.success() => {
-            let content = String::from_utf8_lossy(&output.stdout);
-            let gen_assert_count = content
-                .lines()
-                .filter(|l| {
-                    let t = l.trim();
-                    !t.starts_with("//") && t.contains("debug_assert!")
-                })
-                .count();
-            let placeholder_count = content
-                .lines()
-                .filter(|l| {
-                    let t = l.trim();
-                    !t.starts_with("//")
-                        && t.contains("debug_assert!")
-                        && t.contains("_contract_input.is_empty()")
-                })
-                .count();
+fn is_mostly(part: usize, whole: usize) -> bool {
+    part * 2 > whole
+}
 
-            if gen_assert_count > 0
-                && placeholder_count as f64 / gen_assert_count as f64 > 0.5
-            {
-                ComplianceCheck {
-                    name: "CB-1211: Codegen Fidelity".into(),
-                    status: CheckStatus::Fail,
-                    message: format!(
-                        "pv codegen: {placeholder_count}/{gen_assert_count} placeholder assertions — YAML has {yaml_pre_count} real preconditions"
-                    ),
-                    severity: Severity::Error,
-                }
-            } else if gen_assert_count == 0 && yaml_pre_count > 0 {
-                ComplianceCheck {
-                    name: "CB-1211: Codegen Fidelity".into(),
-                    status: CheckStatus::Warn,
-                    message: format!(
-                        "pv codegen: 0 assertions from {yaml_pre_count} YAML preconditions — all skipped (unbound vars)"
-                    ),
-                    severity: Severity::Warning,
-                }
-            } else {
-                ComplianceCheck {
-                    name: "CB-1211: Codegen Fidelity".into(),
-                    status: CheckStatus::Pass,
-                    message: format!(
-                        "pv codegen: {gen_assert_count} assertions match {yaml_pre_count} YAML preconditions"
-                    ),
-                    severity: Severity::Info,
-                }
-            }
-        }
-        _ => {
-            // pv not available and no generated file — cannot verify
-            ComplianceCheck {
-                name: "CB-1211: Codegen Fidelity".into(),
-                status: CheckStatus::Skip,
-                message: format!(
-                    "{yaml_pre_count} YAML preconditions across {yaml_equation_count} equations (pv not available, no generated file)"
-                ),
-                severity: Severity::Info,
-            }
-        }
-    }
+/// What `pv codegen` writes for the contracts. Nothing if it cannot run.
+fn pv_codegen(contracts_dir: &Path) -> Option<String> {
+    let dir = contracts_dir.to_str().unwrap_or("contracts/");
+    let mut pv = std::process::Command::new("pv");
+    let output = pv.args(["codegen", dir, "-o", "/dev/stdout"]).output().ok()?;
+    let is_done = output.status.success();
+    is_done.then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 /// Find a generated_contracts.rs file in the project.

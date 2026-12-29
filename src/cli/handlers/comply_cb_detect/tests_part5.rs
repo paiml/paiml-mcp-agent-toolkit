@@ -156,13 +156,20 @@ fn mean(values: &[f64]) -> f64 {
         assert_eq!(violations[0].pattern_id, "CB-528");
     }
 
-    #[test]
-    fn test_cb528_allows_guarded_division_with_is_empty() {
+    fn check_cb528(file: &str, content: &str, message: &str) {
         let temp = TempDir::new().unwrap();
         let src = temp.path().join("src");
         fs::create_dir_all(&src).unwrap();
-        fs::write(
-            src.join("stats.rs"),
+        fs::write(src.join(file), content).unwrap();
+
+        let violations = detect_cb528_division_by_length(temp.path());
+        assert!(violations.is_empty(), "{message}");
+    }
+
+    #[test]
+    fn test_cb528_allows_guarded_division_with_is_empty() {
+        check_cb528(
+            "stats.rs",
             r#"
 fn mean(values: &[f64]) -> f64 {
     if values.is_empty() {
@@ -172,45 +179,27 @@ fn mean(values: &[f64]) -> f64 {
     sum / values.len() as f64
 }
 "#,
-        )
-        .unwrap();
-
-        let violations = detect_cb528_division_by_length(temp.path());
-        assert!(
-            violations.is_empty(),
-            "should not flag when is_empty guard present"
+            "should not flag when is_empty guard present",
         );
     }
 
     #[test]
     fn test_cb528_allows_guarded_division_with_max_1() {
-        let temp = TempDir::new().unwrap();
-        let src = temp.path().join("src");
-        fs::create_dir_all(&src).unwrap();
-        fs::write(
-            src.join("stats.rs"),
+        check_cb528(
+            "stats.rs",
             r#"
 fn diversity(items: &[String], total: &[String]) -> f32 {
     items.len() as f32 / total.len().max(1) as f32
 }
 "#,
-        )
-        .unwrap();
-
-        let violations = detect_cb528_division_by_length(temp.path());
-        assert!(
-            violations.is_empty(),
-            "should not flag when .max(1) guard present"
+            "should not flag when .max(1) guard present",
         );
     }
 
     #[test]
     fn test_cb528_skips_test_code() {
-        let temp = TempDir::new().unwrap();
-        let src = temp.path().join("src");
-        fs::create_dir_all(&src).unwrap();
-        fs::write(
-            src.join("lib.rs"),
+        check_cb528(
+            "lib.rs",
             r#"
 fn production() {}
 
@@ -222,20 +211,14 @@ mod tests {
     }
 }
 "#,
-        )
-        .unwrap();
-
-        let violations = detect_cb528_division_by_length(temp.path());
-        assert!(violations.is_empty(), "should not flag test code");
+            "should not flag test code",
+        );
     }
 
     #[test]
     fn test_cb528_allows_len_gt_zero_guard() {
-        let temp = TempDir::new().unwrap();
-        let src = temp.path().join("src");
-        fs::create_dir_all(&src).unwrap();
-        fs::write(
-            src.join("stats.rs"),
+        check_cb528(
+            "stats.rs",
             r#"
 fn mean(values: &[f64]) -> f64 {
     if values.len() > 0 {
@@ -245,13 +228,7 @@ fn mean(values: &[f64]) -> f64 {
     }
 }
 "#,
-        )
-        .unwrap();
-
-        let violations = detect_cb528_division_by_length(temp.path());
-        assert!(
-            violations.is_empty(),
-            "should not flag when len > 0 guard present"
+            "should not flag when len > 0 guard present",
         );
     }
 }
@@ -293,13 +270,20 @@ fn cross_entropy(probs: &[f32], labels: &[usize]) -> f32 {
         assert_eq!(violations[0].pattern_id, "CB-530");
     }
 
-    #[test]
-    fn test_cb530_allows_max_guarded_ln() {
+    fn check_cb530(file: &str, content: &str, message: &str) {
         let temp = TempDir::new().unwrap();
         let src = temp.path().join("src");
         fs::create_dir_all(&src).unwrap();
-        fs::write(
-            src.join("loss.rs"),
+        fs::write(src.join(file), content).unwrap();
+
+        let violations = detect_cb530_log_without_clamp(temp.path());
+        assert!(violations.is_empty(), "{message}");
+    }
+
+    #[test]
+    fn test_cb530_allows_max_guarded_ln() {
+        check_cb530(
+            "loss.rs",
             r#"
 fn cross_entropy(probs: &[f32], labels: &[usize]) -> f32 {
     let mut total = 0.0;
@@ -309,62 +293,38 @@ fn cross_entropy(probs: &[f32], labels: &[usize]) -> f32 {
     total
 }
 "#,
-        )
-        .unwrap();
-
-        let violations = detect_cb530_log_without_clamp(temp.path());
-        assert!(
-            violations.is_empty(),
-            "should not flag when .max(eps) guard present"
+            "should not flag when .max(eps) guard present",
         );
     }
 
     #[test]
     fn test_cb530_allows_clamp_guarded_log() {
-        let temp = TempDir::new().unwrap();
-        let src = temp.path().join("src");
-        fs::create_dir_all(&src).unwrap();
-        fs::write(
-            src.join("info.rs"),
+        // The clamp is on a preceding line — should be caught by context check
+        // Actually .ln() is on safe_p which was clamped, but our detector checks same line
+        // This tests that we look at preceding lines for guards
+        check_cb530(
+            "info.rs",
             r#"
 fn entropy(p: f64) -> f64 {
     let safe_p = p.clamp(1e-15, 1.0);
     -safe_p * safe_p.ln()
 }
 "#,
-        )
-        .unwrap();
-
-        let violations = detect_cb530_log_without_clamp(temp.path());
-        // The clamp is on a preceding line — should be caught by context check
-        // Actually .ln() is on safe_p which was clamped, but our detector checks same line
-        // This tests that we look at preceding lines for guards
-        assert!(
-            violations.is_empty(),
-            "should not flag when .clamp() guard on preceding line"
+            "should not flag when .clamp() guard on preceding line",
         );
     }
 
     #[test]
     fn test_cb530_allows_positive_literal_log() {
-        let temp = TempDir::new().unwrap();
-        let src = temp.path().join("src");
-        fs::create_dir_all(&src).unwrap();
-        fs::write(
-            src.join("math.rs"),
+        check_cb530(
+            "math.rs",
             r#"
 fn log_base_2() -> f64 {
     let ln2 = 2.0_f64.ln();
     ln2
 }
 "#,
-        )
-        .unwrap();
-
-        let violations = detect_cb530_log_without_clamp(temp.path());
-        assert!(
-            violations.is_empty(),
-            "should not flag positive literal .ln()"
+            "should not flag positive literal .ln()",
         );
     }
 
@@ -390,11 +350,8 @@ fn bit_entropy(freq: f32) -> f32 {
 
     #[test]
     fn test_cb530_skips_test_code() {
-        let temp = TempDir::new().unwrap();
-        let src = temp.path().join("src");
-        fs::create_dir_all(&src).unwrap();
-        fs::write(
-            src.join("lib.rs"),
+        check_cb530(
+            "lib.rs",
             r#"
 fn production() {}
 
@@ -405,32 +362,20 @@ mod tests {
     }
 }
 "#,
-        )
-        .unwrap();
-
-        let violations = detect_cb530_log_without_clamp(temp.path());
-        assert!(violations.is_empty(), "should not flag test code");
+            "should not flag test code",
+        );
     }
 
     #[test]
     fn test_cb530_allows_log_of_one_plus_x() {
-        let temp = TempDir::new().unwrap();
-        let src = temp.path().join("src");
-        fs::create_dir_all(&src).unwrap();
-        fs::write(
-            src.join("mel.rs"),
+        check_cb530(
+            "mel.rs",
             r#"
 fn hz_to_mel(hz: f32) -> f32 {
     2595.0 * (1.0 + hz / 700.0).log10()
 }
 "#,
-        )
-        .unwrap();
-
-        let violations = detect_cb530_log_without_clamp(temp.path());
-        assert!(
-            violations.is_empty(),
-            "should not flag log of (1.0 + x) pattern"
+            "should not flag log of (1.0 + x) pattern",
         );
     }
 }

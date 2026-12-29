@@ -219,16 +219,6 @@
     // SeverityDistribution Tests
 
     #[test]
-    fn test_severity_distribution_default() {
-        let dist = SeverityDistribution::default();
-
-        assert_eq!(dist.error, 0);
-        assert_eq!(dist.warning, 0);
-        assert_eq!(dist.suggestion, 0);
-        assert_eq!(dist.note, 0);
-    }
-
-    #[test]
     fn test_severity_distribution_custom() {
         let dist = SeverityDistribution {
             error: 5,

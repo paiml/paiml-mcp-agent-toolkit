@@ -11,31 +11,11 @@ mod real_world_tests {
     #[cfg(feature = "typescript-ast-swc")]
     mod typescript_real_world_integration {
         use super::*;
-        use std::sync::Arc;
-        use swc_common::{FileName, SourceMap};
+
         use swc_ecma_ast::Module;
-        use swc_ecma_parser::{lexer::Lexer, Parser, StringInput, Syntax, TsSyntax};
 
         fn parse_typescript(code: &str) -> Module {
-            let source_map = Arc::new(SourceMap::default());
-            let source_file = source_map
-                .new_source_file(FileName::Custom("test.tsx".into()).into(), code.to_string());
-
-            let lexer = Lexer::new(
-                Syntax::Typescript(TsSyntax {
-                    tsx: true,
-                    decorators: true,
-                    dts: false,
-                    no_early_errors: true,
-                    disallow_ambiguous_jsx_like: true,
-                }),
-                Default::default(),
-                StringInput::from(&*source_file),
-                None,
-            );
-
-            let mut parser = Parser::new_from(lexer);
-            parser.parse_module().expect("Failed to parse TypeScript")
+            crate::test_support::parse_typescript(code, true)
         }
 
         /// Test: Real-world TypeScript React file should extract meaningful names

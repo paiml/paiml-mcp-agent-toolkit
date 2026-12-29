@@ -37,14 +37,13 @@
         assert!(result.score >= 1.0, "Should detect samples/ directory");
     }
 
-    #[tokio::test]
-    async fn test_time_to_interaction_getting_started_section() {
+    async fn check_time_to_interaction(content: &str, limit: f64, message: &str) {
         let temp_dir = create_temp_repo();
         let repo_path = temp_dir.path();
 
         fs::write(
             repo_path.join("README.md"),
-            "# Project\n\n## Getting Started\n\nFollow these steps...",
+            content,
         )
         .expect("Write failed");
 
@@ -54,130 +53,42 @@
             .await
             .expect("Scoring failed");
 
-        assert!(result.score >= 1.0, "Should detect Getting Started section");
+        assert!(result.score >= limit, "{message}");
+    }
+
+    #[tokio::test]
+    async fn test_time_to_interaction_getting_started_section() {
+        check_time_to_interaction("# Project\n\n## Getting Started\n\nFollow these steps...", 1.0, "Should detect Getting Started section").await;
     }
 
     #[tokio::test]
     async fn test_time_to_interaction_try_it_now_section() {
-        let temp_dir = create_temp_repo();
-        let repo_path = temp_dir.path();
-
-        fs::write(
-            repo_path.join("README.md"),
-            "# Project\n\n## Try It Now\n\n```bash\nnpx my-tool\n```",
-        )
-        .expect("Write failed");
-
-        let scorer = DemoScorer::new();
-        let result = scorer
-            .score_time_to_interaction(repo_path)
-            .await
-            .expect("Scoring failed");
-
-        assert!(result.score >= 1.0, "Should detect Try It Now section");
+        check_time_to_interaction("# Project\n\n## Try It Now\n\n```bash\nnpx my-tool\n```", 1.0, "Should detect Try It Now section").await;
     }
 
     #[tokio::test]
     async fn test_time_to_interaction_tldr_section() {
-        let temp_dir = create_temp_repo();
-        let repo_path = temp_dir.path();
-
-        fs::write(
-            repo_path.join("README.md"),
-            "# Project\n\n## TLDR\n\n```bash\ncargo install my-tool\n```",
-        )
-        .expect("Write failed");
-
-        let scorer = DemoScorer::new();
-        let result = scorer
-            .score_time_to_interaction(repo_path)
-            .await
-            .expect("Scoring failed");
-
-        assert!(
-            result.score >= 2.0,
-            "Should detect TLDR section with one-liner"
-        );
+        check_time_to_interaction("# Project\n\n## TLDR\n\n```bash\ncargo install my-tool\n```", 2.0, "Should detect TLDR section with one-liner").await;
     }
 
     #[tokio::test]
     async fn test_time_to_interaction_5_minute_guide() {
-        let temp_dir = create_temp_repo();
-        let repo_path = temp_dir.path();
-
-        fs::write(
-            repo_path.join("README.md"),
-            "# Project\n\n## 5-Minute Guide\n\nGet started quickly...",
-        )
-        .expect("Write failed");
-
-        let scorer = DemoScorer::new();
-        let result = scorer
-            .score_time_to_interaction(repo_path)
-            .await
-            .expect("Scoring failed");
-
-        assert!(result.score >= 1.0, "Should detect 5-minute guide");
+        check_time_to_interaction("# Project\n\n## 5-Minute Guide\n\nGet started quickly...", 1.0, "Should detect 5-minute guide").await;
     }
 
     #[tokio::test]
     async fn test_time_to_interaction_one_liner_commands() {
-        let temp_dir = create_temp_repo();
-        let repo_path = temp_dir.path();
-
-        fs::write(
-            repo_path.join("README.md"),
-            "# Project\n\n```bash\npip install myproject\n```",
-        )
-        .expect("Write failed");
-
-        let scorer = DemoScorer::new();
-        let result = scorer
-            .score_time_to_interaction(repo_path)
-            .await
-            .expect("Scoring failed");
-
-        assert!(result.score >= 1.0, "Should detect pip install one-liner");
+        check_time_to_interaction("# Project\n\n```bash\npip install myproject\n```", 1.0, "Should detect pip install one-liner").await;
     }
 
     #[tokio::test]
     async fn test_time_to_interaction_npm_install() {
-        let temp_dir = create_temp_repo();
-        let repo_path = temp_dir.path();
-
-        fs::write(
-            repo_path.join("README.md"),
-            "# Project\n\n```bash\nnpm install my-package\n```",
-        )
-        .expect("Write failed");
-
-        let scorer = DemoScorer::new();
-        let result = scorer
-            .score_time_to_interaction(repo_path)
-            .await
-            .expect("Scoring failed");
-
-        assert!(result.score >= 1.0, "Should detect npm install one-liner");
+        check_time_to_interaction("# Project\n\n```bash\nnpm install my-package\n```", 1.0, "Should detect npm install one-liner").await;
     }
 
     #[tokio::test]
     async fn test_time_to_interaction_npx_command() {
-        let temp_dir = create_temp_repo();
-        let repo_path = temp_dir.path();
-
-        fs::write(
-            repo_path.join("README.md"),
-            "# Project\n\n```sh\nnpx create-my-app\n```",
-        )
-        .expect("Write failed");
-
-        let scorer = DemoScorer::new();
-        let result = scorer
-            .score_time_to_interaction(repo_path)
-            .await
-            .expect("Scoring failed");
-
-        assert!(result.score >= 1.0, "Should detect npx one-liner");
+        check_time_to_interaction("# Project\n\n```sh\nnpx create-my-app\n```", 1.0, "Should detect npx one-liner").await;
     }
 
     #[tokio::test]

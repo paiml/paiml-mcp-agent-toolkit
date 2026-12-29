@@ -110,110 +110,78 @@ pub(crate) fn check_contract_query_readiness(project_path: &Path) -> ComplianceC
 /// Spec: Phase 8 leak class L-6 (Parser/Domain Bugs)
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_codegen_compiles(project_path: &Path) -> ComplianceCheck {
-    // Check for generated contract code
-    let generated_paths = [
-        project_path.join("src/contracts"),
-        project_path.join("src/generated_contracts.rs"),
-    ];
-
-    let mut has_generated = false;
-    for path in &generated_paths {
-        if path.exists() {
-            has_generated = true;
-            break;
-        }
-    }
-
-    if !has_generated {
+    let contracts_dir = project_path.join("src/contracts");
+    if !contracts_dir.exists() && !project_path.join("src/generated_contracts.rs").exists() {
         // No generated contract code — try pv codegen --check if pv is available
-        let pv_check = std::process::Command::new("pv")
-            .args(["codegen", "--check"])
-            .current_dir(project_path)
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::piped())
-            .output();
-
-        return match pv_check {
-            Ok(output) if output.status.success() => ComplianceCheck {
-                name: "CB-1342: Codegen Compiles".into(),
-                status: CheckStatus::Pass,
-                message: "pv codegen --check passed".into(),
-                severity: Severity::Info,
-            },
-            Ok(output) => {
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                // If pv doesn't support the flag, skip rather than warn
-                if stderr.contains("unexpected argument") || stderr.contains("unrecognized") {
-                    ComplianceCheck {
-                        name: "CB-1342: Codegen Compiles".into(),
-                        status: CheckStatus::Skip,
-                        message: "pv codegen --check not supported (upgrade pv)".into(),
-                        severity: Severity::Info,
-                    }
-                } else {
-                    let msg = stderr.lines().next().unwrap_or("codegen check failed");
-                    ComplianceCheck {
-                        name: "CB-1342: Codegen Compiles".into(),
-                        status: CheckStatus::Warn,
-                        message: format!("pv codegen --check: {}", msg),
-                        severity: Severity::Warning,
-                    }
-                }
-            }
-            Err(_) => ComplianceCheck {
-                name: "CB-1342: Codegen Compiles".into(),
-                status: CheckStatus::Skip,
-                message: "No generated contracts and pv CLI not available".into(),
-                severity: Severity::Info,
-            },
-        };
+        return check_codegen_with_pv(project_path);
     }
 
     // Has generated code — check for obvious syntax issues
-    let mut issues: Vec<String> = Vec::new();
-    let contracts_dir = project_path.join("src/contracts");
-    if contracts_dir.exists() {
-        if let Ok(entries) = fs::read_dir(&contracts_dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.extension().is_none_or(|e| e != "rs") {
-                    continue;
-                }
-                if let Ok(content) = fs::read_to_string(&path) {
-                    // Check for unbalanced braces (common codegen bug)
-                    let opens = content.chars().filter(|c| *c == '{').count();
-                    let closes = content.chars().filter(|c| *c == '}').count();
-                    if opens != closes {
-                        let name = path.file_name().map(|f| f.to_string_lossy().to_string())
-                            .unwrap_or_default();
-                        issues.push(format!("{}: unbalanced braces ({} open, {} close)", name, opens, closes));
-                    }
-                    // Check for common codegen placeholders
-                    if content.contains("TODO_PARAM") || content.contains("PLACEHOLDER") {
-                        let name = path.file_name().map(|f| f.to_string_lossy().to_string())
-                            .unwrap_or_default();
-                        issues.push(format!("{}: contains codegen placeholders", name));
-                    }
-                }
-            }
-        }
-    }
+    let entries = fs::read_dir(&contracts_dir).into_iter().flatten().flatten();
+    let files = entries.map(|entry| entry.path());
+    let rust_files = files.filter(|path| path.extension().is_some_and(|e| e == "rs"));
+    let issues: Vec<String> = rust_files.flat_map(|path| codegen_issues(&path)).collect();
 
     if issues.is_empty() {
-        ComplianceCheck {
-            name: "CB-1342: Codegen Compiles".into(),
-            status: CheckStatus::Pass,
-            message: "Generated contract code passes syntax checks".into(),
-            severity: Severity::Info,
-        }
+        ComplianceCheck::pass(
+            CODEGEN_COMPILES,
+            "Generated contract code passes syntax checks",
+        )
     } else {
-        ComplianceCheck {
-            name: "CB-1342: Codegen Compiles".into(),
-            status: CheckStatus::Warn,
-            message: format!("{} issue(s): {}", issues.len(), issues.join("; ")),
-            severity: Severity::Warning,
-        }
+        ComplianceCheck::warn(
+            CODEGEN_COMPILES,
+            format!("{} issue(s): {}", issues.len(), issues.join("; ")),
+        )
     }
+}
+
+const CODEGEN_COMPILES: &str = "CB-1342: Codegen Compiles";
+
+/// Unbalanced braces and placeholders: what goes wrong most often in generated code.
+fn codegen_issues(path: &Path) -> Vec<String> {
+    let Ok(content) = fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let name = file_name_of(path);
+    let mut issues = Vec::new();
+    let opens = content.matches('{').count();
+    let closes = content.matches('}').count();
+    if opens != closes {
+        issues.push(format!(
+            "{name}: unbalanced braces ({opens} open, {closes} close)"
+        ));
+    }
+    if content.contains("TODO_PARAM") || content.contains("PLACEHOLDER") {
+        issues.push(format!("{name}: contains codegen placeholders"));
+    }
+    issues
+}
+
+fn check_codegen_with_pv(project_path: &Path) -> ComplianceCheck {
+    let output = std::process::Command::new("pv")
+        .args(["codegen", "--check"])
+        .current_dir(project_path)
+        .stdout(std::process::Stdio::null())
+        .output();
+    let Ok(output) = output else {
+        return ComplianceCheck::skip(
+            CODEGEN_COMPILES,
+            "No generated contracts and pv CLI not available",
+        );
+    };
+    if output.status.success() {
+        return ComplianceCheck::pass(CODEGEN_COMPILES, "pv codegen --check passed");
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    // If pv doesn't support the flag, skip rather than warn
+    if stderr.contains("unexpected argument") || stderr.contains("unrecognized") {
+        return ComplianceCheck::skip(
+            CODEGEN_COMPILES,
+            "pv codegen --check not supported (upgrade pv)",
+        );
+    }
+    let msg = stderr.lines().next().unwrap_or("codegen check failed");
+    ComplianceCheck::warn(CODEGEN_COMPILES, format!("pv codegen --check: {msg}"))
 }
 
 /// Generate `.pmat/binding-index.json` from contracts/ and binding.yaml.

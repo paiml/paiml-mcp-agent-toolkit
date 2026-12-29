@@ -42,13 +42,12 @@ mod coverage_tests {
 
     // === AgentConfig Tests ===
 
-    #[test]
-    fn test_agent_config_custom() {
+    fn check_agent_config_custom(text: &str) {
         let config = AgentConfig {
             name: "custom-agent".to_string(),
             version: "2.0.0".to_string(),
             complexity_threshold: 15,
-            watch_patterns: vec!["**/*.go".to_string()],
+            watch_patterns: vec![text.to_string()],
             update_interval: 10,
             max_projects: 5,
         };
@@ -59,6 +58,17 @@ mod coverage_tests {
         assert_eq!(config.watch_patterns.len(), 1);
         assert_eq!(config.update_interval, 10);
         assert_eq!(config.max_projects, 5);
+    }
+
+    #[test]
+    fn test_agent_config_custom() {
+        check_agent_config_custom("**/*.go");
+    }
+
+    #[test]
+    fn test_agent_config_custom_other_values() {
+        // RED: Should allow custom configuration
+        check_agent_config_custom("**/*.rs");
     }
 
     #[test]
@@ -463,23 +473,28 @@ mod coverage_tests {
         assert!(result.contains("Toyota Way standards"));
     }
 
-    #[tokio::test]
-    async fn test_mcp_server_format_quality_gate_results_passed() {
+    async fn check_mcp_server_format_quality_gate_results(
+        passed: bool,
+        message: &str,
+        passed_checks: usize,
+        failed_checks: usize,
+        parts: [&str; 2],
+    ) {
         let config = AgentConfig::default();
         let server = ClaudeCodeAgentMcpServer::new(config);
 
         let output = QualityGateOutput {
-            passed: true,
+            passed,
             results: vec![crate::services::quality_gate_service::QualityCheckResult {
                 check: "complexity".to_string(),
-                passed: true,
-                message: "All good".to_string(),
+                passed,
+                message: message.to_string(),
                 violations: vec![],
             }],
             summary: crate::services::quality_gate_service::QualitySummary {
                 total_checks: 1,
-                passed_checks: 1,
-                failed_checks: 0,
+                passed_checks,
+                failed_checks,
                 total_violations: 0,
                 error_count: 0,
                 warning_count: 0,
@@ -488,37 +503,33 @@ mod coverage_tests {
 
         let result = server.format_quality_gate_results("/test/path", &output);
         assert!(result.contains("Quality Gate Results"));
-        assert!(result.contains("PASSED"));
-        assert!(result.contains("/test/path"));
+        for part in parts {
+            assert!(result.contains(part));
+        }
+    }
+
+    #[tokio::test]
+    async fn test_mcp_server_format_quality_gate_results_passed() {
+        check_mcp_server_format_quality_gate_results(
+            true,
+            "All good",
+            1,
+            0,
+            ["PASSED", "/test/path"],
+        )
+        .await;
     }
 
     #[tokio::test]
     async fn test_mcp_server_format_quality_gate_results_failed() {
-        let config = AgentConfig::default();
-        let server = ClaudeCodeAgentMcpServer::new(config);
-
-        let output = QualityGateOutput {
-            passed: false,
-            results: vec![crate::services::quality_gate_service::QualityCheckResult {
-                check: "complexity".to_string(),
-                passed: false,
-                message: "Complexity too high".to_string(),
-                violations: vec![],
-            }],
-            summary: crate::services::quality_gate_service::QualitySummary {
-                total_checks: 1,
-                passed_checks: 0,
-                failed_checks: 1,
-                total_violations: 0,
-                error_count: 0,
-                warning_count: 0,
-            },
-        };
-
-        let result = server.format_quality_gate_results("/test/path", &output);
-        assert!(result.contains("Quality Gate Results"));
-        assert!(result.contains("FAILED"));
-        assert!(result.contains("Failed Checks"));
+        check_mcp_server_format_quality_gate_results(
+            false,
+            "Complexity too high",
+            0,
+            1,
+            ["FAILED", "Failed Checks"],
+        )
+        .await;
     }
     #[tokio::test]
     async fn test_mcp_server_directory_traversal() {
@@ -702,8 +713,7 @@ mod coverage_tests {
 
     // === Additional Coverage Tests ===
 
-    #[tokio::test]
-    async fn test_mcp_server_handle_tool_call_start_quality_monitoring() {
+    async fn check_mcp_server_handle_tool_call(name: &str, text: &str, key: &str) {
         let config = AgentConfig::default();
         let mut server = ClaudeCodeAgentMcpServer::new(config);
 
@@ -711,30 +721,50 @@ mod coverage_tests {
         let path_str = temp_dir.path().to_string_lossy().to_string();
 
         let params = json!({
-            "name": "start_quality_monitoring",
+            "name": name,
             "arguments": {
-                "project_path": path_str
+                text: path_str
             }
         });
 
         let result = server.handle_tool_call(params).await.unwrap();
-        assert!(result.get("text").is_some());
+        assert!(result.get(key).is_some());
     }
 
     #[tokio::test]
-    async fn test_mcp_server_handle_tool_call_stop_quality_monitoring() {
+    async fn test_mcp_server_handle_tool_call_start_quality_monitoring() {
+        check_mcp_server_handle_tool_call("start_quality_monitoring", "project_path", "text").await;
+    }
+
+    async fn check_mcp_server_handle_tool_call_2(
+        name: &str,
+        text: &str,
+        project_id: &str,
+        key: &str,
+    ) {
         let config = AgentConfig::default();
         let mut server = ClaudeCodeAgentMcpServer::new(config);
 
         let params = json!({
-            "name": "stop_quality_monitoring",
+            "name": name,
             "arguments": {
-                "project_id": "test_project"
+                text: project_id
             }
         });
 
         let result = server.handle_tool_call(params).await.unwrap();
-        assert!(result.get("text").is_some());
+        assert!(result.get(key).is_some());
+    }
+
+    #[tokio::test]
+    async fn test_mcp_server_handle_tool_call_stop_quality_monitoring() {
+        check_mcp_server_handle_tool_call_2(
+            "stop_quality_monitoring",
+            "project_id",
+            "test_project",
+            "text",
+        )
+        .await;
     }
 
     #[tokio::test]
@@ -773,37 +803,18 @@ mod coverage_tests {
 
     #[tokio::test]
     async fn test_mcp_server_handle_tool_call_run_quality_gates() {
-        let config = AgentConfig::default();
-        let mut server = ClaudeCodeAgentMcpServer::new(config);
-
-        let temp_dir = TempDir::new().unwrap();
-        let path_str = temp_dir.path().to_string_lossy().to_string();
-
-        let params = json!({
-            "name": "run_quality_gates",
-            "arguments": {
-                "target_path": path_str
-            }
-        });
-
-        let result = server.handle_tool_call(params).await.unwrap();
-        assert!(result.get("content").is_some());
+        check_mcp_server_handle_tool_call("run_quality_gates", "target_path", "content").await;
     }
 
     #[tokio::test]
     async fn test_mcp_server_handle_tool_call_analyze_complexity() {
-        let config = AgentConfig::default();
-        let mut server = ClaudeCodeAgentMcpServer::new(config);
-
-        let params = json!({
-            "name": "analyze_complexity",
-            "arguments": {
-                "file_path": "/some/path"
-            }
-        });
-
-        let result = server.handle_tool_call(params).await.unwrap();
-        assert!(result.get("content").is_some());
+        check_mcp_server_handle_tool_call_2(
+            "analyze_complexity",
+            "file_path",
+            "/some/path",
+            "content",
+        )
+        .await;
     }
 
     #[tokio::test]

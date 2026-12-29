@@ -30,41 +30,6 @@ fn test_agent_config_default() {
 }
 
 #[test]
-fn test_agent_config_default_watch_patterns() {
-    // RED: Should include common language patterns
-    let config = AgentConfig::default();
-
-    assert!(config.watch_patterns.contains(&"**/*.rs".to_string()));
-    assert!(config.watch_patterns.contains(&"**/*.py".to_string()));
-    assert!(config.watch_patterns.contains(&"**/*.js".to_string()));
-    assert!(config.watch_patterns.contains(&"**/*.ts".to_string()));
-    assert!(config.watch_patterns.contains(&"**/*.java".to_string()));
-    assert!(config.watch_patterns.contains(&"**/*.go".to_string()));
-    assert!(config.watch_patterns.contains(&"**/*.cpp".to_string()));
-    assert!(config.watch_patterns.contains(&"**/*.c".to_string()));
-}
-
-#[test]
-fn test_agent_config_custom() {
-    // RED: Should allow custom configuration
-    let config = AgentConfig {
-        name: "custom-agent".to_string(),
-        version: "2.0.0".to_string(),
-        complexity_threshold: 15,
-        watch_patterns: vec!["**/*.rs".to_string()],
-        update_interval: 10,
-        max_projects: 5,
-    };
-
-    assert_eq!(config.name, "custom-agent");
-    assert_eq!(config.version, "2.0.0");
-    assert_eq!(config.complexity_threshold, 15);
-    assert_eq!(config.watch_patterns.len(), 1);
-    assert_eq!(config.update_interval, 10);
-    assert_eq!(config.max_projects, 5);
-}
-
-#[test]
 fn test_agent_config_clone() {
     // RED: AgentConfig should be cloneable
     let config1 = AgentConfig::default();

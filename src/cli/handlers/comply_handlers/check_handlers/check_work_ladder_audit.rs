@@ -99,71 +99,33 @@ pub(crate) fn check_ladder_completion_matches(project_path: &Path) -> Compliance
         return skip_no_contracts(name);
     }
 
-    let mut mismatches: Vec<String> = Vec::new();
-    let mut checked = 0usize;
-    for c in &contracts {
-        let report = project_path
-            .join(".pmat-work")
-            .join(&c.work_item_id)
-            .join("verification-report.json");
-        if !report.exists() {
-            continue;
-        }
-        let Ok(content) = std::fs::read_to_string(&report) else {
-            continue;
-        };
-        let Ok(value) = serde_json::from_str::<serde_json::Value>(&content) else {
-            continue;
-        };
-        let target = value
-            .get("target_level")
-            .and_then(|v| v.as_str())
-            .and_then(VerificationLevel::parse_strict);
-        let achieved = value
-            .get("achieved_level")
-            .and_then(|v| v.as_str())
-            .and_then(VerificationLevel::parse_strict);
-        let Some(target) = target else { continue };
-        let Some(achieved) = achieved else { continue };
-        checked += 1;
-        if achieved < target {
-            mismatches.push(format!(
-                "  {} target={} achieved={}",
-                c.work_item_id, target, achieved
-            ));
-        }
-    }
+    let levels = contracts.iter().filter_map(|c| {
+        let report = ticket_file(project_path, &c.work_item_id, "verification-report.json")?;
+        let report: serde_json::Value = serde_json::from_str(&report.ok()?).ok()?;
+        let level = |key| text_of(&report, key).and_then(VerificationLevel::parse_strict);
+        Some((
+            &c.work_item_id,
+            level("target_level")?,
+            level("achieved_level")?,
+        ))
+    });
+    let levels: Vec<_> = levels.collect();
+    let below = levels
+        .iter()
+        .filter(|(_, target, achieved)| achieved < target);
+    let mismatches: Vec<String> = below
+        .map(|(id, target, achieved)| format!("  {id} target={target} achieved={achieved}"))
+        .collect();
 
     if !mismatches.is_empty() {
-        let mut msg = format!(
-            "{} ticket(s) closed below target level:\n",
-            mismatches.len()
-        );
-        for line in &mismatches {
-            msg.push_str(line);
-            msg.push('\n');
-        }
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Fail,
-            message: msg,
-            severity: Severity::Error,
-        };
+        let what = "ticket(s) closed below target level";
+        return ComplianceCheck::fail(name, listed(&mismatches, what));
     }
-
-    if checked == 0 {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No ticket has verification-report.json yet".into(),
-            severity: Severity::Info,
-        };
+    if levels.is_empty() {
+        return ComplianceCheck::skip(name, "No ticket has verification-report.json yet");
     }
-
-    ComplianceCheck {
-        name: name.into(),
-        status: CheckStatus::Pass,
-        message: format!("{} completion(s) match target level", checked),
-        severity: Severity::Info,
-    }
+    ComplianceCheck::pass(
+        name,
+        format!("{} completion(s) match target level", levels.len()),
+    )
 }

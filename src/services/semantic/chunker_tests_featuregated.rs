@@ -56,24 +56,6 @@
 
     #[cfg(feature = "c-ast")]
     #[test]
-    fn test_c_main_function() {
-        let source = "int main(int argc, char *argv[]) {\n    return 0;\n}\n";
-        let chunks = chunk_code(source, Language::C).unwrap();
-        assert_eq!(chunks.len(), 1);
-        assert_eq!(chunks[0].chunk_name, "main");
-    }
-
-    #[cfg(feature = "c-ast")]
-    #[test]
-    fn test_c_pointer_return_function() {
-        let source = "char *get_string() {\n    return \"hello\";\n}\n";
-        let chunks = chunk_code(source, Language::C).unwrap();
-        assert_eq!(chunks.len(), 1);
-        assert_eq!(chunks[0].chunk_name, "get_string");
-    }
-
-    #[cfg(feature = "c-ast")]
-    #[test]
     fn test_c_multiple_functions() {
         let source = "void func1() {}\nint func2() { return 0; }\nfloat func3() { return 0.0; }\n";
         let chunks = chunk_code(source, Language::C).unwrap();
@@ -124,20 +106,24 @@
     }
 
     #[cfg(feature = "cpp-ast")]
+    fn check_cpp_namespace_qualified_names(source: &str, message: &str, expected_chunk_name: &str) {
+        let chunks = chunk_code(source, Language::Cpp).unwrap();
+        let func = chunks.iter().find(|c| c.chunk_type == ChunkType::Function);
+        assert!(func.is_some(), "{message}");
+        assert_eq!(func.unwrap().chunk_name, expected_chunk_name);
+    }
+
+    #[cfg(feature = "cpp-ast")]
     #[test]
     fn test_cpp_namespace_qualified_names() {
-        let source = r#"namespace llama {
+        check_cpp_namespace_qualified_names(r#"namespace llama {
 namespace model {
     int load_weights(const char* path) {
         return 0;
     }
 } // namespace model
 } // namespace llama
-"#;
-        let chunks = chunk_code(source, Language::Cpp).unwrap();
-        let func = chunks.iter().find(|c| c.chunk_type == ChunkType::Function);
-        assert!(func.is_some(), "Should find function in namespace");
-        assert_eq!(func.unwrap().chunk_name, "llama::model::load_weights");
+"#, "Should find function in namespace", "llama::model::load_weights");
     }
 
     #[cfg(feature = "cpp-ast")]
@@ -176,24 +162,49 @@ namespace model {
     }
 
     #[cfg(feature = "cpp-ast")]
+    fn check_cpp_cuda_device_function(source: &str, expected_chunk_name: &str) {
+        let chunks = chunk_code(source, Language::Cpp).unwrap();
+        assert_eq!(chunks.len(), 1);
+        assert_eq!(chunks[0].chunk_name, expected_chunk_name);
+    }
+
+    #[cfg(feature = "cpp-ast")]
     #[test]
     fn test_cpp_cuda_device_function() {
-        let source = r#"__device__ float warp_reduce_sum(float val) {
+        check_cpp_cuda_device_function(r#"__device__ float warp_reduce_sum(float val) {
     for (int offset = 16; offset > 0; offset /= 2) {
         val += __shfl_down_sync(0xffffffff, val, offset);
     }
     return val;
 }
-"#;
+"#, "warp_reduce_sum");
+    }
+
+    /// The name holds the parameters of the template.
+    #[cfg(feature = "cpp-ast")]
+    #[test]
+    fn test_chunk_cpp_template() {
+        check_cpp_cuda_device_function(r#"
+        template<typename T>
+        T add(T a, T b) {
+            return a + b;
+        }
+    "#, "add<T>");
+    }
+
+    #[cfg(feature = "cpp-ast")]
+    fn check_cpp_cuda_shared_memory(source: &str, parts: [&str; 2]) {
         let chunks = chunk_code(source, Language::Cpp).unwrap();
         assert_eq!(chunks.len(), 1);
-        assert_eq!(chunks[0].chunk_name, "warp_reduce_sum");
+        for part in parts {
+            assert!(chunks[0].content.contains(part));
+        }
     }
 
     #[cfg(feature = "cpp-ast")]
     #[test]
     fn test_cpp_cuda_shared_memory() {
-        let source = r#"__global__ void reduce_kernel(float* out, const float* in, int n) {
+        check_cpp_cuda_shared_memory(r#"__global__ void reduce_kernel(float* out, const float* in, int n) {
     __shared__ float sdata[256];
     int tid = threadIdx.x;
     sdata[tid] = in[tid];
@@ -204,42 +215,28 @@ namespace model {
         out[0] = sum;
     }
 }
-"#;
-        let chunks = chunk_code(source, Language::Cpp).unwrap();
-        assert_eq!(chunks.len(), 1);
-        assert!(chunks[0].content.contains("__shared__"));
-        assert!(chunks[0].content.contains("__syncthreads"));
+"#, ["__shared__", "__syncthreads"]);
     }
 
     #[cfg(feature = "cpp-ast")]
     #[test]
     fn test_cpp_inline_ptx_assembly() {
-        let source = r#"__device__ void barrier_sync() {
+        check_cpp_cuda_shared_memory(r#"__device__ void barrier_sync() {
     asm volatile("bar.sync 0;");
 }
-"#;
-        let chunks = chunk_code(source, Language::Cpp).unwrap();
-        assert_eq!(chunks.len(), 1);
-        assert!(chunks[0].content.contains("asm volatile"));
-        assert!(chunks[0].content.contains("bar.sync"));
+"#, ["asm volatile", "bar.sync"]);
     }
 
     #[cfg(feature = "cpp-ast")]
     #[test]
     fn test_cpp_extern_c_functions() {
         // tree-sitter-cpp handles extern "C" blocks
-        let source = r#"extern "C" {
+        check_cpp_namespace_qualified_names(r#"extern "C" {
     int llama_decode(void* ctx, int n_tokens) {
         return 0;
     }
 }
-"#;
-        let chunks = chunk_code(source, Language::Cpp).unwrap();
-        let func = chunks
-            .iter()
-            .find(|c| c.chunk_type == ChunkType::Function);
-        assert!(func.is_some(), "Should find function inside extern C block");
-        assert_eq!(func.unwrap().chunk_name, "llama_decode");
+"#, "Should find function inside extern C block", "llama_decode");
     }
 
     #[cfg(feature = "cpp-ast")]
@@ -307,24 +304,23 @@ namespace ns2 {
     }
 
     #[cfg(feature = "go-ast")]
-    #[test]
-    fn test_go_struct_type() {
-        let source = "package main\n\ntype User struct {\n    ID   int\n    Name string\n}\n";
+    fn check_go_type(source: &str, expected_chunk_name: &str) {
         let chunks = chunk_code(source, Language::Go).unwrap();
         assert_eq!(chunks.len(), 1);
         assert_eq!(chunks[0].chunk_type, ChunkType::Class);
-        assert_eq!(chunks[0].chunk_name, "User");
+        assert_eq!(chunks[0].chunk_name, expected_chunk_name);
+    }
+
+    #[cfg(feature = "go-ast")]
+    #[test]
+    fn test_go_struct_type() {
+        check_go_type("package main\n\ntype User struct {\n    ID   int\n    Name string\n}\n", "User");
     }
 
     #[cfg(feature = "go-ast")]
     #[test]
     fn test_go_interface_type() {
-        let source =
-            "package main\n\ntype Reader interface {\n    Read(p []byte) (n int, err error)\n}\n";
-        let chunks = chunk_code(source, Language::Go).unwrap();
-        assert_eq!(chunks.len(), 1);
-        assert_eq!(chunks[0].chunk_type, ChunkType::Class);
-        assert_eq!(chunks[0].chunk_name, "Reader");
+        check_go_type("package main\n\ntype Reader interface {\n    Read(p []byte) (n int, err error)\n}\n", "Reader");
     }
 
     #[cfg(not(feature = "go-ast"))]

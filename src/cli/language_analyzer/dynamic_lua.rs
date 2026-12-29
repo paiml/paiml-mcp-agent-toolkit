@@ -75,23 +75,7 @@ impl LuaAnalyzer {
     // ===== Heuristic fallback =====
 
     fn extract_functions_heuristic(&self, content: &str) -> Vec<FunctionInfo> {
-        let mut functions = Vec::new();
-        let lines: Vec<&str> = content.lines().collect();
-
-        for (line_num, line) in lines.iter().enumerate() {
-            let trimmed = line.trim();
-            if self.is_function_declaration(trimmed) {
-                if let Some(name) = self.extract_function_name(trimmed) {
-                    let line_end = self.find_function_end(&lines, line_num);
-                    functions.push(FunctionInfo {
-                        name,
-                        line_start: line_num,
-                        line_end,
-                    });
-                }
-            }
-        }
-        functions
+        self.functions_by_line(content)
     }
 
     fn estimate_complexity_heuristic(
@@ -136,7 +120,9 @@ impl LuaAnalyzer {
             halstead: None,
         }
     }
+}
 
+impl ByLine for LuaAnalyzer {
     fn is_function_declaration(&self, line: &str) -> bool {
         (line.starts_with("function ") || line.starts_with("local function ")) && line.contains('(')
     }

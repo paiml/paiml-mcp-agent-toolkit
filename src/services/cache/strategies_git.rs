@@ -59,13 +59,13 @@ impl CacheStrategy for ChurnCacheStrategy {
 
     fn cache_key(&self, (repo, period_days): &(PathBuf, u32)) -> String {
         // Include HEAD commit SHA for invalidation
-        let head = self.get_git_head(repo).unwrap_or_default();
+        let head = git_head(repo).unwrap_or_default();
         format!("churn:{}:{}:{}", repo.display(), period_days, head)
     }
 
     fn validate(&self, (repo, _): &(PathBuf, u32), _cached: &CodeChurnAnalysis) -> bool {
         // Check if HEAD has moved
-        if let Some(_current_head) = self.get_git_head(repo) {
+        if let Some(_current_head) = git_head(repo) {
             // The cache key includes the HEAD commit, so if we get here
             // with the same key, it's still valid
             true
@@ -83,16 +83,14 @@ impl CacheStrategy for ChurnCacheStrategy {
     }
 }
 
-impl ChurnCacheStrategy {
-    fn get_git_head(&self, repo: &PathBuf) -> Option<String> {
-        std::process::Command::new("git")
-            .args(["rev-parse", "HEAD"])
-            .current_dir(repo)
-            .output()
-            .ok()
-            .and_then(|o| String::from_utf8(o.stdout).ok())
-            .map(|s| s.trim().to_string())
-    }
+fn git_head(repo: &PathBuf) -> Option<String> {
+    std::process::Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(repo)
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .map(|s| s.trim().to_string())
 }
 
 /// Git statistics cache strategy for repository metadata.
@@ -119,8 +117,7 @@ impl CacheStrategy for GitStatsCacheStrategy {
 
     fn validate(&self, repo: &PathBuf, cached: &GitStats) -> bool {
         // Check if HEAD is still the same
-        self.get_git_head(repo)
-            .is_some_and(|head| head == cached.head_commit)
+        git_head(repo).is_some_and(|head| head == cached.head_commit)
     }
 
     fn ttl(&self) -> Option<Duration> {
@@ -136,16 +133,6 @@ impl GitStatsCacheStrategy {
     fn get_current_branch(&self, repo: &PathBuf) -> Option<String> {
         std::process::Command::new("git")
             .args(["rev-parse", "--abbrev-ref", "HEAD"])
-            .current_dir(repo)
-            .output()
-            .ok()
-            .and_then(|o| String::from_utf8(o.stdout).ok())
-            .map(|s| s.trim().to_string())
-    }
-
-    fn get_git_head(&self, repo: &PathBuf) -> Option<String> {
-        std::process::Command::new("git")
-            .args(["rev-parse", "HEAD"])
             .current_dir(repo)
             .output()
             .ok()

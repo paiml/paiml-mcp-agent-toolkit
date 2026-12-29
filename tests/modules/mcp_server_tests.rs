@@ -350,11 +350,9 @@ fn test_server_config_semantic_with_invalid_db_path() {
 // RED Phase 7: Unix Socket Configuration
 // ============================================================================
 
-#[test]
-fn test_server_config_with_unix_socket() {
-    // RED: Should accept unix socket path
+fn check_server_config_with_unix_socket(expected_unix_socket: &str) {
     let config = ServerConfig {
-        unix_socket: Some("/tmp/pmat.sock".to_string()),
+        unix_socket: Some(expected_unix_socket.to_string()),
         ..ServerConfig::default()
     };
 
@@ -364,16 +362,15 @@ fn test_server_config_with_unix_socket() {
 }
 
 #[test]
+fn test_server_config_with_unix_socket() {
+    // RED: Should accept unix socket path
+    check_server_config_with_unix_socket("/tmp/pmat.sock");
+}
+
+#[test]
 fn test_server_config_with_empty_unix_socket() {
     // RED: Should handle empty unix socket path
-    let config = ServerConfig {
-        unix_socket: Some("".to_string()),
-        ..ServerConfig::default()
-    };
-
-    let result = McpServer::new(config);
-
-    assert!(result.is_ok());
+    check_server_config_with_unix_socket("");
 }
 
 #[test]

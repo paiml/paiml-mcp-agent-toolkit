@@ -16,77 +16,43 @@
 /// Skip-if-absent: no falsification.log files → skip overall.
 pub(crate) fn check_per_run_log_line(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1628: Per-run Log Line Emitted";
-    let contracts = load_active_contracts(project_path);
-
     let mut malformed: Vec<String> = Vec::new();
-    let mut missing_fields: Vec<String> = Vec::new();
+    let mut incomplete: Vec<String> = Vec::new();
     let mut checked_logs = 0usize;
     let mut checked_lines = 0usize;
-
-    for c in &contracts {
-        let log_path = project_path
-            .join(".pmat-work")
-            .join(&c.work_item_id)
-            .join("falsification.log");
-        let Ok(contents) = std::fs::read_to_string(&log_path) else {
+    for c in &load_active_contracts(project_path) {
+        let id = &c.work_item_id;
+        let Some(Ok(entries)) = log_entries(project_path, id) else {
             continue;
         };
         checked_logs += 1;
-        for (idx, line) in contents.lines().enumerate() {
-            let trimmed = line.trim();
-            if trimmed.is_empty() {
+        for (line, entry) in &entries {
+            let Some(entry) = entry else {
+                malformed.push(format!("{id}:{line}"));
                 continue;
-            }
-            let lineno = idx + 1;
-            let v: serde_json::Value = match serde_json::from_str(trimmed) {
-                Ok(v) => v,
-                Err(_) => {
-                    malformed.push(format!("{}:{}", c.work_item_id, lineno));
-                    continue;
-                }
             };
-            if !is_inherited_receipt(&v) {
-                continue;
-            }
-            checked_lines += 1;
-            let mut missing: Vec<&'static str> = Vec::new();
-            for field in ["yaml", "test_id", "status", "duration_ms"] {
-                if v.get(field).is_none() {
-                    missing.push(field);
-                }
-            }
-            if !missing.is_empty() {
-                missing_fields.push(format!(
-                    "{}:{} missing [{}]",
-                    c.work_item_id,
-                    lineno,
-                    missing.join(", ")
-                ));
+            if is_inherited_receipt(entry) {
+                checked_lines += 1;
+                let missing = missing_receipt_fields(entry);
+                incomplete.extend(missing.map(|m| format!("{id}:{line} missing [{m}]")));
             }
         }
     }
 
     if checked_logs == 0 {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No `.pmat-work/<ID>/falsification.log` files to validate".into(),
-            severity: Severity::Info,
-        };
+        return ComplianceCheck::skip(
+            name,
+            "No `.pmat-work/<ID>/falsification.log` files to validate",
+        );
     }
-
-    if malformed.is_empty() && missing_fields.is_empty() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Pass,
-            message: format!(
-                "{} log(s), {} inherited line(s) carry the 4-field shape",
-                checked_logs, checked_lines
+    if malformed.is_empty() && incomplete.is_empty() {
+        return ComplianceCheck::pass(
+            name,
+            format!(
+                "{checked_logs} log(s), {checked_lines} inherited line(s) carry the 4-field shape"
             ),
-            severity: Severity::Info,
-        };
+        );
     }
-
     let mut msg = String::new();
     if !malformed.is_empty() {
         msg.push_str(&format!(
@@ -95,17 +61,19 @@ pub(crate) fn check_per_run_log_line(project_path: &Path) -> ComplianceCheck {
             malformed.join(", ")
         ));
     }
-    if !missing_fields.is_empty() {
+    if !incomplete.is_empty() {
         msg.push_str(&format!(
             "{} line(s) missing required fields: {}",
-            missing_fields.len(),
-            missing_fields.join("; ")
+            incomplete.len(),
+            incomplete.join("; ")
         ));
     }
-    ComplianceCheck {
-        name: name.into(),
-        status: CheckStatus::Fail,
-        message: msg,
-        severity: Severity::Error,
-    }
+    ComplianceCheck::fail(name, msg)
+}
+
+/// The names of the required fields that a log entry does not have.
+fn missing_receipt_fields(entry: &serde_json::Value) -> Option<String> {
+    let mut missing = vec!["yaml", "test_id", "status", "duration_ms"];
+    missing.retain(|field| entry.get(field).is_none());
+    (!missing.is_empty()).then(|| missing.join(", "))
 }

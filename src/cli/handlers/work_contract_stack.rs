@@ -79,42 +79,29 @@ impl std::fmt::Display for CommandRestriction {
 /// Returns None if safe, or the restriction violated.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub fn validate_command(cmd: &str) -> Option<CommandRestriction> {
-    // Backtick substitution
-    if cmd.contains('`') {
+    let has = |word: &str| cmd.contains(word);
+    let is_match = |pattern: &str| regex::Regex::new(pattern).is_ok_and(|re| re.is_match(cmd));
+
+    if has("`") {
         return Some(CommandRestriction::BacktickSubstitution);
     }
-
-    // $() substitution
-    if cmd.contains("$(") {
+    if has("$(") {
         return Some(CommandRestriction::DollarSubstitution);
     }
-
     // Pipe to shell: | sh, | bash, | zsh
-    let pipe_shell = regex::Regex::new(r"\|\s*(sh|bash|zsh|dash)\b").ok();
-    if let Some(re) = &pipe_shell {
-        if re.is_match(cmd) {
-            return Some(CommandRestriction::PipeToShell);
-        }
+    if is_match(r"\|\s*(sh|bash|zsh|dash)\b") {
+        return Some(CommandRestriction::PipeToShell);
     }
-
     // Network fetch + execute patterns
-    let net_exec_patterns = [
-        r"(curl|wget)\s+.*\|\s*(sh|bash|python|perl|ruby)",
-        r"(curl|wget)\s+-[^\s]*O\s*-\s*.*\|\s*",
-    ];
-    for pat in &net_exec_patterns {
-        if let Ok(re) = regex::Regex::new(pat) {
-            if re.is_match(cmd) {
-                return Some(CommandRestriction::NetworkFetchExecute);
-            }
-        }
+    if is_match(r"(curl|wget)\s+.*\|\s*(sh|bash|python|perl|ruby)")
+        || is_match(r"(curl|wget)\s+-[^\s]*O\s*-\s*.*\|\s*")
+    {
+        return Some(CommandRestriction::NetworkFetchExecute);
     }
-
     // Redirect to executable + chmod +x
-    if cmd.contains("chmod +x") && (cmd.contains("curl") || cmd.contains("wget")) {
+    if has("chmod +x") && (has("curl") || has("wget")) {
         return Some(CommandRestriction::RedirectToExecutable);
     }
-
     None
 }
 
@@ -299,9 +286,7 @@ impl StackManifest {
     /// Get content hash for TOFU trust model
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn content_hash(content: &str) -> String {
-        let mut hasher = Sha256::new();
-        hasher.update(content.as_bytes());
-        hasher.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>()
+        crate::services::hex::sha256_hex(content.as_bytes())
     }
 }
 

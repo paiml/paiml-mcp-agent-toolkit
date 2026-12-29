@@ -349,9 +349,7 @@ mod tests {
 
     fn setup_repo_with_workflow(content: &str) -> TempDir {
         let tmp = TempDir::new().unwrap();
-        let wf_dir = tmp.path().join(".github/workflows");
-        fs::create_dir_all(&wf_dir).unwrap();
-        fs::write(wf_dir.join("ci.yml"), content).unwrap();
+        crate::test_support::write_file(tmp.path(), ".github/workflows/ci.yml", content);
         tmp
     }
 
@@ -450,12 +448,8 @@ mod tests {
 
     #[test]
     fn test_wa06_branch_protection_codeowners() {
-        let tmp = TempDir::new().unwrap();
-        let gh_dir = tmp.path().join(".github");
-        fs::create_dir_all(&gh_dir).unwrap();
-        fs::write(gh_dir.join("CODEOWNERS"), "* @org/team").unwrap();
-        let check = check_branch_protection(tmp.path());
-        assert!(check.passed);
+        let repo = crate::test_support::folder_with(".github/CODEOWNERS", "* @org/team");
+        assert!(check_branch_protection(repo.path()).passed);
     }
 
     #[test]

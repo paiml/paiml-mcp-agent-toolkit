@@ -270,43 +270,41 @@ fn cb1203_classify_equation(
         return Cb1203EqOutcome::BoundWithMacro;
     }
 
-    // Strategy 2: find `pub fn <eq>(` and check for a contract macro in the 25
-    // preceding lines (GH-271) or a body contract. First match wins.
+    // Strategy 2: the first `pub fn <eq>(` and its contract.
     let pattern = format!("pub fn {eq}(");
-    for entry in src_files {
-        let Ok(content) = std::fs::read_to_string(entry.path()) else {
-            continue;
-        };
-        let Some(pos) = content.find(&pattern) else {
-            continue;
-        };
-        let preceding_lines: Vec<&str> = content[..pos].lines().rev().take(25).collect();
-        let has_macro = preceding_lines.iter().any(|line| {
-            let t = line.trim();
-            t.starts_with("#[contract(")
-                || t.contains("::contract(")
-                || t.starts_with("#[requires(")
-                || t.starts_with("#[ensures(")
-                || t.starts_with("#[invariant(")
-        });
-        let body_snippet: String = content[pos..]
+    let definition = src_files.iter().find_map(|entry| {
+        let content = std::fs::read_to_string(entry.path()).ok()?;
+        let at = content.find(&pattern)?;
+        Some((entry.path(), has_contract_at(&content, at)))
+    });
+    match definition {
+        None => Cb1203EqOutcome::NotFound,
+        Some((_, true)) => Cb1203EqOutcome::BoundWithMacro,
+        Some((path, false)) => {
+            let rel = path.strip_prefix(project_path).unwrap_or(path);
+            Cb1203EqOutcome::BoundMissing(format!("{eq} in {}", rel.display()))
+        }
+    }
+}
+
+/// Whether the function at byte `at` has a contract macro in the 25 lines above it
+/// (GH-271) or a contract in its first 20 lines.
+fn has_contract_at(content: &str, at: usize) -> bool {
+    const MACROS: [&str; 4] = ["#[contract(", "#[requires(", "#[ensures(", "#[invariant("];
+    const BODY: [&str; 3] = ["contract_pre_", "contract_post_", "// Contract:"];
+    let is_macro = |line: &str| {
+        line.contains("::contract(") || MACROS.iter().any(|start| line.starts_with(start))
+    };
+    let (above, below) = content.split_at(at);
+    above
+        .lines()
+        .rev()
+        .take(25)
+        .any(|line| is_macro(line.trim()))
+        || below
             .lines()
             .take(20)
-            .collect::<Vec<_>>()
-            .join("\n");
-        let has_body_contract = body_snippet.contains("contract_pre_")
-            || body_snippet.contains("contract_post_")
-            || body_snippet.contains("// Contract:");
-        if has_macro || has_body_contract {
-            return Cb1203EqOutcome::BoundWithMacro;
-        }
-        let rel = entry
-            .path()
-            .strip_prefix(project_path)
-            .unwrap_or(entry.path());
-        return Cb1203EqOutcome::BoundMissing(format!("{eq} in {}", rel.display()));
-    }
-    Cb1203EqOutcome::NotFound
+            .any(|line| BODY.iter().any(|word| line.contains(word)))
 }
 
 /// CB-1201: PV Lint + contract fulfillment gate.

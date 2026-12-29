@@ -88,77 +88,31 @@ pub async fn analyze_provability_with_context(
     cache_manager: Option<std::sync::Arc<crate::services::cache::SessionCacheManager>>,
     prebuilt_context: Option<std::sync::Arc<crate::services::context::ProjectContext>>,
 ) -> anyhow::Result<Vec<crate::services::lightweight_provability_analyzer::ProofSummary>> {
-    use crate::services::context::AstItem;
-    use crate::services::lightweight_provability_analyzer::{
-        FunctionId, LightweightProvabilityAnalyzer,
-    };
+    use crate::services::lightweight_provability_analyzer::LightweightProvabilityAnalyzer;
     use std::time::Instant;
 
     info!("Starting provability analysis for path: {:?}", path);
-
-    let analyzer = LightweightProvabilityAnalyzer::new();
-
-    // No timeouts - use proper concurrency instead
     let start = Instant::now();
 
     // Reuse pre-built ProjectContext from AST phase if available (saves ~1 GB syn parsing)
-    // Use owned context only when we need to call analyze_project_with_cache;
-    // otherwise borrow from Arc to avoid cloning the entire ProjectContext.
-    let owned_context;
-    let project_context: &crate::services::context::ProjectContext =
-        if let Some(ref ctx) = prebuilt_context {
-            ctx.as_ref()
-        } else {
+    let project_context = match prebuilt_context {
+        Some(context) => context,
+        None => {
             use crate::services::context::analyze_project_with_cache;
             let language = detect_project_language(path);
             match analyze_project_with_cache(path, language, cache_manager).await {
-                Ok(context) => {
-                    owned_context = context;
-                    &owned_context
-                }
+                Ok(context) => std::sync::Arc::new(context),
                 Err(e) => {
                     warn!("AST analysis failed for provability: {:?}", e);
                     return Ok(vec![]);
                 }
             }
-        };
-
-    let mut function_ids = Vec::new();
-
-    // Smart bounds: limit to 50 functions to prevent timeouts
-    let mut function_count = 0;
-    const MAX_FUNCTIONS: usize = 50;
-
-    for file in &project_context.files {
-        for item in &file.items {
-            if let AstItem::Function { name, line, .. } = item {
-                if function_count < MAX_FUNCTIONS {
-                    function_ids.push(FunctionId {
-                        file_path: file.path.clone(),
-                        function_name: name.clone(),
-                        line_number: *line,
-                    });
-                    function_count += 1;
-                } else {
-                    break;
-                }
-            }
         }
-        if function_count >= MAX_FUNCTIONS {
-            break;
-        }
-    }
-
-    // If no functions found, add a mock one
-    if function_ids.is_empty() {
-        function_ids.push(FunctionId {
-            file_path: format!("{}/src/main.rs", path.display()),
-            function_name: "main".to_string(),
-            line_number: 1,
-        });
-    }
+    };
 
     // Analyze all functions with proper parallel processing
+    let function_ids = functions_to_prove(path, &project_context);
+    let analyzer = LightweightProvabilityAnalyzer::new();
     let summaries = analyzer.analyze_incrementally(&function_ids).await;
 
     info!(
@@ -167,6 +121,34 @@ pub async fn analyze_provability_with_context(
         start.elapsed()
     );
     Ok(summaries)
+}
+
+/// The first 50 functions, to prevent timeouts, or a made-up `main` if there is none.
+fn functions_to_prove(
+    path: &std::path::Path,
+    context: &crate::services::context::ProjectContext,
+) -> Vec<crate::services::lightweight_provability_analyzer::FunctionId> {
+    use crate::services::context::AstItem;
+    use crate::services::lightweight_provability_analyzer::FunctionId;
+
+    let items = context.files.iter().flat_map(|file| file.items.iter().map(move |i| (file, i)));
+    let functions = items.filter_map(|(file, item)| match item {
+        AstItem::Function { name, line, .. } => Some(FunctionId {
+            file_path: file.path.clone(),
+            function_name: name.clone(),
+            line_number: *line,
+        }),
+        _ => None,
+    });
+    let mut functions: Vec<FunctionId> = functions.take(50).collect();
+    if functions.is_empty() {
+        functions.push(FunctionId {
+            file_path: format!("{}/src/main.rs", path.display()),
+            function_name: "main".to_string(),
+            line_number: 1,
+        });
+    }
+    functions
 }
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]

@@ -262,27 +262,26 @@ mod unparseable_input_tests {
         f
     }
 
+    fn check_is_not_graded(text: &str, body: &str, why: &str, part: &str) {
+        let f = write_temp(text, body);
+        let analyzer = TdgAnalyzer::new().expect("analyzer");
+        let err = analyzer
+            .analyze_file(f.path())
+            .expect_err(why);
+        assert!(err.to_string().contains(part), "{err}");
+    }
+
     /// Rust that does not parse used to score 90.0/A — the untouched component
     /// caps — because the heuristics simply matched nothing in it.
     #[test]
     fn test_unparseable_rust_is_not_graded() {
-        let f = write_temp(".rs", "fn main( { let x = ;;;\n");
-        let analyzer = TdgAnalyzer::new().expect("analyzer");
-        let err = analyzer
-            .analyze_file(f.path())
-            .expect_err("a file that does not parse must not get a score");
-        assert!(err.to_string().contains("not parseable as Rust"), "{err}");
+        check_is_not_graded(".rs", "fn main( { let x = ;;;\n", "a file that does not parse must not get a score", "not parseable as Rust");
     }
 
     /// Prose scored identically to source for the same reason.
     #[test]
     fn test_non_source_file_is_not_graded() {
-        let f = write_temp(".md", "# Readme\n\nSome prose about the project.\n");
-        let analyzer = TdgAnalyzer::new().expect("analyzer");
-        let err = analyzer
-            .analyze_file(f.path())
-            .expect_err("markdown is not source and must not get a score");
-        assert!(err.to_string().contains("not one"), "{err}");
+        check_is_not_graded(".md", "# Readme\n\nSome prose about the project.\n", "markdown is not source and must not get a score", "not one");
     }
 
     /// The parse gate used to be Rust-only, so unparseable Python collected the
@@ -291,12 +290,7 @@ mod unparseable_input_tests {
     #[cfg(feature = "python-ast")]
     #[test]
     fn test_unparseable_python_is_not_graded() {
-        let f = write_temp(".py", "def f(:\n  ???\n");
-        let analyzer = TdgAnalyzer::new().expect("analyzer");
-        let err = analyzer
-            .analyze_file(f.path())
-            .expect_err("Python that does not parse must not get a score");
-        assert!(err.to_string().contains("not parseable as Python"), "{err}");
+        check_is_not_graded(".py", "def f(:\n  ???\n", "Python that does not parse must not get a score", "not parseable as Python");
     }
 
     #[cfg(feature = "python-ast")]
@@ -317,15 +311,7 @@ mod unparseable_input_tests {
     #[cfg(feature = "typescript-ast")]
     #[test]
     fn test_unparseable_typescript_is_not_graded() {
-        let f = write_temp(".ts", "function f( { return ;;; }\n");
-        let analyzer = TdgAnalyzer::new().expect("analyzer");
-        let err = analyzer
-            .analyze_file(f.path())
-            .expect_err("TypeScript that does not parse must not get a score");
-        assert!(
-            err.to_string().contains("not parseable as TypeScript"),
-            "{err}"
-        );
+        check_is_not_graded(".ts", "function f( { return ;;; }\n", "TypeScript that does not parse must not get a score", "not parseable as TypeScript");
     }
 
     #[test]

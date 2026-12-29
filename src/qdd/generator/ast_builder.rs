@@ -84,20 +84,25 @@ impl AstBuilder {
     /// Generate example value for doctest
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub(crate) fn generate_example_value(&self, param_type: &str) -> String {
-        match param_type {
-            "u32" | "i32" => "42".to_string(),
-            "f32" | "f64" => "3.14".to_string(),
-            "String" => "\"test\".to_string()".to_string(),
-            "&str" => "\"test\"".to_string(),
-            "bool" => "true".to_string(),
-            _ => "Default::default()".to_string(),
-        }
+        example_value(param_type, "test")
+    }
+}
+
+/// A value of this type for a doctest; strings hold `text`.
+pub(super) fn example_value(param_type: &str, text: &str) -> String {
+    match param_type {
+        "u32" | "i32" => "42".to_string(),
+        "f32" | "f64" => "3.14".to_string(),
+        "String" => format!("\"{text}\".to_string()"),
+        "&str" => format!("\"{text}\""),
+        "bool" => "true".to_string(),
+        _ => "Default::default()".to_string(),
     }
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::qdd::{CodeType, CreateSpec, Parameter};
 
@@ -222,7 +227,7 @@ mod tests {
     }
 
     // Test helpers
-    fn create_minimal_spec(name: &str) -> CreateSpec {
+    pub(crate) fn create_minimal_spec(name: &str) -> CreateSpec {
         CreateSpec {
             code_type: CodeType::Function,
             name: name.to_string(),
@@ -236,7 +241,7 @@ mod tests {
         }
     }
 
-    fn create_multi_param_spec(name: &str) -> CreateSpec {
+    pub(crate) fn create_multi_param_spec(name: &str) -> CreateSpec {
         CreateSpec {
             code_type: CodeType::Function,
             name: name.to_string(),

@@ -14,32 +14,12 @@
 /// Quotes around the value are stripped. Case-insensitive comparison is
 /// left to callers.
 fn yaml_lean_theorem_status(yaml: &str) -> Option<String> {
-    let mut in_lean = false;
-    for line in yaml.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        if !line.starts_with(' ') {
-            in_lean = trimmed.starts_with("lean_theorem:");
-            continue;
-        }
-        if !in_lean {
-            continue;
-        }
-        if let Some(rest) = trimmed.strip_prefix("status:") {
-            let value = rest
-                .trim()
-                .trim_matches('"')
-                .trim_matches('\'')
-                .trim()
-                .to_string();
-            if !value.is_empty() {
-                return Some(value);
-            }
-        }
-    }
-    None
+    let lines = yaml_lines::code(yaml);
+    let theorem = yaml_lines::block(&lines, 0, "lean_theorem")?;
+    let mut values = theorem
+        .iter()
+        .filter_map(|line| line.trim().strip_prefix("status:"));
+    values.find_map(yaml_lines::unquoted)
 }
 
 /// True if the loaded contract JSON references a BLOCK-ON-PROOF follow-up.
@@ -79,84 +59,42 @@ pub(crate) fn check_binding_lean_theorem(project_path: &Path) -> ComplianceCheck
         return skip_no_bindings(name);
     }
 
-    let mut bindings_with_lean = 0usize;
-    let mut unproved_without_link: Vec<String> = Vec::new();
-    let mut checked_unproved = 0usize;
-
-    for contract in &contracts {
-        for binding in &contract.implements {
-            let file = if binding.file.is_absolute() {
-                binding.file.clone()
-            } else {
-                project_path.join(&binding.file)
-            };
-            let Ok(yaml) = std::fs::read_to_string(&file) else {
-                continue;
-            };
-            let Some(status) = yaml_lean_theorem_status(&yaml) else {
-                continue;
-            };
-            bindings_with_lean += 1;
-            if status.eq_ignore_ascii_case("proved") {
-                continue;
-            }
-            checked_unproved += 1;
-            if !contract_has_block_on_proof_link(project_path, &contract.work_item_id) {
-                unproved_without_link.push(format!(
-                    "  {} [{}] lean_theorem.status='{}' — no BLOCK-ON-PROOF follow-up referenced",
-                    contract.work_item_id,
-                    binding.key(),
-                    status
-                ));
-            }
+    let mut with_lean = 0usize;
+    let mut unproved = 0usize;
+    let mut stranded: Vec<String> = Vec::new();
+    for (id, binding) in iter_bindings(&contracts) {
+        let yaml = std::fs::read_to_string(project_path.join(&binding.file)).unwrap_or_default();
+        let Some(status) = yaml_lean_theorem_status(&yaml) else {
+            continue;
+        };
+        with_lean += 1;
+        if status.eq_ignore_ascii_case("proved") {
+            continue;
+        }
+        unproved += 1;
+        if !contract_has_block_on_proof_link(project_path, id) {
+            stranded.push(format!(
+                "  {id} [{}] lean_theorem.status='{status}' — no BLOCK-ON-PROOF follow-up referenced",
+                binding.key()
+            ));
         }
     }
 
-    if bindings_with_lean == 0 {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No bound YAML declares `lean_theorem:`".into(),
-            severity: Severity::Info,
-        };
+    if with_lean == 0 {
+        return ComplianceCheck::skip(name, "No bound YAML declares `lean_theorem:`");
     }
-
-    if checked_unproved == 0 {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Pass,
-            message: format!(
-                "{} binding(s) have lean_theorem — all `status: proved`",
-                bindings_with_lean
-            ),
-            severity: Severity::Info,
-        };
+    if unproved == 0 {
+        return ComplianceCheck::pass(
+            name,
+            format!("{with_lean} binding(s) have lean_theorem — all `status: proved`"),
+        );
     }
-
-    if unproved_without_link.is_empty() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Pass,
-            message: format!(
-                "{} unproved lean_theorem binding(s) all reference BLOCK-ON-PROOF follow-up",
-                checked_unproved
-            ),
-            severity: Severity::Info,
-        };
+    if stranded.is_empty() {
+        return ComplianceCheck::pass(
+            name,
+            format!("{unproved} unproved lean_theorem binding(s) all reference BLOCK-ON-PROOF follow-up"),
+        );
     }
-
-    let mut msg = format!(
-        "{} unproved lean_theorem binding(s) stranded without BLOCK-ON-PROOF follow-up:\n",
-        unproved_without_link.len()
-    );
-    for line in &unproved_without_link {
-        msg.push_str(line);
-        msg.push('\n');
-    }
-    ComplianceCheck {
-        name: name.into(),
-        status: CheckStatus::Fail,
-        message: msg,
-        severity: Severity::Error,
-    }
+    let what = "unproved lean_theorem binding(s) stranded without BLOCK-ON-PROOF follow-up";
+    ComplianceCheck::fail(name, listed(&stranded, what))
 }

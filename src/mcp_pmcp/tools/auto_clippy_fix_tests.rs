@@ -164,7 +164,7 @@ Not valid JSON line
     // Tests for filter_diagnostics
     // ========================================================================
 
-    fn create_test_diagnostic(code: &str) -> ClippyDiagnostic {
+    pub(crate) fn create_test_diagnostic(code: &str) -> ClippyDiagnostic {
         ClippyDiagnostic {
             code: code.to_string(),
             level: DiagnosticLevel::Warning,

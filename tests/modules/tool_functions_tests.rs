@@ -212,19 +212,24 @@ async fn test_analyze_complexity_threshold_zero() {
     assert!(output["results"]["violations"].is_array());
 }
 
-#[tokio::test]
-async fn test_analyze_coupling_threshold_parameter() {
-    // RED: Should accept threshold parameter
+async fn check_analyze_coupling_threshold(value: f64) {
     let temp_dir = tempdir().unwrap();
     let rust_file = temp_dir.path().join("test.rs");
     fs::write(&rust_file, "fn test() {}").unwrap();
 
-    let result = analyze_coupling(&[rust_file], Some(0.5)).await;
+    let result = analyze_coupling(&[rust_file], Some(value)).await;
 
-    // Should process with specified threshold
     match result {
-        Ok(_) | Err(_) => {} // Both outcomes acceptable (depends on git repo)
+        Ok(_) | Err(_) => {}
     }
+}
+
+#[tokio::test]
+async fn test_analyze_coupling_threshold_parameter() {
+    // RED: Should accept threshold parameter
+    // Should process with specified threshold
+    // Both outcomes acceptable (depends on git repo)
+    check_analyze_coupling_threshold(0.5).await;
 }
 
 // ============================================================================
@@ -492,31 +497,15 @@ async fn test_analyze_complexity_top_files_zero() {
 #[tokio::test]
 async fn test_analyze_coupling_threshold_zero() {
     // RED: Should handle threshold=0.0
-    let temp_dir = tempdir().unwrap();
-    let rust_file = temp_dir.path().join("test.rs");
-    fs::write(&rust_file, "fn test() {}").unwrap();
-
-    let result = analyze_coupling(&[rust_file], Some(0.0)).await;
-
     // Should process with zero threshold
-    match result {
-        Ok(_) | Err(_) => {}
-    }
+    check_analyze_coupling_threshold(0.0).await;
 }
 
 #[tokio::test]
 async fn test_analyze_coupling_threshold_one() {
     // RED: Should handle threshold=1.0 (maximum)
-    let temp_dir = tempdir().unwrap();
-    let rust_file = temp_dir.path().join("test.rs");
-    fs::write(&rust_file, "fn test() {}").unwrap();
-
-    let result = analyze_coupling(&[rust_file], Some(1.0)).await;
-
     // Should process with maximum threshold
-    match result {
-        Ok(_) | Err(_) => {}
-    }
+    check_analyze_coupling_threshold(1.0).await;
 }
 
 // ============================================================================

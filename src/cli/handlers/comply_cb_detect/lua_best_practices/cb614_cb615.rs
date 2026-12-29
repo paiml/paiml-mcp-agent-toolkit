@@ -59,28 +59,22 @@ pub fn detect_cb614_global_protection(project_path: &Path) -> Vec<CbPatternViola
 
 /// Check if content sets metatable on _G with __index/__newindex.
 fn check_global_metatables(content: &str, has_newindex: &mut bool, has_index: &mut bool) {
-    for line in content.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with("--") {
-            continue;
-        }
-        if trimmed.contains("setmetatable") && trimmed.contains("_G") {
-            // Found setmetatable(_G, ...) -- check surrounding lines won't have
-            // both protections on same line, so track across the file
-            *has_newindex = true; // setmetatable(_G) implies at least __newindex
-        }
-        if trimmed.contains("__newindex") && (trimmed.contains("_G") || trimmed.contains("error")) {
-            *has_newindex = true;
-        }
-        if trimmed.contains("__index")
-            && !trimmed.contains("__newindex")
-            && (trimmed.contains("_G")
-                || trimmed.contains("error")
-                || trimmed.contains("undefined"))
-        {
-            *has_index = true;
-        }
-    }
+    let has = |line: &str, words: &[&str]| words.iter().any(|word| line.contains(word));
+    let code = || {
+        let lines = content.lines().map(str::trim);
+        lines.filter(|line| !line.starts_with("--"))
+    };
+    // setmetatable(_G, ...) implies at least __newindex. The two protections
+    // need not stand on one line, so each is looked for in the whole file.
+    *has_newindex |= code().any(|line| {
+        (line.contains("setmetatable") && line.contains("_G"))
+            || (line.contains("__newindex") && has(line, &["_G", "error"]))
+    });
+    *has_index |= code().any(|line| {
+        line.contains("__index")
+            && !line.contains("__newindex")
+            && has(line, &["_G", "error", "undefined"])
+    });
 }
 
 /// Flag loadfile/load calls without "t" mode (allows bytecode injection).
@@ -489,28 +483,25 @@ mod tests {
         assert_eq!(violations[0].pattern_id, "CB-615");
     }
 
-    #[test]
-    fn test_check_resume_without_pcall_pcall_same_line_safe() {
+    fn check_resume_without_pcall_2(content: &str) {
         let mut violations = Vec::new();
-        let content = "pcall(coroutine.resume, co)\n";
         check_resume_without_pcall(content.trim(), 1, "rel.lua", content, &mut violations);
         assert!(violations.is_empty());
+    }
+
+    #[test]
+    fn test_check_resume_without_pcall_pcall_same_line_safe() {
+        check_resume_without_pcall_2("pcall(coroutine.resume, co)\n");
     }
 
     #[test]
     fn test_check_resume_without_pcall_xpcall_same_line_safe() {
-        let mut violations = Vec::new();
-        let content = "xpcall(coroutine.resume, h, co)\n";
-        check_resume_without_pcall(content.trim(), 1, "rel.lua", content, &mut violations);
-        assert!(violations.is_empty());
+        check_resume_without_pcall_2("xpcall(coroutine.resume, h, co)\n");
     }
 
     #[test]
     fn test_check_resume_without_pcall_ok_capture_safe() {
-        let mut violations = Vec::new();
-        let content = "local ok, err = coroutine.resume(co)\n";
-        check_resume_without_pcall(content.trim(), 1, "rel.lua", content, &mut violations);
-        assert!(violations.is_empty());
+        check_resume_without_pcall_2("local ok, err = coroutine.resume(co)\n");
     }
 
     #[test]
@@ -524,10 +515,7 @@ mod tests {
 
     #[test]
     fn test_check_resume_without_pcall_no_resume_returns() {
-        let mut violations = Vec::new();
-        let content = "local x = 1\n";
-        check_resume_without_pcall(content.trim(), 1, "rel.lua", content, &mut violations);
-        assert!(violations.is_empty());
+        check_resume_without_pcall_2("local x = 1\n");
     }
 
     // ── check_coroutine_patterns ────────────────────────────────────────────

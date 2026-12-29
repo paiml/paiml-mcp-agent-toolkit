@@ -125,8 +125,7 @@ jobs:
         assert!(result.score >= 3.0 && result.score <= 5.0);
     }
 
-    #[tokio::test]
-    async fn test_ci_workflows_present_subcategory() {
+    async fn check_ci_workflows_subcategory(expected_id: &str, expected_name: &str, limit: f64, limit_2: f64) {
         let temp_dir = create_temp_repo();
         let repo_path = temp_dir.path();
         create_workflow(repo_path, "ci.yml", PERFECT_WORKFLOW);
@@ -142,35 +141,23 @@ jobs:
         let e1 = result
             .subcategories
             .iter()
-            .find(|s| s.id == "E1")
+            .find(|s| s.id == expected_id)
             .expect("internal error");
-        assert_eq!(e1.name, "CI Workflows Present");
+        assert_eq!(e1.name, expected_name);
         assert_eq!(e1.max_score, 6.0);
-        assert!(e1.score >= 1.0 && e1.score <= 3.0); // 1 workflow = 2 pts
+        assert!(e1.score >= limit && e1.score <= limit_2);
+    }
+
+    #[tokio::test]
+    async fn test_ci_workflows_present_subcategory() {
+        // 1 workflow = 2 pts
+        check_ci_workflows_subcategory("E1", "CI Workflows Present", 1.0, 3.0).await;
     }
 
     #[tokio::test]
     async fn test_ci_workflows_configured_subcategory() {
-        let temp_dir = create_temp_repo();
-        let repo_path = temp_dir.path();
-        create_workflow(repo_path, "ci.yml", PERFECT_WORKFLOW);
-
-        let scorer = CiScorer::new();
-        let config = ScorerConfig::default();
-
-        let result = scorer
-            .score(repo_path, &config)
-            .await
-            .expect("internal error");
-
-        let e2 = result
-            .subcategories
-            .iter()
-            .find(|s| s.id == "E2")
-            .expect("internal error");
-        assert_eq!(e2.name, "Workflows Configured Properly");
-        assert_eq!(e2.max_score, 6.0);
-        assert!(e2.score >= 3.0 && e2.score <= 5.0); // valid + test + lint
+        // valid + test + lint
+        check_ci_workflows_subcategory("E2", "Workflows Configured Properly", 3.0, 5.0).await;
     }
 
     #[tokio::test]

@@ -830,44 +830,44 @@ fn test_extract_file_patterns_rust() {
     assert!(!collection.patterns.is_empty());
 }
 
+fn check_extract_file_patterns(text: &str, content: &str, message: &str) {
+    let extractor = PatternExtractor::new(EntropyConfig::default());
+    let file_path = PathBuf::from(text);
+
+    let mut collection = PatternCollection::new();
+    extractor
+        .extract_file_patterns(&file_path, content, &mut collection)
+        .expect(message);
+}
+
 #[test]
 fn test_extract_file_patterns_ruchy() {
-    let extractor = PatternExtractor::new(EntropyConfig::default());
-    let file_path = PathBuf::from("test.ruchy");
-    let content = r#"
+    // May or may not have patterns depending on thresholds
+    check_extract_file_patterns(
+        "test.ruchy",
+        r#"
         actor Counter {
             value: i32
         }
         actor Logger {
             buffer: Vec<String>
         }
-    "#;
-
-    let mut collection = PatternCollection::new();
-    extractor
-        .extract_file_patterns(&file_path, content, &mut collection)
-        .expect("Should extract patterns");
-
-    // May or may not have patterns depending on thresholds
+    "#,
+        "Should extract patterns",
+    );
 }
 
 #[test]
 fn test_extract_file_patterns_rh_extension() {
-    let extractor = PatternExtractor::new(EntropyConfig::default());
-    let file_path = PathBuf::from("test.rh");
-    let content = "actor Test {}";
-
-    let mut collection = PatternCollection::new();
-    extractor
-        .extract_file_patterns(&file_path, content, &mut collection)
-        .expect("Should handle .rh files");
+    check_extract_file_patterns("test.rh", "actor Test {}", "Should handle .rh files");
 }
 
 #[test]
 fn test_extract_file_patterns_generic() {
-    let extractor = PatternExtractor::new(EntropyConfig::default());
-    let file_path = PathBuf::from("test.py"); // Generic extension
-    let content = r#"
+    // Generic extension
+    check_extract_file_patterns(
+        "test.py",
+        r#"
         if x > 0:
             pass
         } else if x < 0 {
@@ -877,12 +877,9 @@ fn test_extract_file_patterns_generic() {
         } else if True {
             pass
         }
-    "#;
-
-    let mut collection = PatternCollection::new();
-    extractor
-        .extract_file_patterns(&file_path, content, &mut collection)
-        .expect("Should handle generic files");
+    "#,
+        "Should handle generic files",
+    );
 }
 
 #[test]

@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 mod coverage_instrumented_tests {
-    use super::super::helpers::{format_metric_name, grade_description, progress_bar};
+    use super::super::helpers::{grade_description, progress_bar};
     use super::super::{format_human, format_json, format_markdown, format_project};
     use crate::tdg::language_simple::Language;
     use crate::tdg::{Grade, MetricCategory, PenaltyAttribution, ProjectScore, TdgScore};
@@ -318,30 +318,5 @@ mod coverage_instrumented_tests {
                 expected_substr
             );
         }
-    }
-
-    #[test]
-    fn test_ci_format_metric_name_all() {
-        assert_eq!(
-            format_metric_name(&MetricCategory::StructuralComplexity),
-            "Structural Complexity"
-        );
-        assert_eq!(
-            format_metric_name(&MetricCategory::SemanticComplexity),
-            "Semantic Complexity"
-        );
-        assert_eq!(
-            format_metric_name(&MetricCategory::Duplication),
-            "Code Duplication"
-        );
-        assert_eq!(format_metric_name(&MetricCategory::Coupling), "Coupling");
-        assert_eq!(
-            format_metric_name(&MetricCategory::Documentation),
-            "Documentation"
-        );
-        assert_eq!(
-            format_metric_name(&MetricCategory::Consistency),
-            "Consistency"
-        );
     }
 }

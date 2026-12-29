@@ -38,27 +38,31 @@ mod tests {
         assert_eq!(result.functions[1].cyclomatic_complexity, 2);
     }
 
-    #[tokio::test]
-    async fn test_line_numbers_are_accurate() {
+    async fn check_line_numbers(content: &str, expected_name: &str, expected_line_start: u32, expected_3: &str, expected_4: u32) {
         let temp_dir = TempDir::new().unwrap();
         let test_file = temp_dir.path().join("test.rs");
 
-        // Write file with known line positions
         fs::write(
             &test_file,
-            "fn first() -> i32 {\n    42\n}\n\nfn second() -> i32 {\n    99\n}\n",
+            content,
         )
         .unwrap();
-        // first() is at line 1, second() is at line 5
 
         let analyzer = AccurateComplexityAnalyzer::new();
         let result = analyzer.analyze_file(&test_file).await.unwrap();
 
         assert_eq!(result.functions.len(), 2);
-        assert_eq!(result.functions[0].name, "first");
-        assert_eq!(result.functions[0].line_start, 1);
-        assert_eq!(result.functions[1].name, "second");
-        assert_eq!(result.functions[1].line_start, 5);
+        assert_eq!(result.functions[0].name, expected_name);
+        assert_eq!(result.functions[0].line_start, expected_line_start);
+        assert_eq!(result.functions[1].name, expected_3);
+        assert_eq!(result.functions[1].line_start, expected_4);
+    }
+
+    #[tokio::test]
+    async fn test_line_numbers_are_accurate() {
+        // Write file with known line positions
+        // first() is at line 1, second() is at line 5
+        check_line_numbers("fn first() -> i32 {\n    42\n}\n\nfn second() -> i32 {\n    99\n}\n", "first", 1, "second", 5).await;
     }
 
     /// #652/#656 regression: extents and file length must be measured.
@@ -126,24 +130,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_line_numbers_with_attributes() {
-        let temp_dir = TempDir::new().unwrap();
-        let test_file = temp_dir.path().join("test.rs");
-
-        fs::write(
-            &test_file,
-            "#[inline]\npub fn decorated() -> i32 {\n    42\n}\n\n/// doc comment\npub async fn async_fn() {}\n",
-        )
-        .unwrap();
         // decorated() fn keyword is at line 2, async_fn() fn keyword is at line 7
-
-        let analyzer = AccurateComplexityAnalyzer::new();
-        let result = analyzer.analyze_file(&test_file).await.unwrap();
-
-        assert_eq!(result.functions.len(), 2);
-        assert_eq!(result.functions[0].name, "decorated");
-        assert_eq!(result.functions[0].line_start, 2);
-        assert_eq!(result.functions[1].name, "async_fn");
-        assert_eq!(result.functions[1].line_start, 7);
+        check_line_numbers("#[inline]\npub fn decorated() -> i32 {\n    42\n}\n\n/// doc comment\npub async fn async_fn() {}\n", "decorated", 2, "async_fn", 7).await;
     }
 
     /// GH-2712: `B::go` had the lines of `A::go`, and so on.

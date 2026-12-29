@@ -20,10 +20,22 @@ async fn main() -> anyhow::Result<()> {
     let service = QualityProxyService::new();
 
     // Demo 1: High-quality code in strict mode
-    demo_high_quality_code(&service).await?;
+    demo_strict_mode(
+        &service,
+        "Demo 1: High-Quality Code (Strict Mode)",
+        "factorial.rs",
+        HIGH_QUALITY,
+    )
+    .await?;
 
     // Demo 2: Code with SATD in strict mode
-    demo_satd_rejection(&service).await?;
+    demo_strict_mode(
+        &service,
+        "Demo 2: SATD Rejection (Strict Mode)",
+        "payment.rs",
+        WITH_SATD,
+    )
+    .await?;
 
     // Demo 3: Advisory mode with warnings
     demo_advisory_mode(&service).await?;
@@ -37,11 +49,7 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn demo_high_quality_code(service: &QualityProxyService) -> anyhow::Result<()> {
-    println!("Demo 1: High-Quality Code (Strict Mode)");
-    println!("---------------------------------------");
-
-    let code = r#"/// Calculate the factorial of a number
+const HIGH_QUALITY: &str = r#"/// Calculate the factorial of a number
 /// 
 /// # Arguments
 /// 
@@ -57,33 +65,7 @@ pub fn factorial(n: u32) -> u32 {
     }
 }"#;
 
-    println!("Input code:");
-    println!("{}", code);
-    println!();
-
-    let request = ProxyRequest {
-        operation: ProxyOperation::Write,
-        file_path: "factorial.rs".to_string(),
-        content: Some(code.to_string()),
-        old_content: None,
-        new_content: None,
-        mode: ProxyMode::Strict,
-        quality_config: QualityConfig::default(),
-    };
-
-    let response = service.proxy_operation(request).await?;
-
-    print_response(&response);
-    println!();
-
-    Ok(())
-}
-
-async fn demo_satd_rejection(service: &QualityProxyService) -> anyhow::Result<()> {
-    println!("Demo 2: SATD Rejection (Strict Mode)");
-    println!("------------------------------------");
-
-    let code = r#"fn process_payment(amount: f64) -> Result<(), String> {
+const WITH_SATD: &str = r#"fn process_payment(amount: f64) -> Result<(), String> {
     if amount <= 0.0 {
         return Err("Invalid payment amount".to_string());
     }
@@ -94,13 +76,22 @@ async fn demo_satd_rejection(service: &QualityProxyService) -> anyhow::Result<()
     Ok(())
 }"#;
 
+async fn demo_strict_mode(
+    service: &QualityProxyService,
+    title: &str,
+    file_path: &str,
+    code: &str,
+) -> anyhow::Result<()> {
+    println!("{title}");
+    println!("{}", "-".repeat(title.len()));
+
     println!("Input code:");
     println!("{}", code);
     println!();
 
     let request = ProxyRequest {
         operation: ProxyOperation::Write,
-        file_path: "payment.rs".to_string(),
+        file_path: file_path.to_string(),
         content: Some(code.to_string()),
         old_content: None,
         new_content: None,

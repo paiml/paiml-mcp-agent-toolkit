@@ -97,15 +97,7 @@ fn write_clean_fixture(dir: &Path) -> PathBuf {
 }
 
 fn write_crate(dir: &Path, lib_rs: &str) -> PathBuf {
-    std::fs::create_dir_all(dir.join("src")).expect("mkdir src");
-    std::fs::write(
-        dir.join("Cargo.toml"),
-        "[package]\nname = \"gate-fixture\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
-    )
-    .expect("write Cargo.toml");
-    let lib = dir.join("src").join("lib.rs");
-    std::fs::write(&lib, lib_rs).expect("write lib.rs");
-    lib
+    crate::test_support::write_crate(dir, "gate-fixture", lib_rs)
 }
 
 // ── the child half ──────────────────────────────────────────────────────────
@@ -303,9 +295,12 @@ fn a_bare_quality_gate_run_exits_1_on_blocking_violations() {
     );
 }
 
-/// The opt-out: same fixture, same findings, no exit.
-#[test]
-fn report_only_reports_the_same_findings_without_failing() {
+fn check_report_only_reports_the_same_findings_without_failing(
+    function: &str,
+    text: &str,
+    message: &str,
+    why: &str,
+) {
     if let Some(argv) = child_argv() {
         run_as_child(argv);
     }
@@ -313,50 +308,38 @@ fn report_only_reports_the_same_findings_without_failing() {
     let tmp = TempDir::new().expect("tempdir");
     write_dirty_fixture(tmp.path());
 
-    let run = respawn(
-        "report_only_reports_the_same_findings_without_failing",
-        tmp.path(),
-        &["--report-only"],
-    );
+    let run = respawn(function, tmp.path(), &[text]);
 
     assert_eq!(
         run.code,
         Some(GATE_RETURNED),
-        "--report-only must not fail the process on a failing tree\n{}",
+        "--{message}\n{}",
         run.explain()
     );
-    assert_eq!(
-        run.blocking_violations(),
-        1,
+    assert_eq!(run.blocking_violations(), 1, "{why}{}", run.explain());
+}
+
+/// The opt-out: same fixture, same findings, no exit.
+#[test]
+fn report_only_reports_the_same_findings_without_failing() {
+    check_report_only_reports_the_same_findings_without_failing(
+        "report_only_reports_the_same_findings_without_failing",
+        "--report-only",
+        "report-only must not fail the process on a failing tree",
         "--report-only opts out of the VERDICT, not out of the checks: it must \
-         still report the blocking violation, or this test proves nothing\n{}",
-        run.explain()
+         still report the blocking violation, or this test proves nothing\n",
     );
 }
 
 /// `--no-fail` is the same opt-out under its documented alias.
 #[test]
 fn no_fail_alias_matches_report_only() {
-    if let Some(argv) = child_argv() {
-        run_as_child(argv);
-    }
-
-    let tmp = TempDir::new().expect("tempdir");
-    write_dirty_fixture(tmp.path());
-
-    let run = respawn(
+    check_report_only_reports_the_same_findings_without_failing(
         "no_fail_alias_matches_report_only",
-        tmp.path(),
-        &["--no-fail"],
+        "--no-fail",
+        "no-fail is a visible alias of --report-only",
+        "",
     );
-
-    assert_eq!(
-        run.code,
-        Some(GATE_RETURNED),
-        "--no-fail is a visible alias of --report-only\n{}",
-        run.explain()
-    );
-    assert_eq!(run.blocking_violations(), 1, "{}", run.explain());
 }
 
 /// Existing `--fail-on-violation` callers must keep working — and keep gating.

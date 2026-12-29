@@ -69,11 +69,6 @@ fn priority_icon_text(
 /// Return the markdown label for a recommendation priority
 fn priority_label_markdown(
     priority: &crate::services::popper_score::RecommendationPriority,
-) -> &'static str {
-    match priority {
-        crate::services::popper_score::RecommendationPriority::Critical => "🔴 Critical",
-        crate::services::popper_score::RecommendationPriority::High => "🟠 High",
-        crate::services::popper_score::RecommendationPriority::Medium => "🟡 Medium",
-        crate::services::popper_score::RecommendationPriority::Low => "🟢 Low",
-    }
+) -> String {
+    format!("{} {priority:?}", priority_icon_text(priority))
 }

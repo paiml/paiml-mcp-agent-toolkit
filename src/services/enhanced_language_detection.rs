@@ -184,36 +184,46 @@ mod tests {
         assert_eq!(extension_to_language("cxx"), Some("cpp"));
     }
 
-    #[test]
-    fn test_detect_rust_project_with_cargo_toml() {
+    fn check_detect(
+        file: &str,
+        content: &str,
+        file_2: &str,
+        content_2: &str,
+        expected_language: &str,
+        limit: f64,
+    ) {
         let temp = TempDir::new().expect("internal error");
-        std::fs::write(
-            temp.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"\n",
-        )
-        .expect("internal error");
+        std::fs::write(temp.path().join(file), content).expect("internal error");
         std::fs::create_dir_all(temp.path().join("src")).expect("internal error");
-        std::fs::write(temp.path().join("src/main.rs"), "fn main() {}").expect("internal error");
+        std::fs::write(temp.path().join(file_2), content_2).expect("internal error");
 
         let detection = detect_project_language_enhanced(temp.path());
-        assert_eq!(detection.language, "rust");
-        assert!(detection.confidence >= 90.0);
+        assert_eq!(detection.language, expected_language);
+        assert!(detection.confidence >= limit);
+    }
+
+    #[test]
+    fn test_detect_rust_project_with_cargo_toml() {
+        check_detect(
+            "Cargo.toml",
+            "[package]\nname = \"test\"\n",
+            "src/main.rs",
+            "fn main() {}",
+            "rust",
+            90.0,
+        );
     }
 
     #[test]
     fn test_detect_cpp_project_with_cmake() {
-        let temp = TempDir::new().expect("internal error");
-        std::fs::write(
-            temp.path().join("CMakeLists.txt"),
+        check_detect(
+            "CMakeLists.txt",
             "cmake_minimum_required(VERSION 3.10)\n",
-        )
-        .expect("internal error");
-        std::fs::create_dir_all(temp.path().join("src")).expect("internal error");
-        std::fs::write(temp.path().join("src/main.cpp"), "int main() {}").expect("internal error");
-
-        let detection = detect_project_language_enhanced(temp.path());
-        assert_eq!(detection.language, "cpp");
-        assert!(detection.confidence >= 85.0);
+            "src/main.cpp",
+            "int main() {}",
+            "cpp",
+            85.0,
+        );
     }
 
     #[test]

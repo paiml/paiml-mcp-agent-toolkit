@@ -12,8 +12,15 @@
 //! cargo run --example agent_context_query_demo
 //! ```
 
-use std::path::Path;
 use std::process::Command;
+
+#[path = "shared/find_pmat.rs"]
+mod find_pmat;
+use find_pmat::find_pmat_binary;
+
+#[path = "shared/print_output.rs"]
+mod print_output;
+use print_output::print_output;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("================================================================");
@@ -341,42 +348,4 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("Done.");
     Ok(())
-}
-
-fn print_output(output: &std::process::Output) {
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    // Skip index-building lines, show results
-    for line in stdout.lines() {
-        if !line.starts_with("Building index") && !line.starts_with("Loading index") {
-            println!("{}", line);
-        }
-    }
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        if !stderr.is_empty() {
-            eprintln!("stderr: {}", stderr);
-        }
-    }
-}
-
-fn find_pmat_binary() -> Result<String, Box<dyn std::error::Error>> {
-    // Prefer installed pmat (has latest features) over local builds
-    if let Ok(output) = Command::new("pmat").arg("--version").output() {
-        if output.status.success() {
-            return Ok("pmat".to_string());
-        }
-    }
-
-    // Fall back to local builds
-    let release_path = Path::new("target/release/pmat");
-    if release_path.exists() {
-        return Ok(release_path.to_string_lossy().to_string());
-    }
-
-    let debug_path = Path::new("target/debug/pmat");
-    if debug_path.exists() {
-        return Ok(debug_path.to_string_lossy().to_string());
-    }
-
-    Err("pmat binary not found. Run 'cargo install --path .' first.".into())
 }

@@ -10,10 +10,8 @@ mod tests_unbind_audit {
 
     // ── CB-1602 unbind audit tests ────────────────────────────────────────
 
-    fn write_unbind_ledger(project: &Path, body: &str) {
-        let dir = project.join(".pmat-work").join("ledger");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("unbinds.json"), body).unwrap();
+    fn write_unbind_ledger(project: &Path, text: &str) {
+        crate::test_support::write_work_file(project, "ledger", "unbinds.json", text);
     }
 
     #[test]
@@ -73,22 +71,22 @@ mod tests_unbind_audit {
         assert!(r.message.contains("T-1"));
     }
 
-    #[test]
-    fn unbind_audit_fails_on_malformed_json() {
+    fn check_unbind_audit_fails(body: &str, part: &str) {
         let tmp = tempdir().unwrap();
-        write_unbind_ledger(tmp.path(), "not-json");
+        write_unbind_ledger(tmp.path(), body);
         let r = check_binding_unbind_audit(tmp.path());
         assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("not valid JSON"));
+        assert!(r.message.contains(part));
+    }
+
+    #[test]
+    fn unbind_audit_fails_on_malformed_json() {
+        check_unbind_audit_fails("not-json", "not valid JSON");
     }
 
     #[test]
     fn unbind_audit_fails_when_top_level_object() {
-        let tmp = tempdir().unwrap();
-        write_unbind_ledger(tmp.path(), r#"{"ticket":"T-1","debt_ticket":"DEBT-1"}"#);
-        let r = check_binding_unbind_audit(tmp.path());
-        assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("JSON array"));
+        check_unbind_audit_fails(r#"{"ticket":"T-1","debt_ticket":"DEBT-1"}"#, "JSON array");
     }
 
     #[test]

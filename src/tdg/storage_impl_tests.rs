@@ -351,26 +351,35 @@ mod storage_impl_tests {
         assert_eq!(stats.total_entries, 2600);
     }
 
-    #[test]
-    fn test_storage_statistics_format_diagnostic() {
+    fn check_storage_statistics_format_diagnostic([hot_entries, warm_entries, cold_entries, total_entries, hot_memory_kb]: [usize; 5], compression_ratio: f32, [part, part_2, part_3, part_4, part_5]: [&str; 5]) {
         let stats = StorageStatistics {
-            hot_entries: 100,
-            warm_entries: 500,
-            cold_entries: 2000,
-            total_entries: 2600,
-            hot_memory_kb: 50,
-            compression_ratio: 0.33,
+            hot_entries,
+            warm_entries,
+            cold_entries,
+            total_entries,
+            hot_memory_kb,
+            compression_ratio,
             warm_backend: "sled".to_string(),
             cold_backend: "sled".to_string(),
             backend_stats: HashMap::new(),
         };
 
         let diagnostic = stats.format_diagnostic();
-        assert!(diagnostic.contains("Hot (memory): 100 entries"));
-        assert!(diagnostic.contains("Warm (sled backend): 500 entries"));
-        assert!(diagnostic.contains("Cold (sled backend): 2000 entries"));
-        assert!(diagnostic.contains("Total: 2600 entries"));
-        assert!(diagnostic.contains("Compression ratio: 33.0%"));
+        assert!(diagnostic.contains(part));
+        assert!(diagnostic.contains(part_2));
+        assert!(diagnostic.contains(part_3));
+        assert!(diagnostic.contains(part_4));
+        assert!(diagnostic.contains(part_5));
+    }
+
+    #[test]
+    fn test_storage_statistics_format_diagnostic() {
+        check_storage_statistics_format_diagnostic([100, 500, 2000, 2600, 50], 0.33, ["Hot (memory): 100 entries", "Warm (sled backend): 500 entries", "Cold (sled backend): 2000 entries", "Total: 2600 entries", "Compression ratio: 33.0%"]);
+    }
+
+    #[test]
+    fn test_storage_statistics_format_diagnostic_other_values() {
+        check_storage_statistics_format_diagnostic([10, 50, 100, 160, 5], 0.25, ["Hot (memory): 10 entries", "Warm (sled backend): 50 entries", "Cold (sled backend): 100 entries", "Total: 160 entries", "25.0%"]);
     }
 
     #[test]

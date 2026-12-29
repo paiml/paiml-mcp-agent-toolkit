@@ -51,148 +51,92 @@ fn test_cb600_detects_implicit_global() {
     assert!(violations[0].description.contains("counter"));
 }
 
-#[test]
-fn test_cb600_skips_local_vars() {
+fn check_cb600_skips_2(content: &str) {
     let temp = TempDir::new().unwrap();
     fs::write(
         temp.path().join("app.lua"),
-        "local counter = 0\nlocal name = 'test'\n",
+        content,
     )
     .unwrap();
+    let violations = detect_cb600_implicit_globals(temp.path());
+    assert!(violations.is_empty());
+}
+
+#[test]
+fn test_cb600_skips_local_vars() {
+    check_cb600_skips_2("local counter = 0\nlocal name = 'test'\n");
+}
+
+fn check_cb600(file: &str, content: &str) {
+    let temp = TempDir::new().unwrap();
+    fs::write(temp.path().join(file), content).unwrap();
     let violations = detect_cb600_implicit_globals(temp.path());
     assert!(violations.is_empty());
 }
 
 #[test]
 fn test_cb600_skips_std_globals() {
-    let temp = TempDir::new().unwrap();
-    fs::write(temp.path().join("app.lua"), "print = custom_print\n").unwrap();
-    let violations = detect_cb600_implicit_globals(temp.path());
-    assert!(violations.is_empty());
+    check_cb600("app.lua", "print = custom_print\n");
 }
 
 #[test]
 fn test_cb600_skips_table_field_assignment() {
+    check_cb600_skips_2("M.name = 'test'\nself.value = 42\ntbl[key] = true\n");
+}
+
+fn check_cb600_skips(content: &str, message: &str) {
     let temp = TempDir::new().unwrap();
     fs::write(
         temp.path().join("app.lua"),
-        "M.name = 'test'\nself.value = 42\ntbl[key] = true\n",
+        content,
     )
     .unwrap();
     let violations = detect_cb600_implicit_globals(temp.path());
-    assert!(violations.is_empty());
+    assert!(
+        violations.is_empty(),
+        "{message}: {:?}",
+        violations
+    );
 }
 
 #[test]
 fn test_cb600_skips_table_constructor_fields() {
-    let temp = TempDir::new().unwrap();
-    fs::write(
-        temp.path().join("app.lua"),
-        "local t = {\n  id = id,\n  name = name,\n  score = 100,\n}\n",
-    )
-    .unwrap();
-    let violations = detect_cb600_implicit_globals(temp.path());
-    assert!(
-        violations.is_empty(),
-        "table constructor fields are not globals: {:?}",
-        violations
-    );
+    check_cb600_skips("local t = {\n  id = id,\n  name = name,\n  score = 100,\n}\n", "table constructor fields are not globals");
 }
 
 #[test]
 fn test_cb600_skips_inline_table_constructor() {
-    let temp = TempDir::new().unwrap();
-    fs::write(
-        temp.path().join("app.lua"),
-        "local t = { id = id, name = name }\n",
-    )
-    .unwrap();
-    let violations = detect_cb600_implicit_globals(temp.path());
-    assert!(
-        violations.is_empty(),
-        "inline table constructor fields are not globals: {:?}",
-        violations
-    );
+    check_cb600_skips("local t = { id = id, name = name }\n", "inline table constructor fields are not globals");
 }
 
 #[test]
 fn test_cb600_skips_test_files() {
-    let temp = TempDir::new().unwrap();
-    fs::write(temp.path().join("app_test.lua"), "counter = 0\n").unwrap();
-    let violations = detect_cb600_implicit_globals(temp.path());
-    assert!(violations.is_empty());
+    check_cb600("app_test.lua", "counter = 0\n");
 }
 
 #[test]
 fn test_cb600_no_lua_files_empty() {
-    let temp = TempDir::new().unwrap();
-    fs::write(temp.path().join("app.rs"), "fn main() {}").unwrap();
-    let violations = detect_cb600_implicit_globals(temp.path());
-    assert!(violations.is_empty());
+    check_cb600("app.rs", "fn main() {}");
 }
 
 #[test]
 fn test_cb600_skips_function_params() {
-    let temp = TempDir::new().unwrap();
-    fs::write(
-        temp.path().join("app.lua"),
-        "function M.levenshtein(a, b)\n  a = a or \"\"\n  b = b or \"\"\nend\n",
-    )
-    .unwrap();
-    let violations = detect_cb600_implicit_globals(temp.path());
-    assert!(
-        violations.is_empty(),
-        "function params should not be flagged: {:?}",
-        violations
-    );
+    check_cb600_skips("function M.levenshtein(a, b)\n  a = a or \"\"\n  b = b or \"\"\nend\n", "function params should not be flagged");
 }
 
 #[test]
 fn test_cb600_skips_for_loop_vars() {
-    let temp = TempDir::new().unwrap();
-    fs::write(
-        temp.path().join("app.lua"),
-        "for i = 1, 10 do\n  i = i + 1\nend\nfor k, v in pairs(t) do\n  k = tostring(k)\nend\n",
-    )
-    .unwrap();
-    let violations = detect_cb600_implicit_globals(temp.path());
-    assert!(
-        violations.is_empty(),
-        "for-loop vars should not be flagged: {:?}",
-        violations
-    );
+    check_cb600_skips("for i = 1, 10 do\n  i = i + 1\nend\nfor k, v in pairs(t) do\n  k = tostring(k)\nend\n", "for-loop vars should not be flagged");
 }
 
 #[test]
 fn test_cb600_skips_local_decl_reassignment() {
-    let temp = TempDir::new().unwrap();
-    fs::write(
-        temp.path().join("app.lua"),
-        "local result = 0\nresult = result + 1\n",
-    )
-    .unwrap();
-    let violations = detect_cb600_implicit_globals(temp.path());
-    assert!(
-        violations.is_empty(),
-        "local var reassignment should not be flagged: {:?}",
-        violations
-    );
+    check_cb600_skips("local result = 0\nresult = result + 1\n", "local var reassignment should not be flagged");
 }
 
 #[test]
 fn test_cb600_skips_multi_local_decl() {
-    let temp = TempDir::new().unwrap();
-    fs::write(
-        temp.path().join("app.lua"),
-        "local a, b = 1, 2\na = a + 1\nb = b + 1\n",
-    )
-    .unwrap();
-    let violations = detect_cb600_implicit_globals(temp.path());
-    assert!(
-        violations.is_empty(),
-        "multi-local reassignment should not be flagged: {:?}",
-        violations
-    );
+    check_cb600_skips("local a, b = 1, 2\na = a + 1\nb = b + 1\n", "multi-local reassignment should not be flagged");
 }
 
 #[test]

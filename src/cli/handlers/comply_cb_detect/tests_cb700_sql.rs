@@ -21,28 +21,21 @@ fn test_cb700_detects_select_star() {
     assert_eq!(violations[0].pattern_id, "CB-700");
 }
 
-#[test]
-fn test_cb700_allows_count_star() {
+fn check_cb700_allows(content: &str) {
     let temp = TempDir::new().unwrap();
-    fs::write(
-        temp.path().join("query.sql"),
-        "SELECT COUNT(*) FROM users;\n",
-    )
-    .unwrap();
+    fs::write(temp.path().join("query.sql"), content).unwrap();
     let violations = detect_cb700_select_star(temp.path());
     assert!(violations.is_empty());
 }
 
 #[test]
+fn test_cb700_allows_count_star() {
+    check_cb700_allows("SELECT COUNT(*) FROM users;\n");
+}
+
+#[test]
 fn test_cb700_allows_explicit_columns() {
-    let temp = TempDir::new().unwrap();
-    fs::write(
-        temp.path().join("query.sql"),
-        "SELECT id, name, email FROM users;\n",
-    )
-    .unwrap();
-    let violations = detect_cb700_select_star(temp.path());
-    assert!(violations.is_empty());
+    check_cb700_allows("SELECT id, name, email FROM users;\n");
 }
 
 #[test]

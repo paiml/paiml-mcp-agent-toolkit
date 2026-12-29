@@ -178,26 +178,27 @@ fn test_cb900_pmatignore_excludes_vendored_docs() {
     );
 }
 
+fn check_cb900_skips_vendored_docs(file: &str, content: &str, file_2: &str, content_2: &str) {
+    let temp = TempDir::new().unwrap();
+    let vendor = temp.path().join("assistant/docs/foldhash");
+    fs::create_dir_all(&vendor).unwrap();
+    fs::write(vendor.join(file), content).unwrap();
+    fs::write(temp.path().join(file_2), content_2).unwrap();
+    let violations = detect_cb900_broken_internal_link(temp.path());
+    assert!(violations.is_empty());
+}
+
 /// GH-278: `.pmat-gates.toml [exclude] paths` provides an alternative to
 /// `.pmatignore` for users who prefer keeping all comply configuration
 /// in the gates file.
 #[test]
 fn test_cb900_gates_exclude_paths_skips_vendored_docs() {
-    let temp = TempDir::new().unwrap();
-    let vendor = temp.path().join("assistant/docs/foldhash");
-    fs::create_dir_all(&vendor).unwrap();
-    fs::write(
-        vendor.join("quality.md"),
+    check_cb900_skips_vendored_docs(
+        "quality.md",
         "# FoldHasher\n\nSee [Hasher](./FoldHasher.md).\n",
-    )
-    .unwrap();
-    fs::write(
-        temp.path().join(".pmat-gates.toml"),
+        ".pmat-gates.toml",
         "[exclude]\npaths = [\"assistant/docs/**\"]\n",
-    )
-    .unwrap();
-    let violations = detect_cb900_broken_internal_link(temp.path());
-    assert!(violations.is_empty());
+    );
 }
 
 /// GH-278: `.pmat.yaml comply.thresholds.file_health_exclude` (added in
@@ -205,21 +206,12 @@ fn test_cb900_gates_exclude_paths_skips_vendored_docs() {
 /// both file-health and broken-link analyses.
 #[test]
 fn test_cb900_pmat_yaml_file_health_exclude_skips_vendored_docs() {
-    let temp = TempDir::new().unwrap();
-    let vendor = temp.path().join("assistant/docs/foldhash");
-    fs::create_dir_all(&vendor).unwrap();
-    fs::write(
-        vendor.join("index.md"),
+    check_cb900_skips_vendored_docs(
+        "index.md",
         "# FoldHasher\n\nSee [Hasher](./missing.md).\n",
-    )
-    .unwrap();
-    fs::write(
-        temp.path().join(".pmat.yaml"),
+        ".pmat.yaml",
         "comply:\n  thresholds:\n    file_health_exclude:\n      - \"assistant/docs/**\"\n",
-    )
-    .unwrap();
-    let violations = detect_cb900_broken_internal_link(temp.path());
-    assert!(violations.is_empty());
+    );
 }
 
 /// GH-2739: a link in an example is not a link.

@@ -1,37 +1,7 @@
 #[async_trait]
 impl McpTool for JavaAnalysisTool {
     fn metadata(&self) -> ToolMetadata {
-        ToolMetadata {
-            name: "analyze_java".to_string(),
-            description:
-                "Analyzes Java source code for complexity, structure, and quality metrics."
-                    .to_string(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "path": {
-                        "type": "string",
-                        "description": "Path to Java file or directory to analyze"
-                    },
-                    "max_depth": {
-                        "type": "number",
-                        "description": "Maximum depth for recursive directory analysis",
-                        "default": 3
-                    },
-                    "include_metrics": {
-                        "type": "boolean",
-                        "description": "Include detailed complexity metrics",
-                        "default": true
-                    },
-                    "include_ast": {
-                        "type": "boolean",
-                        "description": "Include AST items in result",
-                        "default": false
-                    }
-                },
-                "required": ["path"]
-            }),
-        }
+        language_tool("Java")
     }
 
     async fn execute(&self, params: Value) -> Result<Value, McpError> {

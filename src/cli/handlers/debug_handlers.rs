@@ -95,38 +95,40 @@ mod coverage_tests {
         assert!(s.contains("not implemented"), "got: {s}");
     }
 
+    fn check_serve_message_echoes_the_request(
+        subcommand: &str,
+        ticket: &str,
+        requested: &str,
+        parts: [&str; 3],
+    ) {
+        let mut buf = Vec::new();
+        write_debug_unimplemented_message(&mut buf, subcommand, ticket, requested).unwrap();
+        let s = String::from_utf8(buf).unwrap();
+        for part in parts {
+            assert!(s.contains(part), "got: {s}");
+        }
+    }
+
     /// The diagnostic echoes what was requested, so logs show the port/host.
     #[test]
     fn serve_message_echoes_the_request() {
-        let mut buf = Vec::new();
-        write_debug_unimplemented_message(
-            &mut buf,
+        check_serve_message_echoes_the_request(
             "serve",
             "DEBUG-002",
             "host=0.0.0.0 port=65535 record_dir=Some(\"/tmp/debug-recordings\")",
-        )
-        .unwrap();
-        let s = String::from_utf8(buf).unwrap();
-        assert!(s.contains("0.0.0.0"), "got: {s}");
-        assert!(s.contains("65535"), "got: {s}");
-        assert!(s.contains("/tmp/debug-recordings"), "got: {s}");
+            ["0.0.0.0", "65535", "/tmp/debug-recordings"],
+        );
     }
 
     /// The `debug replay` diagnostic still names DEBUG-003.
     #[test]
     fn replay_message_states_not_implemented_and_names_the_ticket() {
-        let mut buf = Vec::new();
-        write_debug_unimplemented_message(
-            &mut buf,
+        check_serve_message_echoes_the_request(
             "replay",
             "DEBUG-003",
             "recording=\"/tmp/recording.dap\" position=Some(42) interactive=true",
-        )
-        .unwrap();
-        let s = String::from_utf8(buf).unwrap();
-        assert!(s.contains("DEBUG-003"), "got: {s}");
-        assert!(s.contains("not implemented"), "got: {s}");
-        assert!(s.contains("/tmp/recording.dap"), "got: {s}");
+            ["DEBUG-003", "not implemented", "/tmp/recording.dap"],
+        );
     }
 
     /// `debug serve` must exit 2 ("misuse"), not 1, and must match `pmat serve`.

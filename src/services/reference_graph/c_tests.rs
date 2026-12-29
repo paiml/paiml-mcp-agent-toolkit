@@ -18,10 +18,22 @@ fn report(files: &[(&str, &str)]) -> Report {
     analyze(write(files).path())
 }
 
-pub(super) fn names(findings: &[Finding]) -> Vec<&str> {
+pub(crate) fn names(findings: &[Finding]) -> Vec<&str> {
     let mut names: Vec<&str> = findings.iter().map(|f| f.name.as_str()).collect();
     names.sort_unstable();
     names
+}
+
+/// The names that a report holds as dead and as uncertain, in any order.
+pub(super) fn check_names(report: &Report, case: &str, dead: &[&str], uncertain: &[&str]) {
+    for (found, expected, state) in [
+        (&report.dead, dead, "dead"),
+        (&report.uncertain, uncertain, "uncertain"),
+    ] {
+        let mut expected = expected.to_vec();
+        expected.sort_unstable();
+        assert_eq!(names(found), expected, "{state} in the case: {case}");
+    }
 }
 
 /// The dead and the uncertain names.

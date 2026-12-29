@@ -25,13 +25,22 @@ mod security_coverage_tests {
         let _ = validator;
     }
 
-    #[test]
-    fn test_validate_valid_wasm() {
+    fn check_validate_valid_wasm(valid_wasm: &[u8]) {
         let validator = WasmSecurityValidator::new();
-        let valid_wasm = b"\0asm\x01\x00\x00\x00extra_data_here";
         let result = validator.validate(valid_wasm).unwrap();
         assert!(result.passed);
         assert!(result.issues.is_empty());
+    }
+
+    #[test]
+    fn test_validate_valid_wasm() {
+        check_validate_valid_wasm(b"\0asm\x01\x00\x00\x00extra_data_here");
+    }
+
+    #[test]
+    fn test_validate_valid_wasm_header() {
+        // Valid WASM magic number + version
+        check_validate_valid_wasm(b"\0asm\x01\x00\x00\x00");
     }
 
     #[test]
@@ -148,18 +157,29 @@ mod types_coverage_tests {
         assert_eq!(metrics.import_count, 0);
     }
 
+    fn check_memory_op_stats(
+        [loads, stores, grows, atomic_ops, simd_ops, bulk_ops, expected_loads, expected_simd_ops]: [u32; 8],
+    ) {
+        let stats = MemoryOpStats {
+            loads,
+            stores,
+            grows,
+            atomic_ops,
+            simd_ops,
+            bulk_ops,
+        };
+        assert_eq!(stats.loads, expected_loads);
+        assert_eq!(stats.simd_ops, expected_simd_ops);
+    }
+
     #[test]
     fn test_memory_op_stats() {
-        let stats = MemoryOpStats {
-            loads: 10,
-            stores: 5,
-            grows: 1,
-            atomic_ops: 2,
-            simd_ops: 3,
-            bulk_ops: 4,
-        };
-        assert_eq!(stats.loads, 10);
-        assert_eq!(stats.simd_ops, 3);
+        check_memory_op_stats([10, 5, 1, 2, 3, 4, 10, 3]);
+    }
+
+    #[test]
+    fn test_memory_op_stats_custom() {
+        check_memory_op_stats([100, 50, 5, 10, 20, 3, 100, 20]);
     }
 
     #[test]

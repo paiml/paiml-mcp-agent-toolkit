@@ -89,41 +89,9 @@ impl QualityGate for NewFileGate {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tdg::{BaselineEntry, ComponentScores, Grade, Language, TdgScore};
+    use crate::tdg::quality_gate::f_grade::tests::create_test_baseline;
+    use crate::tdg::Grade;
     use std::path::PathBuf;
-
-    fn create_test_baseline(scores: Vec<(PathBuf, f32, Grade)>) -> TdgBaseline {
-        let mut baseline = TdgBaseline::new(None);
-        for (path, score, grade) in scores {
-            let entry = BaselineEntry {
-                content_hash: blake3::hash(b"test"),
-                score: TdgScore {
-                    total: score,
-                    grade,
-                    structural_complexity: score,
-                    semantic_complexity: score,
-                    duplication_ratio: 0.0,
-                    coupling_score: score,
-                    doc_coverage: score,
-                    consistency_score: score,
-                    entropy_score: score,
-                    confidence: 1.0,
-                    language: Language::Rust,
-                    file_path: Some(path.clone()),
-                    penalties_applied: Vec::new(),
-                    critical_defects_count: 0,
-                    has_critical_defects: false,
-                    critical_defects_suppressed: None,
-                    has_contract_coverage: false,
-                    not_measured: Vec::new(),
-                },
-                components: ComponentScores::default(),
-                git_context: None,
-            };
-            baseline.add_entry(path, entry);
-        }
-        baseline
-    }
 
     #[test]
     fn test_new_file_gate_detects_low_quality_new_files() {

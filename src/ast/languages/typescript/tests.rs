@@ -87,47 +87,76 @@ mod tests {
 
     // ==================== TypeScript Parsing Tests ====================
 
-    #[tokio::test]
-    async fn test_parse_simple_function() {
+    async fn check_parse_3(content: &str, message: &str) {
         let strategy = TypeScriptStrategy::new();
-        let content = r#"
-            function greet(name: string): string {
-                return "Hello, " + name;
-            }
-        "#;
 
         let path = PathBuf::from("test.ts");
         let dag = strategy.parse_file(&path, content).await.unwrap();
 
         let functions = strategy.extract_functions(&dag);
-        assert!(!functions.is_empty(), "Should find at least one function");
+        assert!(!functions.is_empty(), "{message}");
+    }
+
+    #[tokio::test]
+    async fn test_parse_simple_function() {
+        check_parse_3(
+            r#"
+            function greet(name: string): string {
+                return "Hello, " + name;
+            }
+        "#,
+            "Should find at least one function",
+        )
+        .await;
+    }
+
+    async fn check_parse_async_function(content: &str, message: &str, why: &str) {
+        let strategy = TypeScriptStrategy::new();
+
+        let path = PathBuf::from("test.ts");
+        let dag = strategy.parse_file(&path, content).await.unwrap();
+
+        let functions = strategy.extract_functions(&dag);
+        assert!(!functions.is_empty(), "{message}");
+
+        let has_async = functions.iter().any(|f| f.flags.has(NodeFlags::ASYNC));
+        assert!(has_async, "{why}");
     }
 
     #[tokio::test]
     async fn test_parse_async_function() {
-        let strategy = TypeScriptStrategy::new();
-        let content = r#"
+        // Check for async flag
+        check_parse_async_function(
+            r#"
             async function fetchData(url: string): Promise<Response> {
                 const response = await fetch(url);
                 return response;
             }
-        "#;
+        "#,
+            "Should find async function",
+            "Async function should have ASYNC flag",
+        )
+        .await;
+    }
+
+    async fn check_parse_2(content: &str, message: &str, why: &str) {
+        let strategy = TypeScriptStrategy::new();
 
         let path = PathBuf::from("test.ts");
         let dag = strategy.parse_file(&path, content).await.unwrap();
 
-        let functions = strategy.extract_functions(&dag);
-        assert!(!functions.is_empty(), "Should find async function");
+        let types = strategy.extract_types(&dag);
+        assert!(!types.is_empty(), "{message}");
 
-        // Check for async flag
-        let has_async = functions.iter().any(|f| f.flags.has(NodeFlags::ASYNC));
-        assert!(has_async, "Async function should have ASYNC flag");
+        let functions = strategy.extract_functions(&dag);
+        assert!(functions.len() >= 3, "{why}");
     }
 
     #[tokio::test]
     async fn test_parse_class_with_methods() {
-        let strategy = TypeScriptStrategy::new();
-        let content = r#"
+        // Should find constructor + add + subtract = 3 methods
+        check_parse_2(
+            r#"
             class Calculator {
                 private result: number = 0;
 
@@ -145,20 +174,11 @@ mod tests {
                     return this.result;
                 }
             }
-        "#;
-
-        let path = PathBuf::from("test.ts");
-        let dag = strategy.parse_file(&path, content).await.unwrap();
-
-        let types = strategy.extract_types(&dag);
-        assert!(!types.is_empty(), "Should find class type");
-
-        let functions = strategy.extract_functions(&dag);
-        // Should find constructor + add + subtract = 3 methods
-        assert!(
-            functions.len() >= 3,
-            "Should find at least 3 methods (constructor, add, subtract)"
-        );
+        "#,
+            "Should find class type",
+            "Should find at least 3 methods (constructor, add, subtract)",
+        )
+        .await;
     }
 
     #[tokio::test]
@@ -225,10 +245,23 @@ mod tests {
         assert!(imports.len() >= 3, "Should find at least 3 imports");
     }
 
+    async fn check_parse_export_declaration(content: &str, text: &str, message: &str, why: &str) {
+        let strategy = TypeScriptStrategy::new();
+
+        let path = PathBuf::from(text);
+        let dag = strategy.parse_file(&path, content).await.unwrap();
+
+        let functions = strategy.extract_functions(&dag);
+        assert!(!functions.is_empty(), "{message}");
+
+        let types = strategy.extract_types(&dag);
+        assert!(!types.is_empty(), "{why}");
+    }
+
     #[tokio::test]
     async fn test_parse_export_declaration() {
-        let strategy = TypeScriptStrategy::new();
-        let content = r#"
+        check_parse_export_declaration(
+            r#"
             export function add(a: number, b: number): number {
                 return a + b;
             }
@@ -236,62 +269,58 @@ mod tests {
             export class Counter {
                 count: number = 0;
             }
-        "#;
+        "#,
+            "test.ts",
+            "Should find exported function",
+            "Should find exported class",
+        )
+        .await;
+    }
+
+    async fn check_parse(content: &str, limit: usize, message: &str) {
+        let strategy = TypeScriptStrategy::new();
 
         let path = PathBuf::from("test.ts");
         let dag = strategy.parse_file(&path, content).await.unwrap();
 
         let functions = strategy.extract_functions(&dag);
-        assert!(!functions.is_empty(), "Should find exported function");
-
-        let types = strategy.extract_types(&dag);
-        assert!(!types.is_empty(), "Should find exported class");
+        assert!(functions.len() >= limit, "{message}");
     }
 
     #[tokio::test]
     async fn test_parse_arrow_function() {
-        let strategy = TypeScriptStrategy::new();
-        let content = r#"
+        check_parse(
+            r#"
             const double = (x: number): number => x * 2;
             const square = (x: number): number => {
                 return x * x;
             };
-        "#;
-
-        let path = PathBuf::from("test.ts");
-        let dag = strategy.parse_file(&path, content).await.unwrap();
-
-        let functions = strategy.extract_functions(&dag);
-        assert!(
-            functions.len() >= 2,
-            "Should find at least 2 arrow functions"
-        );
+        "#,
+            2,
+            "Should find at least 2 arrow functions",
+        )
+        .await;
     }
 
     #[tokio::test]
     async fn test_parse_async_arrow_function() {
-        let strategy = TypeScriptStrategy::new();
-        let content = r#"
+        check_parse_async_function(
+            r#"
             const fetchUser = async (id: string) => {
                 const response = await fetch(`/users/${id}`);
                 return response.json();
             };
-        "#;
-
-        let path = PathBuf::from("test.ts");
-        let dag = strategy.parse_file(&path, content).await.unwrap();
-
-        let functions = strategy.extract_functions(&dag);
-        assert!(!functions.is_empty(), "Should find async arrow function");
-
-        let has_async = functions.iter().any(|f| f.flags.has(NodeFlags::ASYNC));
-        assert!(has_async, "Async arrow function should have ASYNC flag");
+        "#,
+            "Should find async arrow function",
+            "Async arrow function should have ASYNC flag",
+        )
+        .await;
     }
 
     #[tokio::test]
     async fn test_parse_function_expression() {
-        let strategy = TypeScriptStrategy::new();
-        let content = r#"
+        check_parse(
+            r#"
             const multiply = function(a: number, b: number): number {
                 return a * b;
             };
@@ -299,19 +328,18 @@ mod tests {
             const asyncFn = async function() {
                 return await Promise.resolve(42);
             };
-        "#;
-
-        let path = PathBuf::from("test.ts");
-        let dag = strategy.parse_file(&path, content).await.unwrap();
-
-        let functions = strategy.extract_functions(&dag);
-        assert!(functions.len() >= 2, "Should find function expressions");
+        "#,
+            2,
+            "Should find function expressions",
+        )
+        .await;
     }
 
     #[tokio::test]
     async fn test_parse_object_method() {
-        let strategy = TypeScriptStrategy::new();
-        let content = r#"
+        // Should find object method, function expression, and arrow function
+        check_parse(
+            r#"
             const calculator = {
                 add(a: number, b: number) {
                     return a + b;
@@ -321,17 +349,11 @@ mod tests {
                 },
                 divide: (a: number, b: number) => a / b
             };
-        "#;
-
-        let path = PathBuf::from("test.ts");
-        let dag = strategy.parse_file(&path, content).await.unwrap();
-
-        let functions = strategy.extract_functions(&dag);
-        // Should find object method, function expression, and arrow function
-        assert!(
-            functions.len() >= 3,
-            "Should find at least 3 functions in object"
-        );
+        "#,
+            3,
+            "Should find at least 3 functions in object",
+        )
+        .await;
     }
 
     #[tokio::test]
@@ -394,8 +416,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_parse_tsx_component() {
-        let strategy = TypeScriptStrategy::new();
-        let content = r#"
+        check_parse_export_declaration(
+            r#"
             import React from "react";
 
             interface Props {
@@ -413,25 +435,18 @@ mod tests {
             }
 
             export default Greeting;
-        "#;
-
-        let path = PathBuf::from("component.tsx");
-        let dag = strategy.parse_file(&path, content).await.unwrap();
-
-        let functions = strategy.extract_functions(&dag);
-        assert!(
-            !functions.is_empty(),
-            "Should find React component function"
-        );
-
-        let types = strategy.extract_types(&dag);
-        assert!(!types.is_empty(), "Should find Props interface");
+        "#,
+            "component.tsx",
+            "Should find React component function",
+            "Should find Props interface",
+        )
+        .await;
     }
 
     #[tokio::test]
     async fn test_parse_generic_function() {
-        let strategy = TypeScriptStrategy::new();
-        let content = r#"
+        check_parse(
+            r#"
             function identity<T>(arg: T): T {
                 return arg;
             }
@@ -439,19 +454,18 @@ mod tests {
             function map<T, U>(arr: T[], fn: (item: T) => U): U[] {
                 return arr.map(fn);
             }
-        "#;
-
-        let path = PathBuf::from("test.ts");
-        let dag = strategy.parse_file(&path, content).await.unwrap();
-
-        let functions = strategy.extract_functions(&dag);
-        assert!(functions.len() >= 2, "Should find generic functions");
+        "#,
+            2,
+            "Should find generic functions",
+        )
+        .await;
     }
 
     #[tokio::test]
     async fn test_parse_generic_class() {
-        let strategy = TypeScriptStrategy::new();
-        let content = r#"
+        // constructor + getValue + setValue = 3
+        check_parse_2(
+            r#"
             class Container<T> {
                 private value: T;
 
@@ -467,17 +481,11 @@ mod tests {
                     this.value = value;
                 }
             }
-        "#;
-
-        let path = PathBuf::from("test.ts");
-        let dag = strategy.parse_file(&path, content).await.unwrap();
-
-        let types = strategy.extract_types(&dag);
-        assert!(!types.is_empty(), "Should find generic class");
-
-        let functions = strategy.extract_functions(&dag);
-        // constructor + getValue + setValue = 3
-        assert!(functions.len() >= 3, "Should find class methods");
+        "#,
+            "Should find generic class",
+            "Should find class methods",
+        )
+        .await;
     }
 
     #[tokio::test]
@@ -507,45 +515,51 @@ mod tests {
 
     #[tokio::test]
     async fn test_parse_call_expression_with_callbacks() {
-        let strategy = TypeScriptStrategy::new();
-        let content = r#"
+        // map callback + reduce callback + filter callback = 3
+        check_parse(
+            r#"
             const numbers = [1, 2, 3, 4, 5];
 
             const doubled = numbers.map((n) => n * 2);
             const sum = numbers.reduce((acc, n) => acc + n, 0);
             const evens = numbers.filter(function(n) { return n % 2 === 0; });
-        "#;
-
-        let path = PathBuf::from("test.ts");
-        let dag = strategy.parse_file(&path, content).await.unwrap();
-
-        let functions = strategy.extract_functions(&dag);
-        // map callback + reduce callback + filter callback = 3
-        assert!(functions.len() >= 3, "Should find callback functions");
+        "#,
+            3,
+            "Should find callback functions",
+        )
+        .await;
     }
 
     // ==================== JavaScript Parsing Tests ====================
 
-    #[tokio::test]
-    async fn test_javascript_parse_simple_function() {
+    async fn check_javascript_parse(content: &str, text: &str, message: &str) {
         let strategy = JavaScriptStrategy::new();
-        let content = r#"
-            function greet(name) {
-                return "Hello, " + name;
-            }
-        "#;
 
-        let path = PathBuf::from("test.js");
+        let path = PathBuf::from(text);
         let dag = strategy.parse_file(&path, content).await.unwrap();
 
         let functions = strategy.extract_functions(&dag);
-        assert!(!functions.is_empty(), "Should find JS function");
+        assert!(!functions.is_empty(), "{message}");
+    }
+
+    #[tokio::test]
+    async fn test_javascript_parse_simple_function() {
+        check_javascript_parse(
+            r#"
+            function greet(name) {
+                return "Hello, " + name;
+            }
+        "#,
+            "test.js",
+            "Should find JS function",
+        )
+        .await;
     }
 
     #[tokio::test]
     async fn test_javascript_parse_jsx() {
-        let strategy = JavaScriptStrategy::new();
-        let content = r#"
+        check_javascript_parse(
+            r#"
             import React from "react";
 
             function App() {
@@ -555,13 +569,11 @@ mod tests {
                     </div>
                 );
             }
-        "#;
-
-        let path = PathBuf::from("component.jsx");
-        let dag = strategy.parse_file(&path, content).await.unwrap();
-
-        let functions = strategy.extract_functions(&dag);
-        assert!(!functions.is_empty(), "Should find JSX component");
+        "#,
+            "component.jsx",
+            "Should find JSX component",
+        )
+        .await;
     }
 
     #[tokio::test]
@@ -663,59 +675,54 @@ mod tests {
         assert!(result.is_err(), "Should error on invalid JavaScript syntax");
     }
 
-    #[tokio::test]
-    async fn test_parse_empty_file() {
+    async fn check_parse_4(content: &str, text: &str, message: &str) {
         let strategy = TypeScriptStrategy::new();
-        let content = "";
 
-        let path = PathBuf::from("empty.ts");
+        let path = PathBuf::from(text);
         let dag = strategy.parse_file(&path, content).await.unwrap();
 
         let functions = strategy.extract_functions(&dag);
-        assert!(functions.is_empty(), "Empty file should have no functions");
+        assert!(functions.is_empty(), "{message}");
+    }
+
+    #[tokio::test]
+    async fn test_parse_empty_file() {
+        check_parse_4("", "empty.ts", "Empty file should have no functions").await;
     }
 
     #[tokio::test]
     async fn test_parse_comments_only() {
-        let strategy = TypeScriptStrategy::new();
-        let content = r#"
+        check_parse_4(
+            r#"
             // This is a comment
             /* This is a block comment */
             /**
              * This is a doc comment
              */
-        "#;
-
-        let path = PathBuf::from("comments.ts");
-        let dag = strategy.parse_file(&path, content).await.unwrap();
-
-        let functions = strategy.extract_functions(&dag);
-        assert!(
-            functions.is_empty(),
-            "Comments only should have no functions"
-        );
+        "#,
+            "comments.ts",
+            "Comments only should have no functions",
+        )
+        .await;
     }
 
     // ==================== Edge Case Tests ====================
 
     #[tokio::test]
     async fn test_parse_nested_functions() {
-        let strategy = TypeScriptStrategy::new();
-        let content = r#"
+        // Note: nested functions may or may not be detected depending on visitor depth
+        check_parse_3(
+            r#"
             function outer() {
                 function inner() {
                     return 42;
                 }
                 return inner();
             }
-        "#;
-
-        let path = PathBuf::from("test.ts");
-        let dag = strategy.parse_file(&path, content).await.unwrap();
-
-        let functions = strategy.extract_functions(&dag);
-        // Note: nested functions may or may not be detected depending on visitor depth
-        assert!(!functions.is_empty(), "Should find at least outer function");
+        "#,
+            "Should find at least outer function",
+        )
+        .await;
     }
 
     #[tokio::test]
@@ -743,8 +750,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_parse_class_with_static_methods() {
-        let strategy = TypeScriptStrategy::new();
-        let content = r#"
+        check_parse(
+            r#"
             class Utils {
                 static add(a: number, b: number): number {
                     return a + b;
@@ -758,33 +765,25 @@ mod tests {
                     console.log("instance");
                 }
             }
-        "#;
-
-        let path = PathBuf::from("test.ts");
-        let dag = strategy.parse_file(&path, content).await.unwrap();
-
-        let functions = strategy.extract_functions(&dag);
-        assert!(
-            functions.len() >= 3,
-            "Should find static and instance methods"
-        );
+        "#,
+            3,
+            "Should find static and instance methods",
+        )
+        .await;
     }
 
     #[tokio::test]
     async fn test_parse_expression_statement() {
-        let strategy = TypeScriptStrategy::new();
-        let content = r#"
+        // Should find the arrow function in .then callback
+        check_parse_3(
+            r#"
             console.log("Hello");
             process.exit(0);
             fetchData().then(data => console.log(data));
-        "#;
-
-        let path = PathBuf::from("test.ts");
-        let dag = strategy.parse_file(&path, content).await.unwrap();
-
-        // Should find the arrow function in .then callback
-        let functions = strategy.extract_functions(&dag);
-        assert!(!functions.is_empty(), "Should find callback in expression");
+        "#,
+            "Should find callback in expression",
+        )
+        .await;
     }
 
     #[tokio::test]
@@ -813,8 +812,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_parse_object_shorthand_method() {
-        let strategy = TypeScriptStrategy::new();
-        let content = r#"
+        check_parse(
+            r#"
             const obj = {
                 method() {
                     return 1;
@@ -823,13 +822,11 @@ mod tests {
                     return 2;
                 }
             };
-        "#;
-
-        let path = PathBuf::from("test.ts");
-        let dag = strategy.parse_file(&path, content).await.unwrap();
-
-        let functions = strategy.extract_functions(&dag);
-        assert!(functions.len() >= 2, "Should find shorthand methods");
+        "#,
+            2,
+            "Should find shorthand methods",
+        )
+        .await;
     }
 
     #[tokio::test]
@@ -871,76 +868,88 @@ mod tests {
 
     // ==================== File Extension Tests ====================
 
+    async fn check_syntax(content: &str, text: &str, message: &str) {
+        let strategy = TypeScriptStrategy::new();
+
+        let path = PathBuf::from(text);
+        let result = strategy.parse_file(&path, content).await;
+        assert!(result.is_ok(), "{message}");
+    }
+
     #[tokio::test]
     async fn test_ts_extension_uses_typescript_syntax() {
-        let strategy = TypeScriptStrategy::new();
-        let content = r#"
+        check_syntax(
+            r#"
             const value: number = 42;
             interface Test { x: number; }
-        "#;
-
-        let path = PathBuf::from("file.ts");
-        let result = strategy.parse_file(&path, content).await;
-        assert!(result.is_ok(), ".ts files should parse TypeScript syntax");
+        "#,
+            "file.ts",
+            ".ts files should parse TypeScript syntax",
+        )
+        .await;
     }
 
     #[tokio::test]
     async fn test_tsx_extension_uses_tsx_syntax() {
-        let strategy = TypeScriptStrategy::new();
-        let content = r#"
+        check_syntax(
+            r#"
             const Component = () => <div>Hello</div>;
-        "#;
+        "#,
+            "file.tsx",
+            ".tsx files should parse TSX syntax",
+        )
+        .await;
+    }
 
-        let path = PathBuf::from("file.tsx");
+    async fn check_syntax_2(content: &str, text: &str, message: &str) {
+        let strategy = JavaScriptStrategy::new();
+
+        let path = PathBuf::from(text);
         let result = strategy.parse_file(&path, content).await;
-        assert!(result.is_ok(), ".tsx files should parse TSX syntax");
+        assert!(result.is_ok(), "{message}");
     }
 
     #[tokio::test]
     async fn test_jsx_extension_uses_jsx_syntax() {
-        let strategy = JavaScriptStrategy::new();
-        let content = r#"
+        check_syntax_2(
+            r#"
             const Component = () => <div>Hello</div>;
-        "#;
-
-        let path = PathBuf::from("file.jsx");
-        let result = strategy.parse_file(&path, content).await;
-        assert!(result.is_ok(), ".jsx files should parse JSX syntax");
+        "#,
+            "file.jsx",
+            ".jsx files should parse JSX syntax",
+        )
+        .await;
     }
 
     #[tokio::test]
     async fn test_js_extension_uses_es_syntax() {
-        let strategy = JavaScriptStrategy::new();
-        let content = r#"
+        check_syntax_2(
+            r#"
             const arrow = () => 42;
             class MyClass {}
-        "#;
-
-        let path = PathBuf::from("file.js");
-        let result = strategy.parse_file(&path, content).await;
-        assert!(result.is_ok(), ".js files should parse ES syntax");
+        "#,
+            "file.js",
+            ".js files should parse ES syntax",
+        )
+        .await;
     }
 
     // ==================== Module Item Tests ====================
 
     #[tokio::test]
     async fn test_export_named_declaration() {
-        let strategy = TypeScriptStrategy::new();
-        let content = r#"
+        // Should find the exported function and class
+        check_parse_export_declaration(
+            r#"
             export const PI = 3.14;
             export function calculate() { return PI * 2; }
             export class Calculator { }
-        "#;
-
-        let path = PathBuf::from("test.ts");
-        let dag = strategy.parse_file(&path, content).await.unwrap();
-
-        // Should find the exported function and class
-        let functions = strategy.extract_functions(&dag);
-        assert!(!functions.is_empty(), "Should find exported function");
-
-        let types = strategy.extract_types(&dag);
-        assert!(!types.is_empty(), "Should find exported class");
+        "#,
+            "test.ts",
+            "Should find exported function",
+            "Should find exported class",
+        )
+        .await;
     }
 
     #[tokio::test]

@@ -19,14 +19,13 @@
         assert!(result.score >= 1.0, "Should detect asciinema demo");
     }
 
-    #[tokio::test]
-    async fn test_wow_factor_video_tag() {
+    async fn check_wow_factor(content: &str, limit: f64, message: &str) {
         let temp_dir = create_temp_repo();
         let repo_path = temp_dir.path();
 
         fs::write(
             repo_path.join("README.md"),
-            "# Project\n\n<video src=\"demo.mp4\" controls></video>",
+            content,
         )
         .expect("Write failed");
 
@@ -36,87 +35,32 @@
             .await
             .expect("Scoring failed");
 
-        assert!(result.score >= 1.0, "Should detect video element");
+        assert!(result.score >= limit, "{message}");
+    }
+
+    #[tokio::test]
+    async fn test_wow_factor_video_tag() {
+        check_wow_factor("# Project\n\n<video src=\"demo.mp4\" controls></video>", 1.0, "Should detect video element").await;
     }
 
     #[tokio::test]
     async fn test_wow_factor_playground_links() {
-        let temp_dir = create_temp_repo();
-        let repo_path = temp_dir.path();
-
-        fs::write(
-            repo_path.join("README.md"),
-            "# Project\n\n[Try it on Replit](https://replit.com/@user/project)",
-        )
-        .expect("Write failed");
-
-        let scorer = DemoScorer::new();
-        let result = scorer
-            .score_wow_factor(repo_path)
-            .await
-            .expect("Scoring failed");
-
-        assert!(result.score >= 0.75, "Should detect Replit playground");
+        check_wow_factor("# Project\n\n[Try it on Replit](https://replit.com/@user/project)", 0.75, "Should detect Replit playground").await;
     }
 
     #[tokio::test]
     async fn test_wow_factor_codesandbox() {
-        let temp_dir = create_temp_repo();
-        let repo_path = temp_dir.path();
-
-        fs::write(
-            repo_path.join("README.md"),
-            "# Project\n\n[Try on CodeSandbox](https://codesandbox.io/s/example)",
-        )
-        .expect("Write failed");
-
-        let scorer = DemoScorer::new();
-        let result = scorer
-            .score_wow_factor(repo_path)
-            .await
-            .expect("Scoring failed");
-
-        assert!(result.score >= 0.75, "Should detect CodeSandbox");
+        check_wow_factor("# Project\n\n[Try on CodeSandbox](https://codesandbox.io/s/example)", 0.75, "Should detect CodeSandbox").await;
     }
 
     #[tokio::test]
     async fn test_wow_factor_rust_playground() {
-        let temp_dir = create_temp_repo();
-        let repo_path = temp_dir.path();
-
-        fs::write(
-            repo_path.join("README.md"),
-            "# Project\n\n[Run on Rust Playground](https://play.rust-lang.org/?...)",
-        )
-        .expect("Write failed");
-
-        let scorer = DemoScorer::new();
-        let result = scorer
-            .score_wow_factor(repo_path)
-            .await
-            .expect("Scoring failed");
-
-        assert!(result.score >= 0.75, "Should detect Rust Playground");
+        check_wow_factor("# Project\n\n[Run on Rust Playground](https://play.rust-lang.org/?...)", 0.75, "Should detect Rust Playground").await;
     }
 
     #[tokio::test]
     async fn test_wow_factor_try_it_online() {
-        let temp_dir = create_temp_repo();
-        let repo_path = temp_dir.path();
-
-        fs::write(
-            repo_path.join("README.md"),
-            "# Project\n\n## Try it online\n\nVisit our demo site...",
-        )
-        .expect("Write failed");
-
-        let scorer = DemoScorer::new();
-        let result = scorer
-            .score_wow_factor(repo_path)
-            .await
-            .expect("Scoring failed");
-
-        assert!(result.score >= 0.75, "Should detect 'try it online'");
+        check_wow_factor("# Project\n\n## Try it online\n\nVisit our demo site...", 0.75, "Should detect 'try it online'").await;
     }
 
     #[tokio::test]
@@ -152,17 +96,18 @@
 
     #[tokio::test]
     async fn test_wow_factor_ascii_art() {
+        check_wow_factor(r#"# Project
+
+<img src="logo.svg" alt="Logo" width="200">
+"#, 0.25, "Should detect logo image").await;
+    }
+
+    async fn check_wow_factor_2(file: &str, file_2: &str, message: &str) {
         let temp_dir = create_temp_repo();
         let repo_path = temp_dir.path();
 
-        fs::write(
-            repo_path.join("README.md"),
-            r#"# Project
-
-<img src="logo.svg" alt="Logo" width="200">
-"#,
-        )
-        .expect("Write failed");
+        fs::create_dir_all(repo_path.join(file)).expect("Mkdir failed");
+        fs::write(repo_path.join(file_2), "<html></html>").expect("Write failed");
 
         let scorer = DemoScorer::new();
         let result = scorer
@@ -170,42 +115,18 @@
             .await
             .expect("Scoring failed");
 
-        assert!(result.score >= 0.25, "Should detect logo image");
+        assert!(result.score >= 0.75, "{message}");
     }
 
     #[tokio::test]
     async fn test_wow_factor_web_demo_paths() {
-        let temp_dir = create_temp_repo();
-        let repo_path = temp_dir.path();
-
         // Create demo/index.html
-        fs::create_dir_all(repo_path.join("demo")).expect("Mkdir failed");
-        fs::write(repo_path.join("demo/index.html"), "<html></html>").expect("Write failed");
-
-        let scorer = DemoScorer::new();
-        let result = scorer
-            .score_wow_factor(repo_path)
-            .await
-            .expect("Scoring failed");
-
-        assert!(result.score >= 0.75, "Should detect web demo");
+        check_wow_factor_2("demo", "demo/index.html", "Should detect web demo").await;
     }
 
     #[tokio::test]
     async fn test_wow_factor_docs_index_html() {
-        let temp_dir = create_temp_repo();
-        let repo_path = temp_dir.path();
-
-        fs::create_dir_all(repo_path.join("docs")).expect("Mkdir failed");
-        fs::write(repo_path.join("docs/index.html"), "<html></html>").expect("Write failed");
-
-        let scorer = DemoScorer::new();
-        let result = scorer
-            .score_wow_factor(repo_path)
-            .await
-            .expect("Scoring failed");
-
-        assert!(result.score >= 0.75, "Should detect docs web demo");
+        check_wow_factor_2("docs", "docs/index.html", "Should detect docs web demo").await;
     }
 
     #[tokio::test]

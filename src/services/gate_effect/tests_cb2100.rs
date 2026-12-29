@@ -247,20 +247,26 @@ jobs:
 
 // ── F-2: `|| true` ──────────────────────────────────────────────────────────
 
+fn check_f2_or_true_fails(wf: &str, needle: &str) {
+    let dir = fixture(&[(".github/workflows/ci.yml", wf)]);
+    let report = run(&dir, &["quality"]);
+    assert!(!report.passed(), "{}", why(&report));
+    assert!(suppression_mentions(&report, needle), "{}", why(&report));
+}
+
 #[test]
 fn f2_or_true_fails() {
-    let wf = r#"
+    check_f2_or_true_fails(
+        r#"
 name: CI
 jobs:
   quality:
     runs-on: ubuntu-latest
     steps:
       - run: pmat comply check || true
-"#;
-    let dir = fixture(&[(".github/workflows/ci.yml", wf)]);
-    let report = run(&dir, &["quality"]);
-    assert!(!report.passed(), "{}", why(&report));
-    assert!(suppression_mentions(&report, "|| true"), "{}", why(&report));
+"#,
+        "|| true",
+    );
 }
 
 // ── F-3: display name equal to a required context ───────────────────────────
@@ -318,18 +324,6 @@ jobs:
 }
 
 // ── F-4: zero jobs — fail closed ────────────────────────────────────────────
-
-#[test]
-fn f4_zero_jobs_fails_closed() {
-    let dir = fixture(&[(".github/workflows/ci.yml", "name: CI\non:\n  push: {}\n")]);
-    let report = run(&dir, &["anything"]);
-    assert!(!report.passed(), "{}", why(&report));
-    assert!(
-        report.holes.iter().any(|h| h.contains("zero jobs")),
-        "{}",
-        why(&report)
-    );
-}
 
 // ── F-5: branch protection unfetchable — fail closed ────────────────────────
 
@@ -479,7 +473,8 @@ jobs:
 /// downstream of it never produces a verdict anybody acts on.
 #[test]
 fn inv_2100_5_a_job_that_can_never_succeed_does_not_gate() {
-    let wf = r#"
+    check_f2_or_true_fails(
+        r#"
 name: CI
 jobs:
   quarantine:
@@ -493,20 +488,15 @@ jobs:
     needs: [quarantine]
     steps:
       - run: pmat comply check
-"#;
-    let dir = fixture(&[(".github/workflows/ci.yml", wf)]);
-    let report = run(&dir, &["quality"]);
-    assert!(!report.passed(), "{}", why(&report));
-    assert!(
-        suppression_mentions(&report, "can never succeed"),
-        "{}",
-        why(&report)
+"#,
+        "can never succeed",
     );
 }
 
 #[test]
 fn inv_2100_5_a_dead_line_after_an_unconditional_failure_does_not_gate() {
-    let wf = r#"
+    check_f2_or_true_fails(
+        r#"
 name: CI
 jobs:
   quality:
@@ -515,37 +505,9 @@ jobs:
       - run: |
           exit 1
           pmat comply check
-"#;
-    let dir = fixture(&[(".github/workflows/ci.yml", wf)]);
-    let report = run(&dir, &["quality"]);
-    assert!(!report.passed(), "{}", why(&report));
-    assert!(
-        suppression_mentions(&report, "never runs"),
-        "{}",
-        why(&report)
+"#,
+        "never runs",
     );
-}
-
-/// The control for INV-2100-5, and the one that keeps it honest: `exit 1`
-/// inside an `if` is a working gate, not a job that can never succeed. Without
-/// this, the detector would fail every correctly-written workflow in the fleet.
-#[test]
-fn inv_2100_5_a_guarded_exit_is_a_gate_not_an_impossibility() {
-    let wf = r#"
-name: CI
-jobs:
-  quality:
-    runs-on: ubuntu-latest
-    steps:
-      - run: |
-          pmat comply check
-          if [ ! -f report.json ]; then
-            exit 1
-          fi
-"#;
-    let dir = fixture(&[(".github/workflows/ci.yml", wf)]);
-    let report = run(&dir, &["quality"]);
-    assert!(report.passed(), "{}", why(&report));
 }
 
 // ── INV-2100-6: compiling is not executing ──────────────────────────────────
@@ -1118,26 +1080,6 @@ fn named_harnesses(contract: &str) -> Vec<String> {
         .collect()
 }
 
-/// Does this repository have anything at all that RUNS kani?
-///
-/// Deliberately generous: a Makefile target, a workflow step, or a script. If
-/// none of them mentions kani, no harness in the tree has ever been discharged
-/// here, whatever the contract says.
-fn has_a_kani_runner() -> bool {
-    let root = repo_root();
-    let mut candidates: Vec<std::path::PathBuf> = vec![root.join("Makefile")];
-    for dir in ["\u{2e}github/workflows", "scripts"] {
-        if let Ok(entries) = std::fs::read_dir(root.join(dir)) {
-            candidates.extend(entries.flatten().map(|e| e.path()));
-        }
-    }
-    candidates.iter().any(|p| {
-        std::fs::read_to_string(p)
-            .map(|t| t.contains("cargo kani") || t.contains("cargo-kani"))
-            .unwrap_or(false)
-    })
-}
-
 /// A named harness must exist. `#[cfg(kani)]` code is never compiled by
 /// `cargo test`, so a rename would silently orphan the contract's claim and
 /// nothing would notice.
@@ -1190,24 +1132,7 @@ fn the_contract_states_whether_its_kani_harnesses_discharge() {
 /// the honest note becomes a dishonest one the day someone edits it.
 #[test]
 fn a_discharged_claim_requires_something_that_actually_runs_kani() {
-    let contract = contract_text();
-    let claims_discharged = contract
-        .lines()
-        .filter_map(|l| l.trim().strip_prefix("kani_status:"))
-        .any(|v| v.trim() == "discharged");
-    if claims_discharged {
-        assert!(
-            has_a_kani_runner(),
-            "the contract claims its kani harnesses are discharged, but no Makefile target, \
-             workflow step or script in this repository runs kani"
-        );
-    } else {
-        assert!(
-            !has_a_kani_runner(),
-            "this repository now runs kani; the contract must stop saying its harnesses are \
-             not discharged"
-        );
-    }
+    crate::test_support::check_kani_claim(&contract_text());
 }
 
 // ── PMAT-717 / goal-mode.md step 0: the root set must include RULESET contexts.

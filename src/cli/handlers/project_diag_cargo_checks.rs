@@ -248,7 +248,7 @@ fn check_target_dir_size(project_path: &Path) -> DiagnosticCheck {
     }
 
     // Calculate size (best effort)
-    let size_bytes = dir_size(&target_path).unwrap_or(0);
+    let size_bytes = crate::services::rust_project_score::build_perf_scorer::dir_size(&target_path).unwrap_or(0);
     let size_gb = size_bytes as f64 / (1024.0 * 1024.0 * 1024.0);
 
     let (status, score, message) = if size_gb <= 2.0 {

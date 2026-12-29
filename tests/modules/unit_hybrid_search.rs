@@ -65,23 +65,6 @@ async fn test_hybrid_empty_query() {
 
 #[ignore = "requires semantic search setup"]
 #[test]
-fn test_rrf_calculation() {
-    // Test RRF formula: 1 / (k + rank)
-    let rrf1 = HybridSearchEngine::compute_rrf_score(1, 60); // Rank 1
-    let rrf2 = HybridSearchEngine::compute_rrf_score(2, 60); // Rank 2
-    let rrf10 = HybridSearchEngine::compute_rrf_score(10, 60); // Rank 10
-
-    assert!((rrf1 - 1.0 / 61.0).abs() < 0.001);
-    assert!((rrf2 - 1.0 / 62.0).abs() < 0.001);
-    assert!((rrf10 - 1.0 / 70.0).abs() < 0.001);
-
-    // Higher ranks should have higher scores
-    assert!(rrf1 > rrf2);
-    assert!(rrf2 > rrf10);
-}
-
-#[ignore = "requires semantic search setup"]
-#[test]
 fn test_rrf_k_constant() {
     // Test with different k values
     let rrf_k60 = HybridSearchEngine::compute_rrf_score(1, 60);

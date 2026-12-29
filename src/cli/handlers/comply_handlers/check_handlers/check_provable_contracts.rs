@@ -5,7 +5,7 @@
 // into pmat comply quality gates.
 
 /// Quick check if a directory contains any contract YAML files (not just binding.yaml).
-fn has_contract_yamls(dir: &Path) -> bool {
+pub(super) fn has_contract_yamls(dir: &Path) -> bool {
     std::fs::read_dir(dir)
         .into_iter()
         .flatten()

@@ -28,22 +28,17 @@ use tempfile::TempDir;
 /// ceilings (30 / 25), below this repo's `pmat.toml` cognitive ceiling (100).
 /// That gap is exactly what made the verdict depend on the caller's shell.
 fn write_fixture(dir: &Path) {
-    std::fs::create_dir_all(dir.join("src")).unwrap();
-    std::fs::write(
-        dir.join("Cargo.toml"),
-        "[package]\nname = \"cwd-fixture\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
-    )
-    .unwrap();
-
-    let mut body = String::from("pub fn tangled(v: &[i32]) -> i32 {\n    let mut acc = 0;\n");
-    for i in 0..12 {
-        body.push_str(&format!(
-            "    if v.len() > {i} {{\n        for x in v {{\n            \
-             if *x > {i} {{ acc += 1; }} else {{ acc -= 1; }}\n        }}\n    }}\n"
-        ));
-    }
-    body.push_str("    acc\n}\n");
-    std::fs::write(dir.join("src").join("lib.rs"), body).unwrap();
+    let branches: String = (0..12)
+        .map(|i| {
+            format!(
+                "    if v.len() > {i} {{\n        for x in v {{\n            \
+                 if *x > {i} {{ acc += 1; }} else {{ acc -= 1; }}\n        }}\n    }}\n"
+            )
+        })
+        .collect();
+    let head = "pub fn tangled(v: &[i32]) -> i32 {\n    let mut acc = 0;\n";
+    let body = format!("{head}{branches}    acc\n}}\n");
+    super::rust_projects::write_crate(dir, "cwd-fixture", &body);
 }
 
 /// Run the gate against `project` with the process CWD set to `cwd`.

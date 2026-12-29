@@ -56,12 +56,14 @@
 // NOT carry their own `use` imports or `#![...]` inner attributes; they
 // inherit the scope established here.
 
+use crate::services::hex::sha256_hex;
 use std::path::{Path, PathBuf};
 
 use regex::Regex;
 use walkdir::WalkDir;
 
 use super::types::*;
+use super::yaml_lines;
 
 // ─── Shared helpers: attribute scanning ──────────────────────────────────────
 
@@ -164,6 +166,31 @@ fn load_contract_json(project_path: &Path, ticket_id: &str) -> Option<serde_json
     serde_json::from_str::<serde_json::Value>(&text).ok()
 }
 
+/// Id and contract of each ticket, or the reason why there is none.
+fn ticket_contracts(project_path: &Path) -> Result<Vec<(String, serde_json::Value)>, &'static str> {
+    let work_dir = project_path.join(".pmat-work");
+    if !work_dir.exists() {
+        return Err("No `.pmat-work/` directory present");
+    }
+    let Ok(entries) = std::fs::read_dir(&work_dir) else {
+        return Err("Unable to read `.pmat-work/`");
+    };
+    let contracts: Vec<_> = entries
+        .flatten()
+        .filter(|entry| entry.path().is_dir())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|id| !id.starts_with('.') && id != "ledger" && id != "codegen")
+        .filter_map(|id| {
+            let contract = load_contract_json(project_path, &id)?;
+            Some((id, contract))
+        })
+        .collect();
+    if contracts.is_empty() {
+        return Err("No `.pmat-work/<ID>/contract.json` tickets present");
+    }
+    Ok(contracts)
+}
+
 /// Iterate every clause in require/ensure/invariant, returning references.
 fn iter_clauses(contract: &serde_json::Value) -> impl Iterator<Item = &serde_json::Value> {
     ["require", "ensure", "invariant"]
@@ -198,17 +225,15 @@ enum ReceiptOutcome {
     Fail(String),
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    let mut h = Sha256::new();
-    h.update(bytes);
-    let d = h.finalize();
-    let mut s = String::with_capacity(d.len() * 2);
-    for b in d {
-        use std::fmt::Write;
-        let _ = write!(&mut s, "{:02x}", b);
+impl ReceiptOutcome {
+    /// `reason` is why it failed.
+    fn judged(is_pass: bool, reason: String) -> Self {
+        if is_pass {
+            Self::Pass
+        } else {
+            Self::Fail(reason)
+        }
     }
-    s
 }
 
 // ─── Shared helpers: binds_to path resolution ────────────────────────────────

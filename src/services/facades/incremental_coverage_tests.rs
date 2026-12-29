@@ -318,14 +318,17 @@ fn test_build_coverage_result_with_data() {
     assert_eq!(result.files_below_threshold, 1);
 }
 
-#[test]
-fn test_build_coverage_result_all_above_threshold() {
+fn check_build_coverage_result_all_threshold(
+    coverage_threshold: f64,
+    expected_files_above_threshold: usize,
+    expected_files_below_threshold: usize,
+) {
     let facade = create_test_facade();
     let request = IncrementalCoverageRequest {
         project_path: PathBuf::from("/test"),
         base_branch: "main".to_string(),
         target_branch: None,
-        coverage_threshold: 50.0,
+        coverage_threshold,
         changed_files_only: true,
         cache_dir: None,
         force_refresh: false,
@@ -360,54 +363,18 @@ fn test_build_coverage_result_all_above_threshold() {
 
     let result = facade.build_coverage_result(coverage_data, changed_files, &request);
 
-    assert_eq!(result.files_above_threshold, 2);
-    assert_eq!(result.files_below_threshold, 0);
+    assert_eq!(result.files_above_threshold, expected_files_above_threshold);
+    assert_eq!(result.files_below_threshold, expected_files_below_threshold);
+}
+
+#[test]
+fn test_build_coverage_result_all_above_threshold() {
+    check_build_coverage_result_all_threshold(50.0, 2, 0);
 }
 
 #[test]
 fn test_build_coverage_result_all_below_threshold() {
-    let facade = create_test_facade();
-    let request = IncrementalCoverageRequest {
-        project_path: PathBuf::from("/test"),
-        base_branch: "main".to_string(),
-        target_branch: None,
-        coverage_threshold: 95.0,
-        changed_files_only: true,
-        cache_dir: None,
-        force_refresh: false,
-        top_files: 10,
-    };
-
-    let coverage_data = vec![
-        ChangedFileCoverage {
-            file_path: "a.rs".to_string(),
-            coverage_before: Some(60.0),
-            coverage_after: Some(80.0),
-            coverage_delta: Some(20.0),
-            status: CoverageStatus::Improved,
-            lines_covered: 80,
-            lines_total: 100,
-        },
-        ChangedFileCoverage {
-            file_path: "b.rs".to_string(),
-            coverage_before: Some(70.0),
-            coverage_after: Some(90.0),
-            coverage_delta: Some(20.0),
-            status: CoverageStatus::Improved,
-            lines_covered: 90,
-            lines_total: 100,
-        },
-    ];
-
-    let changed_files = vec![
-        (PathBuf::from("a.rs"), "M".to_string()),
-        (PathBuf::from("b.rs"), "M".to_string()),
-    ];
-
-    let result = facade.build_coverage_result(coverage_data, changed_files, &request);
-
-    assert_eq!(result.files_above_threshold, 0);
-    assert_eq!(result.files_below_threshold, 2);
+    check_build_coverage_result_all_threshold(95.0, 0, 2);
 }
 
 /// GH #658: `--help` documents `--coverage-threshold [default: 80.0]`, and the

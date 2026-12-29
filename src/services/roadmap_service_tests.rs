@@ -299,10 +299,8 @@ mod tests {
             assert_eq!(loaded.title, "");
         }
 
-        #[test]
-        fn test_special_characters_in_title() {
+        fn check_title(special_title: &str) {
             let (_temp, service) = setup_temp_service();
-            let special_title = "Test: \"quotes\", 'apostrophes', <html>, & ampersands, 日本語";
             let item = RoadmapItem::new("TEST-001".to_string(), special_title.to_string());
             service.upsert_item(item.clone()).unwrap();
 
@@ -311,14 +309,13 @@ mod tests {
         }
 
         #[test]
-        fn test_multiline_title() {
-            let (_temp, service) = setup_temp_service();
-            let multiline = "Line 1\nLine 2\nLine 3";
-            let item = RoadmapItem::new("TEST-001".to_string(), multiline.to_string());
-            service.upsert_item(item.clone()).unwrap();
+        fn test_special_characters_in_title() {
+            check_title("Test: \"quotes\", 'apostrophes', <html>, & ampersands, 日本語");
+        }
 
-            let loaded = service.find_item("TEST-001").unwrap().unwrap();
-            assert_eq!(loaded.title, multiline);
+        #[test]
+        fn test_multiline_title() {
+            check_title("Line 1\nLine 2\nLine 3");
         }
 
         #[test]

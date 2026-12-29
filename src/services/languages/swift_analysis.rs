@@ -168,8 +168,6 @@ impl SwiftSourceAnalyzer {
             "private".to_string()
         } else if line.contains("public ") {
             "public".to_string()
-        } else if line.contains("internal ") {
-            "internal".to_string()
         } else {
             "internal".to_string() // Swift default visibility
         }

@@ -398,6 +398,7 @@ fn failed(command: &str, output: &std::process::Output) -> std::io::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::write_file as write;
 
     /// The quarantine attribute, ASSEMBLED rather than written out.
     ///
@@ -423,12 +424,6 @@ mod tests {
         write(dir.path(), ".git", "gitdir: /nonexistent\n");
         let error = discover(dir.path()).expect_err("git cannot list the files");
         assert!(error.to_string().contains("git ls-files"), "{error}");
-    }
-
-    fn write(root: &Path, rel: &str, body: &str) {
-        let p = root.join(rel);
-        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-        std::fs::write(p, body).unwrap();
     }
 
     /// The shape that cost pmat 1434 lines and 26 tests: a directory on disk
@@ -720,7 +715,9 @@ mod tests {
             "data/unused.rs",
             "src/orphan.rs",
         ];
-        data.iter().for_each(|file| write(root, file, ""));
+        for file in data {
+            write(root, file, "");
+        }
 
         let tracked: Vec<PathBuf> = data
             .iter()

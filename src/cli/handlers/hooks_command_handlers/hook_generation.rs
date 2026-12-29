@@ -643,6 +643,12 @@ mod complexity_gate_tests {
         );
     }
 
+    fn check_format_gate_uses_workspace_scope(part: &str, message: &str) {
+        let cmd = HooksCommand::new(PathBuf::from("/tmp"), PathBuf::from("/tmp"));
+        let hook = cmd.generate_quality_checks();
+        assert!(hook.contains(part), "{message}");
+    }
+
     /// Both gates must agree on formatting scope.
     ///
     /// pre-commit used `cargo fmt -- --check` (current package only) while
@@ -650,11 +656,9 @@ mod complexity_gate_tests {
     /// workspace member therefore passed pre-commit and failed pre-push.
     #[test]
     fn format_gate_uses_workspace_scope() {
-        let cmd = HooksCommand::new(PathBuf::from("/tmp"), PathBuf::from("/tmp"));
-        let hook = cmd.generate_quality_checks();
-        assert!(
-            hook.contains("cargo fmt --all -- --check"),
-            "pre-commit format scope must match pre-push (--all)"
+        check_format_gate_uses_workspace_scope(
+            "cargo fmt --all -- --check",
+            "pre-commit format scope must match pre-push (--all)",
         );
     }
 
@@ -669,12 +673,10 @@ mod complexity_gate_tests {
     /// did. Only a human reviewer caught it, three commits later (`6285aaec6`).
     #[test]
     fn the_generated_hook_runs_clippy() {
-        let cmd = HooksCommand::new(PathBuf::from("/tmp"), PathBuf::from("/tmp"));
-        let hook = cmd.generate_quality_checks();
-        assert!(
-            hook.contains("pmat verify --stage clippy"),
+        check_format_gate_uses_workspace_scope(
+            "pmat verify --stage clippy",
             "the pre-commit hook must run the clippy gate; without it a \
-             clippy-red tree commits cleanly (049a925a1)"
+             clippy-red tree commits cleanly (049a925a1)",
         );
     }
 
@@ -701,11 +703,9 @@ mod complexity_gate_tests {
     /// clippy read, and the gate has to say so instead of implying coverage.
     #[test]
     fn the_hook_refuses_when_a_staged_file_differs_from_the_worktree() {
-        let cmd = HooksCommand::new(PathBuf::from("/tmp"), PathBuf::from("/tmp"));
-        let hook = cmd.generate_quality_checks();
-        assert!(
-            hook.contains("UNSYNCED_LINT"),
-            "the hook must detect index/worktree divergence for lint-relevant files"
+        check_format_gate_uses_workspace_scope(
+            "UNSYNCED_LINT",
+            "the hook must detect index/worktree divergence for lint-relevant files",
         );
     }
 

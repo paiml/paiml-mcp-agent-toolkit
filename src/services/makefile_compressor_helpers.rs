@@ -7,23 +7,16 @@ fn extract_package_name(line: &str, after: &str) -> Option<String> {
 
 fn find_install_position(parts: &[&str], after: &str) -> Option<usize> {
     match after {
-        "cargo install" => find_cargo_install_position(parts),
-        "npm install" => find_npm_install_position(parts),
+        "cargo install" => find_place_after(parts, "cargo"),
+        "npm install" => find_place_after(parts, "npm"),
         "install" => find_simple_install_position(parts),
         _ => None,
     }
 }
 
-fn find_cargo_install_position(parts: &[&str]) -> Option<usize> {
-    parts.iter().position(|&p| p == "cargo")?;
-    parts
-        .iter()
-        .position(|&p| p == "install")
-        .map(|pos| pos + 1)
-}
-
-fn find_npm_install_position(parts: &[&str]) -> Option<usize> {
-    parts.iter().position(|&p| p == "npm")?;
+/// The place of the first package that `tool install` names.
+fn find_place_after(parts: &[&str], tool: &str) -> Option<usize> {
+    parts.iter().position(|&p| p == tool)?;
     parts
         .iter()
         .position(|&p| p == "install")

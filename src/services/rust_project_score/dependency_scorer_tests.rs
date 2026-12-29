@@ -40,11 +40,22 @@ mod tests {
         }
     }
 
+    fn check_dependency(content: &str) {
+        let temp_dir = TempDir::new().unwrap();
+        fs::write(temp_dir.path().join("Cargo.toml"), content).unwrap();
+
+        let scorer = DependencyScorer::new();
+        let result = scorer
+            .score_dependency_count(temp_dir.path(), None)
+            .unwrap();
+
+        assert_eq!(result, 5.0);
+    }
+
     #[test]
     fn test_dependency_count_minimal() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
+        // 2 dependencies = minimal, full points
+        check_dependency(
             r#"
 [package]
 name = "test"
@@ -54,70 +65,41 @@ version = "0.1.0"
 serde = "1.0"
 tokio = "1.0"
 "#,
-        )
-        .unwrap();
+        );
+    }
+
+    fn check_dependency_count(value: usize, expected_result: f64) {
+        let temp_dir = TempDir::new().unwrap();
+        let mut cargo_toml = "[package]\nname = \"test\"\n\n[dependencies]\n".to_string();
+        for i in 1..=value {
+            cargo_toml.push_str(&format!("dep{} = \"1.0\"\n", i));
+        }
+        fs::write(temp_dir.path().join("Cargo.toml"), cargo_toml).unwrap();
 
         let scorer = DependencyScorer::new();
         let result = scorer
             .score_dependency_count(temp_dir.path(), None)
             .unwrap();
 
-        // 2 dependencies = minimal, full points
-        assert_eq!(result, 5.0);
+        assert_eq!(result, expected_result);
     }
 
     #[test]
     fn test_dependency_count_moderate() {
-        let temp_dir = TempDir::new().unwrap();
-        let mut cargo_toml = "[package]\nname = \"test\"\n\n[dependencies]\n".to_string();
-        for i in 1..=15 {
-            cargo_toml.push_str(&format!("dep{} = \"1.0\"\n", i));
-        }
-        fs::write(temp_dir.path().join("Cargo.toml"), cargo_toml).unwrap();
-
-        let scorer = DependencyScorer::new();
-        let result = scorer
-            .score_dependency_count(temp_dir.path(), None)
-            .unwrap();
-
         // 15 dependencies = lean, full points (#242: relaxed thresholds)
-        assert_eq!(result, 5.0);
+        check_dependency_count(15, 5.0);
     }
 
     #[test]
     fn test_dependency_count_many() {
-        let temp_dir = TempDir::new().unwrap();
-        let mut cargo_toml = "[package]\nname = \"test\"\n\n[dependencies]\n".to_string();
-        for i in 1..=25 {
-            cargo_toml.push_str(&format!("dep{} = \"1.0\"\n", i));
-        }
-        fs::write(temp_dir.path().join("Cargo.toml"), cargo_toml).unwrap();
-
-        let scorer = DependencyScorer::new();
-        let result = scorer
-            .score_dependency_count(temp_dir.path(), None)
-            .unwrap();
-
         // 25 dependencies = moderate, good points (#242: relaxed thresholds)
-        assert_eq!(result, 4.0);
+        check_dependency_count(25, 4.0);
     }
 
     #[test]
     fn test_dependency_count_excessive() {
-        let temp_dir = TempDir::new().unwrap();
-        let mut cargo_toml = "[package]\nname = \"test\"\n\n[dependencies]\n".to_string();
-        for i in 1..=35 {
-            cargo_toml.push_str(&format!("dep{} = \"1.0\"\n", i));
-        }
-        fs::write(temp_dir.path().join("Cargo.toml"), cargo_toml).unwrap();
-
-        let scorer = DependencyScorer::new();
-        let result = scorer
-            .score_dependency_count(temp_dir.path(), None)
-            .unwrap();
-
         // 35 dependencies = many, acceptable points (#242: relaxed thresholds)
-        assert_eq!(result, 2.0);
+        check_dependency_count(35, 2.0);
     }
 
     #[test]
@@ -141,27 +123,26 @@ tokio = "1.0"
         assert_eq!(result, 5.0);
     }
 
-    #[test]
-    fn test_feature_flags_none() {
+    fn check_feature_flags(content: &str, expected_result: f64) {
         let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"\n\n[dependencies]\n",
-        )
-        .unwrap();
+        fs::write(temp_dir.path().join("Cargo.toml"), content).unwrap();
 
         let scorer = DependencyScorer::new();
         let result = scorer.score_feature_flags(temp_dir.path(), None).unwrap();
 
+        assert_eq!(result, expected_result);
+    }
+
+    #[test]
+    fn test_feature_flags_none() {
         // No features = 0 points
-        assert_eq!(result, 0.0);
+        check_feature_flags("[package]\nname = \"test\"\n\n[dependencies]\n", 0.0);
     }
 
     #[test]
     fn test_feature_flags_some() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
+        // 2 features = some points
+        check_feature_flags(
             r#"
 [package]
 name = "test"
@@ -170,21 +151,14 @@ name = "test"
 default = ["std"]
 std = []
 "#,
-        )
-        .unwrap();
-
-        let scorer = DependencyScorer::new();
-        let result = scorer.score_feature_flags(temp_dir.path(), None).unwrap();
-
-        // 2 features = some points
-        assert_eq!(result, 3.0);
+            3.0,
+        );
     }
 
     #[test]
     fn test_feature_flags_comprehensive() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
+        // 4 features = full points
+        check_feature_flags(
             r#"
 [package]
 name = "test"
@@ -195,14 +169,8 @@ std = []
 async = ["tokio"]
 full = ["std", "async"]
 "#,
-        )
-        .unwrap();
-
-        let scorer = DependencyScorer::new();
-        let result = scorer.score_feature_flags(temp_dir.path(), None).unwrap();
-
-        // 4 features = full points
-        assert_eq!(result, 4.0);
+            4.0,
+        );
     }
 
     #[test]
@@ -229,9 +197,8 @@ full = ["std", "async"]
 
     #[test]
     fn test_dependency_count_ignores_comments() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
+        // Should only count actual dependencies, not comments
+        check_dependency(
             r#"
 [package]
 name = "test"
@@ -242,23 +209,13 @@ serde = "1.0"
 # Another comment
 tokio = "1.0"
 "#,
-        )
-        .unwrap();
-
-        let scorer = DependencyScorer::new();
-        let result = scorer
-            .score_dependency_count(temp_dir.path(), None)
-            .unwrap();
-
-        // Should only count actual dependencies, not comments
-        assert_eq!(result, 5.0);
+        );
     }
 
     #[test]
     fn test_dependency_section_ends() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
+        // Should only count [dependencies], not [dev-dependencies]
+        check_dependency(
             r#"
 [package]
 name = "test"
@@ -269,15 +226,6 @@ serde = "1.0"
 [dev-dependencies]
 tempfile = "3.0"
 "#,
-        )
-        .unwrap();
-
-        let scorer = DependencyScorer::new();
-        let result = scorer
-            .score_dependency_count(temp_dir.path(), None)
-            .unwrap();
-
-        // Should only count [dependencies], not [dev-dependencies]
-        assert_eq!(result, 5.0);
+        );
     }
 }

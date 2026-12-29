@@ -5,28 +5,13 @@
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tests_lean_theorem {
+    use super::tests_cross_consistency::write_contract;
     use super::*;
     use std::path::PathBuf;
     use tempfile::tempdir;
 
-    fn write_contract(project: &Path, ticket: &str, yaml_file: &Path, equation: &str, sha: &str) {
-        let mut c = WorkContract::new(ticket.to_string(), "deadbeef".to_string());
-        c.implements.push(ContractBinding {
-            contract: "k".to_string(),
-            equation: equation.to_string(),
-            file: yaml_file.to_path_buf(),
-            sha: sha.to_string(),
-            bound_at: chrono::Utc::now(),
-        });
-        c.save(project).unwrap();
-    }
-
-    fn write_yaml(project: &Path, name: &str, body: &str) -> PathBuf {
-        let dir = project.join("contracts");
-        std::fs::create_dir_all(&dir).unwrap();
-        let p = dir.join(format!("{}.yaml", name));
-        std::fs::write(&p, body).unwrap();
-        p
+    fn write_yaml(project: &Path, name: &str, text: &str) -> PathBuf {
+        crate::test_support::write_file(project, &format!("contracts/{name}.yaml"), text)
     }
 
     // ── CB-1606 Lean theorem linkage tests ───────────────────────────────

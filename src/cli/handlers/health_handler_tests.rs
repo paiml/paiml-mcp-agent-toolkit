@@ -95,14 +95,18 @@ mod tests {
         }
     }
 
-    #[test]
-    fn test_determine_checks_quick_mode() {
-        let checks = determine_checks_to_run(true, false, false, false, false, false, false);
+    fn check_determine_checks(quick: bool) {
+        let checks = determine_checks_to_run(quick, false, false, false, false, false, false);
         assert!(checks.build);
         assert!(!checks.tests);
         assert!(!checks.coverage);
         assert!(!checks.complexity);
         assert!(!checks.satd);
+    }
+
+    #[test]
+    fn test_determine_checks_quick_mode() {
+        check_determine_checks(true);
     }
 
     #[test]
@@ -117,12 +121,7 @@ mod tests {
 
     #[test]
     fn test_determine_checks_default_no_flags() {
-        let checks = determine_checks_to_run(false, false, false, false, false, false, false);
-        assert!(checks.build);
-        assert!(!checks.tests);
-        assert!(!checks.coverage);
-        assert!(!checks.complexity);
-        assert!(!checks.satd);
+        check_determine_checks(false);
     }
 
     #[test]
@@ -508,24 +507,24 @@ mod r5_classifier_tests {
         assert_eq!(max, 0);
     }
 
+    fn check_count_complexity_violations_threshold_violation(cyclomatic: u16, expected_violations: usize, expected_max: u16) {
+        let files = vec![make_file_metrics("a.rs", vec![make_function("f", cyclomatic)])];
+        let (total, violations, max) = count_complexity_violations(&files);
+        assert_eq!(total, 1);
+        assert_eq!(violations, expected_violations);
+        assert_eq!(max, expected_max);
+    }
+
     #[test]
     fn test_count_complexity_violations_threshold_at_20_inclusive_no_violation() {
         // PIN: `cyclomatic > 20` is the violation rule (strict >, not >=).
         // A function at exactly 20 is NOT a violation.
-        let files = vec![make_file_metrics("a.rs", vec![make_function("f", 20)])];
-        let (total, violations, max) = count_complexity_violations(&files);
-        assert_eq!(total, 1);
-        assert_eq!(violations, 0);
-        assert_eq!(max, 20);
+        check_count_complexity_violations_threshold_violation(20, 0, 20);
     }
 
     #[test]
     fn test_count_complexity_violations_threshold_above_20_is_violation() {
-        let files = vec![make_file_metrics("a.rs", vec![make_function("f", 21)])];
-        let (total, violations, max) = count_complexity_violations(&files);
-        assert_eq!(total, 1);
-        assert_eq!(violations, 1);
-        assert_eq!(max, 21);
+        check_count_complexity_violations_threshold_violation(21, 1, 21);
     }
 
     #[test]

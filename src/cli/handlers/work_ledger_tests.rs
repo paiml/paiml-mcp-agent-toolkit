@@ -557,52 +557,37 @@ mod tests {
         assert!(parsed.verify_integrity(), "v1 rules must verify v1 receipts");
     }
 
-    #[test]
-    fn v1_receipts_still_verify() {
-        // Golden fixtures: real pre-MACS receipts whose content_hash was
-        // written by the v1 (byte-concat) rules.
+    fn check_v1_receipts_still_verify(version: u32, rule: &str, least: usize) {
         let root = env!("CARGO_MANIFEST_DIR");
-        let dir = std::path::Path::new(root).join("fixtures/receipts/v1");
+        let dir = std::path::Path::new(root).join(format!("fixtures/receipts/v{version}"));
         let mut checked = 0usize;
-        for entry in std::fs::read_dir(&dir).expect("fixtures/receipts/v1 exists") {
+        for entry in std::fs::read_dir(&dir).expect("the fixtures exist") {
             let path = entry.expect("dir entry").path();
             if path.extension().is_none_or(|e| e != "json") {
                 continue;
             }
             let text = std::fs::read_to_string(&path).expect("fixture readable");
             let receipt: FalsificationReceipt =
-                serde_json::from_str(&text).expect("v1 fixture parses");
-            assert_eq!(receipt.schema_version, 1, "{}", path.display());
-            assert!(receipt.verify_integrity(), "{} must verify", path.display());
+                serde_json::from_str(&text).expect("fixture parses");
+            assert_eq!(receipt.schema_version, version, "{}", path.display());
+            assert!(receipt.verify_integrity(), "{} {rule}", path.display());
             checked += 1;
         }
-        assert!(checked >= 1, "at least one v1 fixture committed");
+        assert!(checked >= least, "{checked} of at least {least} fixtures");
+    }
+
+    #[test]
+    fn v1_receipts_still_verify() {
+        // Golden fixtures: real pre-MACS receipts whose content_hash was
+        // written by the v1 (byte-concat) rules.
+        check_v1_receipts_still_verify(1, "must verify", 1);
     }
 
     #[test]
     fn hash_stability_golden_v2() {
         // Golden fixtures: v2 receipts with pinned content hashes. Byte-stable
         // across OS/arch (contracts/macs-provenance-v1.yaml#hash_stability).
-        let root = env!("CARGO_MANIFEST_DIR");
-        let dir = std::path::Path::new(root).join("fixtures/receipts/v2");
-        let mut checked = 0usize;
-        for entry in std::fs::read_dir(&dir).expect("fixtures/receipts/v2 exists") {
-            let path = entry.expect("dir entry").path();
-            if path.extension().is_none_or(|e| e != "json") {
-                continue;
-            }
-            let text = std::fs::read_to_string(&path).expect("fixture readable");
-            let receipt: FalsificationReceipt =
-                serde_json::from_str(&text).expect("v2 fixture parses");
-            assert_eq!(receipt.schema_version, 2, "{}", path.display());
-            assert!(
-                receipt.verify_integrity(),
-                "{} content_hash must re-derive under v2 canonical rules",
-                path.display()
-            );
-            checked += 1;
-        }
-        assert!(checked >= 2, "at least two v2 fixtures committed");
+        check_v1_receipts_still_verify(2, "content_hash must re-derive under v2 canonical rules", 2);
     }
 
     #[test]

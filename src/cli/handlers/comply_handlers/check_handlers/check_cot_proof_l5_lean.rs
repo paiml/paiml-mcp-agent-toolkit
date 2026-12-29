@@ -29,87 +29,46 @@
 /// Any structured L5 step lacks a Lean mapping.
 pub(crate) fn check_l5_lean_theorem_mapping(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1649: L5 Lean Theorem Mapping";
-    let contracts = load_contract_values(project_path);
+    let mut contracts = load_contract_values(project_path);
     if contracts.is_empty() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No `.pmat-work/<ID>/contract.json` tickets present".into(),
-            severity: Severity::Info,
-        };
+        return ComplianceCheck::skip(name, "No `.pmat-work/<ID>/contract.json` tickets present");
+    }
+    contracts.retain(|(_, contract)| parse_level(contract) >= 5);
+    if contracts.is_empty() {
+        return ComplianceCheck::skip(name, "No L5 ticket present");
     }
 
-    let l5: Vec<&(String, Value)> = contracts
-        .iter()
-        .filter(|(_, c)| parse_level(c) >= 5)
-        .collect();
-    if l5.is_empty() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No L5 ticket present".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    let mut structured_seen = 0usize;
+    let mut structured = 0usize;
     let mut missing: Vec<String> = Vec::new();
-
-    for (ticket, contract) in &l5 {
-        for step in cot_steps(contract) {
-            if !is_structured(step) {
-                continue;
-            }
-            structured_seen += 1;
+    for (ticket, contract) in &contracts {
+        for step in cot_steps(contract)
+            .iter()
+            .filter(|step| is_structured(step))
+        {
+            structured += 1;
             if !step_has_lean_mapping(step) {
-                missing.push(format!("{}:{}", ticket, step_id(step)));
+                missing.push(format!("  {ticket}:{}", step_id(step)));
             }
         }
     }
 
-    if structured_seen == 0 {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: format!(
+    if structured == 0 {
+        return ComplianceCheck::skip(
+            name,
+            format!(
                 "No structured CoT step in any L5 ticket ({} eligible) — migration pending",
-                l5.len()
+                contracts.len()
             ),
-            severity: Severity::Info,
-        };
-    }
-
-    if !missing.is_empty() {
-        let mut msg = format!(
-            "{} L5 step(s) lack a Lean theorem/lemma mapping:\n",
-            missing.len()
         );
-        let preview: Vec<&String> = missing.iter().take(5).collect();
-        for line in preview {
-            msg.push_str("  ");
-            msg.push_str(line);
-            msg.push('\n');
-        }
-        if missing.len() > 5 {
-            msg.push_str(&format!("  …and {} more\n", missing.len() - 5));
-        }
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Fail,
-            message: msg,
-            severity: Severity::Error,
-        };
     }
-
-    ComplianceCheck {
-        name: name.into(),
-        status: CheckStatus::Pass,
-        message: format!(
-            "{} L5 structured step(s) map to Lean theorems/lemmas",
-            structured_seen
-        ),
-        severity: Severity::Info,
+    if !missing.is_empty() {
+        let what = "L5 step(s) lack a Lean theorem/lemma mapping";
+        return ComplianceCheck::fail(name, listed_first_five(&missing, what));
     }
+    ComplianceCheck::pass(
+        name,
+        format!("{structured} L5 structured step(s) map to Lean theorems/lemmas"),
+    )
 }
 
 /// Return true iff the step declares a Lean theorem/lemma mapping in any

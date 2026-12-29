@@ -5,27 +5,29 @@ mod tests_part2 {
     use std::fs;
     use tempfile::TempDir;
 
-    #[test]
-    fn test_tree_pruning_none() {
+    fn check_tree_pruning(content: &str, expected_result: f64) {
         let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"\n\n[dependencies]\nserde = \"1.0\"\n",
-        )
-        .unwrap();
+        fs::write(temp_dir.path().join("Cargo.toml"), content).unwrap();
 
         let scorer = DependencyScorer::new();
         let result = scorer.score_tree_pruning(temp_dir.path(), None).unwrap();
 
+        assert_eq!(result, expected_result);
+    }
+
+    #[test]
+    fn test_tree_pruning_none() {
         // No pruning practices = 0 points
-        assert_eq!(result, 0.0);
+        check_tree_pruning(
+            "[package]\nname = \"test\"\n\n[dependencies]\nserde = \"1.0\"\n",
+            0.0,
+        );
     }
 
     #[test]
     fn test_tree_pruning_optional_deps() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
+        // Optional deps = 1.5 points
+        check_tree_pruning(
             r#"
 [package]
 name = "test"
@@ -33,21 +35,14 @@ name = "test"
 [dependencies]
 tokio = { version = "1.0", optional = true }
 "#,
-        )
-        .unwrap();
-
-        let scorer = DependencyScorer::new();
-        let result = scorer.score_tree_pruning(temp_dir.path(), None).unwrap();
-
-        // Optional deps = 1.5 points
-        assert_eq!(result, 1.5);
+            1.5,
+        );
     }
 
     #[test]
     fn test_tree_pruning_features_list() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
+        // Features list = 1.0 points
+        check_tree_pruning(
             r#"
 [package]
 name = "test"
@@ -55,21 +50,14 @@ name = "test"
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
 "#,
-        )
-        .unwrap();
-
-        let scorer = DependencyScorer::new();
-        let result = scorer.score_tree_pruning(temp_dir.path(), None).unwrap();
-
-        // Features list = 1.0 points
-        assert_eq!(result, 1.0);
+            1.0,
+        );
     }
 
     #[test]
     fn test_tree_pruning_disable_defaults() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
+        // Disable defaults = 0.5 points
+        check_tree_pruning(
             r#"
 [package]
 name = "test"
@@ -77,21 +65,14 @@ name = "test"
 [dependencies]
 serde = { version = "1.0", default-features = false }
 "#,
-        )
-        .unwrap();
-
-        let scorer = DependencyScorer::new();
-        let result = scorer.score_tree_pruning(temp_dir.path(), None).unwrap();
-
-        // Disable defaults = 0.5 points
-        assert_eq!(result, 0.5);
+            0.5,
+        );
     }
 
     #[test]
     fn test_tree_pruning_all_practices() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
+        // All practices = capped at 3.0 points
+        check_tree_pruning(
             r#"
 [package]
 name = "test"
@@ -100,14 +81,8 @@ name = "test"
 tokio = { version = "1.0", optional = true }
 serde = { version = "1.0", features = ["derive"], default-features = false }
 "#,
-        )
-        .unwrap();
-
-        let scorer = DependencyScorer::new();
-        let result = scorer.score_tree_pruning(temp_dir.path(), None).unwrap();
-
-        // All practices = capped at 3.0 points
-        assert_eq!(result, 3.0);
+            3.0,
+        );
     }
 
     #[test]

@@ -404,28 +404,38 @@ mod tests {
 
     // ── build_annotation_violations ─────────────────────────────────────────
 
+    fn check_build_annotation_violations(
+        luals_count: usize,
+        ldoc_count: usize,
+        total_functions: usize,
+        annotated_functions: usize,
+        parts: [&str; 2],
+    ) {
+        let v = build_annotation_violations(
+            luals_count,
+            ldoc_count,
+            total_functions,
+            annotated_functions,
+        );
+        assert_eq!(v.len(), 1);
+        for part in parts {
+            assert!(v[0].description.contains(part));
+        }
+    }
+
     #[test]
     fn test_build_annotation_violations_only_luals() {
-        let v = build_annotation_violations(5, 0, 10, 5);
-        assert_eq!(v.len(), 1);
-        assert!(v[0].description.contains("LuaLS/sumneko"));
-        assert!(v[0].description.contains("50%"));
+        check_build_annotation_violations(5, 0, 10, 5, ["LuaLS/sumneko", "50%"]);
     }
 
     #[test]
     fn test_build_annotation_violations_only_ldoc() {
-        let v = build_annotation_violations(0, 3, 6, 3);
-        assert_eq!(v.len(), 1);
-        assert!(v[0].description.contains("LDoc"));
-        assert!(v[0].description.contains("50%"));
+        check_build_annotation_violations(0, 3, 6, 3, ["LDoc", "50%"]);
     }
 
     #[test]
     fn test_build_annotation_violations_both_systems() {
-        let v = build_annotation_violations(2, 4, 10, 6);
-        assert_eq!(v.len(), 1);
-        assert!(v[0].description.contains("LuaLS/sumneko"));
-        assert!(v[0].description.contains("LDoc"));
+        check_build_annotation_violations(2, 4, 10, 6, ["LuaLS/sumneko", "LDoc"]);
     }
 
     #[test]
@@ -438,10 +448,7 @@ mod tests {
     #[test]
     fn test_build_annotation_violations_no_annotations_many_functions() {
         // 10+ functions with no annotations → flagged
-        let v = build_annotation_violations(0, 0, 10, 0);
-        assert_eq!(v.len(), 1);
-        assert!(v[0].description.contains("No type annotations"));
-        assert!(v[0].description.contains("10 functions"));
+        check_build_annotation_violations(0, 0, 10, 0, ["No type annotations", "10 functions"]);
     }
 
     #[test]

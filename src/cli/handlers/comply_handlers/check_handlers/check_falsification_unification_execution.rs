@@ -140,90 +140,44 @@ pub(crate) fn check_roster_execution_coverage(project_path: &Path) -> Compliance
 /// Skip-if-absent: no `.pmat-work/*/falsification.log` files → overall skip.
 pub(crate) fn check_inherited_failure_fatal(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1625: Inherited Failure Fatal";
-    let contracts = load_active_contracts(project_path);
-
     let mut checked_logs = 0usize;
     let mut checked_lines = 0usize;
     let mut failing: Vec<String> = Vec::new();
-
-    for c in &contracts {
-        let log_path = project_path
-            .join(".pmat-work")
-            .join(&c.work_item_id)
-            .join("falsification.log");
-        let Ok(contents) = std::fs::read_to_string(&log_path) else {
+    for c in &load_active_contracts(project_path) {
+        let id = &c.work_item_id;
+        let Some(Ok(entries)) = log_entries(project_path, id) else {
             continue;
         };
         checked_logs += 1;
-        for (idx, line) in contents.lines().enumerate() {
-            let trimmed = line.trim();
-            if trimmed.is_empty() {
+        // CB-1628 owns entries that are malformed or have no status.
+        let entries = entries
+            .iter()
+            .filter_map(|(line, entry)| Some((line, entry.as_ref()?)));
+        for (line, entry) in entries.filter(|(_, entry)| is_inherited_receipt(entry)) {
+            let Some(status) = text_of(entry, "status") else {
                 continue;
-            }
-            let Ok(v) = serde_json::from_str::<serde_json::Value>(trimmed) else {
-                continue; // CB-1628 owns malformed JSON detection
-            };
-            if !is_inherited_receipt(&v) {
-                continue;
-            }
-            let Some(status) = v.get("status").and_then(|s| s.as_str()) else {
-                continue; // CB-1628 owns missing-field detection
             };
             checked_lines += 1;
             if status != "pass" {
-                let label = v
-                    .get("test_id")
-                    .and_then(|s| s.as_str())
-                    .unwrap_or("<no-test-id>");
-                let yaml = v
-                    .get("yaml")
-                    .and_then(|s| s.as_str())
-                    .unwrap_or("<no-yaml>");
-                failing.push(format!(
-                    "  {}:{} {}::{} status={}",
-                    c.work_item_id,
-                    idx + 1,
-                    yaml,
-                    label,
-                    status
-                ));
+                let yaml = text_of(entry, "yaml").unwrap_or("<no-yaml>");
+                let test = text_of(entry, "test_id").unwrap_or("<no-test-id>");
+                failing.push(format!("  {id}:{line} {yaml}::{test} status={status}"));
             }
         }
     }
 
     if checked_logs == 0 {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No `.pmat-work/<ID>/falsification.log` files to inspect".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    if !failing.is_empty() {
-        let mut msg = format!(
-            "{} inherited falsification line(s) did not pass — contract is falsified:\n",
-            failing.len()
+        return ComplianceCheck::skip(
+            name,
+            "No `.pmat-work/<ID>/falsification.log` files to inspect",
         );
-        for line in &failing {
-            msg.push_str(line);
-            msg.push('\n');
-        }
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Fail,
-            message: msg,
-            severity: Severity::Error,
-        };
     }
-
-    ComplianceCheck {
-        name: name.into(),
-        status: CheckStatus::Pass,
-        message: format!(
-            "All {} inherited line(s) across {} log(s) passed",
-            checked_lines, checked_logs
-        ),
-        severity: Severity::Info,
+    if !failing.is_empty() {
+        let what = "inherited falsification line(s) did not pass — contract is falsified";
+        return ComplianceCheck::fail(name, listed(&failing, what));
     }
+    ComplianceCheck::pass(
+        name,
+        format!("All {checked_lines} inherited line(s) across {checked_logs} log(s) passed"),
+    )
 }

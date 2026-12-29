@@ -7,34 +7,8 @@ use super::*;
 #[cfg(test)]
 mod graph_symbol_tests {
     use super::*;
-    use std::fs;
-    use tempfile::TempDir;
 
-    /// Helper to create a temporary project directory with Rust files
-    fn create_test_project() -> TempDir {
-        let temp_dir = TempDir::new().expect("Failed to create temp dir");
-
-        let main_rs = temp_dir.path().join("main.rs");
-        fs::write(
-            &main_rs,
-            r#"
-fn main() {
-    println!("Hello, world!");
-}
-
-fn complex_function(x: i32, y: i32) -> i32 {
-    if x > 0 {
-        if y > 0 { x + y } else { x - y }
-    } else {
-        -x
-    }
-}
-"#,
-        )
-        .expect("Failed to write main.rs");
-
-        temp_dir
-    }
+    use super::super::part2::handler_tests::create_test_project;
 
     #[tokio::test]
     async fn test_handle_analyze_graph_metrics_basic() {
@@ -224,8 +198,10 @@ fn complex_function(x: i32, y: i32) -> i32 {
         let _ = result;
     }
 
-    #[tokio::test]
-    async fn test_handle_analyze_symbol_table_show_unreferenced() {
+    async fn check_handle_analyze_symbol_table_show(
+        show_unreferenced: bool,
+        show_references: bool,
+    ) {
         let temp_dir = create_test_project();
 
         let result = handle_analyze_symbol_table(
@@ -235,8 +211,8 @@ fn complex_function(x: i32, y: i32) -> i32 {
             None,
             vec![],
             vec![],
-            true, // show_unreferenced
-            false,
+            show_unreferenced,
+            show_references,
             None,
             false,
             10,
@@ -247,25 +223,15 @@ fn complex_function(x: i32, y: i32) -> i32 {
     }
 
     #[tokio::test]
+    async fn test_handle_analyze_symbol_table_show_unreferenced() {
+        // show_unreferenced
+        check_handle_analyze_symbol_table_show(true, false).await;
+    }
+
+    #[tokio::test]
     async fn test_handle_analyze_symbol_table_show_references() {
-        let temp_dir = create_test_project();
-
-        let result = handle_analyze_symbol_table(
-            temp_dir.path().to_path_buf(),
-            SymbolTableOutputFormat::Detailed,
-            None,
-            None,
-            vec![],
-            vec![],
-            false,
-            true, // show_references
-            None,
-            false,
-            10,
-        )
-        .await;
-
-        let _ = result;
+        // show_references
+        check_handle_analyze_symbol_table_show(false, true).await;
     }
 
     #[tokio::test]

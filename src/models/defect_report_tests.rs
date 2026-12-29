@@ -5,24 +5,7 @@
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // Test helper: Create a sample defect
-    fn create_test_defect(severity: Severity, category: DefectCategory) -> Defect {
-        Defect {
-            id: "TEST-001".to_string(),
-            severity,
-            category,
-            file_path: PathBuf::from("test.rs"),
-            line_start: 1,
-            line_end: Some(10),
-            column_start: Some(5),
-            column_end: Some(20),
-            message: "Test defect message".to_string(),
-            rule_id: "TEST001".to_string(),
-            fix_suggestion: Some("Fix suggestion".to_string()),
-            metrics: HashMap::new(),
-        }
-    }
+    use super::serialization_tests::create_test_defect;
 
     // === Severity Tests ===
 

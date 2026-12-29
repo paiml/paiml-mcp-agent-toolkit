@@ -26,19 +26,23 @@ fn test_embed_help() {
         .stdout(predicate::str::contains("clear"));
 }
 
+fn check_help_2(argument: &str, argument_2: &str, part: &str, part_2: &str, part_3: &str) {
+    let mut cmd = Command::cargo_bin("pmat").unwrap();
+    cmd.arg(argument).arg(argument_2).arg("--help");
+
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::contains(part))
+        .stdout(predicate::str::contains(part_2))
+        .stdout(predicate::str::contains(part_3));
+}
+
 // Test 2: pmat embed sync --help shows sync help
 #[ignore = "requires semantic integration setup"]
 #[test]
 // Integration test requires pmat binary
 fn test_embed_sync_help() {
-    let mut cmd = Command::cargo_bin("pmat").unwrap();
-    cmd.arg("embed").arg("sync").arg("--help");
-
-    cmd.assert()
-        .success()
-        .stdout(predicate::str::contains("Sync embeddings"))
-        .stdout(predicate::str::contains("--path"))
-        .stdout(predicate::str::contains("--language"));
+    check_help_2("embed", "sync", "Sync embeddings", "--path", "--language");
 }
 
 // Test 3: pmat embed status --help shows status help
@@ -54,18 +58,22 @@ fn test_embed_status_help() {
         .stdout(predicate::str::contains("Show embedding database status"));
 }
 
+fn check_help(argument: &str, argument_2: &str, part: &str, part_2: &str) {
+    let mut cmd = Command::cargo_bin("pmat").unwrap();
+    cmd.arg(argument).arg(argument_2).arg("--help");
+
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::contains(part))
+        .stdout(predicate::str::contains(part_2));
+}
+
 // Test 4: pmat embed clear --help shows clear help
 #[ignore = "requires semantic integration setup"]
 #[test]
 // Integration test requires pmat binary
 fn test_embed_clear_help() {
-    let mut cmd = Command::cargo_bin("pmat").unwrap();
-    cmd.arg("embed").arg("clear").arg("--help");
-
-    cmd.assert()
-        .success()
-        .stdout(predicate::str::contains("Remove all embeddings"))
-        .stdout(predicate::str::contains("--confirm"));
+    check_help("embed", "clear", "Remove all embeddings", "--confirm");
 }
 
 // Test 5: pmat semantic --help shows help text
@@ -104,13 +112,7 @@ fn test_semantic_search_help() {
 #[test]
 // Integration test requires pmat binary
 fn test_semantic_similar_help() {
-    let mut cmd = Command::cargo_bin("pmat").unwrap();
-    cmd.arg("semantic").arg("similar").arg("--help");
-
-    cmd.assert()
-        .success()
-        .stdout(predicate::str::contains("Find similar code"))
-        .stdout(predicate::str::contains("--limit"));
+    check_help("semantic", "similar", "Find similar code", "--limit");
 }
 
 // Test 8: pmat analyze cluster --help shows cluster help
@@ -118,14 +120,7 @@ fn test_semantic_similar_help() {
 #[test]
 // Integration test requires pmat binary
 fn test_analyze_cluster_help() {
-    let mut cmd = Command::cargo_bin("pmat").unwrap();
-    cmd.arg("analyze").arg("cluster").arg("--help");
-
-    cmd.assert()
-        .success()
-        .stdout(predicate::str::contains("Cluster"))
-        .stdout(predicate::str::contains("--method"))
-        .stdout(predicate::str::contains("--k"));
+    check_help_2("analyze", "cluster", "Cluster", "--method", "--k");
 }
 
 // Test 9: pmat analyze topics --help shows topics help
@@ -133,13 +128,7 @@ fn test_analyze_cluster_help() {
 #[test]
 // Integration test requires pmat binary
 fn test_analyze_topics_help() {
-    let mut cmd = Command::cargo_bin("pmat").unwrap();
-    cmd.arg("analyze").arg("topics").arg("--help");
-
-    cmd.assert()
-        .success()
-        .stdout(predicate::str::contains("topics"))
-        .stdout(predicate::str::contains("--num-topics"));
+    check_help("analyze", "topics", "topics", "--num-topics");
 }
 // Test 12: pmat embed status without initialized database
 #[ignore = "requires semantic integration setup"]

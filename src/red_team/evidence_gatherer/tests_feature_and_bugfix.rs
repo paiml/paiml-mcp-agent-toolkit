@@ -1,7 +1,6 @@
     // ==================== Feature Completion Evidence Tests ====================
 
-    #[test]
-    fn test_gather_feature_completion_evidence_with_fixes() {
+    fn check_gather_feature_completion_evidence_with(text: &str) {
         let gatherer = EvidenceGatherer::new();
         let claim = Claim {
             category: ClaimCategory::FeatureCompletion,
@@ -13,7 +12,7 @@
             scope: None,
         };
         let context = RepositoryContext::new_mock()
-            .with_subsequent_commits(vec!["fix: handle edge case".to_string()]);
+            .with_subsequent_commits(vec![text.to_string()]);
         let evidence = gatherer.gather_evidence(&claim, &context);
 
         let git_evidence = evidence
@@ -24,26 +23,13 @@
     }
 
     #[test]
-    fn test_gather_feature_completion_evidence_with_reverts() {
-        let gatherer = EvidenceGatherer::new();
-        let claim = Claim {
-            category: ClaimCategory::FeatureCompletion,
-            text: "complete implementation".to_string(),
-            is_absolute: true,
-            numeric_value: None,
-            issue_number: None,
-            has_scope_qualifier: false,
-            scope: None,
-        };
-        let context = RepositoryContext::new_mock()
-            .with_subsequent_commits(vec!["revert: broken feature".to_string()]);
-        let evidence = gatherer.gather_evidence(&claim, &context);
+    fn test_gather_feature_completion_evidence_with_fixes() {
+        check_gather_feature_completion_evidence_with("fix: handle edge case");
+    }
 
-        let git_evidence = evidence
-            .iter()
-            .find(|e| e.source == EvidenceSource::GitHistory)
-            .expect("Should have git history evidence");
-        assert!(!git_evidence.supports_claim);
+    #[test]
+    fn test_gather_feature_completion_evidence_with_reverts() {
+        check_gather_feature_completion_evidence_with("revert: broken feature");
     }
 
     #[test]

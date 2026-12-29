@@ -23,19 +23,23 @@ mod tests {
         assert!(!result.is_applicable);
     }
 
-    #[test]
-    fn test_ml_project_detected() {
+    fn check_ml_project_detected(file: &str, content: &str) {
         let temp_dir = tempdir().unwrap();
 
-        // Create requirements.txt with PyTorch
         fs::write(
-            temp_dir.path().join("requirements.txt"),
-            "torch==2.0.0\nnumpy\n",
+            temp_dir.path().join(file),
+            content,
         )
         .unwrap();
 
         let scorer = MLReproducibilityScorer::new();
         assert!(scorer.is_ml_project(temp_dir.path()));
+    }
+
+    #[test]
+    fn test_ml_project_detected() {
+        // Create requirements.txt with PyTorch
+        check_ml_project_detected("requirements.txt", "torch==2.0.0\nnumpy\n");
     }
 
     #[test]
@@ -91,17 +95,8 @@ torch.manual_seed(SEED)
 
     #[test]
     fn test_rust_ml_project_detected() {
-        let temp_dir = tempdir().unwrap();
-
         // Create Rust ML project with candle
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"ml\"\n\n[dependencies]\ncandle-core = \"0.3\"",
-        )
-        .unwrap();
-
-        let scorer = MLReproducibilityScorer::new();
-        assert!(scorer.is_ml_project(temp_dir.path()));
+        check_ml_project_detected("Cargo.toml", "[package]\nname = \"ml\"\n\n[dependencies]\ncandle-core = \"0.3\"");
     }
 
 #[test]

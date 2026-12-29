@@ -49,10 +49,9 @@ pub async fn analyze_file_complexity(path: &Path, content: &str) -> Result<FileC
     analyze_with_heuristics(path, content, language)
 }
 
-/// Detect include!() fragment files that aren't standalone Rust (PMAT-507)
+/// Whether a file is named like one that `include!()` puts into another (PMAT-507).
 ///
-/// These files are included via `include!()` into a parent module and are not
-/// valid standalone Rust. Attempting `syn::parse_file()` on them always fails.
+/// Such a file need not be Rust by itself. If it does not parse, that is no error.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub fn is_include_fragment(path: &Path) -> bool {
     let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
@@ -134,18 +133,14 @@ async fn try_ast_analysis(path: &Path, language: Language) -> Option<FileComplex
         return None;
     }
 
-    // Skip include!() fragment files — they aren't standalone Rust
-    if is_include_fragment(path) {
-        // Its own bucket: Rust that pmat HAS an AST analyzer for and
-        // deliberately does not apply. Neither "no analyzer exists" nor "the
-        // parse failed", and by far the largest of the three in this repo.
-        ast_fallback::record(path, Provenance::HeuristicIncludeFragment);
-        return None;
-    }
-
     if let Ok(metrics) = crate::services::ast_rust::analyze_rust_file_with_complexity(path).await {
         ast_fallback::record(path, Provenance::Ast);
         Some(metrics)
+    } else if is_include_fragment(path) {
+        // Its own bucket: part of a file, not a file that is broken. Most
+        // fragments hold whole items and parse like any other file (above).
+        ast_fallback::record(path, Provenance::HeuristicIncludeFragment);
+        None
     } else {
         eprintln!(
             "Warning: AST analysis failed for {}, using heuristic fallback",

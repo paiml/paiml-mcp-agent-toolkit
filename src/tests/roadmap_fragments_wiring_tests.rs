@@ -23,20 +23,8 @@ use crate::models::roadmap::{ItemStatus, RoadmapItem};
 use crate::roadmap::aggregate::{run_aggregate, AggregateMode};
 use crate::services::roadmap_id_authority::IdAuthority;
 use crate::services::roadmap_service::RoadmapService;
-
-const BASE: &str = "roadmap_version: '1.0'\ngithub_enabled: false\ngithub_repo: null\nroadmap:\n- id: PMAT-001\n  title: first\n  status: planned\n- id: PMAT-005\n  title: fifth\n  status: planned\n";
-
-fn fixture(with_entries: bool) -> (tempfile::TempDir, PathBuf) {
-    let dir = tempfile::TempDir::new().expect("tempdir");
-    let docs = dir.path().join("docs/roadmaps");
-    std::fs::create_dir_all(&docs).expect("mkdir");
-    if with_entries {
-        std::fs::create_dir_all(docs.join("entries")).expect("mkdir entries");
-    }
-    let path = docs.join("roadmap.yaml");
-    std::fs::write(&path, BASE).expect("write");
-    (dir, path)
-}
+use crate::test_support::project_with_two_tickets as fixture;
+use crate::test_support::TWO_TICKETS as BASE;
 
 fn entries(path: &Path) -> PathBuf {
     path.parent().expect("parent").join("entries")

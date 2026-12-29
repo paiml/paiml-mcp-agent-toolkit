@@ -189,18 +189,7 @@ fn create_polyglot_project_three_langs() -> TempDir {
 }
 
 fn create_rust_project() -> TempDir {
-    use std::fs;
-
-    let temp = TempDir::new().unwrap();
-    fs::create_dir_all(temp.path().join("src")).unwrap();
-    fs::write(temp.path().join("src/main.rs"), "fn main() {}").unwrap();
-    fs::write(
-        temp.path().join("Cargo.toml"),
-        "[package]\nname = \"test\"\n",
-    )
-    .unwrap();
-
-    temp
+    super::rust_projects::write_rust_project("[package]\nname = \"test\"\n", "fn main() {}")
 }
 
 fn create_cpp_project() -> TempDir {

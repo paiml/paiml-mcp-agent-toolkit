@@ -298,16 +298,7 @@ fn evaluate_pair(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn git_run(dir: &Path, args: &[&str]) {
-        let st = Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(args)
-            .status()
-            .expect("git");
-        assert!(st.success(), "git {args:?} failed");
-    }
+    use crate::test_support::git as git_run;
 
     #[test]
     fn flags_hidden_cochange_and_excludes_include_and_import_pairs() {

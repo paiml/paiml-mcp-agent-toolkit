@@ -173,10 +173,7 @@ namespace Example.Shapes
 
     #[test]
     fn test_csharp_complexity_analysis() {
-        let mut analyzer = CSharpComplexityAnalyzer::new();
-        let (cyclomatic, cognitive) = analyzer
-            .analyze_complexity(SIMPLE_CSHARP_CLASS)
-            .expect("Should analyze C# complexity");
+        let (cyclomatic, cognitive) = csharp_complexity(SIMPLE_CSHARP_CLASS);
 
         assert!(
             cyclomatic >= 1,

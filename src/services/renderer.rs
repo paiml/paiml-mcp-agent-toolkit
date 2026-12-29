@@ -118,16 +118,19 @@ mod tests {
         assert!(renderer.is_ok());
     }
 
-    #[test]
-    fn test_render_template_simple() {
+    fn check_render_template(template: &str, text: &str, expected: &str) {
         let renderer = TemplateRenderer::new().unwrap();
-        let template = "Hello, {{ name }}!";
         let mut context = serde_json::Map::new();
-        context.insert("name".to_string(), Value::String("World".to_string()));
+        context.insert("name".to_string(), Value::String(text.to_string()));
 
         let result = render_template(&renderer, template, context);
         assert!(result.is_ok());
-        assert_eq!(result.unwrap(), "Hello, World!");
+        assert_eq!(result.unwrap(), expected);
+    }
+
+    #[test]
+    fn test_render_template_simple() {
+        check_render_template("Hello, {{ name }}!", "World", "Hello, World!");
     }
 
     #[test]
@@ -164,15 +167,12 @@ mod tests {
 
     #[test]
     fn test_render_template_missing_variable() {
-        let renderer = TemplateRenderer::new().unwrap();
-        let template = "Hello, {{ name }}! Your age is {{ age }}.";
-        let mut context = serde_json::Map::new();
-        context.insert("name".to_string(), Value::String("Alice".to_string()));
-
         // In chainable undefined mode, missing variables render as empty
-        let result = render_template(&renderer, template, context);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), "Hello, Alice! Your age is .");
+        check_render_template(
+            "Hello, {{ name }}! Your age is {{ age }}.",
+            "Alice",
+            "Hello, Alice! Your age is .",
+        );
     }
 
     #[test]

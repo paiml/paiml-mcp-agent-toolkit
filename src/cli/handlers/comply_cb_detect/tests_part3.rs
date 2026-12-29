@@ -26,16 +26,16 @@ mod cb608_tests {
         assert!(violations[0].description.contains("io.open"));
     }
 
-    #[test]
-    fn test_cb608_passes_when_error_captured() {
+    fn check_cb608(file: &str, content: &str) {
         let temp = TempDir::new().unwrap();
-        fs::write(
-            temp.path().join("app.lua"),
-            "local f, err = io.open('data.txt')\n",
-        )
-        .unwrap();
+        fs::write(temp.path().join(file), content).unwrap();
         let violations = detect_cb608_unchecked_nil_err(temp.path());
         assert!(violations.is_empty());
+    }
+
+    #[test]
+    fn test_cb608_passes_when_error_captured() {
+        check_cb608("app.lua", "local f, err = io.open('data.txt')\n");
     }
 
     #[test]
@@ -49,14 +49,7 @@ mod cb608_tests {
 
     #[test]
     fn test_cb608_skips_test_files() {
-        let temp = TempDir::new().unwrap();
-        fs::write(
-            temp.path().join("app_test.lua"),
-            "local f = io.open('test.txt')\n",
-        )
-        .unwrap();
-        let violations = detect_cb608_unchecked_nil_err(temp.path());
-        assert!(violations.is_empty());
+        check_cb608("app_test.lua", "local f = io.open('test.txt')\n");
     }
 }
 
@@ -84,42 +77,31 @@ mod cb609_tests {
         assert_eq!(violations[0].pattern_id, "CB-609");
     }
 
-    #[test]
-    fn test_cb609_skips_test_files() {
+    fn check_cb609_skips(file: &str, content: &str) {
         let temp = TempDir::new().unwrap();
-        fs::write(
-            temp.path().join("test_app.lua"),
-            "assert(result == expected)\n",
-        )
-        .unwrap();
+        fs::write(temp.path().join(file), content).unwrap();
         let violations = detect_cb609_assert_in_library(temp.path());
         assert!(violations.is_empty());
+    }
+
+    #[test]
+    fn test_cb609_skips_test_files() {
+        check_cb609_skips("test_app.lua", "assert(result == expected)\n");
     }
 
     #[test]
     fn test_cb609_skips_module_require_guards() {
-        let temp = TempDir::new().unwrap();
         // assert in first 5 lines (module-level guards) should be skipped
-        fs::write(
-            temp.path().join("lib.lua"),
-            "local ok = pcall(require, 'ffi')\nassert(ok, 'FFI required')\nlocal M = {}\nreturn M\n",
-        )
-        .unwrap();
-        let violations = detect_cb609_assert_in_library(temp.path());
-        assert!(violations.is_empty());
+        check_cb609_skips("lib.lua", "local ok = pcall(require, 'ffi')\nassert(ok, 'FFI required')\nlocal M = {}\nreturn M\n");
     }
 
     #[test]
     fn test_cb609_skips_test_framework_assertions() {
-        let temp = TempDir::new().unwrap();
         // assert.is_true() is a test framework method, not plain assert()
-        fs::write(
-            temp.path().join("lib.lua"),
+        check_cb609_skips(
+            "lib.lua",
             "local M = {}\nfunction M.run()\n  -- noop\nend\nlocal x = assert.is_true\nreturn M\n",
-        )
-        .unwrap();
-        let violations = detect_cb609_assert_in_library(temp.path());
-        assert!(violations.is_empty());
+        );
     }
 }
 
@@ -145,42 +127,34 @@ mod cb610_tests {
         assert_eq!(violations[0].pattern_id, "CB-610");
     }
 
-    #[test]
-    fn test_cb610_skips_single_use_concat() {
+    fn check_cb610_skips(file: &str, content: &str) {
         let temp = TempDir::new().unwrap();
-        // Single-use concat in loop is O(n), not O(n²) — should not be flagged
-        fs::write(
-            temp.path().join("app.lua"),
-            "for _, item in ipairs(items) do\n  log('Processing: ' .. item.name)\nend\n",
-        )
-        .unwrap();
+        fs::write(temp.path().join(file), content).unwrap();
         let violations = detect_cb610_string_accumulator_in_loop(temp.path());
         assert!(violations.is_empty());
+    }
+
+    #[test]
+    fn test_cb610_skips_single_use_concat() {
+        // Single-use concat in loop is O(n), not O(n²) — should not be flagged
+        check_cb610_skips(
+            "app.lua",
+            "for _, item in ipairs(items) do\n  log('Processing: ' .. item.name)\nend\n",
+        );
     }
 
     #[test]
     fn test_cb610_skips_outside_loop() {
-        let temp = TempDir::new().unwrap();
         // Accumulator outside loop is fine (not O(n²))
-        fs::write(
-            temp.path().join("app.lua"),
-            "local msg = prefix .. suffix\n",
-        )
-        .unwrap();
-        let violations = detect_cb610_string_accumulator_in_loop(temp.path());
-        assert!(violations.is_empty());
+        check_cb610_skips("app.lua", "local msg = prefix .. suffix\n");
     }
 
     #[test]
     fn test_cb610_skips_test_files() {
-        let temp = TempDir::new().unwrap();
-        fs::write(
-            temp.path().join("test_builder.lua"),
+        check_cb610_skips(
+            "test_builder.lua",
             "local result = ''\nfor _, item in ipairs(items) do\n  result = result .. item\nend\n",
-        )
-        .unwrap();
-        let violations = detect_cb610_string_accumulator_in_loop(temp.path());
-        assert!(violations.is_empty());
+        );
     }
 }
 
@@ -223,60 +197,51 @@ pool[123] = conn
         assert!(violations[0].description.contains("numeric"));
     }
 
+    fn check_cb611(file: &str, content: &str) {
+        let temp = TempDir::new().unwrap();
+        fs::write(temp.path().join(file), content).unwrap();
+        let violations = detect_cb611_weak_table_misuse(temp.path());
+        assert!(violations.is_empty());
+    }
+
     #[test]
     fn test_cb611_ignores_weak_value_tables() {
-        let temp = TempDir::new().unwrap();
-        fs::write(
-            temp.path().join("cache.lua"),
+        check_cb611(
+            "cache.lua",
             r#"local cache = setmetatable({}, { __mode = "v" })
 cache["my_key"] = some_value
 "#,
-        )
-        .unwrap();
-        let violations = detect_cb611_weak_table_misuse(temp.path());
-        assert!(violations.is_empty());
+        );
     }
 
     #[test]
     fn test_cb611_ignores_weak_kv_tables() {
-        let temp = TempDir::new().unwrap();
-        fs::write(
-            temp.path().join("cache.lua"),
+        check_cb611(
+            "cache.lua",
             r#"local cache = setmetatable({}, { __mode = "kv" })
 cache["my_key"] = some_value
 "#,
-        )
-        .unwrap();
-        let violations = detect_cb611_weak_table_misuse(temp.path());
-        assert!(violations.is_empty());
+        );
     }
 
     #[test]
     fn test_cb611_allows_table_key_on_weak_key_table() {
-        let temp = TempDir::new().unwrap();
-        fs::write(
-            temp.path().join("refs.lua"),
+        check_cb611(
+            "refs.lua",
             r#"local refs = setmetatable({}, { __mode = "k" })
 refs[obj] = true
 "#,
-        )
-        .unwrap();
-        let violations = detect_cb611_weak_table_misuse(temp.path());
-        assert!(violations.is_empty());
+        );
     }
 
     #[test]
     fn test_cb611_skips_test_files() {
-        let temp = TempDir::new().unwrap();
-        fs::write(
-            temp.path().join("test_cache.lua"),
+        check_cb611(
+            "test_cache.lua",
             r#"local cache = setmetatable({}, { __mode = "k" })
 cache["key"] = val
 "#,
-        )
-        .unwrap();
-        let violations = detect_cb611_weak_table_misuse(temp.path());
-        assert!(violations.is_empty());
+        );
     }
 }
 
@@ -303,18 +268,22 @@ mod cb612_tests {
         assert!(violations[0].description.contains("busted"));
     }
 
-    #[test]
-    fn test_cb612_detects_busted_via_config() {
+    fn check_cb612_detects(file: &str, content: &str, part: &str) {
         let temp = TempDir::new().unwrap();
         fs::write(temp.path().join("app.lua"), "return {}\n").unwrap();
-        fs::write(
-            temp.path().join(".busted"),
-            "return { default = { verbose = true } }\n",
-        )
-        .unwrap();
+        fs::write(temp.path().join(file), content).unwrap();
         let violations = detect_cb612_test_framework(temp.path());
         assert_eq!(violations.len(), 1);
-        assert!(violations[0].description.contains("busted"));
+        assert!(violations[0].description.contains(part));
+    }
+
+    #[test]
+    fn test_cb612_detects_busted_via_config() {
+        check_cb612_detects(
+            ".busted",
+            "return { default = { verbose = true } }\n",
+            "busted",
+        );
     }
 
     #[test]
@@ -371,16 +340,11 @@ mod cb612_tests {
 
     #[test]
     fn test_cb612_detects_luaunit() {
-        let temp = TempDir::new().unwrap();
-        fs::write(temp.path().join("app.lua"), "return {}\n").unwrap();
-        fs::write(
-            temp.path().join("test_app.lua"),
+        check_cb612_detects(
+            "test_app.lua",
             "local lu = require('luaunit')\nfunction test_foo() end\n",
-        )
-        .unwrap();
-        let violations = detect_cb612_test_framework(temp.path());
-        assert_eq!(violations.len(), 1);
-        assert!(violations[0].description.contains("LuaUnit"));
+            "LuaUnit",
+        );
     }
 }
 

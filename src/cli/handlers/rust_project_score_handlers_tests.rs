@@ -101,28 +101,24 @@ mod tests {
         assert!(output.contains(SPEC_VERSION));
     }
 
-    #[test]
-    fn test_format_text_contains_summary() {
+    fn check_format_text_contains(parts: [&str; 4]) {
         let score = create_test_score();
         let recommendations = score.recommendations.clone();
         let output = format_text(&score, &recommendations, false, false);
 
-        assert!(output.contains("Summary"));
-        assert!(output.contains("Score:"));
-        assert!(output.contains("Normalized:"));
-        assert!(output.contains("Grade:"));
+        for part in parts {
+            assert!(output.contains(part));
+        }
+    }
+
+    #[test]
+    fn test_format_text_contains_summary() {
+        check_format_text_contains(["Summary", "Score:", "Normalized:", "Grade:"]);
     }
 
     #[test]
     fn test_format_text_contains_categories() {
-        let score = create_test_score();
-        let recommendations = score.recommendations.clone();
-        let output = format_text(&score, &recommendations, false, false);
-
-        assert!(output.contains("Categories"));
-        assert!(output.contains("Rust Tooling"));
-        assert!(output.contains("Code Quality"));
-        assert!(output.contains("Testing"));
+        check_format_text_contains(["Categories", "Rust Tooling", "Code Quality", "Testing"]);
     }
 
     #[test]
@@ -146,40 +142,33 @@ mod tests {
         assert!(!output.contains("Recommendations"));
     }
 
-    #[test]
-    fn test_format_text_icons_passing() {
+    fn check_format_text_icons(text: &str, text_2: f64, part: &str) {
         let mut score = create_test_score();
         score.categories.clear();
         score
             .categories
-            .insert("Perfect".to_string(), CategoryScore::new(95.0, 100.0));
+            .insert(text.to_string(), CategoryScore::new(text_2, 100.0));
         let output = strip_ansi(&format_text(&score, &[], false, false));
 
-        assert!(output.contains("\u{2713}")); // ✓ checkmark
+        assert!(output.contains(part));
+    }
+
+    #[test]
+    fn test_format_text_icons_passing() {
+        // ✓ checkmark
+        check_format_text_icons("Perfect", 95.0, "\u{2713}");
     }
 
     #[test]
     fn test_format_text_icons_warning() {
-        let mut score = create_test_score();
-        score.categories.clear();
-        score
-            .categories
-            .insert("Warning".to_string(), CategoryScore::new(75.0, 100.0));
-        let output = strip_ansi(&format_text(&score, &[], false, false));
-
-        assert!(output.contains("\u{26A0}")); // ⚠ warning sign
+        // ⚠ warning sign
+        check_format_text_icons("Warning", 75.0, "\u{26A0}");
     }
 
     #[test]
     fn test_format_text_icons_failing() {
-        let mut score = create_test_score();
-        score.categories.clear();
-        score
-            .categories
-            .insert("Failing".to_string(), CategoryScore::new(50.0, 100.0));
-        let output = strip_ansi(&format_text(&score, &[], false, false));
-
-        assert!(output.contains("\u{2717}")); // ✗ ballot x
+        // ✗ ballot x
+        check_format_text_icons("Failing", 50.0, "\u{2717}");
     }
 
     #[test]
@@ -303,26 +292,24 @@ mod tests {
         assert!(output.contains("|----------|-------|------------|"));
     }
 
-    #[test]
-    fn test_format_markdown_contains_categories() {
+    fn check_format_markdown(parts: [&str; 3]) {
         let score = create_test_score();
         let recommendations = score.recommendations.clone();
         let output = format_markdown(&score, &recommendations, false, false);
 
-        assert!(output.contains("## Categories"));
-        assert!(output.contains("Rust Tooling"));
-        assert!(output.contains("Code Quality"));
+        for part in parts {
+            assert!(output.contains(part));
+        }
+    }
+
+    #[test]
+    fn test_format_markdown_contains_categories() {
+        check_format_markdown(["## Categories", "Rust Tooling", "Code Quality"]);
     }
 
     #[test]
     fn test_format_markdown_recommendations_as_list() {
-        let score = create_test_score();
-        let recommendations = score.recommendations.clone();
-        let output = format_markdown(&score, &recommendations, false, false);
-
-        assert!(output.contains("## Recommendations"));
-        assert!(output.contains("- Add more tests"));
-        assert!(output.contains("- Improve documentation"));
+        check_format_markdown(["## Recommendations", "- Add more tests", "- Improve documentation"]);
     }
 
     #[test]

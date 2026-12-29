@@ -1,16 +1,25 @@
     mod helper_function_tests_part2 {
         use super::*;
 
-        #[test]
-        fn test_should_continue_enforcement_max_iterations() {
+        fn check_iterations(max_iterations: u32, iteration: u32) {
             let config = EnforcementConfig {
-                max_iterations: 5,
+                max_iterations,
                 ..make_test_enforcement_config()
             };
             let start_time = Instant::now();
             let result =
-                should_continue_enforcement(EnforcementState::Analyzing, 5, &config, start_time);
+                should_continue_enforcement(EnforcementState::Analyzing, iteration, &config, start_time);
             assert!(!result);
+        }
+
+        #[test]
+        fn test_should_continue_enforcement_max_iterations() {
+            check_iterations(5, 5);
+        }
+
+        #[test]
+        fn test_zero_iterations() {
+            check_iterations(0, 0);
         }
 
         #[test]
@@ -97,20 +106,21 @@
             assert_eq!(result.next_action, "apply_refactoring");
         }
 
-        #[test]
-        fn test_handle_violating_state_dry_run() {
+        fn check_handle_violating_state(apply_suggestions: bool) {
             let violations = vec![make_test_violation("complexity", "high")];
-            let result = handle_violating_state(violations, 0.5, true, true, None).unwrap();
+            let result = handle_violating_state(violations, 0.5, apply_suggestions, apply_suggestions, None).unwrap();
             assert_eq!(result.state, EnforcementState::Violating);
             assert_eq!(result.next_action, "manual_intervention_required");
         }
 
         #[test]
+        fn test_handle_violating_state_dry_run() {
+            check_handle_violating_state(true);
+        }
+
+        #[test]
         fn test_handle_violating_state_no_suggestions() {
-            let violations = vec![make_test_violation("complexity", "high")];
-            let result = handle_violating_state(violations, 0.5, false, false, None).unwrap();
-            assert_eq!(result.state, EnforcementState::Violating);
-            assert_eq!(result.next_action, "manual_intervention_required");
+            check_handle_violating_state(false);
         }
     }
 

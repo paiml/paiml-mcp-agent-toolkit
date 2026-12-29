@@ -23,9 +23,24 @@
 
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 use sha2::{Digest, Sha256};
+
+#[path = "shared/run_and_filter.rs"]
+mod run_and_filter;
+use run_and_filter::run_and_filter;
+
+#[path = "shared/contract_stub.rs"]
+mod contract_stub;
+use contract_stub::thresholds_stub;
+
+#[path = "shared/hex.rs"]
+mod hex;
+use hex::hex;
+
+#[path = "shared/project_files.rs"]
+mod project_files;
+use project_files::write_min_project_files;
 
 const HARNESS_SHA_ORIGINAL: &str =
     "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -39,7 +54,7 @@ fn main() {
     let root = tmp.path();
     println!("Synthesizing project tree at {}\n", root.display());
 
-    write_min_project_files(root);
+    write_min_project_files(root, "cb16xx-drift", "pub fn kernel() -> bool { true }\n");
     let clean_sha = write_clean_yaml(root);
     write_work_contract(root, &clean_sha);
     write_harness_snapshot(root, HARNESS_SHA_ORIGINAL);
@@ -59,18 +74,6 @@ fn main() {
 
     println!("\n=== Drift Semantics ===");
     print_drift_notes();
-}
-
-/// Minimal Cargo.toml + lib.rs so the tempdir registers as a Rust project.
-fn write_min_project_files(root: &Path) {
-    fs::write(
-        root.join("Cargo.toml"),
-        "[package]\nname = \"cb16xx-drift\"\nversion = \"0.0.1\"\nedition = \"2021\"\n",
-    )
-    .expect("write Cargo.toml");
-    let src = root.join("src");
-    fs::create_dir_all(&src).expect("mkdir src");
-    fs::write(src.join("lib.rs"), "pub fn kernel() -> bool { true }\n").expect("write lib.rs");
 }
 
 /// The bind-time YAML: scalar `expected: pass`, harness SHA original. Returns
@@ -153,23 +156,6 @@ fn write_work_contract(root: &Path, yaml_sha: &str) {
     .expect("write contract.json");
 }
 
-fn thresholds_stub() -> serde_json::Value {
-    serde_json::json!({
-        "min_coverage_pct": 95.0,
-        "min_per_file_coverage_pct": 95.0,
-        "max_tdg_regression": 0.0,
-        "max_function_complexity": 20,
-        "max_file_lines": 500,
-        "min_spec_score": 95,
-        "require_github_sync": false,
-        "require_spec_update": false,
-        "require_roadmap_update": false,
-        "block_on_new_satd": false,
-        "block_on_new_dead_code": false,
-        "require_lint_pass": false
-    })
-}
-
 fn manifest_stub() -> serde_json::Value {
     serde_json::json!({
         "files": {},
@@ -218,51 +204,6 @@ fn mutate_yaml(root: &Path) {
         HARNESS_SHA_MUTATED
     );
     fs::write(root.join("contracts").join("kernel.yaml"), yaml).expect("overwrite kernel.yaml");
-}
-
-fn hex(d: &[u8]) -> String {
-    use std::fmt::Write;
-    d.iter().fold(String::with_capacity(64), |mut acc, b| {
-        let _ = write!(acc, "{:02x}", b);
-        acc
-    })
-}
-
-/// Run `pmat comply check` on `root` and print only lines mentioning the
-/// given CB numeric ids. Missing pmat is not a fatal — we still print the
-/// notes so the example works as documentation.
-fn run_and_filter(root: &Path, cb_ids: &[u32]) {
-    let binary = option_env!("CARGO_BIN_EXE_pmat").unwrap_or("pmat");
-    let out = Command::new(binary)
-        .args(["comply", "check", "-p"])
-        .arg(root)
-        .args(["-f", "text"])
-        .output();
-
-    let output = match out {
-        Ok(o) => o,
-        Err(e) => {
-            println!("  (pmat not found on PATH: {e}; skipping run)");
-            return;
-        }
-    };
-    println!("  exit status: {}", output.status);
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-
-    let targets: Vec<String> = cb_ids.iter().map(|n| format!("CB-{}:", n)).collect();
-    let rows: Vec<&str> = stdout
-        .lines()
-        .chain(stderr.lines())
-        .filter(|l| targets.iter().any(|t| l.contains(t)))
-        .collect();
-    if rows.is_empty() {
-        println!("  (no matching CB rows — likely a pmat build predating PR #302)");
-    } else {
-        for line in rows {
-            println!("    {}", line.trim_start());
-        }
-    }
 }
 
 fn print_drift_notes() {

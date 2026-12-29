@@ -46,7 +46,7 @@ pub(super) const VERIFY_SLICE_DIVISOR: u64 = 64;
 /// the compiler would reshuffle which files each slice covers on every
 /// toolchain bump — the one property the sweep needs is that a given path
 /// always lands in the same slice.
-pub(super) fn path_slice_hash(relative_path: &str) -> u64 {
+pub(crate) fn path_slice_hash(relative_path: &str) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for byte in relative_path.as_bytes() {
         hash ^= u64::from(*byte);

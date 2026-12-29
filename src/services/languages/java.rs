@@ -12,6 +12,8 @@
 //! - `java_tests.rs` - Unit tests and property tests
 
 #[cfg(feature = "java-ast")]
+use super::line_text::{self, Declarations};
+#[cfg(feature = "java-ast")]
 use crate::services::context::AstItem;
 #[cfg(feature = "java-ast")]
 use std::path::{Path, PathBuf};
@@ -22,7 +24,6 @@ pub struct JavaAstVisitor {
     items: Vec<AstItem>,
     _file_path: PathBuf,
     package_name: String,
-    class_count: usize,
 }
 
 // --- Implementation split across include files ---

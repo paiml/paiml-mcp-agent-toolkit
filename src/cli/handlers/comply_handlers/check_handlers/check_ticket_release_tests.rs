@@ -8,6 +8,9 @@ mod tests_ticket_release {
     use super::*;
     use crate::models::comply_config::{CheckSeverity, ComplyConfig};
     use std::path::Path;
+    use crate::test_support::git;
+    use super::tests_spec_epics::assert_not_measured;
+    use super::tests_roadmap_coherence::project;
 
     const LINKAGE: &str = "CB-2112: Ticket Linkage";
     const RELEASE: &str = "CB-2114: Release Binding";
@@ -17,20 +20,6 @@ mod tests_ticket_release {
     }
     fn days_ago(n: i64) -> String {
         iso(chrono::Utc::now() - chrono::Duration::days(n))
-    }
-
-    /// A project whose roadmap names `repo` (or none) and holds `items`.
-    fn project(repo: Option<&str>, items: &str) -> tempfile::TempDir {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let rm = dir.path().join("docs/roadmaps/roadmap.yaml");
-        std::fs::create_dir_all(rm.parent().expect("parent")).expect("mkdir");
-        let repo_line = repo.map_or("null".to_string(), str::to_string);
-        std::fs::write(
-            &rm,
-            format!("roadmap_version: \"1.0\"\ngithub_enabled: true\ngithub_repo: {repo_line}\nroadmap:\n{items}"),
-        )
-        .expect("write roadmap");
-        dir
     }
 
     /// One roadmap item. `release` is written only when given, exactly as the
@@ -99,29 +88,11 @@ mod tests_ticket_release {
         release_with(dir, Some(&dir.join("snapshot.json")))
     }
 
-    fn git(dir: &Path, args: &[&str]) {
-        let out = std::process::Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"])
-            .args(args)
-            .env("LC_ALL", "C")
-            .output()
-            .expect("git runs");
-        assert!(out.status.success(), "git failed: {}", String::from_utf8_lossy(&out.stderr));
-    }
-
     /// PMAT-001 ↔ #1, open, on milestone 3.41.0 which exists: both rules pass.
     fn bound() -> tempfile::TempDir {
         let dir = project(Some("paiml/fixture"), &item("PMAT-001", "planned work", "planned", Some(1), Some("3.41.0")));
         snapshot(dir.path(), vec![issue(1, "planned work", "open", &[], Some("3.41.0"))], &["3.41.0"]);
         dir
-    }
-
-    fn assert_not_measured(c: &ComplianceCheck, needle: &str) {
-        assert_eq!(c.status, CheckStatus::Fail, "{}", c.message);
-        assert!(c.message.starts_with("not_measured:"), "{}", c.message);
-        assert!(c.message.contains(needle), "{}", c.message);
     }
 
     // ───────────────────────── shared preamble ─────────────────────────
@@ -218,14 +189,18 @@ mod tests_ticket_release {
         assert!(c.message.contains("--github-issue"), "the fixer is named: {}", c.message);
     }
 
+    fn check_an_open_item_naming_a_closed_issue_fails_linkage(text: &str, text_2: &str, part: &str, part_2: &str) {
+        let dir = project(Some("paiml/fixture"), &item(text, "planned work", "planned", Some(1), None));
+        snapshot(dir.path(), vec![issue(1, "planned work", text_2, &[], None)], &[]);
+        let c = linkage(dir.path());
+        assert_eq!(c.status, CheckStatus::Fail, "{}", c.message);
+        assert!(c.message.contains(part) && c.message.contains(part_2), "{}", c.message);
+    }
+
     /// Mutant: `state` not consulted — a closed issue counted as linked.
     #[test]
     fn an_open_item_naming_a_closed_issue_fails_linkage() {
-        let dir = project(Some("paiml/fixture"), &item("PMAT-001", "planned work", "planned", Some(1), None));
-        snapshot(dir.path(), vec![issue(1, "planned work", "closed", &[], None)], &[]);
-        let c = linkage(dir.path());
-        assert_eq!(c.status, CheckStatus::Fail, "{}", c.message);
-        assert!(c.message.contains("ISSUE-CLOSED") && c.message.contains("#1"), "{}", c.message);
+        check_an_open_item_naming_a_closed_issue_fails_linkage("PMAT-001", "closed", "ISSUE-CLOSED", "#1");
     }
 
     /// Mutant: `snapshot.issue(n)` None treated as "nothing to say".
@@ -254,11 +229,7 @@ mod tests_ticket_release {
     /// the message must say the id has no numeric tail, not invent one.
     #[test]
     fn an_id_without_a_numeric_tail_is_named_as_such() {
-        let dir = project(Some("paiml/fixture"), &item("EPIC", "planned work", "planned", Some(1), None));
-        snapshot(dir.path(), vec![issue(1, "planned work", "open", &[], None)], &[]);
-        let c = linkage(dir.path());
-        assert_eq!(c.status, CheckStatus::Fail, "{}", c.message);
-        assert!(c.message.contains("TAIL-MISMATCH") && c.message.contains("no numeric tail"), "{}", c.message);
+        check_an_open_item_naming_a_closed_issue_fails_linkage("EPIC", "open", "TAIL-MISMATCH", "no numeric tail");
     }
 
     /// An open issue labelled `no-roadmap` is still an open issue: the label

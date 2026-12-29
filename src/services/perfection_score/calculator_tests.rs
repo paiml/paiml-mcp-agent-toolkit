@@ -51,13 +51,17 @@ mod calculator_tests {
         assert!(details.contains("docs/ 0/25"), "{details}");
     }
 
-    #[tokio::test]
-    async fn test_get_documentation_score_readme_only() {
+    async fn check_get_documentation_score(file: &str, content: &str) {
         let temp_dir = TempDir::new().unwrap();
-        fs::write(temp_dir.path().join("README.md"), "# Test Project").unwrap();
+        fs::write(temp_dir.path().join(file), content).unwrap();
         let calc = PerfectionScoreCalculator::new();
         let (score, _) = calc.get_documentation_score(temp_dir.path()).await;
         assert_eq!(score, 16.0);
+    }
+
+    #[tokio::test]
+    async fn test_get_documentation_score_readme_only() {
+        check_get_documentation_score("README.md", "# Test Project").await;
     }
 
     #[tokio::test]
@@ -71,11 +75,7 @@ mod calculator_tests {
 
     #[tokio::test]
     async fn test_get_documentation_score_lowercase_readme() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::write(temp_dir.path().join("readme.md"), "# Test").unwrap();
-        let calc = PerfectionScoreCalculator::new();
-        let (score, _) = calc.get_documentation_score(temp_dir.path()).await;
-        assert_eq!(score, 16.0);
+        check_get_documentation_score("readme.md", "# Test").await;
     }
 
     // ========================================================================
@@ -171,15 +171,25 @@ mod calculator_tests {
         assert_eq!(score, 75.0);
     }
 
-    #[tokio::test]
-    async fn test_get_coverage_score_from_cache() {
+    async fn check_get_coverage_score_cache(file: &str, content: &str, expected_score: f64) {
         let temp_dir = TempDir::new().unwrap();
-        let metrics_dir = temp_dir.path().join(".pmat-metrics");
+        let metrics_dir = temp_dir.path().join(file);
         fs::create_dir_all(&metrics_dir).unwrap();
-        fs::write(metrics_dir.join("coverage.json"), r#"{"coverage": 85.5}"#).unwrap();
+        fs::write(metrics_dir.join("coverage.json"), content).unwrap();
         let calc = PerfectionScoreCalculator::new();
         let score = calc.get_coverage_score(temp_dir.path()).await.unwrap();
-        assert_eq!(score, 85.5);
+        assert_eq!(score, expected_score);
+    }
+
+    #[tokio::test]
+    async fn test_get_coverage_score_from_cache() {
+        check_get_coverage_score_cache(".pmat-metrics", r#"{"coverage": 85.5}"#, 85.5).await;
+    }
+
+    #[tokio::test]
+    async fn test_get_coverage_score_workspace_cache() {
+        // Create server/.pmat-metrics/coverage.json
+        check_get_coverage_score_cache("server/.pmat-metrics", r#"{"coverage": 92.5}"#, 92.5).await;
     }
 
     /// Counting `#[test]` attributes measures how many tests were written, not

@@ -19,89 +19,32 @@
 ///     reports `success: false`, or is malformed  → Fail
 pub(crate) fn check_ladder_l4_kani(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1614: L4 Kani Evidence";
-    let contracts = load_active_contracts(project_path);
+    let mut contracts = load_active_contracts(project_path);
     if contracts.is_empty() {
         return skip_no_contracts(name);
     }
-
-    let l4_plus: Vec<&WorkContract> = contracts.iter().filter(|c| is_l4_or_higher(c)).collect();
-    if l4_plus.is_empty() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No L4+ ticket present".into(),
-            severity: Severity::Info,
-        };
+    contracts.retain(is_l4_or_higher);
+    if contracts.is_empty() {
+        return ComplianceCheck::skip(name, "No L4+ ticket present");
     }
 
-    let mut any_report = false;
-    let mut checked = 0usize;
-    let mut failing: Vec<String> = Vec::new();
-
-    for c in &l4_plus {
-        let report = project_path
-            .join(".pmat-work")
-            .join(&c.work_item_id)
-            .join("kani-report.json");
-        if !report.exists() {
-            continue; // in-progress L4 ticket
-        }
-        any_report = true;
-        checked += 1;
-
-        let Ok(contents) = std::fs::read_to_string(&report) else {
-            failing.push(format!(
-                "  {} (unreadable kani-report.json)",
-                c.work_item_id
-            ));
-            continue;
-        };
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(&contents) else {
-            failing.push(format!("  {} (malformed kani-report.json)", c.work_item_id));
-            continue;
-        };
-        match v.get("success").and_then(|s| s.as_bool()) {
-            Some(true) => {}
-            Some(false) => failing.push(format!("  {} success=false", c.work_item_id)),
-            None => failing.push(format!(
-                "  {} (kani-report.json missing `success` field)",
-                c.work_item_id
-            )),
-        }
-    }
-
+    let problem_of = |report: &serde_json::Value| match report["success"].as_bool() {
+        Some(true) => None,
+        Some(false) => Some("success=false".to_string()),
+        None => Some("(kani-report.json missing `success` field)".to_string()),
+    };
+    let (checked, failing) =
+        judged_reports(project_path, &contracts, "kani-report.json", problem_of);
     if !failing.is_empty() {
-        let mut msg = format!("{} L4+ ticket(s) failed Kani evidence:\n", failing.len());
-        for line in &failing {
-            msg.push_str(line);
-            msg.push('\n');
-        }
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Fail,
-            message: msg,
-            severity: Severity::Error,
-        };
+        let what = "L4+ ticket(s) failed Kani evidence";
+        return ComplianceCheck::fail(name, listed(&failing, what));
     }
-
-    if !any_report {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: format!(
-                "No L4+ ticket has a `kani-report.json` yet ({} eligible)",
-                l4_plus.len()
-            ),
-            severity: Severity::Info,
-        };
+    if checked == 0 {
+        let eligible = contracts.len();
+        let message = format!("No L4+ ticket has a `kani-report.json` yet ({eligible} eligible)");
+        return ComplianceCheck::skip(name, message);
     }
-
-    ComplianceCheck {
-        name: name.into(),
-        status: CheckStatus::Pass,
-        message: format!("{} L4+ Kani report(s) pass", checked),
-        severity: Severity::Info,
-    }
+    ComplianceCheck::pass(name, format!("{checked} L4+ Kani report(s) pass"))
 }
 
 /// Same whitespace-token shape as `is_l3_or_higher` — handles annotated

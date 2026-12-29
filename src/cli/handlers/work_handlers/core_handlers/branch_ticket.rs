@@ -34,6 +34,7 @@ pub(crate) fn active_ticket(dir: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::git;
 
     #[test]
     fn branch_names_map_to_tickets() {
@@ -52,16 +53,6 @@ mod tests {
         ] {
             assert_eq!(ticket_from_branch(bad), None, "{bad}");
         }
-    }
-
-    fn git(dir: &Path, args: &[&str]) {
-        let st = Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(args)
-            .status()
-            .expect("git runs");
-        assert!(st.success(), "git {args:?}");
     }
 
     /// The ticket's falsifier: a fresh worktree on work/PMAT-123 with no setup.

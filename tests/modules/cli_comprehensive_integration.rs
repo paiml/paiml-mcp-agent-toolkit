@@ -42,14 +42,36 @@ fn test_generate_makefile_e2e() {
     assert!(!content.contains("cargo bench")); // has_benchmarks=false
 }
 
+fn check_generate_missing_required_params(text: &str, text_2: &str, text_3: &str, part: &str) {
+    let mut cmd = Command::cargo_bin("pmat").unwrap();
+    cmd.args([text, text_2, text_3])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(part));
+}
+
 #[test]
 #[ignore] // Integration test requires pmat binary
 fn test_generate_missing_required_params() {
-    let mut cmd = Command::cargo_bin("pmat").unwrap();
-    cmd.args(["generate", "makefile", "rust/cli"])
-        .assert()
-        .failure()
-        .stderr(predicate::str::contains("required parameter missing"));
+    check_generate_missing_required_params(
+        "generate",
+        "makefile",
+        "rust/cli",
+        "required parameter missing",
+    );
+}
+
+/// FAILED: Integration test - requires pmat binary
+#[ignore = "requires prompt integration setup"]
+#[test]
+// Integration test requires pmat binary
+fn test_prompt_not_found() {
+    check_generate_missing_required_params(
+        "prompt",
+        "show",
+        "nonexistent-prompt",
+        "Prompt not found",
+    );
 }
 
 #[test]
@@ -151,28 +173,63 @@ fn test_list_json_output_schema() {
     assert!(templates.len() >= 9);
 }
 
+fn check_list_table_output(
+    text: &str,
+    text_2: &str,
+    text_3: &str,
+    part: &str,
+    part_2: &str,
+    part_3: &str,
+) {
+    let mut cmd = Command::cargo_bin("pmat").unwrap();
+    cmd.args([text, text_2, text_3])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(part))
+        .stdout(predicate::str::contains(part_2))
+        .stdout(predicate::str::contains(part_3));
+}
+
 #[test]
 #[ignore] // Integration test requires pmat binary
 fn test_list_table_output() {
-    let mut cmd = Command::cargo_bin("pmat").unwrap();
-    cmd.args(["list", "--format", "table"])
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("Name"))
-        .stdout(predicate::str::contains("Toolchain"))
-        .stdout(predicate::str::contains("Category"));
+    check_list_table_output("list", "--format", "table", "Name", "Toolchain", "Category");
+}
+
+/// FAILED: Integration test - requires pmat binary
+#[ignore = "requires prompt integration setup"]
+#[test]
+// Integration test requires pmat binary
+fn test_prompt_performance_optimization() {
+    check_list_table_output(
+        "prompt",
+        "show",
+        "performance-optimization",
+        "Five Whys",
+        "compilation",
+        "test execution",
+    );
+}
+
+/// FAILED: Integration test - requires pmat binary
+#[ignore = "requires prompt integration setup"]
+#[test]
+// Integration test requires pmat binary
+fn test_prompt_quality_enforcement() {
+    check_list_table_output(
+        "prompt",
+        "show",
+        "quality-enforcement",
+        "Quality Gates",
+        "Toyota Way",
+        "Andon Cord",
+    );
 }
 
 #[test]
 #[ignore] // Integration test requires pmat binary
 fn test_list_yaml_output() {
-    let mut cmd = Command::cargo_bin("pmat").unwrap();
-    cmd.args(["list", "--format", "yaml"])
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("uri:"))
-        .stdout(predicate::str::contains("name:"))
-        .stdout(predicate::str::contains("toolchain:"));
+    check_list_table_output("list", "--format", "yaml", "uri:", "name:", "toolchain:");
 }
 
 #[test]
@@ -213,14 +270,26 @@ fn test_list_filtered_by_category() {
     }
 }
 
+fn check_search_basic(text: &str, text_2: &str, part: &str) {
+    let mut cmd = Command::cargo_bin("pmat").unwrap();
+    cmd.args([text, text_2])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(part));
+}
+
 #[test]
 #[ignore] // Integration test requires pmat binary
 fn test_search_basic() {
-    let mut cmd = Command::cargo_bin("pmat").unwrap();
-    cmd.args(["search", "rust"])
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("rust"));
+    check_search_basic("search", "rust", "rust");
+}
+
+/// FAILED: Integration test - requires pmat binary
+#[ignore = "requires prompt integration setup"]
+#[test]
+// Integration test requires pmat binary
+fn test_prompt_short_alias() {
+    check_search_basic("p", "--list", "Available Prompts:");
 }
 
 #[test]

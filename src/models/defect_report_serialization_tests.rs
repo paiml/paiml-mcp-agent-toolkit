@@ -7,7 +7,7 @@ mod serialization_tests {
     use super::*;
 
     // Test helper: Create a sample defect
-    fn create_test_defect(severity: Severity, category: DefectCategory) -> Defect {
+    pub(crate) fn create_test_defect(severity: Severity, category: DefectCategory) -> Defect {
         Defect {
             id: "TEST-001".to_string(),
             severity,

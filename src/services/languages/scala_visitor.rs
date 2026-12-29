@@ -23,7 +23,7 @@ impl ScalaAstVisitor {
         }
 
         // Check for basic Scala syntax validity
-        if source.contains("{{{ !!!") || !self.is_valid_scala_syntax(source) {
+        if source.contains("{{{ !!!") || !line_text::is_plausible(source) {
             return Err("Invalid Scala syntax".to_string());
         }
 
@@ -35,15 +35,6 @@ impl ScalaAstVisitor {
         self.extract_case_class_declarations(source)?;
 
         Ok(self.items)
-    }
-
-    /// Check basic Scala syntax validity (complexity ≤10)
-    fn is_valid_scala_syntax(&self, source: &str) -> bool {
-        let open_braces = source.chars().filter(|&c| c == '{').count();
-        let close_braces = source.chars().filter(|&c| c == '}').count();
-
-        // Basic brace matching and no obvious syntax errors
-        open_braces == close_braces && !source.contains("!!!")
     }
 
     /// Extracts package declaration (complexity ≤10)

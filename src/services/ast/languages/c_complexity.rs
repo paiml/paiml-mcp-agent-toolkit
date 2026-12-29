@@ -17,44 +17,30 @@ impl CComplexityAnalyzer {
     pub fn analyze_complexity(&mut self, source: &str) -> Result<(u32, u32), String> {
         self.cyclomatic_complexity = 1;
         self.cognitive_complexity = 0;
+        let mut nesting_depth = 0u32;
 
-        let mut nesting_depth = 0;
-
-        for line in source.lines() {
-            let trimmed = line.trim();
-
-            // Skip comments and preprocessor directives
-            if trimmed.starts_with("//") || trimmed.starts_with("/*") || trimmed.starts_with("#") {
-                continue;
-            }
-
-            // Check for control flow statements
-            let is_if_stmt = trimmed.starts_with("if ") || trimmed.starts_with("if(");
-            let is_else_if = trimmed.starts_with("else if") || trimmed.contains("} else if");
-            let _is_else = trimmed.starts_with("else") && !is_else_if;
-            let is_switch = trimmed.starts_with("switch ");
-            let is_case = trimmed.starts_with("case ") || trimmed.starts_with("default:");
-            let is_loop = trimmed.starts_with("while ")
-                || trimmed.starts_with("for ")
-                || trimmed.starts_with("do ");
-            let is_goto = trimmed.starts_with("goto ");
-
-            // Increment cyclomatic complexity for decision points
-            if is_if_stmt || is_else_if || is_switch || is_case || is_loop || is_goto {
-                self.cyclomatic_complexity += 1;
-            }
+        let lines = source.lines().map(str::trim);
+        // Skip comments and preprocessor directives
+        let is_code = |line: &&str| {
+            !["//", "/*", "#"]
+                .iter()
+                .any(|start| line.starts_with(start))
+        };
+        for line in lines.filter(is_code) {
+            let starts = |words: &[&str]| words.iter().any(|word| line.starts_with(word));
+            let nests = starts(&["if ", "if(", "else if", "switch ", "while ", "for ", "do "])
+                || line.contains("} else if");
+            // Decision points
+            let is_decision = nests || starts(&["case ", "default:", "goto "]);
+            self.cyclomatic_complexity += u32::from(is_decision);
 
             // Cognitive complexity considers nesting
-            if is_if_stmt || is_else_if || is_switch || is_loop {
+            if nests {
                 self.cognitive_complexity += 1 + nesting_depth;
-                nesting_depth += 1;
-            } else if trimmed.contains("{") && !trimmed.contains("}") {
-                // Opening a block (not a one-line block)
-                nesting_depth += 1;
             }
-
-            // Track closing braces
-            if trimmed.contains("}") {
+            let opens_block = line.contains('{') && !line.contains('}');
+            nesting_depth += u32::from(nests || opens_block);
+            if line.contains('}') {
                 nesting_depth = nesting_depth.saturating_sub(1);
             }
         }

@@ -1,7 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Dynamic/other language analysis: Lua, SQL, Scala, and similar languages.
 
-use super::complexity::{find_brace_balanced_end, ComplexityVisitor};
+use super::complexity::{find_brace_balanced_end, ByLine, ComplexityVisitor};
 use super::types::{FunctionInfo, LanguageAnalyzer};
 use crate::services::complexity::ComplexityMetrics;
 
@@ -101,22 +101,22 @@ mod lua_tests {
 
     // --- find_function_end (heuristic) ---
 
+    fn check_find_function_end(src: &str, expected: usize) {
+        let a = LuaAnalyzer;
+        let lines: Vec<&str> = src.lines().collect();
+        assert_eq!(a.find_function_end(&lines, 0), expected);
+    }
+
     #[test]
     fn test_find_function_end_simple_flat_function() {
-        let a = LuaAnalyzer;
-        let src = "function foo()\n  return 1\nend\n";
-        let lines: Vec<&str> = src.lines().collect();
         // "function foo()" is at line 0; matching `end` is at line 2.
-        assert_eq!(a.find_function_end(&lines, 0), 2);
+        check_find_function_end("function foo()\n  return 1\nend\n", 2);
     }
 
     #[test]
     fn test_find_function_end_with_nested_if() {
-        let a = LuaAnalyzer;
-        let src = "function foo()\n  if x then\n    return 1\n  end\nend\n";
-        let lines: Vec<&str> = src.lines().collect();
         // Last `end` (outer) at line 4 matches.
-        assert_eq!(a.find_function_end(&lines, 0), 4);
+        check_find_function_end("function foo()\n  if x then\n    return 1\n  end\nend\n", 4);
     }
 
     #[test]
@@ -132,10 +132,7 @@ mod lua_tests {
 
     #[test]
     fn test_find_function_end_skips_comment_only_lines() {
-        let a = LuaAnalyzer;
-        let src = "function f()\n  -- comment\n  return 1\nend\n";
-        let lines: Vec<&str> = src.lines().collect();
-        assert_eq!(a.find_function_end(&lines, 0), 3);
+        check_find_function_end("function f()\n  -- comment\n  return 1\nend\n", 3);
     }
 
     #[test]
@@ -189,24 +186,29 @@ mod lua_tests {
         assert_eq!(m.nesting_max, 0, "the body is not nested in anything");
     }
 
-    #[test]
-    fn test_estimate_complexity_heuristic_if_branch_raises_cyclomatic() {
+    fn check_estimate_complexity_heuristic_cyclomatic(src: &str, limit: u16) {
         let a = LuaAnalyzer;
-        let src = "function with_if(x)\n  if x > 0 then\n    return 1\n  end\nend\n";
         let fns = a.extract_functions_heuristic(src);
         let m = a.estimate_complexity_heuristic(src, &fns[0]);
+        assert!(m.cyclomatic >= limit, "got {}", m.cyclomatic);
+    }
+
+    #[test]
+    fn test_estimate_complexity_heuristic_if_branch_raises_cyclomatic() {
         // +1 for `if`, baseline 1 → cyclomatic ≥ 2
-        assert!(m.cyclomatic >= 2, "got {}", m.cyclomatic);
+        check_estimate_complexity_heuristic_cyclomatic(
+            "function with_if(x)\n  if x > 0 then\n    return 1\n  end\nend\n",
+            2,
+        );
     }
 
     #[test]
     fn test_estimate_complexity_heuristic_and_or_add_to_cyclomatic() {
-        let a = LuaAnalyzer;
-        let src = "function combined(x, y)\n  if x and y then\n    return 1\n  end\nend\n";
-        let fns = a.extract_functions_heuristic(src);
-        let m = a.estimate_complexity_heuristic(src, &fns[0]);
         // `if` +1 and `and` +1 → cyclomatic ≥ 3
-        assert!(m.cyclomatic >= 3, "got {}", m.cyclomatic);
+        check_estimate_complexity_heuristic_cyclomatic(
+            "function combined(x, y)\n  if x and y then\n    return 1\n  end\nend\n",
+            3,
+        );
     }
 
     #[test]
@@ -257,22 +259,14 @@ mod lua_tests {
 
     #[test]
     fn test_estimate_complexity_heuristic_while_and_repeat_increase_cyclomatic() {
-        let a = LuaAnalyzer;
-        let src = "function loops()\n  while x > 0 do\n    x = x - 1\n  end\n  repeat\n    y = y + 1\n  until y > 10\nend\n";
-        let fns = a.extract_functions_heuristic(src);
-        let m = a.estimate_complexity_heuristic(src, &fns[0]);
         // baseline 1 + while +1 + repeat +1 = 3
-        assert!(m.cyclomatic >= 3, "got {}", m.cyclomatic);
+        check_estimate_complexity_heuristic_cyclomatic("function loops()\n  while x > 0 do\n    x = x - 1\n  end\n  repeat\n    y = y + 1\n  until y > 10\nend\n", 3);
     }
 
     #[test]
     fn test_estimate_complexity_heuristic_elseif_bumps_cyclomatic() {
-        let a = LuaAnalyzer;
-        let src = "function ladder(x)\n  if x == 1 then\n    return 1\n  elseif x == 2 then\n    return 2\n  end\nend\n";
-        let fns = a.extract_functions_heuristic(src);
-        let m = a.estimate_complexity_heuristic(src, &fns[0]);
         // if +1, elseif +1 → cyclomatic ≥ 3.
-        assert!(m.cyclomatic >= 3, "got {}", m.cyclomatic);
+        check_estimate_complexity_heuristic_cyclomatic("function ladder(x)\n  if x == 1 then\n    return 1\n  elseif x == 2 then\n    return 2\n  end\nend\n", 3);
     }
 
     // ── SqlAnalyzer (Wave 39 PR13 — dynamic_sql.rs) ─────────────────────────
@@ -386,22 +380,21 @@ $$ LANGUAGE plpgsql;
     // extract_scala_name handles 9 prefixes (def, override def, private def,
     // protected def, class, case class, abstract class, object, trait).
 
-    #[test]
-    fn test_scala_extract_def() {
+    fn check_scala_extract_def(src: &str, expected_name: &str) {
         let a = ScalaAnalyzer;
-        let src = "def add(a: Int, b: Int): Int = a + b\n";
         let fns = a.extract_functions(src);
         assert!(!fns.is_empty());
-        assert_eq!(fns[0].name, "add");
+        assert_eq!(fns[0].name, expected_name);
+    }
+
+    #[test]
+    fn test_scala_extract_def() {
+        check_scala_extract_def("def add(a: Int, b: Int): Int = a + b\n", "add");
     }
 
     #[test]
     fn test_scala_extract_override_def() {
-        let a = ScalaAnalyzer;
-        let src = "override def speak(): String = \"woof\"\n";
-        let fns = a.extract_functions(src);
-        assert!(!fns.is_empty());
-        assert_eq!(fns[0].name, "speak");
+        check_scala_extract_def("override def speak(): String = \"woof\"\n", "speak");
     }
 
     #[test]
@@ -414,14 +407,21 @@ $$ LANGUAGE plpgsql;
         assert!(names.contains(&"helper"), "got: {names:?}");
     }
 
-    #[test]
-    fn test_scala_extract_class_and_case_class() {
+    fn check_scala_extract(src: &str, parts: [&str; 2]) {
         let a = ScalaAnalyzer;
-        let src = "class User(name: String) { }\ncase class Item(id: Int)\n";
         let fns = a.extract_functions(src);
         let names: Vec<&str> = fns.iter().map(|f| f.name.as_str()).collect();
-        assert!(names.contains(&"User"));
-        assert!(names.contains(&"Item"));
+        for part in parts {
+            assert!(names.contains(&part));
+        }
+    }
+
+    #[test]
+    fn test_scala_extract_class_and_case_class() {
+        check_scala_extract(
+            "class User(name: String) { }\ncase class Item(id: Int)\n",
+            ["User", "Item"],
+        );
     }
 
     #[test]
@@ -435,12 +435,10 @@ $$ LANGUAGE plpgsql;
 
     #[test]
     fn test_scala_extract_object_and_trait() {
-        let a = ScalaAnalyzer;
-        let src = "object Greeter { }\ntrait Animal { def speak(): String }\n";
-        let fns = a.extract_functions(src);
-        let names: Vec<&str> = fns.iter().map(|f| f.name.as_str()).collect();
-        assert!(names.contains(&"Greeter"));
-        assert!(names.contains(&"Animal"));
+        check_scala_extract(
+            "object Greeter { }\ntrait Animal { def speak(): String }\n",
+            ["Greeter", "Animal"],
+        );
     }
 
     #[test]
@@ -470,11 +468,21 @@ $$ LANGUAGE plpgsql;
         }
     }
 
+    fn check_scala_estimate_complexity(src: &str, message: &str) {
+        let a = ScalaAnalyzer;
+        let fns = a.extract_functions(src);
+        if !fns.is_empty() {
+            let m = a.estimate_complexity(src, &fns[0]);
+            assert!(m.cyclomatic >= 4, "{message} {}", m.cyclomatic);
+        }
+    }
+
     #[test]
     fn test_scala_estimate_complexity_with_if_match() {
         // PIN: cyclomatic increments for `if `, `case `, `while `, `for `, `catch `.
-        let a = ScalaAnalyzer;
-        let src = r#"def classify(x: Int): String = {
+        // base 1 + if + 2 case = 4 minimum
+        check_scala_estimate_complexity(
+            r#"def classify(x: Int): String = {
   if (x > 0) {
     x match {
       case 1 => "one"
@@ -484,13 +492,9 @@ $$ LANGUAGE plpgsql;
     "non-positive"
   }
 }
-"#;
-        let fns = a.extract_functions(src);
-        if !fns.is_empty() {
-            let m = a.estimate_complexity(src, &fns[0]);
-            // base 1 + if + 2 case = 4 minimum
-            assert!(m.cyclomatic >= 4, "branchy got {}", m.cyclomatic);
-        }
+"#,
+            "branchy got",
+        );
     }
 
     #[test]
@@ -523,14 +527,8 @@ $$ LANGUAGE plpgsql;
     #[test]
     fn test_scala_estimate_complexity_logical_ops_per_line_increment() {
         // Multiple lines each with logical ops DO increment per line.
-        let a = ScalaAnalyzer;
-        let src = "def check(x: Int): Boolean = {\n  val a = x > 0 && x < 10\n  val b = x == 0 || x == 100\n  a && b\n}\n";
-        let fns = a.extract_functions(src);
-        if !fns.is_empty() {
-            let m = a.estimate_complexity(src, &fns[0]);
-            // 3 lines with logical ops → +3 cyclomatic, base 1 = 4
-            assert!(m.cyclomatic >= 4, "got {}", m.cyclomatic);
-        }
+        // 3 lines with logical ops → +3 cyclomatic, base 1 = 4
+        check_scala_estimate_complexity("def check(x: Int): Boolean = {\n  val a = x > 0 && x < 10\n  val b = x == 0 || x == 100\n  a && b\n}\n", "got");
     }
 
     #[test]

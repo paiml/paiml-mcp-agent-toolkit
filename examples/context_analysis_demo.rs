@@ -29,12 +29,7 @@ fn main() {
     println!("with enhanced naming and multi-language support.");
 }
 
-fn test_typescript_context() {
-    println!("Creating TypeScript test project...");
-
-    let temp_dir = TempDir::new().expect("Failed to create temp dir");
-
-    let ts_content = r#"
+const TYPESCRIPT_CODE: &str = r#"
 // Enhanced TypeScript example with various function types
 interface UserProfile {
     id: number;
@@ -86,67 +81,26 @@ async function fetchUserDetails(id: number): Promise<any> {
 }
 "#;
 
-    let ts_file = temp_dir.path().join("user_service.ts");
-    fs::write(&ts_file, ts_content).expect("Failed to write TypeScript file");
-
-    println!(
-        "Running: cargo run --bin pmat -- context --project-path {} --format llm-optimized",
-        temp_dir.path().display()
-    );
-
-    let output = Command::new("cargo")
-        .args([
-            "run",
-            "--bin",
-            "pmat",
-            "--",
-            "context",
-            "--project-path",
-            temp_dir.path().to_str().unwrap(),
-            "--format",
-            "llm-optimized",
-        ])
-        .output()
-        .expect("Failed to run cargo command");
-
-    if output.status.success() {
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        println!("✅ TypeScript analysis successful!");
-
-        // Extract and display key metrics
-        if let Some(functions_line) = stdout.lines().find(|line| line.contains("Functions:")) {
-            println!("   {}", functions_line);
-        }
-        if let Some(files_line) = stdout.lines().find(|line| line.contains("Files:")) {
-            println!("   {}", files_line);
-        }
-
-        // Check if we detected the expected functions
-        let function_count = extract_function_count(&stdout);
-        if function_count >= 7 {
-            println!(
-                "   🎯 Successfully detected {} TypeScript functions!",
-                function_count
-            );
-            println!("   Expected: calculateUserScore, processUserData, createUser, validateUserRole, fetchUserById, formatUserName, fetchUserDetails");
-        } else {
-            println!(
-                "   ⚠️  Only detected {} functions, expected at least 7",
-                function_count
-            );
-        }
-    } else {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        println!("❌ TypeScript analysis failed: {}", stderr);
-    }
+fn test_typescript_context() {
+    test_one_file(&OneFile {
+        language: "TypeScript",
+        file: "user_service.ts",
+        code: TYPESCRIPT_CODE,
+        at_least: 7,
+        functions: "calculateUserScore, processUserData, createUser, validateUserRole, fetchUserById, formatUserName, fetchUserDetails",
+    });
 }
 
-fn test_javascript_context() {
-    println!("Creating JavaScript test project...");
+/// A project of one file, and what `pmat context` should see in it.
+struct OneFile<'a> {
+    language: &'a str,
+    file: &'a str,
+    code: &'a str,
+    at_least: usize,
+    functions: &'a str,
+}
 
-    let temp_dir = TempDir::new().expect("Failed to create temp dir");
-
-    let js_content = r#"
+const JAVASCRIPT_CODE: &str = r#"
 // Enhanced JavaScript example with various function patterns
 function calculateTotalPrice(items, taxRate) {
     return items.reduce((total, item) => total + item.price, 0) * (1 + taxRate);
@@ -212,8 +166,21 @@ function formatOrderResponse(processedOrder) {
 }
 "#;
 
-    let js_file = temp_dir.path().join("shopping_cart.js");
-    fs::write(&js_file, js_content).expect("Failed to write JavaScript file");
+fn test_javascript_context() {
+    test_one_file(&OneFile {
+        language: "JavaScript",
+        file: "shopping_cart.js",
+        code: JAVASCRIPT_CODE,
+        at_least: 10,
+        functions: "calculateTotalPrice, processOrderData, addItem, removeItem, updateTotal, createEmptyCart, formatOrderId, validateOrderItems, calculateShipping, validateOrder, formatOrderResponse",
+    });
+}
+
+fn test_one_file(project: &OneFile<'_>) {
+    let language = project.language;
+    println!("Creating {language} test project...");
+    let temp_dir = TempDir::new().expect("Failed to create temp dir");
+    fs::write(temp_dir.path().join(project.file), project.code).expect("Failed to write the file");
 
     println!(
         "Running: cargo run --bin pmat -- context --project-path {} --format llm-optimized",
@@ -237,37 +204,29 @@ function formatOrderResponse(processedOrder) {
 
     if output.status.success() {
         let stdout = String::from_utf8_lossy(&output.stdout);
-        println!("✅ JavaScript analysis successful!");
+        println!("✅ {language} analysis successful!");
 
         if let Some(functions_line) = stdout.lines().find(|line| line.contains("Functions:")) {
             println!("   {}", functions_line);
         }
 
         let function_count = extract_function_count(&stdout);
-        if function_count >= 10 {
-            println!(
-                "   🎯 Successfully detected {} JavaScript functions!",
-                function_count
-            );
-            println!("   Expected: calculateTotalPrice, processOrderData, addItem, removeItem, updateTotal, createEmptyCart, formatOrderId, validateOrderItems, calculateShipping, validateOrder, formatOrderResponse");
+        if function_count >= project.at_least {
+            println!("   🎯 Successfully detected {function_count} {language} functions!");
+            println!("   Expected: {}", project.functions);
         } else {
             println!(
-                "   ⚠️  Only detected {} functions, expected at least 10",
-                function_count
+                "   ⚠️  Only detected {} functions, expected at least {}",
+                function_count, project.at_least
             );
         }
     } else {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        println!("❌ JavaScript analysis failed: {}", stderr);
+        println!("❌ {language} analysis failed: {stderr}");
     }
 }
 
-fn test_wasm_context() {
-    println!("Creating WASM test project...");
-
-    let temp_dir = TempDir::new().expect("Failed to create temp dir");
-
-    let wasm_content = r#"
+const WASM_CODE: &str = r#"
 (module
   ;; Import memory from host environment
   (import "env" "memory" (memory 1))
@@ -386,54 +345,14 @@ fn test_wasm_context() {
 )
 "#;
 
-    let wasm_file = temp_dir.path().join("math_operations.wat");
-    fs::write(&wasm_file, wasm_content).expect("Failed to write WASM file");
-
-    println!(
-        "Running: cargo run --bin pmat -- context --project-path {} --format llm-optimized",
-        temp_dir.path().display()
-    );
-
-    let output = Command::new("cargo")
-        .args([
-            "run",
-            "--bin",
-            "pmat",
-            "--",
-            "context",
-            "--project-path",
-            temp_dir.path().to_str().unwrap(),
-            "--format",
-            "llm-optimized",
-        ])
-        .output()
-        .expect("Failed to run cargo command");
-
-    if output.status.success() {
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        println!("✅ WASM analysis successful!");
-
-        if let Some(functions_line) = stdout.lines().find(|line| line.contains("Functions:")) {
-            println!("   {}", functions_line);
-        }
-
-        let function_count = extract_function_count(&stdout);
-        if function_count >= 5 {
-            println!(
-                "   🎯 Successfully detected {} WASM functions!",
-                function_count
-            );
-            println!("   Expected: add, multiply, fibonacci, factorial, power");
-        } else {
-            println!(
-                "   ⚠️  Only detected {} functions, expected at least 5",
-                function_count
-            );
-        }
-    } else {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        println!("❌ WASM analysis failed: {}", stderr);
-    }
+fn test_wasm_context() {
+    test_one_file(&OneFile {
+        language: "WASM",
+        file: "math_operations.wat",
+        code: WASM_CODE,
+        at_least: 5,
+        functions: "add, multiply, fibonacci, factorial, power",
+    });
 }
 
 fn test_multi_language_context() {

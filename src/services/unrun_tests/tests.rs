@@ -170,18 +170,20 @@ fn legs_come_from_cargo_test_and_resolve_the_matrix() {
     );
 }
 
+fn check_is_not_a_leg(content: &str) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(dir.path().join("a.yml"), content).expect("write");
+    assert!(legs::from_workflows(dir.path()).is_empty());
+}
+
 /// `cargo check` compiles no `#[cfg(test)]` item and runs no body. Counting it
 /// as coverage is precisely how `mcp-integration` stayed green for months with
 /// 910 tests that had never executed.
 #[test]
 fn cargo_check_is_not_a_leg() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    std::fs::write(
-        dir.path().join("a.yml"),
+    check_is_not_a_leg(
         "jobs:\n  j:\n    steps:\n      - run: cargo check --lib --features mcp-integration\n",
-    )
-    .expect("write");
-    assert!(legs::from_workflows(dir.path()).is_empty());
+    );
 }
 
 /// A commented-out invocation is not an invocation. `feature-matrix.yml`
@@ -190,13 +192,9 @@ fn cargo_check_is_not_a_leg() {
 /// comment.
 #[test]
 fn a_commented_out_invocation_is_not_a_leg() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    std::fs::write(
-        dir.path().join("a.yml"),
+    check_is_not_a_leg(
         "jobs:\n  j:\n    steps:\n      - run: |\n          #   cargo test --lib --features full\n",
-    )
-    .expect("write");
-    assert!(legs::from_workflows(dir.path()).is_empty());
+    );
 }
 
 /// Red before the fix: the name was read as a run with the default features.

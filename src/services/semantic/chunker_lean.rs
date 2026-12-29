@@ -86,41 +86,23 @@ fn advance_lean_block_depth(line: &str, mut depth: usize) -> usize {
     let chars: Vec<char> = line.chars().collect();
     let mut i = 0;
     while i < chars.len() {
-        if depth == 0 && chars[i] == '"' {
-            i = skip_lean_line_string(&chars, i);
-            continue;
+        match (chars[i], chars.get(i + 1)) {
+            ('"', _) if depth == 0 => {
+                i = crate::services::lean_text::skip_lean_string_literal(&chars, i);
+            }
+            ('-', Some('-')) if depth == 0 => break,
+            ('/', Some('-')) => {
+                depth += 1;
+                i += 2;
+            }
+            ('-', Some('/')) if depth > 0 => {
+                depth -= 1;
+                i += 2;
+            }
+            _ => i += 1,
         }
-        if depth == 0 && i + 1 < chars.len() && chars[i] == '-' && chars[i + 1] == '-' {
-            break;
-        }
-        if i + 1 < chars.len() && chars[i] == '/' && chars[i + 1] == '-' {
-            depth += 1;
-            i += 2;
-            continue;
-        }
-        if depth > 0 && i + 1 < chars.len() && chars[i] == '-' && chars[i + 1] == '/' {
-            depth -= 1;
-            i += 2;
-            continue;
-        }
-        i += 1;
     }
     depth
-}
-
-fn skip_lean_line_string(chars: &[char], start: usize) -> usize {
-    let mut i = start + 1;
-    while i < chars.len() {
-        if chars[i] == '\\' && i + 1 < chars.len() {
-            i += 2;
-            continue;
-        }
-        if chars[i] == '"' {
-            return i + 1;
-        }
-        i += 1;
-    }
-    i
 }
 
 fn chunk_lean_file(source: &str) -> Result<Vec<CodeChunk>, String> {

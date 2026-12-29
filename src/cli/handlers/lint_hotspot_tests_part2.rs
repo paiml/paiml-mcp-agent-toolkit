@@ -218,26 +218,26 @@
         assert!((metadata.automation_confidence - 0.9).abs() < f64::EPSILON); // "unused" in lint
     }
 
-    #[test]
-    fn test_calculate_enforcement_metadata_with_redundant_lints() {
+    fn check_calculate_enforcement_metadata(text: &str, expected_automation_confidence: f64) {
         let mut hotspot = create_test_hotspot("src/main.rs", 20, 100, 10, 10);
         hotspot.defect_density = 0.8;
-        hotspot.top_lints = vec![("redundant_clone".to_string(), 10)];
+        hotspot.top_lints = vec![(text.to_string(), 10)];
 
         let metadata = calculate_enforcement_metadata(&hotspot, 0.7);
 
-        assert!((metadata.automation_confidence - 0.9).abs() < f64::EPSILON); // "redundant" in lint
+        assert!((metadata.automation_confidence - expected_automation_confidence).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn test_calculate_enforcement_metadata_with_redundant_lints() {
+        // "redundant" in lint
+        check_calculate_enforcement_metadata("redundant_clone", 0.9);
     }
 
     #[test]
     fn test_calculate_enforcement_metadata_without_auto_fixable() {
-        let mut hotspot = create_test_hotspot("src/main.rs", 20, 100, 10, 10);
-        hotspot.defect_density = 0.8;
-        hotspot.top_lints = vec![("clippy::complexity".to_string(), 10)];
-
-        let metadata = calculate_enforcement_metadata(&hotspot, 0.7);
-
-        assert!((metadata.automation_confidence - 0.7).abs() < f64::EPSILON); // Default confidence
+        // Default confidence
+        check_calculate_enforcement_metadata("clippy::complexity", 0.7);
     }
 
     // generate_refactor_chain Tests
@@ -359,34 +359,28 @@
 
     // update_severity_distribution Tests
 
+    fn check_update_severity_distribution(level: &str, expected_error: usize, expected_warning: usize, expected_note: usize) {
+        let mut dist = SeverityDistribution::default();
+        update_severity_distribution(&mut dist, level);
+
+        assert_eq!(dist.error, expected_error);
+        assert_eq!(dist.warning, expected_warning);
+        assert_eq!(dist.note, expected_note);
+    }
+
     #[test]
     fn test_update_severity_distribution_error() {
-        let mut dist = SeverityDistribution::default();
-        update_severity_distribution(&mut dist, "error");
-
-        assert_eq!(dist.error, 1);
-        assert_eq!(dist.warning, 0);
-        assert_eq!(dist.note, 0);
+        check_update_severity_distribution("error", 1, 0, 0);
     }
 
     #[test]
     fn test_update_severity_distribution_warning() {
-        let mut dist = SeverityDistribution::default();
-        update_severity_distribution(&mut dist, "warning");
-
-        assert_eq!(dist.error, 0);
-        assert_eq!(dist.warning, 1);
-        assert_eq!(dist.note, 0);
+        check_update_severity_distribution("warning", 0, 1, 0);
     }
 
     #[test]
     fn test_update_severity_distribution_unknown() {
-        let mut dist = SeverityDistribution::default();
-        update_severity_distribution(&mut dist, "unknown");
-
-        assert_eq!(dist.error, 0);
-        assert_eq!(dist.warning, 0);
-        assert_eq!(dist.note, 1);
+        check_update_severity_distribution("unknown", 0, 0, 1);
     }
 
     #[test]

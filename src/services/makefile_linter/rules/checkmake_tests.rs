@@ -163,26 +163,26 @@ mod tests {
         assert_eq!(extract_var_name("CC"), "CC");
     }
 
+    fn check_extract_var_name_value_syntax(text: &str, text_2: &str, text_3: &str, text_4: &str, expected: &str, text_5: &str) {
+        assert_eq!(extract_var_name(text), "VAR");
+        assert_eq!(extract_var_name(text_2), "MY_VAR");
+        assert_eq!(extract_var_name(text_3), "VAR");
+        assert_eq!(extract_var_name(text_4), expected);
+        assert_eq!(extract_var_name(text_5), "VAR");
+    }
+
     #[test]
     fn test_extract_var_name_default_value_syntax() {
         // Test default value syntax ${VAR:-default}
-        assert_eq!(extract_var_name("VAR:-default"), "VAR");
-        assert_eq!(extract_var_name("MY_VAR:-/usr/bin"), "MY_VAR");
-        assert_eq!(extract_var_name(" VAR :-value"), "VAR");
-        assert_eq!(extract_var_name("PATH:-/usr/bin:/bin"), "PATH");
         // Edge case: multiple :- in the string
-        assert_eq!(extract_var_name("VAR:-default:-other"), "VAR");
+        check_extract_var_name_value_syntax("VAR:-default", "MY_VAR:-/usr/bin", " VAR :-value", "PATH:-/usr/bin:/bin", "PATH", "VAR:-default:-other");
     }
 
     #[test]
     fn test_extract_var_name_alternative_value_syntax() {
         // Test alternative value syntax ${VAR:+alt}
-        assert_eq!(extract_var_name("VAR:+alternative"), "VAR");
-        assert_eq!(extract_var_name("MY_VAR:+/tmp"), "MY_VAR");
-        assert_eq!(extract_var_name(" VAR :+value"), "VAR");
-        assert_eq!(extract_var_name("DEBUG:+--debug"), "DEBUG");
         // Edge case: multiple :+ in the string
-        assert_eq!(extract_var_name("VAR:+alt:+other"), "VAR");
+        check_extract_var_name_value_syntax("VAR:+alternative", "MY_VAR:+/tmp", " VAR :+value", "DEBUG:+--debug", "DEBUG", "VAR:+alt:+other");
     }
 
     #[test]
@@ -247,21 +247,21 @@ mod tests {
 
     #[test]
     fn test_helper_functions() {
-        // Test extract_from_default_value
+        // A default value
         assert_eq!(
-            extract_from_default_value("VAR:-default"),
+            name_before("VAR:-default", ":-"),
             Some("VAR".to_string())
         );
-        assert_eq!(extract_from_default_value("VAR"), None);
-        assert_eq!(extract_from_default_value("VAR:+alt"), None);
+        assert_eq!(name_before("VAR", ":-"), None);
+        assert_eq!(name_before("VAR:+alt", ":-"), None);
 
-        // Test extract_from_alternative_value
+        // An alternative value
         assert_eq!(
-            extract_from_alternative_value("VAR:+alt"),
+            name_before("VAR:+alt", ":+"),
             Some("VAR".to_string())
         );
-        assert_eq!(extract_from_alternative_value("VAR"), None);
-        assert_eq!(extract_from_alternative_value("VAR:-def"), None);
+        assert_eq!(name_before("VAR", ":+"), None);
+        assert_eq!(name_before("VAR:-def", ":+"), None);
 
         // Test extract_from_pattern_substitution
         assert_eq!(

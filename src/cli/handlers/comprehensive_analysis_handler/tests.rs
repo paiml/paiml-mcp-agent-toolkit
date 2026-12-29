@@ -192,22 +192,30 @@ mod tests {
         assert!(markdown.contains("complex_function"));
     }
 
-    #[test]
-    fn test_format_as_markdown_with_dead_code() {
+    fn check_format_as_markdown_with(parts: [&str; 3]) {
         let result = create_full_result();
         let markdown = format_as_markdown(&result, false, 10).unwrap();
-        assert!(markdown.contains("## Dead Code Analysis"));
-        assert!(markdown.contains("**Dead Items**: 1"));
-        assert!(markdown.contains("unused_function"));
+        for part in parts {
+            assert!(markdown.contains(part));
+        }
+    }
+
+    #[test]
+    fn test_format_as_markdown_with_dead_code() {
+        check_format_as_markdown_with([
+            "## Dead Code Analysis",
+            "**Dead Items**: 1",
+            "unused_function",
+        ]);
     }
 
     #[test]
     fn test_format_as_markdown_with_satd() {
-        let result = create_full_result();
-        let markdown = format_as_markdown(&result, false, 10).unwrap();
-        assert!(markdown.contains("## Technical Debt (SATD) Analysis"));
-        assert!(markdown.contains("**Violations**: 1"));
-        assert!(markdown.contains("TODO"));
+        check_format_as_markdown_with([
+            "## Technical Debt (SATD) Analysis",
+            "**Violations**: 1",
+            "TODO",
+        ]);
     }
 
     #[test]

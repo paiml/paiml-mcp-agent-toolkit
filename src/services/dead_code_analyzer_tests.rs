@@ -12,17 +12,25 @@ mod tests {
     use std::process::Command;
     use tempfile::TempDir;
 
+    fn check_cargo(code: &str, expected_dead_code_count: usize, message: &str) {
+        let temp_dir = TempDir::new().unwrap();
+        let project_path = temp_dir.path();
+
+        create_minimal_rust_project(project_path, code);
+
+        // Run cargo check and capture dead code warnings
+        let dead_code_count = get_cargo_dead_code_warnings(project_path);
+
+        assert_eq!(dead_code_count, expected_dead_code_count, "{message}");
+    }
+
     /// Test that cargo detects zero dead code in a minimal project
     /// IGNORED: Environment-dependent - cargo dead_code detection behavior varies by version/env
     #[test]
     #[ignore = "requires dead code analyzer setup"]
     fn test_cargo_reports_zero_dead_code_for_used_functions() {
-        let temp_dir = TempDir::new().unwrap();
-        let project_path = temp_dir.path();
-
         // Create a minimal Rust project with all code being used
-        create_minimal_rust_project(
-            project_path,
+        check_cargo(
             r#"
             /// Used function.
             pub fn used_function() -> i32 {
@@ -34,14 +42,8 @@ mod tests {
                 let _ = used_function();
             }
         "#,
-        );
-
-        // Run cargo check and capture dead code warnings
-        let dead_code_count = get_cargo_dead_code_warnings(project_path);
-
-        assert_eq!(
-            dead_code_count, 0,
-            "Cargo should report 0 dead code warnings for fully used code"
+            0,
+            "Cargo should report 0 dead code warnings for fully used code",
         );
     }
 
@@ -49,12 +51,8 @@ mod tests {
     #[test]
     #[serial] // Uses tempdir and runs cargo
     fn test_cargo_detects_unused_private_function() {
-        let temp_dir = TempDir::new().unwrap();
-        let project_path = temp_dir.path();
-
         // Create project with unused private function
-        create_minimal_rust_project(
-            project_path,
+        check_cargo(
             r#"
             fn unused_function() -> i32 {
                 42
@@ -65,14 +63,8 @@ mod tests {
                 println!("Hello");
             }
         "#,
-        );
-
-        // Run cargo check and capture dead code warnings
-        let dead_code_count = get_cargo_dead_code_warnings(project_path);
-
-        assert_eq!(
-            dead_code_count, 1,
-            "Cargo should detect 1 unused private function"
+            1,
+            "Cargo should detect 1 unused private function",
         );
     }
 
@@ -222,38 +214,16 @@ mod tests {
     // Helper functions for test setup
 
     fn create_minimal_rust_project(path: &Path, code: &str) {
-        let src_dir = path.join("src");
-        fs::create_dir_all(&src_dir).unwrap();
-        fs::write(src_dir.join("main.rs"), code).unwrap();
-        fs::write(
-            path.join("Cargo.toml"),
-            r#"
-[package]
-name = "test_project"
-version = "0.1.0"
-edition = "2021"
-"#,
-        )
-        .unwrap();
+        crate::test_support::write_file(
+            path,
+            "Cargo.toml",
+            "[package]\nname = \"test_project\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        );
+        crate::test_support::write_file(path, "src/main.rs", code);
     }
 
     fn create_rust_library_project(path: &Path, code: &str) {
-        let src_dir = path.join("src");
-        fs::create_dir_all(&src_dir).unwrap();
-        fs::write(src_dir.join("lib.rs"), code).unwrap();
-        fs::write(
-            path.join("Cargo.toml"),
-            r#"
-[package]
-name = "test_library"
-version = "0.1.0"
-edition = "2021"
-
-[lib]
-name = "test_library"
-"#,
-        )
-        .unwrap();
+        crate::test_support::write_crate(path, "test_library", code);
     }
 
     fn get_cargo_dead_code_warnings(project_path: &Path) -> usize {

@@ -9,10 +9,8 @@ mod tests_work_ladder_l1_evidence {
 
     // ─── CB-1612: L1 test evidence ───────────────────────────────────────────
 
-    fn write_verification_report(project: &Path, id: &str, body: &str) {
-        let dir = project.join(".pmat-work").join(id);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("verification-report.json"), body).unwrap();
+    fn write_verification_report(project: &Path, ticket: &str, text: &str) {
+        crate::test_support::write_work_file(project, ticket, "verification-report.json", text);
     }
 
     #[test]
@@ -51,30 +49,22 @@ mod tests_work_ladder_l1_evidence {
         assert_eq!(r.status, CheckStatus::Pass, "{}", r.message);
     }
 
-    #[test]
-    fn l1_evidence_passes_on_success_object() {
+    fn check_l1_evidence_passes_on(body: &str) {
         let tmp = tempdir().unwrap();
         make_contract("T-1", "L3").save(tmp.path()).unwrap();
-        write_verification_report(
-            tmp.path(),
-            "T-1",
-            r#"{"l1_test_evidence": {"success": true}}"#,
-        );
+        write_verification_report(tmp.path(), "T-1", body);
         let r = check_ladder_l1_test_evidence(tmp.path());
         assert_eq!(r.status, CheckStatus::Pass);
     }
 
     #[test]
+    fn l1_evidence_passes_on_success_object() {
+        check_l1_evidence_passes_on(r#"{"l1_test_evidence": {"success": true}}"#);
+    }
+
+    #[test]
     fn l1_evidence_passes_on_exit_code_zero() {
-        let tmp = tempdir().unwrap();
-        make_contract("T-1", "L3").save(tmp.path()).unwrap();
-        write_verification_report(
-            tmp.path(),
-            "T-1",
-            r#"{"l1_test_evidence": {"exit_code": 0, "duration_ms": 42}}"#,
-        );
-        let r = check_ladder_l1_test_evidence(tmp.path());
-        assert_eq!(r.status, CheckStatus::Pass);
+        check_l1_evidence_passes_on(r#"{"l1_test_evidence": {"exit_code": 0, "duration_ms": 42}}"#);
     }
 
     #[test]
@@ -103,47 +93,35 @@ mod tests_work_ladder_l1_evidence {
         assert!(r.message.contains("evidence=false"));
     }
 
-    #[test]
-    fn l1_evidence_fails_on_nonzero_exit_code() {
+    fn check_l1_evidence_fails_on(body: &str, part: &str) {
         let tmp = tempdir().unwrap();
         make_contract("T-1", "L3").save(tmp.path()).unwrap();
-        write_verification_report(
-            tmp.path(),
-            "T-1",
-            r#"{"l1_test_evidence": {"exit_code": 101}}"#,
-        );
+        write_verification_report(tmp.path(), "T-1", body);
         let r = check_ladder_l1_test_evidence(tmp.path());
         assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("exit_code=101"));
+        assert!(r.message.contains(part));
+    }
+
+    #[test]
+    fn l1_evidence_fails_on_nonzero_exit_code() {
+        check_l1_evidence_fails_on(
+            r#"{"l1_test_evidence": {"exit_code": 101}}"#,
+            "exit_code=101",
+        );
     }
 
     #[test]
     fn l1_evidence_fails_on_failure_status() {
-        let tmp = tempdir().unwrap();
-        make_contract("T-1", "L3").save(tmp.path()).unwrap();
-        write_verification_report(
-            tmp.path(),
-            "T-1",
-            r#"{"l1_test_evidence": {"status": "fail"}}"#,
-        );
-        let r = check_ladder_l1_test_evidence(tmp.path());
-        assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("status=fail"));
+        check_l1_evidence_fails_on(r#"{"l1_test_evidence": {"status": "fail"}}"#, "status=fail");
     }
 
     #[test]
     fn l1_evidence_fails_on_unrecognized_shape() {
-        let tmp = tempdir().unwrap();
-        make_contract("T-1", "L3").save(tmp.path()).unwrap();
         // neither boolean, success, exit_code, nor status fields
-        write_verification_report(
-            tmp.path(),
-            "T-1",
+        check_l1_evidence_fails_on(
             r#"{"l1_test_evidence": {"note": "skipped"}}"#,
+            "unrecognized",
         );
-        let r = check_ladder_l1_test_evidence(tmp.path());
-        assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("unrecognized"));
     }
 
     #[test]

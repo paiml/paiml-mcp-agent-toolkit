@@ -148,37 +148,28 @@ mod coverage_tests {
         assert!(items.is_empty());
     }
 
-    #[test]
-    fn test_detect_single_todo() {
+    fn check_detect_single(source: &str, expected_satd_type: &str) {
         let detector = SatdDetectorWithItems::new();
-        let source = "// TODO: implement this";
         let items = detector.detect(source);
         assert_eq!(items.len(), 1);
-        assert_eq!(items[0].satd_type, "TODO");
+        assert_eq!(items[0].satd_type, expected_satd_type);
         assert_eq!(items[0].line, 1);
-        assert!(items[0].comment.contains("TODO"));
+        assert!(items[0].comment.contains(expected_satd_type));
+    }
+
+    #[test]
+    fn test_detect_single_todo() {
+        check_detect_single("// TODO: implement this", "TODO");
     }
 
     #[test]
     fn test_detect_single_fixme() {
-        let detector = SatdDetectorWithItems::new();
-        let source = "// FIXME: this is broken";
-        let items = detector.detect(source);
-        assert_eq!(items.len(), 1);
-        assert_eq!(items[0].satd_type, "FIXME");
-        assert_eq!(items[0].line, 1);
-        assert!(items[0].comment.contains("FIXME"));
+        check_detect_single("// FIXME: this is broken", "FIXME");
     }
 
     #[test]
     fn test_detect_single_hack() {
-        let detector = SatdDetectorWithItems::new();
-        let source = "// HACK: workaround for bug";
-        let items = detector.detect(source);
-        assert_eq!(items.len(), 1);
-        assert_eq!(items[0].satd_type, "HACK");
-        assert_eq!(items[0].line, 1);
-        assert!(items[0].comment.contains("HACK"));
+        check_detect_single("// HACK: workaround for bug", "HACK");
     }
 
     #[test]
@@ -237,28 +228,29 @@ fn foo() {}
         assert_eq!(items.len(), 1);
     }
 
-    #[test]
-    fn test_detect_case_sensitive() {
+    fn check_detect(source: &str) {
         let detector = SatdDetectorWithItems::new();
-        let source = r#"
-// todo: lowercase (not detected)
-// Todo: mixed case (not detected)
-// TODO: uppercase (detected)
-        "#;
         let items = detector.detect(source);
-        // Only uppercase TODO is detected
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].satd_type, "TODO");
     }
 
     #[test]
+    fn test_detect_case_sensitive() {
+        // Only uppercase TODO is detected
+        check_detect(
+            r#"
+// todo: lowercase (not detected)
+// Todo: mixed case (not detected)
+// TODO: uppercase (detected)
+        "#,
+        );
+    }
+
+    #[test]
     fn test_detect_priority_todo_over_fixme_over_hack() {
-        let detector = SatdDetectorWithItems::new();
         // When a line contains multiple markers, TODO is checked first
-        let source = "// TODO FIXME HACK all on one line";
-        let items = detector.detect(source);
-        assert_eq!(items.len(), 1);
-        assert_eq!(items[0].satd_type, "TODO"); // TODO takes priority
+        check_detect("// TODO FIXME HACK all on one line");
     }
 
     #[test]
@@ -289,13 +281,16 @@ fn foo() {}
         assert_eq!(items.len(), 2);
     }
 
-    #[test]
-    fn test_detect_inline_with_code() {
+    fn check_detect_2(source: &str, part: &str) {
         let detector = SatdDetectorWithItems::new();
-        let source = "let x = 1; // TODO: refactor this";
         let items = detector.detect(source);
         assert_eq!(items.len(), 1);
-        assert!(items[0].comment.contains("let x = 1"));
+        assert!(items[0].comment.contains(part));
+    }
+
+    #[test]
+    fn test_detect_inline_with_code() {
+        check_detect_2("let x = 1; // TODO: refactor this", "let x = 1");
     }
 
     #[test]
@@ -309,19 +304,11 @@ fn foo() {}
 
     #[test]
     fn test_detect_unicode_content() {
-        let detector = SatdDetectorWithItems::new();
-        let source = "// TODO: 日本語テスト";
-        let items = detector.detect(source);
-        assert_eq!(items.len(), 1);
-        assert!(items[0].comment.contains("日本語"));
+        check_detect_2("// TODO: 日本語テスト", "日本語");
     }
 
     #[test]
     fn test_detect_satd_in_doc_comment() {
-        let detector = SatdDetectorWithItems::new();
-        let source = "/// TODO: document this function";
-        let items = detector.detect(source);
-        assert_eq!(items.len(), 1);
-        assert_eq!(items[0].satd_type, "TODO");
+        check_detect("/// TODO: document this function");
     }
 }

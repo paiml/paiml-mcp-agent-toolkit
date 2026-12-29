@@ -97,32 +97,15 @@ fn analyze_file_for_dead_code(
         .and_then(|ext| ext.to_str())
         .unwrap_or("");
 
-    let mut dead_functions = 0;
-    let mut dead_classes = 0;
-    let mut dead_items = Vec::new();
-
-    // Analyze based on file type
-    match file_ext {
-        "rs" => analyze_rust_dead_code(
-            &lines,
-            &mut dead_functions,
-            &mut dead_classes,
-            &mut dead_items,
-        ),
-        "ts" | "js" => analyze_typescript_dead_code(
-            &lines,
-            &mut dead_functions,
-            &mut dead_classes,
-            &mut dead_items,
-        ),
-        "py" => analyze_python_dead_code(
-            &lines,
-            &mut dead_functions,
-            &mut dead_classes,
-            &mut dead_items,
-        ),
-        _ => {}
-    }
+    let dead_items = match file_ext {
+        "rs" => dead_definitions(&lines, &RUST),
+        "ts" | "js" => dead_definitions(&lines, &TYPESCRIPT),
+        "py" => dead_python_items(&lines),
+        _ => Vec::new(),
+    };
+    let count = |kind| dead_items.iter().filter(|item| item.item_type == kind).count();
+    let dead_functions = count(DeadCodeType::Function);
+    let dead_classes = count(DeadCodeType::Class);
 
     let dead_lines = dead_items.len() * 5; // Conservative estimate
     let dead_percentage = if total_lines > 0 {
@@ -157,167 +140,68 @@ fn analyze_file_for_dead_code(
     metrics
 }
 
-fn analyze_rust_dead_code(
-    lines: &[&str],
-    dead_functions: &mut usize,
-    dead_classes: &mut usize,
-    dead_items: &mut Vec<crate::models::dead_code::DeadCodeItem>,
-) {
-    analyze_rust_dead_functions(lines, dead_functions, dead_items);
-    analyze_rust_dead_structs(lines, dead_classes, dead_items);
+/// What a language writes before a function and before a type, how a report names one that no
+/// other file can use, and the word that makes it public.
+struct Definitions {
+    function: (&'static str, &'static str),
+    class: (&'static str, &'static str),
+    public: &'static str,
 }
 
-/// Analyze dead functions in Rust code
+const RUST: Definitions = Definitions {
+    function: ("fn ", "Private function"),
+    class: ("struct ", "Private struct"),
+    public: "pub ",
+};
+
+const TYPESCRIPT: Definitions = Definitions {
+    function: ("function ", "Non-exported function"),
+    class: ("class ", "Non-exported class"),
+    public: "export",
+};
+
+fn dead_definitions(lines: &[&str], words: &Definitions) -> Vec<DeadCodeItem> {
+    let private = |line: &str, start: &str| line.starts_with(start) && !line.contains(words.public);
+    let (function, what) = words.function;
+    let functions = dead_items(lines, DeadCodeType::Function, what, |line| {
+        uncalled_function(lines, line, function).filter(|_| private(line, function))
+    });
+    let (class, what) = words.class;
+    let classes = dead_items(lines, DeadCodeType::Class, what, |line| {
+        unused_type(lines, line, class).filter(|_| private(line, class))
+    });
+    functions.chain(classes).collect()
+}
+
+fn dead_python_items(lines: &[&str]) -> Vec<DeadCodeItem> {
+    let functions = dead_items(lines, DeadCodeType::Function, "Private function", |line| {
+        uncalled_function(lines, line, "def ").filter(|_| line.starts_with("def _"))
+    });
+    let classes = dead_items(lines, DeadCodeType::Class, "Private class", |line| {
+        extract_python_class_name_if_unused(lines, line).filter(|_| line.starts_with("class _"))
+    });
+    functions.chain(classes).collect()
+}
+
+/// An item for each line on which `dead_name` finds a dead definition.
 #[allow(clippy::cast_possible_truncation)]
-fn analyze_rust_dead_functions(
-    lines: &[&str],
-    dead_functions: &mut usize,
-    dead_items: &mut Vec<crate::models::dead_code::DeadCodeItem>,
-) {
-    use crate::models::dead_code::{DeadCodeItem, DeadCodeType};
-
-    for (line_num, line) in lines.iter().enumerate() {
-        let trimmed = line.trim();
-
-        if trimmed.starts_with("fn ") && !trimmed.contains("pub ") {
-            if let Some(function_name) = extract_function_name_if_unused(lines, trimmed) {
-                *dead_functions += 1;
-                dead_items.push(DeadCodeItem {
-                    item_type: DeadCodeType::Function,
-                    name: function_name,
-                    line: (line_num + 1) as u32,
-                    reason: "Private function with no apparent callers".to_string(),
-                });
-            }
-        }
-    }
-}
-
-/// Analyze dead structs in Rust code
-#[allow(clippy::cast_possible_truncation)]
-fn analyze_rust_dead_structs(
-    lines: &[&str],
-    dead_classes: &mut usize,
-    dead_items: &mut Vec<crate::models::dead_code::DeadCodeItem>,
-) {
-    use crate::models::dead_code::{DeadCodeItem, DeadCodeType};
-
-    for (line_num, line) in lines.iter().enumerate() {
-        let trimmed = line.trim();
-
-        if trimmed.starts_with("struct ") && !trimmed.contains("pub ") {
-            if let Some(struct_name) = extract_struct_name_if_unused(lines, trimmed) {
-                *dead_classes += 1;
-                dead_items.push(DeadCodeItem {
-                    item_type: DeadCodeType::Class,
-                    name: struct_name,
-                    line: (line_num + 1) as u32,
-                    reason: "Private struct with no apparent usage".to_string(),
-                });
-            }
-        }
-    }
-}
-
-/// Extract function name if unused
-fn extract_function_name_if_unused(lines: &[&str], trimmed: &str) -> Option<String> {
-    let function_name = extract_function_name(trimmed);
-    if !function_name.is_empty() && !is_function_called_in_file(lines, &function_name) {
-        Some(function_name)
-    } else {
-        None
-    }
-}
-
-/// Extract struct name if unused
-fn extract_struct_name_if_unused(lines: &[&str], trimmed: &str) -> Option<String> {
-    let struct_name = extract_struct_name(trimmed);
-    if !struct_name.is_empty() && !is_type_used_in_file(lines, &struct_name) {
-        Some(struct_name)
-    } else {
-        None
-    }
-}
-
-fn analyze_typescript_dead_code(
-    lines: &[&str],
-    dead_functions: &mut usize,
-    dead_classes: &mut usize,
-    dead_items: &mut Vec<crate::models::dead_code::DeadCodeItem>,
-) {
-    analyze_typescript_dead_functions(lines, dead_functions, dead_items);
-    analyze_typescript_dead_classes(lines, dead_classes, dead_items);
-}
-
-/// Analyze dead functions in TypeScript code
-#[allow(clippy::cast_possible_truncation)]
-fn analyze_typescript_dead_functions(
-    lines: &[&str],
-    dead_functions: &mut usize,
-    dead_items: &mut Vec<crate::models::dead_code::DeadCodeItem>,
-) {
-    use crate::models::dead_code::{DeadCodeItem, DeadCodeType};
-
-    for (line_num, line) in lines.iter().enumerate() {
-        let trimmed = line.trim();
-
-        if trimmed.starts_with("function ") && !trimmed.contains("export") {
-            if let Some(function_name) = extract_js_function_name_if_unused(lines, trimmed) {
-                *dead_functions += 1;
-                dead_items.push(DeadCodeItem {
-                    item_type: DeadCodeType::Function,
-                    name: function_name,
-                    line: (line_num + 1) as u32,
-                    reason: "Non-exported function with no apparent callers".to_string(),
-                });
-            }
-        }
-    }
-}
-
-/// Analyze dead classes in TypeScript code
-#[allow(clippy::cast_possible_truncation)]
-fn analyze_typescript_dead_classes(
-    lines: &[&str],
-    dead_classes: &mut usize,
-    dead_items: &mut Vec<crate::models::dead_code::DeadCodeItem>,
-) {
-    use crate::models::dead_code::{DeadCodeItem, DeadCodeType};
-
-    for (line_num, line) in lines.iter().enumerate() {
-        let trimmed = line.trim();
-
-        if trimmed.starts_with("class ") && !trimmed.contains("export") {
-            if let Some(class_name) = extract_class_name_if_unused(lines, trimmed) {
-                *dead_classes += 1;
-                dead_items.push(DeadCodeItem {
-                    item_type: DeadCodeType::Class,
-                    name: class_name,
-                    line: (line_num + 1) as u32,
-                    reason: "Non-exported class with no apparent usage".to_string(),
-                });
-            }
-        }
-    }
-}
-
-/// Extract JS function name if unused
-fn extract_js_function_name_if_unused(lines: &[&str], trimmed: &str) -> Option<String> {
-    let function_name = extract_js_function_name(trimmed);
-    if !function_name.is_empty() && !is_function_called_in_file(lines, &function_name) {
-        Some(function_name)
-    } else {
-        None
-    }
-}
-
-/// Extract class name if unused
-fn extract_class_name_if_unused(lines: &[&str], trimmed: &str) -> Option<String> {
-    let class_name = extract_class_name(trimmed);
-    if !class_name.is_empty() && !is_type_used_in_file(lines, &class_name) {
-        Some(class_name)
-    } else {
-        None
-    }
+fn dead_items<'a>(
+    lines: &'a [&'a str],
+    item_type: DeadCodeType,
+    what: &'a str,
+    dead_name: impl Fn(&str) -> Option<String> + 'a,
+) -> impl Iterator<Item = DeadCodeItem> + 'a {
+    let lacks = match item_type {
+        DeadCodeType::Function => "callers",
+        _ => "usage",
+    };
+    lines.iter().enumerate().filter_map(move |(at, line)| {
+        Some(DeadCodeItem {
+            item_type,
+            name: dead_name(line.trim())?,
+            line: (at + 1) as u32,
+            reason: format!("{what} with no apparent {lacks}"),
+        })
+    })
 }
 

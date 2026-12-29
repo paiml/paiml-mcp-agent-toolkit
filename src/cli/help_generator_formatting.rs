@@ -321,7 +321,7 @@ impl HelpGenerator {
         let mut scored: Vec<(String, usize)> = all_paths
             .into_iter()
             .map(|path| {
-                let distance = levenshtein(&path, query);
+                let distance = levenshtein_distance(&path, query);
                 (path, distance)
             })
             .collect();

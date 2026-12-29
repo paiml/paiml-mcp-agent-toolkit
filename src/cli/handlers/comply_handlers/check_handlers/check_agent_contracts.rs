@@ -110,89 +110,55 @@ pub(crate) fn check_agent_contract_existence(project_path: &Path) -> ComplianceC
 /// evidence fields or placeholder-only claims are flagged.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_agent_contract_falsifiability(project_path: &Path) -> ComplianceCheck {
-    let work_dir = project_path.join(".pmat-work");
-    if !work_dir.exists() {
-        return ComplianceCheck {
-            name: "CB-1401: Agent Contract Falsifiability".into(),
-            status: CheckStatus::Skip,
-            message: "No .pmat-work/ directory found".into(),
-            severity: Severity::Info,
-        };
+    let name = "CB-1401: Agent Contract Falsifiability";
+    let Some(contracts) = work_contract_texts(project_path) else {
+        return ComplianceCheck::skip(name, "No .pmat-work/ directory found");
+    };
+    if contracts.is_empty() {
+        return ComplianceCheck::skip(name, "No work contracts found in .pmat-work/");
     }
 
-    let mut total_contracts = 0usize;
-    let mut contracts_with_evidence = 0usize;
-    let mut contracts_without_evidence = Vec::new();
-
-    if let Ok(entries) = fs::read_dir(&work_dir) {
-        for entry in entries.flatten() {
-            let contract_path = entry.path().join("contract.json");
-            if !contract_path.exists() {
-                continue;
-            }
-            total_contracts += 1;
-
-            if let Ok(content) = fs::read_to_string(&contract_path) {
-                // Check for evidence fields in the contract
-                let has_evidence = content.contains("\"evidence\":")
-                    && !content.contains("\"evidence\": \"\"")
-                    && !content.contains("\"evidence\":\"\"");
-
-                // Check for require/ensure/invariant clauses (DbC v5.0)
-                let has_dbc = content.contains("\"require\":")
-                    || content.contains("\"ensure\":")
-                    || content.contains("\"invariant\":");
-
-                // Check for falsifiable claims (v4 "claims" or v5 "falsifiable_claims")
-                let has_claims = content.contains("\"claims\":")
-                    || content.contains("\"falsifiable_claims\":");
-
-                if (has_evidence && has_dbc) || has_claims {
-                    contracts_with_evidence += 1;
-                } else {
-                    let id = entry
-                        .file_name()
-                        .to_string_lossy()
-                        .to_string();
-                    if contracts_without_evidence.len() < 5 {
-                        contracts_without_evidence.push(id);
-                    }
-                }
-            }
-        }
-    }
-
-    if total_contracts == 0 {
-        return ComplianceCheck {
-            name: "CB-1401: Agent Contract Falsifiability".into(),
-            status: CheckStatus::Skip,
-            message: "No work contracts found in .pmat-work/".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    if contracts_without_evidence.is_empty() {
-        ComplianceCheck {
-            name: "CB-1401: Agent Contract Falsifiability".into(),
-            status: CheckStatus::Pass,
-            message: format!(
-                "{}/{} work contract(s) have falsifiable claims with evidence",
-                contracts_with_evidence, total_contracts
+    let without_evidence = first_five(&contracts, |text| !is_falsifiable(text));
+    if without_evidence.is_empty() {
+        let readable = contracts.iter().filter(|(_, text)| text.is_some()).count();
+        ComplianceCheck::pass(
+            name,
+            format!(
+                "{readable}/{} work contract(s) have falsifiable claims with evidence",
+                contracts.len()
             ),
-            severity: Severity::Info,
-        }
+        )
     } else {
-        ComplianceCheck {
-            name: "CB-1401: Agent Contract Falsifiability".into(),
-            status: CheckStatus::Fail,
-            message: format!(
+        ComplianceCheck::fail(
+            name,
+            format!(
                 "{} contract(s) lack falsifiable evidence: {}",
-                contracts_without_evidence.len(),
-                contracts_without_evidence.join(", ")
+                without_evidence.len(),
+                without_evidence.join(", ")
             ),
-            severity: Severity::Error,
-        }
+        )
     }
+}
+
+fn is_falsifiable(contract: &str) -> bool {
+    let has = |fields: &[&str]| fields.iter().any(|field| contract.contains(field));
+    let has_evidence =
+        has(&["\"evidence\":"]) && !has(&["\"evidence\": \"\"", "\"evidence\":\"\""]);
+    // Require/ensure/invariant clauses (DbC v5.0)
+    let has_dbc = has(&["\"require\":", "\"ensure\":", "\"invariant\":"]);
+    // Falsifiable claims (v4 "claims" or v5 "falsifiable_claims")
+    (has_evidence && has_dbc) || has(&["\"claims\":", "\"falsifiable_claims\":"])
+}
+
+/// The ids of the first five contracts whose text has a fault.
+fn first_five(
+    contracts: &[(String, Option<String>)],
+    has_fault: impl Fn(&str) -> bool,
+) -> Vec<&str> {
+    let faulty = contracts
+        .iter()
+        .filter(|(_, text)| text.as_deref().is_some_and(&has_fault));
+    faulty.take(5).map(|(id, _)| id.as_str()).collect()
 }
 
 /// CB-1402: Agent Verification Level Floor
@@ -202,90 +168,48 @@ pub(crate) fn check_agent_contract_falsifiability(project_path: &Path) -> Compli
 /// for autonomous agent work.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_agent_verification_level(project_path: &Path) -> ComplianceCheck {
-    let work_dir = project_path.join(".pmat-work");
-    if !work_dir.exists() {
-        return ComplianceCheck {
-            name: "CB-1402: Agent Verification Level".into(),
-            status: CheckStatus::Skip,
-            message: "No .pmat-work/ directory found".into(),
-            severity: Severity::Info,
-        };
+    let name = "CB-1402: Agent Verification Level";
+    let Some(contracts) = work_contract_texts(project_path) else {
+        return ComplianceCheck::skip(name, "No .pmat-work/ directory found");
+    };
+    if contracts.is_empty() {
+        return ComplianceCheck::skip(name, "No work contracts found");
     }
 
-    let mut total_contracts = 0usize;
-    let mut l0_contracts = Vec::new();
-    let mut no_level_contracts = Vec::new();
+    let states_level = |text: &str| text.contains("\"verification_level\"");
+    // L0 is paper-only, unacceptable for autonomous agents. L1+ is acceptable.
+    let l0 = first_five(&contracts, |text| {
+        states_level(text) && (text.contains("\"L0\"") || text.contains("\"l0\""))
+    });
+    // No verification level specified — pre-v5.0 contract
+    let no_level = first_five(&contracts, |text| !states_level(text));
 
-    if let Ok(entries) = fs::read_dir(&work_dir) {
-        for entry in entries.flatten() {
-            let contract_path = entry.path().join("contract.json");
-            if !contract_path.exists() {
-                continue;
-            }
-            total_contracts += 1;
-
-            if let Ok(content) = fs::read_to_string(&contract_path) {
-                let id = entry.file_name().to_string_lossy().to_string();
-
-                if content.contains("\"verification_level\"") {
-                    // Check for L0 — paper-only, unacceptable for autonomous agents
-                    if (content.contains("\"L0\"") || content.contains("\"l0\""))
-                        && l0_contracts.len() < 5
-                    {
-                        l0_contracts.push(id);
-                    }
-                    // L1+ is acceptable
-                } else {
-                    // No verification level specified — pre-v5.0 contract
-                    if no_level_contracts.len() < 5 {
-                        no_level_contracts.push(id);
-                    }
-                }
-            }
-        }
-    }
-
-    if total_contracts == 0 {
-        return ComplianceCheck {
-            name: "CB-1402: Agent Verification Level".into(),
-            status: CheckStatus::Skip,
-            message: "No work contracts found".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    if !l0_contracts.is_empty() {
-        ComplianceCheck {
-            name: "CB-1402: Agent Verification Level".into(),
-            status: CheckStatus::Fail,
-            message: format!(
+    if !l0.is_empty() {
+        ComplianceCheck::fail(
+            name,
+            format!(
                 "{} contract(s) at L0 (paper-only) — autonomous agents require >= L1: {}",
-                l0_contracts.len(),
-                l0_contracts.join(", ")
+                l0.len(),
+                l0.join(", ")
             ),
-            severity: Severity::Error,
-        }
-    } else if !no_level_contracts.is_empty() {
-        ComplianceCheck {
-            name: "CB-1402: Agent Verification Level".into(),
-            status: CheckStatus::Warn,
-            message: format!(
+        )
+    } else if !no_level.is_empty() {
+        ComplianceCheck::warn(
+            name,
+            format!(
                 "{} contract(s) missing verification_level field: {}",
-                no_level_contracts.len(),
-                no_level_contracts.join(", ")
+                no_level.len(),
+                no_level.join(", ")
             ),
-            severity: Severity::Warning,
-        }
+        )
     } else {
-        ComplianceCheck {
-            name: "CB-1402: Agent Verification Level".into(),
-            status: CheckStatus::Pass,
-            message: format!(
+        ComplianceCheck::pass(
+            name,
+            format!(
                 "{} work contract(s) at verification level >= L1",
-                total_contracts
+                contracts.len()
             ),
-            severity: Severity::Info,
-        }
+        )
     }
 }
 
@@ -297,64 +221,20 @@ pub(crate) fn check_agent_verification_level(project_path: &Path) -> ComplianceC
 /// have matching clause structure.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_assume_guarantee_chain(project_path: &Path) -> ComplianceCheck {
-    let work_dir = project_path.join(".pmat-work");
-    if !work_dir.exists() {
-        return ComplianceCheck {
-            name: "CB-1403: Assume-Guarantee Chain".into(),
-            status: CheckStatus::Skip,
-            message: "No .pmat-work/ directory found".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    // Collect contracts that reference other work items (chain indicators)
-    let mut chained_contracts = 0usize;
-    let mut total_contracts = 0usize;
-
-    if let Ok(entries) = fs::read_dir(&work_dir) {
-        for entry in entries.flatten() {
-            let contract_path = entry.path().join("contract.json");
-            if !contract_path.exists() {
-                continue;
-            }
-            total_contracts += 1;
-
-            if let Ok(content) = fs::read_to_string(&contract_path) {
-                // Look for chain indicators: iteration > 1, parent references, or
-                // require clauses that reference other ticket IDs
-                let has_chain_ref = content.contains("\"iteration\":")
-                    && !content.contains("\"iteration\": 1")
-                    && !content.contains("\"iteration\":1");
-                let has_parent = content.contains("\"parent_agent\"")
-                    || content.contains("\"depends_on\"");
-                let has_refs_pattern = content.contains("Refs PMAT-")
-                    || content.contains("refs PMAT-");
-
-                if has_chain_ref || has_parent || has_refs_pattern {
-                    chained_contracts += 1;
-                }
-            }
-        }
-    }
-
-    if total_contracts == 0 {
-        return ComplianceCheck {
-            name: "CB-1403: Assume-Guarantee Chain".into(),
-            status: CheckStatus::Skip,
-            message: "No work contracts found".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    // Info-level: report chain status. Future: validate clause alignment.
-    ComplianceCheck {
-        name: "CB-1403: Assume-Guarantee Chain".into(),
-        status: CheckStatus::Pass,
-        message: format!(
-            "{}/{} contract(s) participate in assume-guarantee chains",
-            chained_contracts, total_contracts
+    let name = "CB-1403: Assume-Guarantee Chain";
+    // A later iteration, a parent, or a clause that names another ticket
+    let is_chained = |_: &str, text: &str| {
+        let is_first = ["\"iteration\": 1", "\"iteration\":1"];
+        let is_later = text.contains("\"iteration\":") && !is_first.iter().any(|i| text.contains(i));
+        let links = ["\"parent_agent\"", "\"depends_on\"", "Refs PMAT-", "refs PMAT-"];
+        is_later || links.iter().any(|link| text.contains(link))
+    };
+    match count_work_contracts(project_path, name, is_chained) {
+        Ok((chained, total)) => ComplianceCheck::pass(
+            name,
+            format!("{chained}/{total} contract(s) participate in assume-guarantee chains"),
         ),
-        severity: Severity::Info,
+        Err(nothing) => nothing,
     }
 }
 
@@ -365,76 +245,27 @@ pub(crate) fn check_assume_guarantee_chain(project_path: &Path) -> ComplianceChe
 /// Agents that complete without running comply are operating blind.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_agent_comply_usage(project_path: &Path) -> ComplianceCheck {
-    let work_dir = project_path.join(".pmat-work");
-    if !work_dir.exists() {
-        return ComplianceCheck {
-            name: "CB-1404: Agent Comply Usage".into(),
-            status: CheckStatus::Skip,
-            message: "No .pmat-work/ directory found".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    let mut total_contracts = 0usize;
-    let mut contracts_with_receipts = 0usize;
-
-    if let Ok(entries) = fs::read_dir(&work_dir) {
-        for entry in entries.flatten() {
-            let contract_path = entry.path().join("contract.json");
-            if !contract_path.exists() {
-                continue;
-            }
-            total_contracts += 1;
-
-            // Check for evidence of comply/checkpoint run:
-            // - falsification/ dir with receipts (from pmat work complete)
-            // - checkpoints/ dir with checkpoint files (from pmat work checkpoint)
-            // - trend/ dir with metrics snapshots
-            let has_falsification = entry.path().join("falsification").exists()
-                && fs::read_dir(entry.path().join("falsification"))
-                    .map(|d| d.count() > 0)
-                    .unwrap_or(false);
-            let has_checkpoints = entry.path().join("checkpoints").exists()
-                && fs::read_dir(entry.path().join("checkpoints"))
-                    .map(|d| d.count() > 0)
-                    .unwrap_or(false);
-
-            if has_falsification || has_checkpoints {
-                contracts_with_receipts += 1;
-            }
-        }
-    }
-
-    if total_contracts == 0 {
-        return ComplianceCheck {
-            name: "CB-1404: Agent Comply Usage".into(),
-            status: CheckStatus::Skip,
-            message: "No work contracts found".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    let ratio = contracts_with_receipts as f64 / total_contracts as f64;
-    if ratio >= 0.8 {
-        ComplianceCheck {
-            name: "CB-1404: Agent Comply Usage".into(),
-            status: CheckStatus::Pass,
-            message: format!(
-                "{}/{} contract(s) have falsification receipts (comply was run)",
-                contracts_with_receipts, total_contracts
-            ),
-            severity: Severity::Info,
-        }
+    let name = "CB-1404: Agent Comply Usage";
+    // `pmat work complete` writes falsification/, `pmat work checkpoint` checkpoints/.
+    let was_checked = |id: &str, _: &str| {
+        receipts(project_path, id, "falsification") + receipts(project_path, id, "checkpoints") > 0
+    };
+    let (checked, total) = match count_work_contracts(project_path, name, was_checked) {
+        Ok(counts) => counts,
+        Err(nothing) => return nothing,
+    };
+    if checked as f64 / total as f64 >= 0.8 {
+        ComplianceCheck::pass(
+            name,
+            format!("{checked}/{total} contract(s) have falsification receipts (comply was run)"),
+        )
     } else {
-        ComplianceCheck {
-            name: "CB-1404: Agent Comply Usage".into(),
-            status: CheckStatus::Warn,
-            message: format!(
-                "Only {}/{} contract(s) have receipts — agents should run pmat comply before completing",
-                contracts_with_receipts, total_contracts
+        ComplianceCheck::warn(
+            name,
+            format!(
+                "Only {checked}/{total} contract(s) have receipts — agents should run pmat comply before completing"
             ),
-            severity: Severity::Warning,
-        }
+        )
     }
 }
 
@@ -625,28 +456,25 @@ mod tests_agent_contracts {
         assert_eq!(result.status, CheckStatus::Skip);
     }
 
-    #[test]
-    fn test_cb1404_pass_with_receipts() {
+    fn check_cb1404_pass_with(file: &str, file_2: &str, file_3: &str) {
         let tmp = tempfile::tempdir().expect("create tempdir");
-        let work_dir = tmp.path().join(".pmat-work").join("PMAT-010");
-        let receipt_dir = work_dir.join("falsification");
+        let work_dir = tmp.path().join(".pmat-work").join(file);
+        let receipt_dir = work_dir.join(file_2);
         std::fs::create_dir_all(&receipt_dir).unwrap();
         std::fs::write(work_dir.join("contract.json"), r#"{"version": "5.0"}"#).unwrap();
-        std::fs::write(receipt_dir.join("receipt-1.json"), "{}").unwrap();
+        std::fs::write(receipt_dir.join(file_3), "{}").unwrap();
         let result = check_agent_comply_usage(tmp.path());
         assert_eq!(result.status, CheckStatus::Pass);
     }
 
     #[test]
+    fn test_cb1404_pass_with_receipts() {
+        check_cb1404_pass_with("PMAT-010", "falsification", "receipt-1.json");
+    }
+
+    #[test]
     fn test_cb1404_pass_with_checkpoints() {
-        let tmp = tempfile::tempdir().expect("create tempdir");
-        let work_dir = tmp.path().join(".pmat-work").join("PMAT-010b");
-        let checkpoint_dir = work_dir.join("checkpoints");
-        std::fs::create_dir_all(&checkpoint_dir).unwrap();
-        std::fs::write(work_dir.join("contract.json"), r#"{"version": "5.0"}"#).unwrap();
-        std::fs::write(checkpoint_dir.join("checkpoint-1.json"), "{}").unwrap();
-        let result = check_agent_comply_usage(tmp.path());
-        assert_eq!(result.status, CheckStatus::Pass);
+        check_cb1404_pass_with("PMAT-010b", "checkpoints", "checkpoint-1.json");
     }
 
     #[test]

@@ -229,16 +229,15 @@ mod tests {
         assert!(result.is_ok());
     }
 
-    #[tokio::test]
-    async fn test_handler_verbose_output() {
+    async fn check_handler_output(verbose: bool, failures_only: bool) {
         let temp = TempDir::new().unwrap();
         std::fs::write(temp.path().join("README.md"), "# Test").unwrap();
 
         let result = handle_popper_score(
             temp.path(),
             &RepoScoreOutputFormat::Text,
-            true, // verbose
-            false,
+            verbose,
+            failures_only,
             None,
         )
         .await;
@@ -247,20 +246,15 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_handler_verbose_output() {
+        // verbose
+        check_handler_output(true, false).await;
+    }
+
+    #[tokio::test]
     async fn test_handler_failures_only_output() {
-        let temp = TempDir::new().unwrap();
-        std::fs::write(temp.path().join("README.md"), "# Test").unwrap();
-
-        let result = handle_popper_score(
-            temp.path(),
-            &RepoScoreOutputFormat::Text,
-            false,
-            true, // failures_only
-            None,
-        )
-        .await;
-
-        assert!(result.is_ok());
+        // failures_only
+        check_handler_output(false, true).await;
     }
 
     #[tokio::test]

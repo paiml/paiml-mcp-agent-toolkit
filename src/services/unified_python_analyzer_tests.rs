@@ -74,15 +74,11 @@ def three():
         assert_eq!(result.file_metrics.functions.len(), 3);
     }
 
-    #[tokio::test]
-    async fn test_analyze_async_function() {
+    async fn check_analyze(content: &str) {
         let temp_file = tempfile::NamedTempFile::with_suffix(".py").unwrap();
         std::fs::write(
             temp_file.path(),
-            r#"
-async def fetch_data():
-    return "data"
-            "#,
+            content,
         )
         .unwrap();
 
@@ -93,11 +89,16 @@ async def fetch_data():
     }
 
     #[tokio::test]
+    async fn test_analyze_async_function() {
+        check_analyze(r#"
+async def fetch_data():
+    return "data"
+            "#).await;
+    }
+
+    #[tokio::test]
     async fn test_analyze_with_control_flow() {
-        let temp_file = tempfile::NamedTempFile::with_suffix(".py").unwrap();
-        std::fs::write(
-            temp_file.path(),
-            r#"
+        check_analyze(r#"
 def complex_function(x):
     if x > 0:
         if x > 10:
@@ -105,76 +106,39 @@ def complex_function(x):
         return x + 1
     else:
         return 0
-            "#,
-        )
-        .unwrap();
-
-        let analyzer = UnifiedPythonAnalyzer::new(temp_file.path().to_path_buf());
-        let result = analyzer.analyze().await.unwrap();
-
-        assert!(!result.file_metrics.functions.is_empty());
+            "#).await;
     }
 
     #[tokio::test]
     async fn test_analyze_with_loops() {
-        let temp_file = tempfile::NamedTempFile::with_suffix(".py").unwrap();
-        std::fs::write(
-            temp_file.path(),
-            r#"
+        check_analyze(r#"
 def sum_range(n):
     total = 0
     for i in range(n):
         total += i
     return total
-            "#,
-        )
-        .unwrap();
-
-        let analyzer = UnifiedPythonAnalyzer::new(temp_file.path().to_path_buf());
-        let result = analyzer.analyze().await.unwrap();
-
-        assert!(!result.file_metrics.functions.is_empty());
+            "#).await;
     }
 
     #[tokio::test]
     async fn test_analyze_with_while_loop() {
-        let temp_file = tempfile::NamedTempFile::with_suffix(".py").unwrap();
-        std::fs::write(
-            temp_file.path(),
-            r#"
+        check_analyze(r#"
 def countdown(n):
     while n > 0:
         n -= 1
     return n
-            "#,
-        )
-        .unwrap();
-
-        let analyzer = UnifiedPythonAnalyzer::new(temp_file.path().to_path_buf());
-        let result = analyzer.analyze().await.unwrap();
-
-        assert!(!result.file_metrics.functions.is_empty());
+            "#).await;
     }
 
     #[tokio::test]
     async fn test_analyze_with_try_except() {
-        let temp_file = tempfile::NamedTempFile::with_suffix(".py").unwrap();
-        std::fs::write(
-            temp_file.path(),
-            r#"
+        check_analyze(r#"
 def safe_divide(a, b):
     try:
         return a / b
     except ZeroDivisionError:
         return 0
-            "#,
-        )
-        .unwrap();
-
-        let analyzer = UnifiedPythonAnalyzer::new(temp_file.path().to_path_buf());
-        let result = analyzer.analyze().await.unwrap();
-
-        assert!(!result.file_metrics.functions.is_empty());
+            "#).await;
     }
 
     #[tokio::test]

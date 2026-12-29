@@ -45,30 +45,22 @@ fn test_cb801_detects_null_literal() {
     assert_eq!(violations[0].pattern_id, "CB-801");
 }
 
-#[test]
-fn test_cb801_allows_java_interop_null() {
+fn check_cb801(content: &str) {
     let temp = TempDir::new().unwrap();
-    fs::write(
-        temp.path().join("App.scala"),
-        "@Nullable val x: String = null",
-    )
-    .unwrap();
+    fs::write(temp.path().join("App.scala"), content).unwrap();
 
     let violations = detect_cb801_null_usage(temp.path());
     assert_eq!(violations.len(), 0);
 }
 
 #[test]
-fn test_cb801_no_false_positive_on_nullable_identifier() {
-    let temp = TempDir::new().unwrap();
-    fs::write(
-        temp.path().join("App.scala"),
-        "val nullable = true\nval isNullable = false",
-    )
-    .unwrap();
+fn test_cb801_allows_java_interop_null() {
+    check_cb801("@Nullable val x: String = null");
+}
 
-    let violations = detect_cb801_null_usage(temp.path());
-    assert_eq!(violations.len(), 0);
+#[test]
+fn test_cb801_no_false_positive_on_nullable_identifier() {
+    check_cb801("val nullable = true\nval isNullable = false");
 }
 
 #[test]

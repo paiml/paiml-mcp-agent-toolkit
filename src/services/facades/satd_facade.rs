@@ -194,25 +194,11 @@ mod tests {
     }
 
     fn crate_with_test_debt() -> tempfile::TempDir {
-        let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::create_dir_all(dir.path().join("src")).expect("src");
-        std::fs::create_dir_all(dir.path().join("tests")).expect("tests");
-        std::fs::write(
-            dir.path().join("Cargo.toml"),
+        crate::test_support::write_crate_with_test(
             "[package]\nname = \"st\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
-        )
-        .expect("manifest");
-        std::fs::write(
-            dir.path().join("src/lib.rs"),
             "// TODO: prod debt\npub fn a() {}\n",
-        )
-        .expect("lib");
-        std::fs::write(
-            dir.path().join("tests/it.rs"),
             "// TODO: fix this test\npub fn t() {}\n",
         )
-        .expect("test file");
-        dir
     }
 
     fn request(path: std::path::PathBuf, include_tests: bool) -> SatdAnalysisRequest {

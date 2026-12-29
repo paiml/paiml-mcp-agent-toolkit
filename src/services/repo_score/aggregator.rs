@@ -244,19 +244,12 @@ impl Default for ScoreAggregator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::write_file as create_file;
     use std::fs;
     use tempfile::TempDir;
 
     fn create_temp_repo() -> TempDir {
         TempDir::new().unwrap()
-    }
-
-    fn create_file(repo_path: &Path, relative_path: &str, content: &str) {
-        let file_path = repo_path.join(relative_path);
-        if let Some(parent) = file_path.parent() {
-            fs::create_dir_all(parent).unwrap();
-        }
-        fs::write(file_path, content).unwrap();
     }
 
     #[tokio::test]

@@ -56,6 +56,16 @@ pub fn paths_object_schema(extra_properties: Value, required: Vec<&str>) -> Valu
     })
 }
 
+/// A tool that takes `paths` and these fields besides: name, JSON type, description.
+pub fn paths_tool(name: &str, description: &str, fields: &[(&str, &str, &str)]) -> ToolInfo {
+    let field = |(name, kind, says): &(&str, &str, &str)| {
+        let schema = json!({ "type": kind, "description": says });
+        (name.to_string(), schema)
+    };
+    let extra = Value::Object(fields.iter().map(field).collect());
+    build_tool_info(name, description, paths_object_schema(extra, vec!["paths"]))
+}
+
 /// Schema for a tool whose `paths` holds the one project to analyze (`analyze_dag`,
 /// `analyze_big_o`, `analyze_deep_context`), plus optional fields.
 pub fn one_path_schema(extra_properties: Value) -> Value {

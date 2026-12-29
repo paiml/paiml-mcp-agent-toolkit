@@ -6,22 +6,9 @@ use crate::services::github_comply::source::Graphql;
 use crate::services::github_comply::IssueRec;
 use chrono::{DateTime, TimeZone, Utc};
 use serde_json::{json, Value};
-use std::cell::RefCell;
 
 /// A GitHub that pops one canned reply per query and records the queries.
-pub(super) struct Fake {
-    replies: RefCell<Vec<Result<Value, String>>>,
-    pub(super) seen: RefCell<Vec<String>>,
-}
-
-impl Fake {
-    pub(super) fn new(replies: Vec<Result<Value, String>>) -> Self {
-        Fake {
-            replies: RefCell::new(replies.into_iter().rev().collect()),
-            seen: RefCell::new(vec![]),
-        }
-    }
-}
+pub(super) type Fake = crate::test_support::Answers<String>;
 
 impl Graphql for Fake {
     fn query(&self, query: &str, _vars: &[(&str, &str)]) -> anyhow::Result<Value> {

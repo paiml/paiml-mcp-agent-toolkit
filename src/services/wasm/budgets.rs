@@ -1,11 +1,11 @@
 //! WASM binary section/bloat budgets, exhaustive proposal checks, profile policies,
 //! baseline deltas, and panic/Zero-JS boundary analysis (#2428).
 
+use crate::services::hex::sha256_hex;
 use anyhow::{Context, Result};
 use flate2::write::GzEncoder;
 use flate2::Compression;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::io::Write;
 use wasmparser::{BinaryReader, Name, NameSectionReader, Operator, Parser, Payload};
@@ -143,16 +143,6 @@ pub struct WasmBudgetDelta {
     pub code_bytes_delta: i64,
     pub data_bytes_delta: i64,
     pub unreachable_delta: i64,
-}
-
-fn sha256_hex(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
-    let mut hex = String::with_capacity(64);
-    for b in digest {
-        use std::fmt::Write as _;
-        let _ = write!(&mut hex, "{b:02x}");
-    }
-    hex
 }
 
 fn gzip_size(bytes: &[u8]) -> usize {
@@ -639,26 +629,8 @@ pub fn analyze_wasm_budgets(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn encode_u32_leb(mut n: u32, out: &mut Vec<u8>) {
-        loop {
-            let mut byte = (n & 0x7f) as u8;
-            n >>= 7;
-            if n != 0 {
-                byte |= 0x80;
-            }
-            out.push(byte);
-            if n == 0 {
-                break;
-            }
-        }
-    }
-
-    fn push_section(wasm: &mut Vec<u8>, id: u8, payload: &[u8]) {
-        wasm.push(id);
-        encode_u32_leb(payload.len() as u32, wasm);
-        wasm.extend_from_slice(payload);
-    }
+    use crate::test_support::push_section;
+    use crate::test_support::push_u32_leb as encode_u32_leb;
 
     fn wasm_header() -> Vec<u8> {
         vec![0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]

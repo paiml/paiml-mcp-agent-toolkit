@@ -5,26 +5,15 @@
 
 #[cfg(all(test, not(coverage_nightly)))]
 mod tests_cot_schema {
+    use super::tests_cot_agent_run::write_contract;
     use super::*;
     use serde_json::json;
     use tempfile::tempdir;
 
-    fn write_contract(project: &Path, ticket: &str, contract: Value) {
-        let dir = project.join(".pmat-work").join(ticket);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(
-            dir.join("contract.json"),
-            serde_json::to_string_pretty(&contract).unwrap(),
-        )
-        .unwrap();
-    }
-
     // ── CB-1645 derived YAML obligations tests ───────────────────────────
 
-    fn write_derived_yaml(project: &Path, safe_id: &str, body: &str) {
-        let dir = project.join("contracts/work");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join(format!("{}.yaml", safe_id)), body).unwrap();
+    fn write_derived_yaml(project: &Path, name: &str, text: &str) {
+        crate::test_support::write_file(project, &format!("contracts/work/{name}.yaml"), text);
     }
 
     #[test]

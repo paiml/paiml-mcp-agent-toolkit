@@ -678,33 +678,10 @@ pub fn run_review(
 #[cfg(test)]
 mod resolve_commit_tests {
     use super::{resolve_commit, review_in, Verdict};
-    use std::path::Path;
+
+    use crate::test_support::git;
     use std::process::Command;
     use std::time::{Duration, Instant};
-
-    /// Stdout of `git -C dir args`, with a fixed identity. Panics on failure.
-    fn git(dir: &Path, args: &[&str]) -> String {
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args([
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t@example.invalid",
-                "-c",
-                "commit.gpgsign=false",
-            ])
-            .args(args)
-            .output()
-            .expect("run git");
-        assert!(
-            out.status.success(),
-            "git {args:?} failed: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        String::from_utf8_lossy(&out.stdout).trim().to_string()
-    }
 
     fn deadline() -> Instant {
         Instant::now() + Duration::from_secs(600)

@@ -13,15 +13,16 @@
 //! and nothing reaches `src/tests/lib.rs`, so a file dropped in `src/tests/`
 //! without a `mod` is never compiled (see `docs/status/orphan-files-ledger.md`).
 
-use crate::cli::commands::WorkPriority;
 use crate::models::roadmap::Roadmap;
 use crate::services::roadmap_service::RoadmapService;
 // PMAT-676: the allocator's scanner moved to `services::roadmap_text`, which is
 // now the ONE scanner — the same one `pmat work validate` reads ids with.
 use crate::services::roadmap_text::next_id_number;
+use crate::test_support::add_ticket as add;
+use crate::test_support::project_with_roadmap;
+use crate::test_support::roadmap_path;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use tempfile::TempDir;
 
 /// Env var that turns the child test below from a no-op into one real add.
 const CHILD_PROJECT_ENV: &str = "PMAT_673_CHILD_PROJECT";
@@ -30,25 +31,8 @@ const CHILD_TITLE_ENV: &str = "PMAT_673_CHILD_TITLE";
 
 const EMPTY_ROADMAP: &str = "roadmap_version: '1.0'\ngithub_enabled: true\nroadmap: []\n";
 
-fn project_with_roadmap(body: &str) -> TempDir {
-    let dir = TempDir::new().expect("temp project dir");
-    write_roadmap(dir.path(), body);
-    dir
-}
-
-fn roadmap_path(project: &Path) -> PathBuf {
-    project.join("docs/roadmaps/roadmap.yaml")
-}
-
 fn lock_path(project: &Path) -> PathBuf {
     project.join("docs/roadmaps/roadmap.yaml.lock")
-}
-
-fn write_roadmap(project: &Path, body: &str) {
-    let path = roadmap_path(project);
-    std::fs::create_dir_all(path.parent().expect("roadmap has a parent"))
-        .expect("create docs/roadmaps");
-    std::fs::write(&path, body).expect("write roadmap.yaml");
 }
 
 fn load_roadmap(project: &Path) -> Roadmap {
@@ -59,23 +43,6 @@ fn load_roadmap(project: &Path) -> Roadmap {
 
 fn lock_contents(project: &Path) -> String {
     std::fs::read_to_string(lock_path(project)).unwrap_or_default()
-}
-
-async fn add(project: &Path, title: &str) -> anyhow::Result<()> {
-    crate::cli::handlers::work_handlers::add_ticket_row(
-        title.to_string(),
-        None,
-        WorkPriority::Medium,
-        None,
-        Some(project.to_path_buf()),
-        false,
-        None,
-        None,
-        None,
-        true, // --sequential-id: these tests exist to pin the allocator itself
-        None, // no epic: these tests pin the row writer, not the FLOW-03 gate
-    )
-    .await
 }
 
 fn ids(roadmap: &Roadmap) -> Vec<String> {

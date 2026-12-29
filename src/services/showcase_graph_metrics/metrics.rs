@@ -31,7 +31,7 @@ pub(crate) fn is_generated_content(rel: &str, content: &str) -> bool {
     MARKERS.iter().any(|m| head.contains(m))
 }
 
-fn is_generated_rel_path(lower: &str) -> bool {
+pub(crate) fn is_generated_rel_path(lower: &str) -> bool {
     const DIRS: &[&str] = &["/vendor/", "/vendored/", "/third_party/"];
     const EXTS: &[&str] = &[".min.js", ".min.css", ".pb.rs"];
     const STEMS: &[&str] = &["_generated", "_gen"];

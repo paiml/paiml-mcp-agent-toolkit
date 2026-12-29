@@ -744,7 +744,7 @@ fn emit_report(report: &SweepReport, format: SweepFormat) {
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -1119,7 +1119,7 @@ mod tests {
     /// Strip `//` comments so prose about a forbidden token cannot fail (or
     /// falsely satisfy) a check about the CODE. The header of this very
     /// workflow discusses `resume` at length.
-    fn code_of(src: &str) -> String {
+    pub(crate) fn code_of(src: &str) -> String {
         src.lines()
             .map(|l| match l.find("//") {
                 Some(i) if !l[..i].contains('"') => &l[..i],

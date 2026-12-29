@@ -27,69 +27,44 @@ fn is_l4_or_higher(contract: &WorkContract) -> bool {
 /// source-gated: an L4 ticket cannot admit timeouts of any kind).
 pub(crate) fn check_l4_timeout_gate(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1629: L4 Timeout Gate";
-    let contracts = load_active_contracts(project_path);
-
+    let mut contracts = load_active_contracts(project_path);
+    contracts.retain(is_l4_or_higher);
     let mut timeouts: Vec<String> = Vec::new();
     let mut checked = 0usize;
-
     for c in &contracts {
-        if !is_l4_or_higher(c) {
-            continue;
-        }
-        let log_path = project_path
-            .join(".pmat-work")
-            .join(&c.work_item_id)
-            .join("falsification.log");
-        let Ok(contents) = std::fs::read_to_string(&log_path) else {
+        let id = &c.work_item_id;
+        let Some(Ok(entries)) = log_entries(project_path, id) else {
             continue;
         };
         checked += 1;
-        for (idx, line) in contents.lines().enumerate() {
-            let trimmed = line.trim();
-            if trimmed.is_empty() {
-                continue;
-            }
-            let Ok(v) = serde_json::from_str::<serde_json::Value>(trimmed) else {
-                continue;
-            };
-            let status = v.get("status").and_then(|s| s.as_str()).unwrap_or("");
-            if status.eq_ignore_ascii_case("timeout") {
-                let label = v
-                    .get("test_id")
-                    .or_else(|| v.get("method"))
-                    .and_then(|s| s.as_str())
-                    .unwrap_or("?");
-                timeouts.push(format!("{}:{} ({})", c.work_item_id, idx + 1, label));
-            }
+        let entries = entries
+            .iter()
+            .filter_map(|(line, entry)| Some((line, entry.as_ref()?)));
+        let is_timeout = |entry: &serde_json::Value| {
+            text_of(entry, "status").is_some_and(|status| status.eq_ignore_ascii_case("timeout"))
+        };
+        for (line, entry) in entries.filter(|(_, entry)| is_timeout(entry)) {
+            let label = entry.get("test_id").or_else(|| entry.get("method"));
+            let label = label.and_then(|label| label.as_str()).unwrap_or("?");
+            timeouts.push(format!("{id}:{line} ({label})"));
         }
     }
 
     if checked == 0 {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No L4+ ticket has a `falsification.log` to check".into(),
-            severity: Severity::Info,
-        };
+        return ComplianceCheck::skip(name, "No L4+ ticket has a `falsification.log` to check");
     }
-
     if timeouts.is_empty() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Pass,
-            message: format!("{} L4+ ticket(s): no timeouts recorded", checked),
-            severity: Severity::Info,
-        };
+        return ComplianceCheck::pass(
+            name,
+            format!("{checked} L4+ ticket(s): no timeouts recorded"),
+        );
     }
-
-    ComplianceCheck {
-        name: name.into(),
-        status: CheckStatus::Fail,
-        message: format!(
+    ComplianceCheck::fail(
+        name,
+        format!(
             "{} timeout(s) in L4+ ticket log(s) — Kani-adjacent flakes defeat the level: {}",
             timeouts.len(),
             timeouts.join(", ")
         ),
-        severity: Severity::Error,
-    }
+    )
 }

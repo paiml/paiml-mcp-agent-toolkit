@@ -30,6 +30,7 @@
 use crate::cli::registry::{
     ArgumentMetadata, CommandMetadata, CommandRegistry, ExecutionTime, ValueType,
 };
+use crate::models::roadmap::levenshtein_distance;
 
 /// Generates formatted help text from CommandRegistry.
 pub struct HelpGenerator {

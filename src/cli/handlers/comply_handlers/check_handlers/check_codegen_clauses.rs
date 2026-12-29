@@ -15,116 +15,58 @@
 /// never invoked at runtime.
 pub(crate) fn check_expr_clauses_have_binds_to(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1634: expr Clauses Have binds_to";
-    let work_dir = project_path.join(".pmat-work");
-    if !work_dir.exists() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No `.pmat-work/` directory present".into(),
-            severity: Severity::Info,
-        };
-    }
-    let mut orphaned: Vec<String> = Vec::new();
-    let mut bound_tickets: Vec<String> = Vec::new();
-    let mut saw_expr = false;
-    let Ok(entries) = std::fs::read_dir(&work_dir) else {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "Unable to read `.pmat-work/`".into(),
-            severity: Severity::Info,
-        };
+    let contracts = match ticket_contracts(project_path) {
+        Ok(contracts) => contracts,
+        Err(reason) => return ComplianceCheck::skip(name, reason),
     };
-    for entry in entries.flatten() {
-        if !entry.path().is_dir() {
-            continue;
-        }
-        let Some(ticket_id) = entry.file_name().to_str().map(String::from) else {
-            continue;
-        };
-        if ticket_id.starts_with('.') || ticket_id == "ledger" {
-            continue;
-        }
-        let Some(contract) = load_contract_json(project_path, &ticket_id) else {
-            continue;
-        };
-        let mut ticket_has_expr_with_binds = false;
-        for clause in iter_clauses(&contract) {
-            let has_expr = clause.get("expr").is_some_and(|v| !v.is_null());
-            if !has_expr {
-                continue;
-            }
-            saw_expr = true;
-            let has_binds = clause.get("binds_to").is_some_and(|v| !v.is_null());
-            if !has_binds {
-                let id = clause
-                    .get("id")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("<unknown>");
-                orphaned.push(format!("{}#{}", ticket_id, id));
-            } else {
-                ticket_has_expr_with_binds = true;
-            }
-        }
-        if ticket_has_expr_with_binds {
-            bound_tickets.push(ticket_id);
-        }
+
+    let is_set = |clause: &serde_json::Value, key| clause.get(key).is_some_and(|v| !v.is_null());
+    let mut orphaned: Vec<String> = Vec::new();
+    let mut bound: Vec<&str> = Vec::new();
+    for (ticket, contract) in &contracts {
+        let with_expr = iter_clauses(contract).filter(|clause| is_set(clause, "expr"));
+        let (with, without): (Vec<_>, Vec<_>) = with_expr.partition(|c| is_set(c, "binds_to"));
+        orphaned.extend(without.into_iter().map(|c| format!("{ticket}#{}", clause_id(c))));
+        bound.extend((!with.is_empty()).then_some(ticket.as_str()));
     }
-    if !saw_expr {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No clause has an `expr` field yet".into(),
-            severity: Severity::Info,
-        };
+
+    if orphaned.is_empty() && bound.is_empty() {
+        return ComplianceCheck::skip(name, "No clause has an `expr` field yet");
     }
     if !orphaned.is_empty() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Fail,
-            message: format!(
+        return ComplianceCheck::fail(
+            name,
+            format!(
                 "{} clause(s) with `expr` missing `binds_to`: {}",
                 orphaned.len(),
                 orphaned.join(", ")
             ),
-            severity: Severity::Error,
-        };
+        );
     }
-
     // Tightening: every ticket with `expr`+`binds_to` clauses must have ≥1
     // `#[pmat_work_contract(id = "<TICKET>")]` usage in `src/`. Otherwise
     // the binding intent is orphaned — the contract says "wrap this
     // function" but no function is wearing the attribute.
     let usages = collect_attribute_usages(project_path);
-    let usage_ids: std::collections::HashSet<&str> =
-        usages.iter().map(|u| u.id.as_str()).collect();
-    let unbound: Vec<&String> = bound_tickets
-        .iter()
-        .filter(|t| !usage_ids.contains(t.as_str()))
-        .collect();
+    let is_used = |ticket: &str| usages.iter().any(|usage| usage.id == ticket);
+    let unbound: Vec<&str> = bound.iter().copied().filter(|t| !is_used(t)).collect();
     if !unbound.is_empty() {
-        let names: Vec<String> = unbound.iter().map(|s| s.to_string()).collect();
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Fail,
-            message: format!(
+        return ComplianceCheck::fail(
+            name,
+            format!(
                 "{} ticket(s) with `expr`+`binds_to` clauses but no `#[pmat_work_contract(id = ...)]` usage in `src/`: {}",
-                names.len(),
-                names.join(", ")
+                unbound.len(),
+                unbound.join(", ")
             ),
-            severity: Severity::Error,
-        };
+        );
     }
-
-    ComplianceCheck {
-        name: name.into(),
-        status: CheckStatus::Pass,
-        message: format!(
+    ComplianceCheck::pass(
+        name,
+        format!(
             "All clauses with `expr` declare `binds_to`; {} ticket(s) wrap ≥1 function with `#[pmat_work_contract]`",
-            bound_tickets.len()
+            bound.len()
         ),
-        severity: Severity::Info,
-    }
+    )
 }
 
 // ─── CB-1638: Generated modules tracked in git ──────────────────────────────

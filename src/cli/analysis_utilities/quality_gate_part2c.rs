@@ -238,17 +238,12 @@ mod quality_gate_part2c_pure_tests {
     use crate::services::complexity::{ComplexityMetrics, FunctionComplexity};
 
     fn make_func(name: &str, cyclomatic: u16) -> FunctionComplexity {
+        let metrics = ComplexityMetrics::new(cyclomatic, cyclomatic, 3, 20);
         FunctionComplexity {
             name: name.to_string(),
             line_start: 10,
             line_end: 30,
-            metrics: ComplexityMetrics {
-                cyclomatic,
-                cognitive: cyclomatic,
-                nesting_max: 3,
-                lines: 20,
-                halstead: None,
-            },
+            metrics,
         }
     }
 

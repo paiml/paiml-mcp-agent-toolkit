@@ -13,6 +13,7 @@
 //! its silence would read as a pass.
 
 use crate::cli::handlers::work_handlers::handle_work_validate;
+use crate::test_support::line_of_nth_occurrence;
 use std::path::PathBuf;
 use tempfile::TempDir;
 
@@ -76,25 +77,6 @@ fn project_with_roadmap(yaml: &str) -> TempDir {
     std::fs::create_dir_all(&roadmaps).expect("docs/roadmaps must be creatable");
     std::fs::write(roadmaps.join("roadmap.yaml"), yaml).expect("roadmap.yaml must be writable");
     dir
-}
-
-/// The 1-based line number of the `nth` (0-based) line reading exactly `needle`.
-///
-/// The expected line numbers are computed from the fixture text rather than
-/// written down, so editing a fixture cannot silently make an assertion vacuous.
-fn line_of_nth_occurrence(text: &str, needle: &str, nth: usize) -> usize {
-    let hits: Vec<usize> = text
-        .lines()
-        .enumerate()
-        .filter(|(_, line)| line.trim() == needle)
-        .map(|(index, _)| index + 1)
-        .collect();
-    assert!(
-        hits.len() > nth,
-        "fixture must contain at least {} lines {needle:?}, found {hits:?}",
-        nth + 1
-    );
-    hits[nth]
 }
 
 /// V1: two rows sharing an id are an error that names both line numbers.

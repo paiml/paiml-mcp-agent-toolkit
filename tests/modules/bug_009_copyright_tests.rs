@@ -141,28 +141,31 @@ fn test_c_file_copyright_not_detected() {
 // Helper Functions (Test Support)
 // =============================================================================
 
-fn create_cpp_file_with_copyright() -> TempDir {
-    use std::fs;
+/// A folder with the file `name`.
+fn folder_with(name: &str, code: &str) -> TempDir {
+    let folder = TempDir::new().unwrap();
+    std::fs::write(folder.path().join(name), code).unwrap();
+    folder
+}
 
-    let temp = TempDir::new().unwrap();
-    let code = r#"
+fn create_cpp_file_with_copyright() -> TempDir {
+    folder_with(
+        "test.cpp",
+        r#"
 // Copyright (c) 2024 Test Organization
 // All rights reserved
 
 #include <iostream>
 
 // This file contains test code
-    "#;
-
-    fs::write(temp.path().join("test.cpp"), code).unwrap();
-    temp
+    "#,
+    )
 }
 
 fn create_cpp_file_with_copyright_and_functions() -> TempDir {
-    use std::fs;
-
-    let temp = TempDir::new().unwrap();
-    let code = r#"
+    folder_with(
+        "test.cpp",
+        r#"
 // Copyright (c) 2024 Test Organization
 // All rights reserved
 
@@ -175,17 +178,14 @@ void initialize_wmi() {
 int process_data(int input) {
     return input * 2;
 }
-    "#;
-
-    fs::write(temp.path().join("test.cpp"), code).unwrap();
-    temp
+    "#,
+    )
 }
 
 fn create_cpp_file_with_multiline_copyright() -> TempDir {
-    use std::fs;
-
-    let temp = TempDir::new().unwrap();
-    let code = r#"
+    folder_with(
+        "test.cpp",
+        r#"
 /*
  * Copyright (c) 2024 Test Organization
  * All rights reserved
@@ -197,17 +197,14 @@ fn create_cpp_file_with_multiline_copyright() -> TempDir {
 void real_function() {
     // actual code
 }
-    "#;
-
-    fs::write(temp.path().join("test.cpp"), code).unwrap();
-    temp
+    "#,
+    )
 }
 
 fn create_cpp_file_with_license_headers() -> TempDir {
-    use std::fs;
-
-    let temp = TempDir::new().unwrap();
-    let code = r#"
+    folder_with(
+        "test.cpp",
+        r#"
 // Copyright (c) 2024
 // License: MIT
 // Author: Test Developer
@@ -216,17 +213,14 @@ fn create_cpp_file_with_license_headers() -> TempDir {
 void real_function() {
     // actual code
 }
-    "#;
-
-    fs::write(temp.path().join("test.cpp"), code).unwrap();
-    temp
+    "#,
+    )
 }
 
 fn create_c_file_with_copyright() -> TempDir {
-    use std::fs;
-
-    let temp = TempDir::new().unwrap();
-    let code = r#"
+    folder_with(
+        "test.c",
+        r#"
 // Copyright (c) 2024 Test Organization
 
 #include <stdio.h>
@@ -234,10 +228,8 @@ fn create_c_file_with_copyright() -> TempDir {
 void test_function() {
     printf("Hello\n");
 }
-    "#;
-
-    fs::write(temp.path().join("test.c"), code).unwrap();
-    temp
+    "#,
+    )
 }
 
 fn analyze_cpp_file_for_functions(path: &std::path::Path) -> Result<Vec<String>, String> {

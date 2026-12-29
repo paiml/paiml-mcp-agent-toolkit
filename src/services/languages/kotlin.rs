@@ -5,6 +5,8 @@
 //! for AST extraction and complexity analysis with focus on coroutines and Kotlin-specific features.
 
 #[cfg(feature = "kotlin-ast")]
+use super::line_text;
+#[cfg(feature = "kotlin-ast")]
 use crate::services::context::AstItem;
 #[cfg(feature = "kotlin-ast")]
 use std::path::{Path, PathBuf};
@@ -19,18 +21,17 @@ pub struct KotlinAstVisitor {
     coroutine_count: usize,
 }
 
-/// Kotlin complexity analyzer with enhanced coroutine analysis (complexity ≤10)
-#[cfg(feature = "kotlin-ast")]
-pub struct KotlinComplexityAnalyzer {
-    cyclomatic_complexity: u32,
-    cognitive_complexity: u32,
-}
-
 // KotlinAstVisitor implementation (extraction, parsing, declarations)
 include!("kotlin_visitor.rs");
 
-// KotlinComplexityAnalyzer implementation (Default, complexity analysis)
-include!("kotlin_complexity.rs");
+/// Cyclomatic and cognitive complexity of Kotlin source, read line by line.
+#[cfg(feature = "kotlin-ast")]
+#[must_use]
+pub fn kotlin_complexity(source: &str) -> (u32, u32) {
+    line_text::complexity(source, |line| {
+        line_text::complexity_of_line(line, &["if ", "while ", "for "], &["when ", "catch "])
+    })
+}
 
 /// Analyze a Kotlin file and return AST items
 #[cfg(feature = "kotlin-ast")]

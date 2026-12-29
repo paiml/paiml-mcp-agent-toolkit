@@ -1,11 +1,16 @@
     // Tests for generate_metric_recommendations()
 
+    fn check_generate_metric_recommendations(metric: &str, parts: [&str; 2]) {
+        let recs = CommandDispatcher::generate_metric_recommendations(metric);
+        for part in parts {
+            assert!(recs.iter().any(|r| r.contains(part)));
+        }
+    }
+
     #[test]
     fn test_generate_metric_recommendations_lint() {
-        let recs = CommandDispatcher::generate_metric_recommendations("lint");
         // Should include lint-specific recommendations
-        assert!(recs.iter().any(|r| r.contains("unused dependencies")));
-        assert!(recs.iter().any(|r| r.contains("incremental clippy")));
+        check_generate_metric_recommendations("lint", ["unused dependencies", "incremental clippy"]);
     }
 
     #[test]
@@ -19,10 +24,8 @@
 
     #[test]
     fn test_generate_metric_recommendations_coverage() {
-        let recs = CommandDispatcher::generate_metric_recommendations("coverage");
         // Should include coverage-specific recommendations
-        assert!(recs.iter().any(|r| r.contains("Exclude slow tests")));
-        assert!(recs.iter().any(|r| r.contains("llvm-cov")));
+        check_generate_metric_recommendations("coverage", ["Exclude slow tests", "llvm-cov"]);
     }
 
     #[test]

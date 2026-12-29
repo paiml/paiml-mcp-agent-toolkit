@@ -709,97 +709,91 @@ mod coverage_sections_tests {
     // counter-tests are marked; they are green before AND after, which is what
     // makes them evidence of no over-reach rather than passengers.
 
-    /// THE DEFECT, verbatim. paiml/interactive.paiml.com's README carries
-    /// `## 🤝 Contributing` and `## 📄 License`, and the gate reported both as
-    /// missing — two of that repository's 60 blocking violations were an emoji.
-    #[tokio::test]
-    async fn test_check_sections_emoji_prefixed_headings_are_found() {
+    async fn check_sections_headings_are_found(content: &str, message: &str) {
         let tmp = tempfile::tempdir().expect("tempdir");
         std::fs::write(
             tmp.path().join("README.md"),
-            "# Python Command Line Tools: Interactive Edition\n\
-             ## 🚀 Overview\n\
-             ## Installation\n\
-             ## Usage\n\
-             ## 🤝 Contributing\n\
-             ## 📄 License\n",
+            content,
         )
         .expect("write README");
         let v = check_sections(tmp.path()).await.expect("check_sections");
         assert!(
             v.is_empty(),
-            "an emoji before the heading text is decoration, not a missing section; got {:?}",
+            "{message} not a missing section; got {:?}",
             v.iter().map(|x| &x.message).collect::<Vec<_>>()
         );
+    }
+
+    /// THE DEFECT, verbatim. paiml/interactive.paiml.com's README carries
+    /// `## 🤝 Contributing` and `## 📄 License`, and the gate reported both as
+    /// missing — two of that repository's 60 blocking violations were an emoji.
+    #[tokio::test]
+    async fn test_check_sections_emoji_prefixed_headings_are_found() {
+        check_sections_headings_are_found("# Python Command Line Tools: Interactive Edition\n\
+             ## 🚀 Overview\n\
+             ## Installation\n\
+             ## Usage\n\
+             ## 🤝 Contributing\n\
+             ## 📄 License\n", "an emoji before the heading text is decoration,").await;
     }
 
     /// Decoration is not only emoji. A numbered or bulleted heading is the same
     /// shape of false positive.
     #[tokio::test]
     async fn test_check_sections_numbered_and_bulleted_headings_are_found() {
-        let tmp = tempfile::tempdir().expect("tempdir");
-        std::fs::write(
-            tmp.path().join("README.md"),
-            "# Project\n\
+        check_sections_headings_are_found("# Project\n\
              ## 1. Installation\n\
              ## 2. Usage\n\
              ## ✦ Contributing\n\
-             ### 📄 License\n",
+             ### 📄 License\n", "leading decoration of any kind is").await;
+    }
+
+    async fn check_sections_2(content: &str, message: &str) {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            tmp.path().join("README.md"),
+            content,
         )
         .expect("write README");
         let v = check_sections(tmp.path()).await.expect("check_sections");
-        assert!(
-            v.is_empty(),
-            "leading decoration of any kind is not a missing section; got {:?}",
-            v.iter().map(|x| &x.message).collect::<Vec<_>>()
-        );
+        assert_eq!(v.len(), 1, "{message}; got {v:?}");
+        assert_eq!(v[0].message, "Missing required section: License");
     }
 
     /// COUNTER-TEST. A README that genuinely lacks a section must still be
     /// flagged — the fix must remove false positives, not the check.
     #[tokio::test]
     async fn test_check_sections_emoji_readme_missing_one_is_still_flagged() {
+        check_sections_2("# Project\n## 🚀 Installation\n## 📖 Usage\n## 🤝 Contributing\n", "only License is absent").await;
+    }
+
+    async fn check_sections_not_a_heading(content: &str, message: &str) {
         let tmp = tempfile::tempdir().expect("tempdir");
         std::fs::write(
             tmp.path().join("README.md"),
-            "# Project\n## 🚀 Installation\n## 📖 Usage\n## 🤝 Contributing\n",
+            content,
         )
         .expect("write README");
         let v = check_sections(tmp.path()).await.expect("check_sections");
-        assert_eq!(v.len(), 1, "only License is absent; got {v:?}");
-        assert_eq!(v[0].message, "Missing required section: License");
+        assert_eq!(v.len(), 2, "{message} is not a heading; got {v:?}");
     }
 
     /// COUNTER-TEST. The section name in body text is not a section. The check
     /// reads headings; a mention in a paragraph must not satisfy it.
     #[tokio::test]
     async fn test_check_sections_name_in_prose_is_not_a_heading() {
-        let tmp = tempfile::tempdir().expect("tempdir");
-        std::fs::write(
-            tmp.path().join("README.md"),
-            "# Project\n\
+        check_sections_not_a_heading("# Project\n\
              ## Installation\n\
              ## Usage\n\
              🤝 Contributing guidelines live in CONTRIBUTING.md.\n\
-             📄 License information is in LICENSE.\n",
-        )
-        .expect("write README");
-        let v = check_sections(tmp.path()).await.expect("check_sections");
-        assert_eq!(v.len(), 2, "prose is not a heading; got {v:?}");
+             📄 License information is in LICENSE.\n", "prose").await;
     }
 
     /// COUNTER-TEST. CommonMark requires whitespace after the `#` run, so
     /// `##Contributing` is a paragraph beginning with hashes, not a heading.
     #[tokio::test]
     async fn test_check_sections_hashes_without_space_are_not_a_heading() {
-        let tmp = tempfile::tempdir().expect("tempdir");
-        std::fs::write(
-            tmp.path().join("README.md"),
-            "# Project\n## Installation\n## Usage\n##Contributing\n##📄License\n",
-        )
-        .expect("write README");
-        let v = check_sections(tmp.path()).await.expect("check_sections");
-        assert_eq!(v.len(), 2, "`#` with no space is not a heading; got {v:?}");
+        check_sections_not_a_heading("# Project\n## Installation\n## Usage\n##Contributing\n##📄License\n", "`#` with no space").await;
     }
 
     /// COUNTER-TEST for the word boundary. `Licenses` starts with `License`,
@@ -809,15 +803,7 @@ mod coverage_sections_tests {
     /// path on its own.
     #[tokio::test]
     async fn test_check_sections_longer_word_does_not_satisfy_the_section() {
-        let tmp = tempfile::tempdir().expect("tempdir");
-        std::fs::write(
-            tmp.path().join("README.md"),
-            "# Project\n## Installation\n## Usage\n## 🤝 Contributing\n### 📄 Licenses\n",
-        )
-        .expect("write README");
-        let v = check_sections(tmp.path()).await.expect("check_sections");
-        assert_eq!(v.len(), 1, "`Licenses` is a different word; got {v:?}");
-        assert_eq!(v[0].message, "Missing required section: License");
+        check_sections_2("# Project\n## Installation\n## Usage\n## 🤝 Contributing\n### 📄 Licenses\n", "`Licenses` is a different word").await;
     }
 
     // ── heading_text: the pure part ──

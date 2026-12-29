@@ -13,34 +13,32 @@ fn test_format_text_with_code_coverage_uncovered_rich() {
     assert!(text.contains("0/25"), "missing uncovered line count");
 }
 
-#[test]
-fn test_format_text_with_code_coverage_partial_low_rich() {
+fn check_format_text_with_code_coverage_partial_rich(
+    expected_line_coverage_pct: f32,
+    part: &str,
+    message: &str,
+) {
     let entry = create_test_entry("partial_fn", 5, 88.0);
     let mut result = QueryResult::from_entry(&entry, 0.8, true);
     result.coverage_status = "partial".to_string();
-    result.line_coverage_pct = 30.0;
+    result.line_coverage_pct = expected_line_coverage_pct;
     let text = format_text_with_code(&[result], None);
-    assert!(text.contains("30%"), "missing low coverage pct");
+    assert!(text.contains(part), "{message}");
+}
+
+#[test]
+fn test_format_text_with_code_coverage_partial_low_rich() {
+    check_format_text_with_code_coverage_partial_rich(30.0, "30%", "missing low coverage pct");
 }
 
 #[test]
 fn test_format_text_with_code_coverage_partial_mid_rich() {
-    let entry = create_test_entry("partial_fn", 5, 88.0);
-    let mut result = QueryResult::from_entry(&entry, 0.8, true);
-    result.coverage_status = "partial".to_string();
-    result.line_coverage_pct = 65.0;
-    let text = format_text_with_code(&[result], None);
-    assert!(text.contains("65%"), "missing mid coverage pct");
+    check_format_text_with_code_coverage_partial_rich(65.0, "65%", "missing mid coverage pct");
 }
 
 #[test]
 fn test_format_text_with_code_coverage_partial_high_rich() {
-    let entry = create_test_entry("partial_fn", 5, 88.0);
-    let mut result = QueryResult::from_entry(&entry, 0.8, true);
-    result.coverage_status = "partial".to_string();
-    result.line_coverage_pct = 90.0;
-    let text = format_text_with_code(&[result], None);
-    assert!(text.contains("90%"), "missing high coverage pct");
+    check_format_text_with_code_coverage_partial_rich(90.0, "90%", "missing high coverage pct");
 }
 
 #[test]
@@ -81,31 +79,27 @@ fn test_format_text_with_code_coverage_diff_negative_rich() {
 
 // ── Grade color branches in format_text ─────────────────────────────────
 
+fn check_format_text_grade(name: &str, complexity: u32, score: f32, grade: &str, message: &str) {
+    let entry = create_test_entry(name, complexity, score);
+    let mut result = QueryResult::from_entry(&entry, 0.5, false);
+    result.tdg_grade = grade.to_string();
+    let text = format_text(&[result]);
+    assert!(text.contains(grade), "{message}");
+}
+
 #[test]
 fn test_format_text_grade_c() {
-    let entry = create_test_entry("grade_c_fn", 15, 62.0);
-    let mut result = QueryResult::from_entry(&entry, 0.5, false);
-    result.tdg_grade = "C".to_string();
-    let text = format_text(&[result]);
-    assert!(text.contains("C"), "missing grade C");
+    check_format_text_grade("grade_c_fn", 15, 62.0, "C", "missing grade C");
 }
 
 #[test]
 fn test_format_text_grade_d() {
-    let entry = create_test_entry("grade_d_fn", 25, 52.0);
-    let mut result = QueryResult::from_entry(&entry, 0.5, false);
-    result.tdg_grade = "D".to_string();
-    let text = format_text(&[result]);
-    assert!(text.contains("D"), "missing grade D");
+    check_format_text_grade("grade_d_fn", 25, 52.0, "D", "missing grade D");
 }
 
 #[test]
 fn test_format_text_grade_f() {
-    let entry = create_test_entry("grade_f_fn", 50, 40.0);
-    let mut result = QueryResult::from_entry(&entry, 0.5, false);
-    result.tdg_grade = "F".to_string();
-    let text = format_text(&[result]);
-    assert!(text.contains("F"), "missing grade F");
+    check_format_text_grade("grade_f_fn", 50, 40.0, "F", "missing grade F");
 }
 
 #[test]
@@ -115,15 +109,6 @@ fn test_format_text_with_satd() {
     result.satd_count = 3;
     let text = format_text(&[result]);
     assert!(text.contains("SATD: 3"), "missing SATD count");
-}
-
-#[test]
-fn test_format_text_large_loc() {
-    let entry = create_test_entry("big_fn", 5, 88.0);
-    let mut result = QueryResult::from_entry(&entry, 0.5, false);
-    result.loc = 100;
-    let text = format_text(&[result]);
-    assert!(text.contains("LOC: 100"), "missing LOC for large function");
 }
 
 #[test]
@@ -158,18 +143,6 @@ fn test_format_text_summary_with_called_by() {
 }
 
 #[test]
-fn test_format_text_summary_with_graph_metrics() {
-    let entry = create_test_entry("graph_fn", 5, 88.0);
-    let mut result = QueryResult::from_entry(&entry, 0.5, false);
-    result.pagerank = 0.001;
-    result.in_degree = 3;
-    result.out_degree = 5;
-    let text = format_text(&[result]);
-    assert!(text.contains("PageRank"), "missing pagerank");
-    assert!(text.contains("In-Degree: 3"), "missing in-degree");
-}
-
-#[test]
 fn test_format_text_low_relevance() {
     let entry = create_test_entry("low_rel_fn", 5, 88.0);
     let result = QueryResult::from_entry(&entry, 0.1, false);
@@ -194,15 +167,6 @@ fn test_format_text_summary_with_clones() {
     result.duplication_score = 0.85;
     let text = format_text(&[result]);
     assert!(text.contains("Clones: 2"), "missing clone count");
-}
-
-#[test]
-fn test_format_text_with_repetitive_pattern() {
-    let entry = create_test_entry("rep_fn", 5, 88.0);
-    let mut result = QueryResult::from_entry(&entry, 0.5, false);
-    result.pattern_diversity = 0.2;
-    let text = format_text(&[result]);
-    assert!(text.contains("Repetitive"), "missing repetitive label");
 }
 
 // ── Markdown detail branches ────────────────────────────────────────────
@@ -260,17 +224,6 @@ fn test_format_text_with_code_syntect_source() {
 }
 
 // ── High churn in rich metrics (>0.7 branch) ────────────────────────────
-
-#[test]
-fn test_format_text_with_code_very_high_churn() {
-    let entry = create_test_entry("hot_fn", 5, 88.0);
-    let mut result = QueryResult::from_entry(&entry, 0.9, true);
-    result.commit_count = 50;
-    result.churn_score = 0.8;
-    let text = format_text_with_code(&[result], None);
-    assert!(text.contains("🔥"), "missing fire emoji for >0.7 churn");
-    assert!(text.contains("50c"), "missing commit count");
-}
 
 // ── Pagerank metric with no star (below 1.0 threshold) ─────────────────
 

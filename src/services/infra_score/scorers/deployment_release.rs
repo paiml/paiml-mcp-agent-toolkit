@@ -221,7 +221,14 @@ fn check_cross_platform(content: &str) -> InfraCheck {
 
 /// DR-03: Automated release notes (action-gh-release, etc.)
 fn check_release_automation(content: &str) -> InfraCheck {
-    let release_actions = [
+    InfraCheck::any_of(content, &RELEASE_AUTOMATION)
+}
+
+const RELEASE_AUTOMATION: AnySign = AnySign {
+    id: "DR-03",
+    name: "Release automation",
+    points: 3.0,
+    patterns: &[
         "action-gh-release",
         "softprops/action-gh-release",
         "ncipollo/release-action",
@@ -229,26 +236,10 @@ fn check_release_automation(content: &str) -> InfraCheck {
         "semantic-release",
         "cargo publish",
         "npm publish",
-    ];
-
-    for pattern in &release_actions {
-        if content.contains(pattern) {
-            return InfraCheck::pass(
-                "DR-03",
-                "Release automation",
-                3.0,
-                vec![format!("Found release automation: {}", pattern)],
-            );
-        }
-    }
-
-    InfraCheck::fail(
-        "DR-03",
-        "Release automation",
-        3.0,
-        vec!["No release automation found".to_string()],
-    )
-}
+    ],
+    found: "Found release automation",
+    missing: "No release automation found",
+};
 
 /// DR-04: Published to registry (Cargo.toml [package] with version)
 fn check_registry_publishing(cargo_toml: Option<&str>) -> InfraCheck {
@@ -289,29 +280,15 @@ enum VersionFound {
 
 /// Scan Cargo.toml content for a version declaration.
 fn find_version_declaration(content: &str) -> VersionFound {
-    // First pass: look for a direct version assignment (not workspace-inherited).
-    for line in content.lines() {
-        let trimmed = line.trim();
-        if !trimmed.starts_with("version") || !trimmed.contains('=') {
-            continue;
-        }
-        if trimmed.contains(".workspace") {
-            continue;
-        }
-        if let Some(version_str) = extract_version_string(trimmed) {
-            return VersionFound::Direct(version_str);
-        }
+    let lines = content.lines().map(str::trim);
+    let versions = lines.filter(|line| line.starts_with("version"));
+    let (inherited, own): (Vec<_>, Vec<_>) = versions.partition(|l| l.contains(".workspace"));
+    let mut assigned = own.iter().filter(|line| line.contains('='));
+    match assigned.find_map(|line| extract_version_string(line)) {
+        Some(version) => VersionFound::Direct(version),
+        None if !inherited.is_empty() => VersionFound::Workspace,
+        None => VersionFound::None,
     }
-
-    // Second pass: check for workspace inheritance.
-    for line in content.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with("version") && trimmed.contains(".workspace") {
-            return VersionFound::Workspace;
-        }
-    }
-
-    VersionFound::None
 }
 
 /// DR-05: Semantic versioning (x.y.z pattern)

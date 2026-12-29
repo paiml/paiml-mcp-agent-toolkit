@@ -340,15 +340,13 @@ class SimpleCalculator implements Calculator {
     }
 }
 
-#[tokio::test]
-async fn test_analyze_file_by_language_rust() {
-    // RED: Should dispatch to Rust analyzer
+async fn check_analyze_file_by_language(file: &str, content: &str, language: &str) {
     let temp_dir = tempdir().unwrap();
-    let rust_file = temp_dir.path().join("test.rs");
+    let rust_file = temp_dir.path().join(file);
 
-    fs::write(&rust_file, "fn test() {}").unwrap();
+    fs::write(&rust_file, content).unwrap();
 
-    let result = analyze_file_by_language(&rust_file, "rust").await;
+    let result = analyze_file_by_language(&rust_file, language).await;
 
     match result {
         Ok(_) | Err(_) => {}
@@ -356,19 +354,16 @@ async fn test_analyze_file_by_language_rust() {
 }
 
 #[tokio::test]
+async fn test_analyze_file_by_language_rust() {
+    // RED: Should dispatch to Rust analyzer
+    check_analyze_file_by_language("test.rs", "fn test() {}", "rust").await;
+}
+
+#[tokio::test]
 async fn test_analyze_file_by_language_unknown() {
     // RED: Should handle unknown language gracefully
-    let temp_dir = tempdir().unwrap();
-    let unknown_file = temp_dir.path().join("test.xyz");
-
-    fs::write(&unknown_file, "some content").unwrap();
-
-    let result = analyze_file_by_language(&unknown_file, "unknown-lang").await;
-
     // Should handle unknown language
-    match result {
-        Ok(_) | Err(_) => {}
-    }
+    check_analyze_file_by_language("test.xyz", "some content", "unknown-lang").await;
 }
 
 // ============================================================================
@@ -385,29 +380,27 @@ async fn test_analyze_churn_nonexistent_path() {
     assert!(result.is_err());
 }
 
-#[tokio::test]
-async fn test_analyze_churn_non_git_repo() {
-    // RED: Should handle non-git directory
+async fn check_analyze_churn(days: u32) {
     let temp_dir = tempdir().unwrap();
 
-    let result = analyze_churn(temp_dir.path(), 30).await;
+    let result = analyze_churn(temp_dir.path(), days).await;
 
-    // Should error or return empty results
     match result {
         Ok(_) | Err(_) => {}
     }
 }
 
 #[tokio::test]
+async fn test_analyze_churn_non_git_repo() {
+    // RED: Should handle non-git directory
+    // Should error or return empty results
+    check_analyze_churn(30).await;
+}
+
+#[tokio::test]
 async fn test_analyze_churn_zero_days() {
     // RED: Should handle edge case of 0 days
-    let temp_dir = tempdir().unwrap();
-
-    let result = analyze_churn(temp_dir.path(), 0).await;
-
-    match result {
-        Ok(_) | Err(_) => {}
-    }
+    check_analyze_churn(0).await;
 }
 
 #[tokio::test]

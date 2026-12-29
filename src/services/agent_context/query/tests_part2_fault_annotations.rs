@@ -4,20 +4,20 @@
 
 // ── Fault annotation parsing and filtering logic tests ──────────────
 
-#[test]
-fn test_fault_annotation_line_extraction_pattern() {
-    let annotation = "BH001: Boundary condition at line 42";
+fn check_fault_annotation_line_extraction(annotation: &str, expected_line: usize) {
     let line_part = annotation.split("at line ").last().unwrap();
     let line: usize = line_part.parse().unwrap();
-    assert_eq!(line, 42);
+    assert_eq!(line, expected_line);
+}
+
+#[test]
+fn test_fault_annotation_line_extraction_pattern() {
+    check_fault_annotation_line_extraction("BH001: Boundary condition at line 42", 42);
 }
 
 #[test]
 fn test_fault_annotation_line_extraction_multi_digit() {
-    let annotation = "BH003: Overflow risk at line 1234";
-    let line_part = annotation.split("at line ").last().unwrap();
-    let line: usize = line_part.parse().unwrap();
-    assert_eq!(line, 1234);
+    check_fault_annotation_line_extraction("BH003: Overflow risk at line 1234", 1234);
 }
 
 #[test]

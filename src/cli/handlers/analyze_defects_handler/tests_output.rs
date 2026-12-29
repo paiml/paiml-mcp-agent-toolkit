@@ -321,10 +321,11 @@ fn test_print_defect_pattern_with_url() {
     }
 }
 
-#[test]
-fn test_print_defect_pattern_exactly_10_instances() {
-    // Create exactly 10 instances (boundary test)
-    let instances: Vec<DefectInstance> = (0..10)
+fn check_print_defect_pattern_instances(
+    [value, total_files_scanned, files_with_defects, total_defects, critical]: [usize; 5],
+    [id, name]: [&str; 2],
+) {
+    let instances: Vec<DefectInstance> = (0..value)
         .map(|i| DefectInstance {
             file: format!("file{}.rs", i),
             line: i + 1,
@@ -335,19 +336,19 @@ fn test_print_defect_pattern_exactly_10_instances() {
 
     let report = DefectReport {
         summary: DefectSummary {
-            total_files_scanned: 10,
-            files_with_defects: 10,
-            total_defects: 10,
+            total_files_scanned,
+            files_with_defects,
+            total_defects,
             by_severity: SeverityCount {
-                critical: 10,
+                critical,
                 high: 0,
                 medium: 0,
                 low: 0,
             },
         },
         defects: vec![DefectPattern {
-            id: "BOUND-001".to_string(),
-            name: "Boundary Test".to_string(),
+            id: id.to_string(),
+            name: name.to_string(),
             severity: Severity::Critical,
             fix_recommendation: "Fix".to_string(),
             bad_example: "bad".to_string(),
@@ -360,7 +361,6 @@ fn test_print_defect_pattern_exactly_10_instances() {
         has_critical_defects: true,
     };
 
-    // Should show all 10 without "... (N more)" message
     let text = text_report(&report);
     assert!(text.contains("Known Defects Report"), "{text}");
     for defect in &report.defects {
@@ -369,48 +369,15 @@ fn test_print_defect_pattern_exactly_10_instances() {
 }
 
 #[test]
+fn test_print_defect_pattern_exactly_10_instances() {
+    // Create exactly 10 instances (boundary test)
+    // Should show all 10 without "... (N more)" message
+    check_print_defect_pattern_instances([10, 10, 10, 10, 10], ["BOUND-001", "Boundary Test"]);
+}
+
+#[test]
 fn test_print_defect_pattern_11_instances() {
     // Create 11 instances (triggers truncation message)
-    let instances: Vec<DefectInstance> = (0..11)
-        .map(|i| DefectInstance {
-            file: format!("file{}.rs", i),
-            line: i + 1,
-            column: 1,
-            code_snippet: "bad".to_string(),
-        })
-        .collect();
-
-    let report = DefectReport {
-        summary: DefectSummary {
-            total_files_scanned: 11,
-            files_with_defects: 11,
-            total_defects: 11,
-            by_severity: SeverityCount {
-                critical: 11,
-                high: 0,
-                medium: 0,
-                low: 0,
-            },
-        },
-        defects: vec![DefectPattern {
-            id: "TRUNC-001".to_string(),
-            name: "Truncation Test".to_string(),
-            severity: Severity::Critical,
-            fix_recommendation: "Fix".to_string(),
-            bad_example: "bad".to_string(),
-            good_example: "good".to_string(),
-            evidence_description: "Evidence".to_string(),
-            evidence_url: None,
-            instances,
-        }],
-        exit_code: 1,
-        has_critical_defects: true,
-    };
-
     // Should show first 10 + "... (1 more)" message
-    let text = text_report(&report);
-    assert!(text.contains("Known Defects Report"), "{text}");
-    for defect in &report.defects {
-        assert!(text.contains(&defect.id), "{text}");
-    }
+    check_print_defect_pattern_instances([11, 11, 11, 11, 11], ["TRUNC-001", "Truncation Test"]);
 }

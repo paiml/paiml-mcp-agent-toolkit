@@ -106,17 +106,21 @@ mod tests {
         assert_eq!(result1, result2);
     }
 
-    #[test]
-    fn test_node_limit() {
+    fn check_node_limit(max_nodes: usize, max_edges: usize, limit: usize) {
         let config = GraphConfig {
-            max_nodes: 1,
-            max_edges: 10,
+            max_nodes,
+            max_edges,
         };
         let builder = FixedGraphBuilder::new(config);
         let graph = create_test_graph();
 
         let result = builder.build(&graph).unwrap();
-        assert!(result.nodes.len() <= 1);
+        assert!(result.nodes.len() <= limit);
+    }
+
+    #[test]
+    fn test_node_limit() {
+        check_node_limit(1, 10, 1);
     }
 
     #[test]
@@ -261,28 +265,12 @@ mod tests {
 
     #[test]
     fn test_grouping_strategy_directory() {
-        let config = GraphConfig {
-            max_nodes: 10,
-            max_edges: 20,
-        };
-        let builder = FixedGraphBuilder::new(config);
-        let graph = create_test_graph();
-
-        let result = builder.build(&graph).unwrap();
-        assert!(result.nodes.len() <= 10);
+        check_node_limit(10, 20, 10);
     }
 
     #[test]
     fn test_grouping_strategy_none() {
-        let config = GraphConfig {
-            max_nodes: 10,
-            max_edges: 20,
-        };
-        let builder = FixedGraphBuilder::new(config);
-        let graph = create_test_graph();
-
-        let result = builder.build(&graph).unwrap();
-        assert!(result.nodes.len() <= 10);
+        check_node_limit(10, 20, 10);
     }
 }
 

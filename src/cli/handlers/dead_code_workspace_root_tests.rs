@@ -30,22 +30,10 @@
 //! encloses it, and where no package does, there is nothing for rustc to
 //! compile and the command refuses instead of publishing a clean zero.
 
-use super::{cargo_library_target, run_dead_code_analysis_with_filters, DeadCodeAnalysisFilters};
+use super::library_disclosure_tests::filters;
+use super::{cargo_library_target, run_dead_code_analysis_with_filters};
 use std::path::Path;
 use tempfile::TempDir;
-
-fn filters() -> DeadCodeAnalysisFilters {
-    DeadCodeAnalysisFilters {
-        include_unreachable: false,
-        include_tests: false,
-        min_dead_lines: 0,
-        top_files: None,
-        include: Vec::new(),
-        exclude: Vec::new(),
-        max_depth: 10,
-        no_cache: false,
-    }
-}
 
 /// A VIRTUAL workspace: the root manifest has `[workspace]` and no `[package]`.
 ///

@@ -38,10 +38,8 @@ mod enhanced_typescript_naming_tests {
     #[cfg(feature = "typescript-ast-swc")]
     mod typescript_real_world_tests {
         use super::*;
-        use std::sync::Arc;
-        use swc_common::{FileName, SourceMap};
+
         use swc_ecma_ast::Module;
-        use swc_ecma_parser::{lexer::Lexer, Parser, StringInput, Syntax, TsSyntax};
 
         // Type information, React TS components, decorators/metadata
         include!("enhanced_naming_tests_typescript.rs");

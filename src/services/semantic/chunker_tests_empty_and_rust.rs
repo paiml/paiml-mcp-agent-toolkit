@@ -123,30 +123,29 @@ fn func3() {}
         assert!(names.contains(&"func3"));
     }
 
+    fn check_rust_function(source: &str, expected_chunk_name: &str, part: &str) {
+        let chunks = chunk_code(source, Language::Rust).unwrap();
+        assert_eq!(chunks.len(), 1);
+        assert_eq!(chunks[0].chunk_name, expected_chunk_name);
+        assert!(chunks[0].content.contains(part));
+    }
+
     #[test]
     fn test_rust_async_function() {
-        let source = r#"
+        check_rust_function(r#"
 async fn async_function() {
     tokio::time::sleep(Duration::from_secs(1)).await;
 }
-"#;
-        let chunks = chunk_code(source, Language::Rust).unwrap();
-        assert_eq!(chunks.len(), 1);
-        assert_eq!(chunks[0].chunk_name, "async_function");
-        assert!(chunks[0].content.contains("async fn"));
+"#, "async_function", "async fn");
     }
 
     #[test]
     fn test_rust_generic_function() {
-        let source = r#"
+        check_rust_function(r#"
 fn generic_function<T: Clone>(value: T) -> T {
     value.clone()
 }
-"#;
-        let chunks = chunk_code(source, Language::Rust).unwrap();
-        assert_eq!(chunks.len(), 1);
-        assert_eq!(chunks[0].chunk_name, "generic_function");
-        assert!(chunks[0].content.contains("<T: Clone>"));
+"#, "generic_function", "<T: Clone>");
     }
 
     #[test]

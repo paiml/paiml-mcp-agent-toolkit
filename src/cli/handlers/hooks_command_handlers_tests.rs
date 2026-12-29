@@ -314,25 +314,25 @@ mod coverage_tests {
         assert!(result.message.contains("not PMAT-managed"));
     }
 
-    #[tokio::test]
-    async fn test_install_with_force_overwrites() {
+    async fn check_install(content: &str, value: bool) {
         let temp_dir = TempDir::new().unwrap();
         let hooks_dir = temp_dir.path().join("hooks");
         let config_path = temp_dir.path().join("pmat.toml");
 
         fs::create_dir_all(&hooks_dir).unwrap();
-        fs::write(
-            hooks_dir.join("pre-commit"),
-            "#!/bin/bash\necho 'custom hook'",
-        )
-        .unwrap();
+        fs::write(hooks_dir.join("pre-commit"), content).unwrap();
         fs::write(&config_path, "[quality]\nmax_complexity = 10\nmax_cognitive_complexity = 15\nmin_coverage = 80.0\nallow_satd = false\nrequire_docs = true\nlint_compliance = true\nfail_on_violation = true").unwrap();
 
         let cmd = HooksCommand::new(hooks_dir.clone(), config_path);
-        let result = cmd.install(true, false, false, false).await.unwrap();
+        let result = cmd.install(value, false, false, false).await.unwrap();
 
         assert!(result.success);
         assert!(result.hook_created);
+    }
+
+    #[tokio::test]
+    async fn test_install_with_force_overwrites() {
+        check_install("#!/bin/bash\necho 'custom hook'", true).await;
     }
 
     #[tokio::test]
@@ -1091,19 +1091,12 @@ mod coverage_tests {
         assert_eq!(project_type, "Unknown");
     }
 
-    #[test]
-    #[ignore] // Flaky - CWD changes in parallel tests
-    fn test_detect_project_type_rust() {
+    fn check_detect_project_type(file: &str, content: &str, expected_project_type: &str) {
         let temp_dir = TempDir::new().unwrap();
         let hooks_dir = temp_dir.path().join("hooks");
         let config_path = temp_dir.path().join("pmat.toml");
 
-        // Create Cargo.toml
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"",
-        )
-        .unwrap();
+        fs::write(temp_dir.path().join(file), content).unwrap();
 
         let original_dir = std::env::current_dir().unwrap();
         std::env::set_current_dir(temp_dir.path()).unwrap();
@@ -1113,124 +1106,55 @@ mod coverage_tests {
 
         std::env::set_current_dir(original_dir).unwrap();
 
-        assert_eq!(project_type, "Rust");
+        assert_eq!(project_type, expected_project_type);
+    }
+
+    #[test]
+    #[ignore] // Flaky - CWD changes in parallel tests
+    fn test_detect_project_type_rust() {
+        // Create Cargo.toml
+        check_detect_project_type("Cargo.toml", "[package]\nname = \"test\"", "Rust");
     }
 
     #[test]
     #[ignore] // Flaky - CWD changes in parallel tests
     fn test_detect_project_type_javascript() {
-        let temp_dir = TempDir::new().unwrap();
-        let hooks_dir = temp_dir.path().join("hooks");
-        let config_path = temp_dir.path().join("pmat.toml");
-
         // Create package.json
-        fs::write(temp_dir.path().join("package.json"), "{}").unwrap();
-
-        let original_dir = std::env::current_dir().unwrap();
-        std::env::set_current_dir(temp_dir.path()).unwrap();
-
-        let cmd = HooksCommand::new(hooks_dir, config_path);
-        let project_type = cmd.detect_project_type();
-
-        std::env::set_current_dir(original_dir).unwrap();
-
-        assert_eq!(project_type, "JavaScript/TypeScript");
+        check_detect_project_type("package.json", "{}", "JavaScript/TypeScript");
     }
 
     #[test]
     #[ignore] // Flaky - CWD changes in parallel tests
     fn test_detect_project_type_python_pyproject() {
-        let temp_dir = TempDir::new().unwrap();
-        let hooks_dir = temp_dir.path().join("hooks");
-        let config_path = temp_dir.path().join("pmat.toml");
-
         // Create pyproject.toml
-        fs::write(
-            temp_dir.path().join("pyproject.toml"),
-            "[project]\nname = \"test\"",
-        )
-        .unwrap();
-
-        let original_dir = std::env::current_dir().unwrap();
-        std::env::set_current_dir(temp_dir.path()).unwrap();
-
-        let cmd = HooksCommand::new(hooks_dir, config_path);
-        let project_type = cmd.detect_project_type();
-
-        std::env::set_current_dir(original_dir).unwrap();
-
-        assert_eq!(project_type, "Python");
+        check_detect_project_type("pyproject.toml", "[project]\nname = \"test\"", "Python");
     }
 
     #[test]
     #[ignore] // Flaky - CWD changes in parallel tests
     fn test_detect_project_type_python_setup() {
-        let temp_dir = TempDir::new().unwrap();
-        let hooks_dir = temp_dir.path().join("hooks");
-        let config_path = temp_dir.path().join("pmat.toml");
-
         // Create setup.py
-        fs::write(
-            temp_dir.path().join("setup.py"),
-            "from setuptools import setup",
-        )
-        .unwrap();
-
-        let original_dir = std::env::current_dir().unwrap();
-        std::env::set_current_dir(temp_dir.path()).unwrap();
-
-        let cmd = HooksCommand::new(hooks_dir, config_path);
-        let project_type = cmd.detect_project_type();
-
-        std::env::set_current_dir(original_dir).unwrap();
-
-        assert_eq!(project_type, "Python");
+        check_detect_project_type("setup.py", "from setuptools import setup", "Python");
     }
 
     #[test]
     #[ignore] // Flaky - CWD changes in parallel tests
     fn test_detect_project_type_go() {
-        let temp_dir = TempDir::new().unwrap();
-        let hooks_dir = temp_dir.path().join("hooks");
-        let config_path = temp_dir.path().join("pmat.toml");
-
         // Create go.mod
-        fs::write(temp_dir.path().join("go.mod"), "module example.com/test").unwrap();
-
-        let original_dir = std::env::current_dir().unwrap();
-        std::env::set_current_dir(temp_dir.path()).unwrap();
-
-        let cmd = HooksCommand::new(hooks_dir, config_path);
-        let project_type = cmd.detect_project_type();
-
-        std::env::set_current_dir(original_dir).unwrap();
-
-        assert_eq!(project_type, "Go");
+        check_detect_project_type("go.mod", "module example.com/test", "Go");
     }
 
     // Edge case tests
 
     #[tokio::test]
     async fn test_install_existing_pmat_hook_no_force() {
-        let temp_dir = TempDir::new().unwrap();
-        let hooks_dir = temp_dir.path().join("hooks");
-        let config_path = temp_dir.path().join("pmat.toml");
-
-        fs::create_dir_all(&hooks_dir).unwrap();
         // Already a PMAT hook
-        fs::write(
-            hooks_dir.join("pre-commit"),
-            "#!/bin/bash\n# auto-managed by PMAT\n# DO NOT EDIT\nold content",
-        )
-        .unwrap();
-        fs::write(&config_path, "[quality]\nmax_complexity = 10\nmax_cognitive_complexity = 15\nmin_coverage = 80.0\nallow_satd = false\nrequire_docs = true\nlint_compliance = true\nfail_on_violation = true").unwrap();
-
-        let cmd = HooksCommand::new(hooks_dir.clone(), config_path);
-        let result = cmd.install(false, false, false, false).await.unwrap();
-
         // Should succeed because it's already PMAT-managed
-        assert!(result.success);
-        assert!(result.hook_created);
+        check_install(
+            "#!/bin/bash\n# auto-managed by PMAT\n# DO NOT EDIT\nold content",
+            false,
+        )
+        .await;
     }
 
     #[tokio::test]

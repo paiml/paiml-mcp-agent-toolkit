@@ -1160,42 +1160,19 @@ fn classify_contract(top_keys: &[String], content: &str) -> ContractClass {
 /// Detect if a contract is a generic API pattern with only placeholder assertions.
 /// Checks BOTH preconditions AND postconditions + invariant text.
 fn is_generic_api_pattern(content: &str) -> bool {
-    let mut assertions: Vec<String> = Vec::new();
     let mut in_list = false;
-
-    for line in content.lines() {
-        let trimmed = line.trim();
-        if trimmed == "preconditions:"
-            || trimmed == "postconditions:"
-            || trimmed == "invariants:"
-        {
-            in_list = true;
+    let mut assertions = Vec::new();
+    let is_blank = |line: &&str| line.is_empty() || line.starts_with('#');
+    for line in content.lines().map(str::trim).filter(|line| !is_blank(line)) {
+        let item = line.strip_prefix("- ");
+        if let (true, Some(assertion)) = (in_list, item) {
+            assertions.push(assertion.trim_matches('\'').trim_matches('"'));
             continue;
         }
-        if in_list {
-            if trimmed.starts_with("- ") {
-                let val = trimmed
-                    .trim_start_matches("- ")
-                    .trim_matches('\'')
-                    .trim_matches('"');
-                assertions.push(val.to_string());
-            } else if !trimmed.is_empty()
-                && !trimmed.starts_with('#')
-                && !trimmed.starts_with("- ")
-            {
-                in_list = false;
-            }
-        }
+        in_list = matches!(line, "preconditions:" | "postconditions:" | "invariants:");
     }
-
-    if assertions.is_empty() {
-        return false;
-    }
-
     // If ALL assertions are generic placeholders, it's a semantic leak
-    assertions
-        .iter()
-        .all(|p| GENERIC_PLACEHOLDERS.contains(&p.as_str()))
+    !assertions.is_empty() && assertions.iter().all(|a| GENERIC_PLACEHOLDERS.contains(a))
 }
 
 /// Check GitHub Actions workflow contracts.

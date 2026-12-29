@@ -8,40 +8,21 @@
 /// nested body) and flow-style `rope: {}` on one line. Returns `None` if
 /// no `equations:` section exists (e.g. alternate YAML shape).
 fn yaml_equation_names(content: &str) -> Option<Vec<String>> {
-    let mut in_equations = false;
-    let mut saw_equations = false;
-    let mut names = Vec::new();
-    for line in content.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        // Any non-indented, non-blank line ends the equations: section
-        if !line.starts_with(' ') {
-            in_equations = trimmed == "equations:";
-            if in_equations {
-                saw_equations = true;
-            }
-            continue;
-        }
-        if !in_equations {
-            continue;
-        }
-        // Two-space indent exactly = a key under equations:
-        if line.starts_with("  ") && !line.starts_with("    ") && !trimmed.starts_with('-') {
-            if let Some(idx) = trimmed.find(':') {
-                let name = trimmed[..idx].trim();
-                if !name.is_empty() {
-                    names.push(name.to_string());
-                }
-            }
-        }
-    }
-    if saw_equations {
-        Some(names)
-    } else {
-        None
-    }
+    let lines = yaml_lines::code(content);
+    let equations = yaml_lines::block(&lines, 0, "equations")?;
+    // Two spaces of indent: a key right under `equations:`
+    let keys = equations.iter().filter(|line| {
+        line.starts_with("  ") && !line.starts_with("    ") && !line.trim().starts_with('-')
+    });
+    let names = keys
+        .filter_map(|line| line.split_once(':'))
+        .map(|(name, _)| name.trim());
+    Some(
+        names
+            .filter(|name| !name.is_empty())
+            .map(String::from)
+            .collect(),
+    )
 }
 
 /// CB-1607 (L3): the `equation` half of a `<contract>/<equation>` binding

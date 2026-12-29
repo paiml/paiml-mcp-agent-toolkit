@@ -10,180 +10,108 @@
 /// commits without contracts indicate L0 (paper-only) autonomous code.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_no_l0_autonomous_code(project_path: &Path) -> ComplianceCheck {
+    let name = "CB-1409: No L0 Autonomous Code";
     // Get recent commits (last 20)
-    let output = match std::process::Command::new("git")
+    let output = std::process::Command::new("git")
         .args(["log", "--format=%H %s%n%b", "-20"])
         .current_dir(project_path)
-        .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
-        .output()
-    {
-        Ok(o) => o,
-        Err(_) => {
-            return ComplianceCheck {
-                name: "CB-1409: No L0 Autonomous Code".into(),
-                status: CheckStatus::Skip,
-                message: "Unable to read git log".into(),
-                severity: Severity::Info,
-            };
-        }
+        .output();
+    let Ok(output) = output else {
+        return ComplianceCheck::skip(name, "Unable to read git log");
     };
-
-    let log_output = String::from_utf8_lossy(&output.stdout);
-    if log_output.is_empty() {
-        return ComplianceCheck {
-            name: "CB-1409: No L0 Autonomous Code".into(),
-            status: CheckStatus::Skip,
-            message: "No git history found".into(),
-            severity: Severity::Info,
-        };
+    let log = String::from_utf8_lossy(&output.stdout);
+    if log.is_empty() {
+        return ComplianceCheck::skip(name, "No git history found");
     }
 
-    let mut ai_commits = 0usize;
-    let mut ai_commits_with_contract = 0usize;
-    let mut ai_commits_without_contract = Vec::new();
+    let known_work_ids = work_directories(project_path);
+    let commits = commits_of_log(&log);
+    let ai_commits: Vec<_> = commits.iter().filter(|c| is_by_an_agent(c)).collect();
+    let without_contract: Vec<_> = ai_commits
+        .iter()
+        .filter(|commit| !names_a_contract(commit, &known_work_ids))
+        .map(|commit| shortened_subject(&commit.subject))
+        .collect();
 
-    // Collect existing work item IDs
-    let work_dir = project_path.join(".pmat-work");
-    let mut known_work_ids: Vec<String> = Vec::new();
-    if work_dir.exists() {
-        if let Ok(entries) = fs::read_dir(&work_dir) {
-            for entry in entries.flatten() {
-                if entry.path().is_dir() {
-                    known_work_ids.push(entry.file_name().to_string_lossy().to_string());
-                }
-            }
-        }
-    }
-
-    // Parse git log output — format is: <hash> <subject>\n<body>\n
-    let mut current_subject = String::new();
-    let mut current_body = String::new();
-    let mut in_body = false;
-
-    for line in log_output.lines() {
-        // New commit starts with a 40-char hex hash
-        if line.len() > 41 && line.chars().take(40).all(|c| c.is_ascii_hexdigit()) {
-            // Process previous commit if it was AI-authored
-            if !current_subject.is_empty() {
-                process_commit_for_ai_check(
-                    &current_subject,
-                    &current_body,
-                    &known_work_ids,
-                    &mut ai_commits,
-                    &mut ai_commits_with_contract,
-                    &mut ai_commits_without_contract,
-                );
-            }
-            current_subject = line[41..].to_string();
-            current_body.clear();
-            in_body = false;
-        } else {
-            if !in_body {
-                in_body = true;
-            }
-            current_body.push_str(line);
-            current_body.push('\n');
-        }
-    }
-    // Process the last commit
-    if !current_subject.is_empty() {
-        process_commit_for_ai_check(
-            &current_subject,
-            &current_body,
-            &known_work_ids,
-            &mut ai_commits,
-            &mut ai_commits_with_contract,
-            &mut ai_commits_without_contract,
-        );
-    }
-
-    if ai_commits == 0 {
-        return ComplianceCheck {
-            name: "CB-1409: No L0 Autonomous Code".into(),
-            status: CheckStatus::Pass,
-            message: "No AI-authored commits in recent history (last 20 commits)".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    if ai_commits_without_contract.is_empty() {
-        ComplianceCheck {
-            name: "CB-1409: No L0 Autonomous Code".into(),
-            status: CheckStatus::Pass,
-            message: format!(
-                "{}/{} AI-authored commit(s) have corresponding work contracts",
-                ai_commits_with_contract, ai_commits
+    if ai_commits.is_empty() {
+        ComplianceCheck::pass(
+            name,
+            "No AI-authored commits in recent history (last 20 commits)",
+        )
+    } else if without_contract.is_empty() {
+        ComplianceCheck::pass(
+            name,
+            format!(
+                "{0}/{0} AI-authored commit(s) have corresponding work contracts",
+                ai_commits.len()
             ),
-            severity: Severity::Info,
-        }
+        )
     } else {
-        let examples: Vec<&str> = ai_commits_without_contract
-            .iter()
-            .take(3)
-            .map(|s| s.as_str())
-            .collect();
-        ComplianceCheck {
-            name: "CB-1409: No L0 Autonomous Code".into(),
-            status: CheckStatus::Warn,
-            message: format!(
+        ComplianceCheck::warn(
+            name,
+            format!(
                 "{}/{} AI-authored commit(s) lack work contracts: {}",
-                ai_commits_without_contract.len(),
-                ai_commits,
-                examples.join("; ")
+                without_contract.len(),
+                ai_commits.len(),
+                without_contract[..without_contract.len().min(3)].join("; ")
             ),
-            severity: Severity::Warning,
-        }
+        )
     }
 }
 
-/// Helper: check if a commit is AI-authored and has a work contract reference
-fn process_commit_for_ai_check(
-    subject: &str,
-    body: &str,
-    known_work_ids: &[String],
-    ai_commits: &mut usize,
-    ai_commits_with_contract: &mut usize,
-    ai_commits_without_contract: &mut Vec<String>,
-) {
-    let full_text = format!("{}\n{}", subject, body);
-    let is_ai = AI_COAUTHOR_PATTERNS
-        .iter()
-        .any(|p| full_text.to_lowercase().contains(&p.to_lowercase()));
+/// The names of the directories in `.pmat-work`: the ids of the work items.
+fn work_directories(project_path: &Path) -> Vec<String> {
+    let entries = fs::read_dir(project_path.join(".pmat-work"));
+    let entries = entries.into_iter().flatten().flatten();
+    entries
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().to_string_lossy().to_string())
+        .collect()
+}
 
-    if !is_ai {
-        return;
-    }
+struct LoggedCommit {
+    subject: String,
+    text: String,
+}
 
-    *ai_commits += 1;
-
-    // Check if commit references a known work item
-    let has_contract_ref = known_work_ids
-        .iter()
-        .any(|id| full_text.contains(id));
-
-    // Also check for Refs PMAT-xxx pattern
-    let has_refs = full_text.contains("Refs PMAT-")
-        || full_text.contains("refs PMAT-")
-        || full_text.contains("Contract:");
-
-    if has_contract_ref || has_refs {
-        *ai_commits_with_contract += 1;
-    } else {
-        let truncated = if subject.len() > 60 {
-            // Safe truncation: find char boundary at or before byte 57
-            let mut end = 57.min(subject.len());
-            while end > 0 && !subject.is_char_boundary(end) {
-                end -= 1;
-            }
-            format!("{}...", &subject[..end])
-        } else {
-            subject.to_string()
-        };
-        if ai_commits_without_contract.len() < 5 {
-            ai_commits_without_contract.push(truncated);
+/// The commits of `git log --format="%H %s%n%b"`, where each starts with 40 digits.
+fn commits_of_log(log: &str) -> Vec<LoggedCommit> {
+    let mut commits: Vec<LoggedCommit> = Vec::new();
+    for line in log.lines() {
+        let is_start = line.len() > 41 && line.chars().take(40).all(|c| c.is_ascii_hexdigit());
+        if is_start {
+            let subject = line[41..].to_string();
+            let text = format!("{subject}\n");
+            commits.push(LoggedCommit { subject, text });
+        } else if let Some(commit) = commits.last_mut() {
+            commit.text.push_str(line);
+            commit.text.push('\n');
         }
     }
+    commits
+}
+
+fn is_by_an_agent(commit: &LoggedCommit) -> bool {
+    let text = commit.text.to_lowercase();
+    AI_COAUTHOR_PATTERNS
+        .iter()
+        .any(|pattern| text.contains(&pattern.to_lowercase()))
+}
+
+/// Whether the commit names a known work item, or refers to a ticket or contract.
+fn names_a_contract(commit: &LoggedCommit, known_work_ids: &[String]) -> bool {
+    let has = |word: &str| commit.text.contains(word);
+    known_work_ids.iter().any(|id| has(id))
+        || ["Refs PMAT-", "refs PMAT-", "Contract:"].into_iter().any(has)
+}
+
+fn shortened_subject(subject: &str) -> String {
+    if subject.len() <= 60 {
+        return subject.to_string();
+    }
+    let short = crate::utils::string_truncate::truncate_at_char_boundary(subject, 57);
+    format!("{short}...")
 }
 
 /// CB-1410: Sub-Agent Contract Composition
@@ -193,59 +121,22 @@ fn process_commit_for_ai_check(
 /// contract chain is continuous.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_subagent_contract_composition(project_path: &Path) -> ComplianceCheck {
-    let work_dir = project_path.join(".pmat-work");
-    if !work_dir.exists() {
-        return ComplianceCheck {
-            name: "CB-1410: Sub-Agent Composition".into(),
-            status: CheckStatus::Skip,
-            message: "No .pmat-work/ directory found".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    let mut total_contracts = 0usize;
-    let mut iterated_contracts = 0usize;
-
-    // Check for contracts with iteration markers or receipt chains
-    if let Ok(entries) = fs::read_dir(&work_dir) {
-        for entry in entries.flatten() {
-            let contract_path = entry.path().join("contract.json");
-            if !contract_path.exists() {
-                continue;
-            }
-            total_contracts += 1;
-
-            // Check for falsification receipts (indicates contract was evaluated)
-            let receipt_dir = entry.path().join("falsification");
-            if receipt_dir.exists() {
-                if let Ok(receipts) = fs::read_dir(&receipt_dir) {
-                    let receipt_count = receipts.filter_map(|r| r.ok()).count();
-                    if receipt_count > 1 {
-                        iterated_contracts += 1;
-                    }
-                }
-            }
-        }
-    }
-
-    if total_contracts == 0 {
-        return ComplianceCheck {
-            name: "CB-1410: Sub-Agent Composition".into(),
-            status: CheckStatus::Skip,
-            message: "No work contracts found".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    ComplianceCheck {
-        name: "CB-1410: Sub-Agent Composition".into(),
-        status: CheckStatus::Pass,
-        message: format!(
-            "{}/{} contract(s) have multi-iteration falsification chains",
-            iterated_contracts, total_contracts
+    let name = "CB-1410: Sub-Agent Composition";
+    // More than one receipt: the contract was evaluated more than once.
+    let is_iterated = |id: &str, _: &str| receipts(project_path, id, "falsification") > 1;
+    match count_work_contracts(project_path, name, is_iterated) {
+        Ok((iterated, total)) => ComplianceCheck::pass(
+            name,
+            format!("{iterated}/{total} contract(s) have multi-iteration falsification chains"),
         ),
-        severity: Severity::Info,
+        Err(nothing) => nothing,
     }
+}
+
+/// How many entries `.pmat-work/<ID>/<directory>` has.
+fn receipts(project_path: &Path, ticket: &str, directory: &str) -> usize {
+    let path = project_path.join(".pmat-work").join(ticket).join(directory);
+    fs::read_dir(path).map_or(0, |entries| entries.flatten().count())
 }
 
 #[cfg(test)]

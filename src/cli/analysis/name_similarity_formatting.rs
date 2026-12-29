@@ -128,30 +128,15 @@ fn format_markdown_output(result: &NameSimilarityResult) -> Result<String> {
         result.total_candidates
     )?;
 
-    format_markdown_table_header(&mut output)?;
+    output.push_str("## Matches\n\n");
+    output.push_str("| Name | File | Line | Type | Score | Edit Distance | Phonetic |\n");
+    output.push_str("|------|------|------|------|-------|---------------|----------|\n");
 
     for m in result.matches.iter().take(20) {
         format_markdown_match_entry(&mut output, m)?;
     }
 
     Ok(output)
-}
-
-/// Format Markdown table header (cognitive complexity ≤2)
-fn format_markdown_table_header(output: &mut String) -> Result<()> {
-    use std::fmt::Write;
-
-    writeln!(output, "## Matches\n")?;
-    writeln!(
-        output,
-        "| Name | File | Line | Type | Score | Edit Distance | Phonetic |"
-    )?;
-    writeln!(
-        output,
-        "|------|------|------|------|-------|---------------|----------|"
-    )?;
-
-    Ok(())
 }
 
 /// Format a single match entry for Markdown output (cognitive complexity ≤3)

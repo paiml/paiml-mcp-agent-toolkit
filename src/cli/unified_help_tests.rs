@@ -1,4 +1,4 @@
-// Tests for unified help: NLP, graph, service, and levenshtein
+// Tests for unified help: NLP, graph, service, and levenshtein_distance
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
@@ -216,21 +216,21 @@ mod tests {
 
         #[test]
         fn test_levenshtein_identical() {
-            assert_eq!(levenshtein("test", "test"), 0);
+            assert_eq!(levenshtein_distance("test", "test"), 0);
         }
 
         #[test]
         fn test_levenshtein_one_char() {
-            assert_eq!(levenshtein("test", "fest"), 1); // One substitution
-            assert_eq!(levenshtein("test", "tests"), 1); // One insertion
-            assert_eq!(levenshtein("test", "tes"), 1); // One deletion
+            assert_eq!(levenshtein_distance("test", "fest"), 1); // One substitution
+            assert_eq!(levenshtein_distance("test", "tests"), 1); // One insertion
+            assert_eq!(levenshtein_distance("test", "tes"), 1); // One deletion
         }
 
         #[test]
         fn test_levenshtein_empty() {
-            assert_eq!(levenshtein("", "test"), 4);
-            assert_eq!(levenshtein("test", ""), 4);
-            assert_eq!(levenshtein("", ""), 0);
+            assert_eq!(levenshtein_distance("", "test"), 4);
+            assert_eq!(levenshtein_distance("test", ""), 4);
+            assert_eq!(levenshtein_distance("", ""), 0);
         }
     }
 }

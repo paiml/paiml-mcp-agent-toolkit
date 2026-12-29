@@ -692,22 +692,26 @@ async fn test_handle_tdg_critical_verbose() {
     assert!(crate::error_of(result).contains("Path not found: /tmp/test-tdg"));
 }
 
-#[tokio::test]
-async fn test_handle_tdg_with_ml() {
+async fn check_handle_tdg(threshold: f64, top_files: usize, critical_only: bool) {
     let cmd = AnalyzeCommands::Tdg {
         path: PathBuf::from("/nonexistent"),
-        threshold: 1.0,
-        top_files: 20,
+        threshold,
+        top_files,
         format: TdgOutputFormat::Markdown,
         include_components: false,
         output: None,
-        critical_only: false,
+        critical_only,
         verbose: false,
         ml: true,
     };
 
     let result = route_analyze_command(cmd).await;
     assert!(crate::error_of(result).contains("--ml is not implemented"));
+}
+
+#[tokio::test]
+async fn test_handle_tdg_with_ml() {
+    check_handle_tdg(1.0, 20, false).await;
 }
 
 #[tokio::test]
@@ -730,18 +734,5 @@ async fn test_handle_tdg_with_components() {
 
 #[tokio::test]
 async fn test_handle_tdg_high_threshold() {
-    let cmd = AnalyzeCommands::Tdg {
-        path: PathBuf::from("/nonexistent"),
-        threshold: 5.0,
-        top_files: 3,
-        format: TdgOutputFormat::Markdown,
-        include_components: false,
-        output: None,
-        critical_only: true,
-        verbose: false,
-        ml: true,
-    };
-
-    let result = route_analyze_command(cmd).await;
-    assert!(crate::error_of(result).contains("--ml is not implemented"));
+    check_handle_tdg(5.0, 3, true).await;
 }

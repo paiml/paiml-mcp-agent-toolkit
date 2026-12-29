@@ -27,15 +27,15 @@ impl PhpScriptAnalyzer {
             return Ok(vec![]);
         }
 
-        self.extract_functions(source)?;
-        self.extract_classes(source)?;
-        self.extract_methods(source)?;
+        self.extract_functions(source);
+        self.extract_classes(source);
+        self.extract_methods(source);
 
         Ok(self.items)
     }
 
     /// Extracts function definitions from PHP script (complexity ≤10)
-    fn extract_functions(&mut self, source: &str) -> Result<(), String> {
+    fn extract_functions(&mut self, source: &str) {
         for (line_num, line) in source.lines().enumerate() {
             let trimmed = line.trim();
 
@@ -54,11 +54,10 @@ impl PhpScriptAnalyzer {
                 }
             }
         }
-        Ok(())
     }
 
     /// Extracts class definitions from PHP script (complexity ≤10)
-    fn extract_classes(&mut self, source: &str) -> Result<(), String> {
+    fn extract_classes(&mut self, source: &str) {
         for (line_num, line) in source.lines().enumerate() {
             let trimmed = line.trim();
 
@@ -78,11 +77,10 @@ impl PhpScriptAnalyzer {
                 }
             }
         }
-        Ok(())
     }
 
     /// Extracts method definitions from PHP classes (complexity ≤10)
-    fn extract_methods(&mut self, source: &str) -> Result<(), String> {
+    fn extract_methods(&mut self, source: &str) {
         let mut current_class: Option<String> = None;
         for (line_num, line) in source.lines().enumerate() {
             let trimmed = line.trim();
@@ -95,7 +93,6 @@ impl PhpScriptAnalyzer {
                 self.method_count += 1;
             }
         }
-        Ok(())
     }
 
     /// Extracts function name from PHP line (complexity ≤10)

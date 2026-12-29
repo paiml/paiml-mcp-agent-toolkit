@@ -23,7 +23,14 @@
 
 use std::fs;
 use std::path::Path;
-use std::process::Command;
+
+#[path = "shared/run_and_filter.rs"]
+mod run_and_filter;
+use run_and_filter::run_and_filter;
+
+#[path = "shared/project_files.rs"]
+mod project_files;
+use project_files::write_min_project_files;
 
 fn main() {
     println!("=== PMAT Comply — CB-16xx Unbind Ledger Audit (CB-1624) ===\n");
@@ -32,17 +39,17 @@ fn main() {
     let root = tmp.path();
     println!("Synthesizing project tree at {}\n", root.display());
 
-    write_min_project_files(root);
+    write_min_project_files(root, "cb16xx-unbind", "pub fn stub() {}\n");
 
     // Phase 1: empty ledger — CB-1624 should Pass (nothing to audit).
     println!("── Phase 1: empty ledger (nothing to audit) ──");
     write_ledger(root, &[]);
-    run_and_filter(root, 1624);
+    run_and_filter(root, &[1624]);
 
     // Phase 2: ledger with a clean unbind + a clean add — CB-1624 still Pass.
     println!("\n── Phase 2: clean ledger (delete via_unbind=true + add) ──");
     write_ledger(root, &[clean_delete("UNBIND-001"), clean_add("UNBIND-001")]);
-    run_and_filter(root, 1624);
+    run_and_filter(root, &[1624]);
 
     // Phase 3: inject a manual delete — CB-1624 flips to Fail.
     println!("\n── Phase 3: inject manual delete (via_unbind=false) ──");
@@ -54,23 +61,10 @@ fn main() {
             manual_delete("UNBIND-002"),
         ],
     );
-    run_and_filter(root, 1624);
+    run_and_filter(root, &[1624]);
 
     println!("\n=== Ledger Semantics ===");
     print_ledger_notes();
-}
-
-fn write_min_project_files(root: &Path) {
-    fs::write(
-        root.join("Cargo.toml"),
-        "[package]\nname = \"cb16xx-unbind\"\nversion = \"0.0.1\"\nedition = \"2021\"\n",
-    )
-    .expect("write Cargo.toml");
-    let src = root.join("src");
-    fs::create_dir_all(&src).expect("mkdir src");
-    fs::write(src.join("lib.rs"), "pub fn stub() {}\n").expect("write lib.rs");
-    // `.pmat-work/` must exist for CB-1624's first tier gate to open.
-    fs::create_dir_all(root.join(".pmat-work").join("ledger")).expect("mkdir ledger");
 }
 
 /// Write `.pmat-work/ledger/roster-mutations.json` as a JSON array. The check
@@ -118,57 +112,12 @@ fn clean_add(ticket: &str) -> serde_json::Value {
 /// The violation: a delete entry with `via_unbind: false`. A manual edit that
 /// bypasses the unbind audit trail — exactly what CB-1624 catches.
 fn manual_delete(ticket: &str) -> serde_json::Value {
-    serde_json::json!({
-        "ticket": ticket,
-        "action": "delete",
-        "target": {
-            "yaml": "contracts/widget.yaml",
-            "equation": "widget",
-            "test_id": "widget_retry_test",
-        },
-        "via_unbind": false,
-        "timestamp": "2026-04-18T12:00:00Z",
-        "reason": "manual contract.json edit (audit violation)",
-    })
-}
-
-/// Run `pmat comply check` and echo lines mentioning the given CB id. Keeps
-/// the example useful as documentation when `pmat` is missing from PATH.
-fn run_and_filter(root: &Path, cb_id: u32) {
-    let binary = option_env!("CARGO_BIN_EXE_pmat").unwrap_or("pmat");
-    let out = Command::new(binary)
-        .args(["comply", "check", "-p"])
-        .arg(root)
-        .args(["-f", "text"])
-        .output();
-
-    let output = match out {
-        Ok(o) => o,
-        Err(e) => {
-            println!("  (pmat not found on PATH: {e}; skipping run)");
-            return;
-        }
-    };
-    println!("  exit status: {}", output.status);
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let needle = format!("CB-{}:", cb_id);
-    let rows: Vec<&str> = stdout
-        .lines()
-        .chain(stderr.lines())
-        .filter(|l| l.contains(&needle))
-        .collect();
-    if rows.is_empty() {
-        println!(
-            "  (no CB-{} row — likely a pmat build predating PR #302)",
-            cb_id
-        );
-    } else {
-        for line in rows {
-            println!("    {}", line.trim_start());
-        }
-    }
+    let mut entry = clean_delete(ticket);
+    entry["target"]["test_id"] = "widget_retry_test".into();
+    entry["via_unbind"] = false.into();
+    entry["timestamp"] = "2026-04-18T12:00:00Z".into();
+    entry["reason"] = "manual contract.json edit (audit violation)".into();
+    entry
 }
 
 fn print_ledger_notes() {

@@ -1,10 +1,10 @@
 use crate::mcp_pmcp::tool_functions;
-use crate::mcp_pmcp::tool_schemas::{build_tool_info, paths_object_schema};
+use crate::mcp_pmcp::tool_schemas::paths_tool;
 use async_trait::async_trait;
 use pmcp::types::ToolInfo;
 use pmcp::{Error, RequestHandlerExtra, Result, ToolHandler};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::path::PathBuf;
 use tracing::debug;
 

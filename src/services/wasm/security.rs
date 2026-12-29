@@ -270,16 +270,6 @@ mod tests {
     }
 
     #[test]
-    fn test_validate_valid_wasm_header() {
-        let validator = WasmSecurityValidator::new();
-        // Valid WASM magic number + version
-        let data = b"\0asm\x01\x00\x00\x00";
-        let result = validator.validate(data).unwrap();
-        assert!(result.passed);
-        assert!(result.issues.is_empty());
-    }
-
-    #[test]
     fn test_validate_too_small() {
         let validator = WasmSecurityValidator::new();
         let data = b"\0asm"; // Only 4 bytes

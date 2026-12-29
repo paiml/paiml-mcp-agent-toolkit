@@ -120,40 +120,8 @@ impl MinimumGradeGate {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tdg::{BaselineEntry, ComponentScores, Language, TdgScore};
 
-    fn create_test_baseline(scores: Vec<(PathBuf, f32, Grade)>) -> TdgBaseline {
-        let mut baseline = TdgBaseline::new(None);
-        for (path, score, grade) in scores {
-            let entry = BaselineEntry {
-                content_hash: blake3::hash(b"test"),
-                score: TdgScore {
-                    total: score,
-                    grade,
-                    structural_complexity: score,
-                    semantic_complexity: score,
-                    duplication_ratio: 0.0,
-                    coupling_score: score,
-                    doc_coverage: score,
-                    consistency_score: score,
-                    entropy_score: score,
-                    confidence: 1.0,
-                    language: Language::Rust,
-                    file_path: Some(path.clone()),
-                    penalties_applied: Vec::new(),
-                    critical_defects_count: 0,
-                    has_critical_defects: false,
-                    critical_defects_suppressed: None,
-                    has_contract_coverage: false,
-                    not_measured: Vec::new(),
-                },
-                components: ComponentScores::default(),
-                git_context: None,
-            };
-            baseline.add_entry(path, entry);
-        }
-        baseline
-    }
+    use crate::tdg::quality_gate::f_grade::tests::create_test_baseline;
 
     #[test]
     fn test_minimum_grade_gate_enforces_threshold() {
@@ -232,14 +200,18 @@ mod tests {
         assert_eq!(gate.get_min_grade_for_file(&tsx_path), Grade::BPlus);
     }
 
-    #[test]
-    fn test_get_min_grade_for_javascript_file() {
+    fn check_get_min_grade_for(text: &str, text_2: &str) {
         let gate = MinimumGradeGate::with_defaults();
-        let path = PathBuf::from("src/app.js");
+        let path = PathBuf::from(text);
         assert_eq!(gate.get_min_grade_for_file(&path), Grade::B);
 
-        let jsx_path = PathBuf::from("components/App.jsx");
+        let jsx_path = PathBuf::from(text_2);
         assert_eq!(gate.get_min_grade_for_file(&jsx_path), Grade::B);
+    }
+
+    #[test]
+    fn test_get_min_grade_for_javascript_file() {
+        check_get_min_grade_for("src/app.js", "components/App.jsx");
     }
 
     #[test]
@@ -251,12 +223,8 @@ mod tests {
 
     #[test]
     fn test_get_min_grade_for_unknown_extension() {
-        let gate = MinimumGradeGate::with_defaults();
-        let path = PathBuf::from("readme.md");
-        assert_eq!(gate.get_min_grade_for_file(&path), Grade::B); // default
-
-        let unknown = PathBuf::from("data.xyz");
-        assert_eq!(gate.get_min_grade_for_file(&unknown), Grade::B);
+        // default
+        check_get_min_grade_for("readme.md", "data.xyz");
     }
 
     #[test]
@@ -303,12 +271,7 @@ mod tests {
 
     #[test]
     fn test_get_min_grade_for_kotlin_file() {
-        let gate = MinimumGradeGate::with_defaults();
-        let path = PathBuf::from("Main.kt");
-        assert_eq!(gate.get_min_grade_for_file(&path), Grade::B);
-
-        let kts_path = PathBuf::from("build.gradle.kts");
-        assert_eq!(gate.get_min_grade_for_file(&kts_path), Grade::B);
+        check_get_min_grade_for("Main.kt", "build.gradle.kts");
     }
 
     #[test]

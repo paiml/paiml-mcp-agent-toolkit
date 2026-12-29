@@ -481,7 +481,7 @@ pub fn entries_dir_for(roadmap_path: &Path) -> Option<PathBuf> {
 }
 
 /// `path`'s parent, with the empty parent of a bare file name spelled `.`.
-fn parent_or_dot(path: &Path) -> PathBuf {
+pub(crate) fn parent_or_dot(path: &Path) -> PathBuf {
     match path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
         _ => PathBuf::from("."),

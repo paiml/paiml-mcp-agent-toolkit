@@ -12,9 +12,9 @@
 //!   records whether internal symbol names were present.
 //! - Baked-simulation manifest SHA-256 & seed-declaration verifier.
 
+use crate::services::hex::sha256_hex;
 use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::path::Path;
 use wasmparser::{Operator, Parser, Payload};
 
@@ -230,15 +230,6 @@ fn is_atomic_op(op: &Operator<'_>) -> bool {
     )
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
-    let mut out = String::with_capacity(digest.len() * 2);
-    for b in digest {
-        out.push_str(&format!("{b:02x}"));
-    }
-    out
-}
-
 struct DeterminismScanState {
     name_section_present: bool,
     import_count: usize,
@@ -435,26 +426,8 @@ pub fn verify_baked_sim_manifest_struct(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn encode_u32_leb(mut val: u32, out: &mut Vec<u8>) {
-        loop {
-            let mut byte = (val & 0x7f) as u8;
-            val >>= 7;
-            if val != 0 {
-                byte |= 0x80;
-            }
-            out.push(byte);
-            if val == 0 {
-                break;
-            }
-        }
-    }
-
-    fn push_section(buf: &mut Vec<u8>, id: u8, payload: &[u8]) {
-        buf.push(id);
-        encode_u32_leb(payload.len() as u32, buf);
-        buf.extend_from_slice(payload);
-    }
+    use crate::test_support::push_section;
+    use crate::test_support::push_u32_leb as encode_u32_leb;
 
     fn encode_str(s: &str, out: &mut Vec<u8>) {
         encode_u32_leb(s.len() as u32, out);

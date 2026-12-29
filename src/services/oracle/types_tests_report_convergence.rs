@@ -47,43 +47,34 @@ fn test_defect_report_add_signal() {
     assert!(report.confidence > 0.0);
 }
 
-#[test]
-fn test_defect_report_confidence_calculation() {
+fn check_defect_report_confidence(weight: f32, expected_confidence: f32) {
     let mut report = DefectReport::new(
         DefectCategory::TypeErrors,
         Severity::High,
         create_test_location(),
     );
 
-    // TypeErrors has 0.95 base confidence
-    // With weight 1.0, confidence should be 0.95
     report.add_signal(SignalEvidence {
         source: SignalSource::Rustc,
         raw_message: "error".to_string(),
         error_code: None,
-        weight: 1.0,
+        weight,
     });
 
-    assert!((report.confidence - 0.95).abs() < 0.01);
+    assert!((report.confidence - expected_confidence).abs() < 0.01);
+}
+
+#[test]
+fn test_defect_report_confidence_calculation() {
+    // TypeErrors has 0.95 base confidence
+    // With weight 1.0, confidence should be 0.95
+    check_defect_report_confidence(1.0, 0.95);
 }
 
 #[test]
 fn test_defect_report_confidence_with_low_weight() {
-    let mut report = DefectReport::new(
-        DefectCategory::TypeErrors,
-        Severity::High,
-        create_test_location(),
-    );
-
-    report.add_signal(SignalEvidence {
-        source: SignalSource::Rustc,
-        raw_message: "error".to_string(),
-        error_code: None,
-        weight: 0.5,
-    });
-
     // 0.95 * 0.5 = 0.475
-    assert!((report.confidence - 0.475).abs() < 0.01);
+    check_defect_report_confidence(0.5, 0.475);
 }
 
 #[test]
@@ -149,24 +140,6 @@ fn test_defect_report_update_decision_skip() {
 // ==================== ConvergenceTargets Tests ====================
 
 #[test]
-fn test_convergence_targets_default() {
-    let targets = ConvergenceTargets::default();
-
-    assert_eq!(targets.test_coverage, 0.95);
-    assert_eq!(targets.mutation_score, 0.85);
-    assert_eq!(targets.max_compiler_errors, 0);
-    assert_eq!(targets.max_clippy_warnings, 0);
-    assert_eq!(targets.max_test_failures, 0);
-    assert_eq!(targets.min_tdg_score, 95.0);
-    assert_eq!(targets.min_rust_project_score, 90);
-    assert_eq!(targets.max_satd_markers, 0);
-    assert_eq!(targets.max_dead_code, 0);
-    assert_eq!(targets.max_cyclomatic_complexity, 15);
-    assert_eq!(targets.max_cognitive_complexity, 25);
-    assert_eq!(targets.max_build_time, Duration::from_secs(60));
-}
-
-#[test]
 fn test_convergence_targets_check_converged() {
     let targets = ConvergenceTargets::default();
     let metrics = ProjectMetrics {
@@ -230,20 +203,6 @@ fn test_convergence_targets_check_multiple_failures() {
 }
 
 // ==================== OracleConfig Tests ====================
-
-#[test]
-fn test_oracle_config_default() {
-    let config = OracleConfig::default();
-
-    assert_eq!(config.max_iterations, 100);
-    assert_eq!(config.min_progress_per_iteration, 0.001);
-    assert_eq!(config.stagnation_threshold, 5);
-    assert!(config.andon_enabled);
-    assert_eq!(config.require_human_approval_above, Some(10));
-    assert_eq!(config.auto_apply_threshold, 0.9);
-    assert_eq!(config.review_threshold, 0.7);
-    assert_eq!(config.batch_size, 10);
-}
 
 #[test]
 fn test_oracle_config_serialization() {

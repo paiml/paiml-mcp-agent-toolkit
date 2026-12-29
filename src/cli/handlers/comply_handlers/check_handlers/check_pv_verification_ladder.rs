@@ -195,81 +195,47 @@ fn eval_kernel_provability(content: &str, stem: &str) -> (bool, Vec<String>) {
 /// to key-existence so a malformed kernel still trips (never silently passes).
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_provability_invariant(project_path: &Path) -> ComplianceCheck {
+    let name = "CB-1205: Provability Invariant";
     let contracts_dir = project_path.join("contracts");
     if !contracts_dir.exists() {
-        return ComplianceCheck {
-            name: "CB-1205: Provability Invariant".into(),
-            status: CheckStatus::Skip,
-            message: "No contracts/ directory".into(),
-            severity: Severity::Info,
-        };
+        return ComplianceCheck::skip(name, "No contracts/ directory");
     }
 
+    let entries = std::fs::read_dir(&contracts_dir).into_iter().flatten().flatten();
+    let is_contract = |path: &std::path::PathBuf| {
+        path.extension().is_some_and(|e| e == "yaml") && !file_name_of(path).contains("binding")
+    };
     let mut kernel_contracts = 0usize;
     let mut violations = Vec::new();
-
-    if let Ok(entries) = std::fs::read_dir(&contracts_dir) {
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if p.extension().is_none_or(|e| e != "yaml") {
-                continue;
-            }
-            if p.file_name()
-                .is_some_and(|n| n.to_string_lossy().contains("binding"))
-            {
-                continue;
-            }
-            let Ok(content) = std::fs::read_to_string(&p) else {
-                continue;
-            };
-
-            // Skip data registries
-            if content.contains("registry: true") {
-                continue;
-            }
-
-            let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("?");
-            let (is_kernel, mut file_violations) = eval_kernel_provability(&content, stem);
-            if is_kernel {
-                kernel_contracts += 1;
-                violations.append(&mut file_violations);
-            }
+    for path in entries.map(|entry| entry.path()).filter(is_contract) {
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        // Skip data registries
+        if content.is_empty() || content.contains("registry: true") {
+            continue;
+        }
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("?");
+        let (is_kernel, mut file_violations) = eval_kernel_provability(&content, stem);
+        if is_kernel {
+            kernel_contracts += 1;
+            violations.append(&mut file_violations);
         }
     }
 
     if kernel_contracts == 0 {
-        return ComplianceCheck {
-            name: "CB-1205: Provability Invariant".into(),
-            status: CheckStatus::Pass,
-            message: "No kernel contracts with proof_obligations found".into(),
-            severity: Severity::Info,
-        };
+        return ComplianceCheck::pass(name, "No kernel contracts with proof_obligations found");
     }
-
     if violations.is_empty() {
-        ComplianceCheck {
-            name: "CB-1205: Provability Invariant".into(),
-            status: CheckStatus::Pass,
-            message: format!("{kernel_contracts} kernel contract(s) satisfy provability invariant"),
-            severity: Severity::Info,
-        }
-    } else {
-        ComplianceCheck {
-            name: "CB-1205: Provability Invariant".into(),
-            status: CheckStatus::Warn,
-            message: format!(
-                "{} violation(s): {}",
-                violations.len(),
-                violations
-                    .iter()
-                    .take(3)
-                    .cloned()
-                    .collect::<Vec<_>>()
-                    .join("; ")
-            ),
-            severity: Severity::Warning,
-        }
+        return ComplianceCheck::pass(
+            name,
+            format!("{kernel_contracts} kernel contract(s) satisfy provability invariant"),
+        );
     }
+    let total = violations.len();
+    violations.truncate(3);
+    ComplianceCheck::warn(
+        name,
+        format!("{total} violation(s): {}", violations.join("; ")),
+    )
 }
 
 /// Reads proof-status.json from provable-contracts sibling repo.
@@ -614,21 +580,25 @@ mod check_pv_verification_ladder_tests {
         assert_eq!(check.name, "CB-1205: Provability Invariant");
     }
 
-    #[test]
-    fn test_check_provability_invariant_falsification_shortfall_warns() {
-        // CB-1205 count hardening: 2 obligations but only 1 falsification_test
-        // violates |falsification_tests| >= |proof_obligations|.
+    fn check_provability_invariant_warns(content: &str, part: &str) {
         let tmp = tempfile::tempdir().unwrap();
         let cd = tmp.path().join("contracts");
         std::fs::create_dir(&cd).unwrap();
         std::fs::write(
             cd.join("kernel.yaml"),
-            "proof_obligations:\n  - id: o1\n  - id: o2\nfalsification_tests:\n  - id: f1\nkani_harnesses:\n  - harness: h1\n",
+            content,
         )
         .unwrap();
         let check = check_provability_invariant(tmp.path());
         assert_eq!(check.status, CheckStatus::Warn);
-        assert!(check.message.contains("falsification_test"));
+        assert!(check.message.contains(part));
+    }
+
+    #[test]
+    fn test_check_provability_invariant_falsification_shortfall_warns() {
+        // CB-1205 count hardening: 2 obligations but only 1 falsification_test
+        // violates |falsification_tests| >= |proof_obligations|.
+        check_provability_invariant_warns("proof_obligations:\n  - id: o1\n  - id: o2\nfalsification_tests:\n  - id: f1\nkani_harnesses:\n  - harness: h1\n", "falsification_test");
     }
 
     #[test]
@@ -648,17 +618,7 @@ mod check_pv_verification_ladder_tests {
     #[test]
     fn test_check_provability_invariant_missing_kani_warns() {
         // 1 obligation, sufficient falsification, but 0 kani_harnesses.
-        let tmp = tempfile::tempdir().unwrap();
-        let cd = tmp.path().join("contracts");
-        std::fs::create_dir(&cd).unwrap();
-        std::fs::write(
-            cd.join("kernel.yaml"),
-            "proof_obligations:\n  - id: o1\nfalsification_tests:\n  - id: f1\n",
-        )
-        .unwrap();
-        let check = check_provability_invariant(tmp.path());
-        assert_eq!(check.status, CheckStatus::Warn);
-        assert!(check.message.contains("kani_harnesses"));
+        check_provability_invariant_warns("proof_obligations:\n  - id: o1\nfalsification_tests:\n  - id: f1\n", "kani_harnesses");
     }
 
     #[test]

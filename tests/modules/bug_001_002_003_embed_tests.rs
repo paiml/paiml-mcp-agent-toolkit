@@ -19,14 +19,11 @@ use std::process::Command;
 // RED TEST 1: `pmat embed status` Should Work With Default Arguments
 // =============================================================================
 
-#[test]
-#[ignore = "BUG-001: RED test - will fail until default_value changed from 'summary' to 'table'"]
-fn test_embed_status_works_with_defaults() {
-    // Act: Run `pmat embed status` with no arguments
+fn check_embed_works_with_defaults(text: &str, message: &str) {
     let output = Command::new("cargo")
-        .args(["run", "--bin", "pmat", "--", "embed", "status"])
+        .args(["run", "--bin", "pmat", "--", "embed", text])
         .output()
-        .expect("Failed to run pmat embed status");
+        .expect(message);
 
     let stderr = String::from_utf8_lossy(&output.stderr);
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -54,6 +51,13 @@ fn test_embed_status_works_with_defaults() {
     );
 }
 
+#[test]
+#[ignore = "BUG-001: RED test - will fail until default_value changed from 'summary' to 'table'"]
+fn test_embed_status_works_with_defaults() {
+    // Act: Run `pmat embed status` with no arguments
+    check_embed_works_with_defaults("status", "Failed to run pmat embed status");
+}
+
 // =============================================================================
 // RED TEST 2: `pmat embed sync` Should Work With Default Arguments
 // =============================================================================
@@ -62,35 +66,7 @@ fn test_embed_status_works_with_defaults() {
 #[ignore = "BUG-002: RED test - will fail until default_value changed from 'summary' to 'table'"]
 fn test_embed_sync_works_with_defaults() {
     // Act: Run `pmat embed sync` with no arguments
-    let output = Command::new("cargo")
-        .args(["run", "--bin", "pmat", "--", "embed", "sync"])
-        .output()
-        .expect("Failed to run pmat embed sync");
-
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let stdout = String::from_utf8_lossy(&output.stdout);
-
-    // Assert: Should NOT show "invalid value 'summary'" error
-    assert!(
-        !stderr.contains("invalid value 'summary'"),
-        "Should not show 'summary' format error. Stderr: {}",
-        stderr
-    );
-
-    // Should NOT show error about possible values
-    assert!(
-        !stderr.contains("[possible values: table, json, yaml]"),
-        "Should not show format error. Stderr: {}",
-        stderr
-    );
-
-    // Either succeeds or shows a different error (like missing database)
-    // but NOT format validation error
-    let combined = format!("{}{}", stdout, stderr);
-    assert!(
-        !combined.contains("invalid value 'summary' for '--format'"),
-        "Should not have format validation error"
-    );
+    check_embed_works_with_defaults("sync", "Failed to run pmat embed sync");
 }
 
 // =============================================================================

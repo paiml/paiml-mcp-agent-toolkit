@@ -43,12 +43,7 @@ const GUARDED: &[&str] = &[
     "src/cli/handlers/complexity_handlers/watch.rs",
 ];
 
-fn read_source(rel: &str) -> String {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(rel);
-    std::fs::read_to_string(&path)
-        .map_err(|e| format!("guarded source {} must be readable: {e}", path.display()))
-        .expect("guarded source must be readable")
-}
+use crate::test_support::read_source;
 
 /// True when `line` begins a `println!` call (and not an `eprintln!`, which
 /// ends in the same eight characters).

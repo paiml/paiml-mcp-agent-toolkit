@@ -216,23 +216,10 @@ fn is_workspace_hub_file(path: &Path) -> bool {
 /// Detect generated or vendored source files by path pattern or header marker (#2641, #2651).
 pub(crate) fn is_generated_or_vendored_file(path: &Path) -> bool {
     let s = path.to_string_lossy().to_ascii_lowercase();
-    if is_generated_path_name(&s) {
+    if crate::services::showcase_graph_metrics::is_generated_rel_path(&s) {
         return true;
     }
     has_generated_file_header(path)
-}
-
-fn is_generated_path_name(s: &str) -> bool {
-    const DIRS: &[&str] = &["/vendor/", "/vendored/", "/third_party/"];
-    const EXTS: &[&str] = &[".min.js", ".min.css", ".pb.rs"];
-    const STEMS: &[&str] = &["_generated", "_gen"];
-    let fname = s.rsplit('/').next().unwrap_or(s);
-    let stem = fname.rsplit_once('.').map_or(fname, |(b, _)| b);
-    fname.starts_with("generated_")
-        || fname.contains(".generated.")
-        || STEMS.iter().any(|x| stem.ends_with(x))
-        || EXTS.iter().any(|x| fname.ends_with(x))
-        || DIRS.iter().any(|x| s.contains(x))
 }
 
 fn has_generated_file_header(path: &Path) -> bool {
@@ -249,7 +236,7 @@ fn has_generated_file_header(path: &Path) -> bool {
     MARKERS.iter().any(|m| head.contains(m))
 }
 
-fn is_ignored_dir_name(path: &Path) -> bool {
+pub(super) fn is_ignored_dir_name(path: &Path) -> bool {
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
     name.starts_with('.')
         || matches!(

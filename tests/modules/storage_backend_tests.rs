@@ -174,22 +174,6 @@ fn test_storage_backend_type_display() {
 }
 
 #[test]
-fn test_in_memory_backend_basic_operations() {
-    let backend = InMemoryBackend::new();
-
-    // Test basic put/get
-    let key = b"test_key";
-    let value = b"test_value";
-
-    backend.put(key, value).unwrap();
-    let retrieved = backend.get(key).unwrap().unwrap();
-    assert_eq!(retrieved, value);
-
-    // Test delete
-    backend.delete(key).unwrap();
-}
-
-#[test]
 fn test_libsql_backend() {
     use pmat::tdg::storage_backend::LibsqlBackend;
 

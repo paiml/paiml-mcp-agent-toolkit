@@ -13,30 +13,22 @@ fn test_cb130_no_index() {
     assert!(!report.claude_md_configured);
 }
 
-#[test]
-fn test_cb130_with_claude_md_pmat_query() {
+fn check_cb130_with_claude_md(content: &str) {
     let temp = TempDir::new().unwrap();
-    fs::write(
-        temp.path().join("CLAUDE.md"),
-        "# Instructions\n\nUse `pmat query` for code search.\n",
-    )
-    .unwrap();
+    fs::write(temp.path().join("CLAUDE.md"), content).unwrap();
 
     let report = detect_cb130_agent_context_adoption(temp.path());
     assert!(report.claude_md_configured);
 }
 
 #[test]
-fn test_cb130_with_claude_md_mcp_tool() {
-    let temp = TempDir::new().unwrap();
-    fs::write(
-        temp.path().join("CLAUDE.md"),
-        "# Instructions\n\nUse pmat_query_code tool for search.\n",
-    )
-    .unwrap();
+fn test_cb130_with_claude_md_pmat_query() {
+    check_cb130_with_claude_md("# Instructions\n\nUse `pmat query` for code search.\n");
+}
 
-    let report = detect_cb130_agent_context_adoption(temp.path());
-    assert!(report.claude_md_configured);
+#[test]
+fn test_cb130_with_claude_md_mcp_tool() {
+    check_cb130_with_claude_md("# Instructions\n\nUse pmat_query_code tool for search.\n");
 }
 
 #[test]

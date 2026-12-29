@@ -180,19 +180,10 @@ Just a title.
         assert_eq!(result.max_score, 15.0);
     }
 
-    #[tokio::test]
-    async fn test_broken_image_link_detection() {
+    async fn check_broken_image_link_detection(readme_with_broken_image: &str, part: &str, message: &str) {
         let temp_dir = create_temp_repo();
         let repo_path = temp_dir.path();
 
-        let readme_with_broken_image = r#"# Project
-
-![Hero](docs/nonexistent.png)
-
-## Installation
-
-cargo install project
-"#;
         create_readme(repo_path, readme_with_broken_image);
 
         let scorer = ReadmeScorer::new();
@@ -203,14 +194,26 @@ cargo install project
             .await
             .expect("internal error");
 
-        // Should have finding about broken image
         assert!(
             result
                 .findings
                 .iter()
-                .any(|f| f.message.contains("Broken image link")),
-            "Should detect broken image link"
+                .any(|f| f.message.contains(part)),
+            "{message}"
         );
+    }
+
+    #[tokio::test]
+    async fn test_broken_image_link_detection() {
+        // Should have finding about broken image
+        check_broken_image_link_detection(r#"# Project
+
+![Hero](docs/nonexistent.png)
+
+## Installation
+
+cargo install project
+"#, "Broken image link", "Should detect broken image link").await;
     }
 
     #[tokio::test]
@@ -240,10 +243,8 @@ cargo install project
 
     #[tokio::test]
     async fn test_toc_detection_via_anchors() {
-        let temp_dir = create_temp_repo();
-        let repo_path = temp_dir.path();
-
-        let readme_with_toc = r#"# Project
+        // Should detect ToC via anchor links
+        check_broken_image_link_detection(r#"# Project
 
 - [Features](#features)
 - [Installation](#installation)
@@ -252,25 +253,7 @@ cargo install project
 
 ## Features
 ...
-"#;
-        create_readme(repo_path, readme_with_toc);
-
-        let scorer = ReadmeScorer::new();
-        let config = ScorerConfig::default();
-
-        let result = scorer
-            .score(repo_path, &config)
-            .await
-            .expect("internal error");
-
-        // Should detect ToC via anchor links
-        assert!(
-            result
-                .findings
-                .iter()
-                .any(|f| f.message.contains("Table of Contents present")),
-            "Should detect ToC via anchor links"
-        );
+"#, "Table of Contents present", "Should detect ToC via anchor links").await;
     }
 
 

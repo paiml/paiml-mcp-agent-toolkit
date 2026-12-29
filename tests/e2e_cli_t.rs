@@ -230,10 +230,7 @@ fn raw_files_and_counts_honour_format_json() {
     );
 }
 
-/// GH-2229: `--quiet` must silence the index status lines. A cold query builds
-/// the index; "Index built" and "Index saved to" were printed regardless of quiet.
-#[test]
-fn quiet_cold_query_prints_no_index_status_lines() {
+fn check_quiet_cold_query_prints_no_index_status_lines(text: &str, what: &str, context: &str) {
     let dir = tempfile::tempdir().expect("tempdir");
     std::fs::write(dir.path().join("a.rs"), "fn needle() {}\n").expect("write a.rs");
     let path = dir.path().to_str().expect("utf-8 tempdir path");
@@ -242,14 +239,25 @@ fn quiet_cold_query_prints_no_index_status_lines() {
         "query",
         "needle",
         "--format",
-        "json",
+        text,
         "--quiet",
         "--project-path",
         path,
     ]);
-    assert_ok(&out, "query --format json --quiet (cold index)");
+    assert_ok(&out, what);
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert_no_cold_status_lines(&stderr, "--format json --quiet (cold index)");
+    assert_no_cold_status_lines(&stderr, context);
+}
+
+/// GH-2229: `--quiet` must silence the index status lines. A cold query builds
+/// the index; "Index built" and "Index saved to" were printed regardless of quiet.
+#[test]
+fn quiet_cold_query_prints_no_index_status_lines() {
+    check_quiet_cold_query_prints_no_index_status_lines(
+        "json",
+        "query --format json --quiet (cold index)",
+        "--format json --quiet (cold index)",
+    );
 }
 
 /// Every status line a cold index build prints: the index-level lines from
@@ -310,22 +318,11 @@ fn quiet_warm_json_query_has_empty_stderr() {
 /// query handler and is not implied only by the json format.
 #[test]
 fn quiet_text_cold_query_prints_no_index_status_lines() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    std::fs::write(dir.path().join("a.rs"), "fn needle() {}\n").expect("write a.rs");
-    let path = dir.path().to_str().expect("utf-8 tempdir path");
-
-    let out = run(&[
-        "query",
-        "needle",
-        "--format",
+    check_quiet_cold_query_prints_no_index_status_lines(
         "text",
-        "--quiet",
-        "--project-path",
-        path,
-    ]);
-    assert_ok(&out, "query --format text --quiet (cold index)");
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert_no_cold_status_lines(&stderr, "--format text --quiet (cold index)");
+        "query --format text --quiet (cold index)",
+        "--format text --quiet (cold index)",
+    );
 }
 
 /// GH-2229 control: without `--quiet`, a text-mode cold query still reports the

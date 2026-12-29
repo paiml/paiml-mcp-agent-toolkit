@@ -76,11 +76,10 @@ mod tests {
         assert!(patterns[0].suspicious);
     }
 
-    #[test]
-    fn test_detect_dead_code_no_unreachable_no_pattern() {
+    fn check_detect_dead_code_no_pattern(mnemonic: &str, category: &str) {
         let instructions = vec![
             make_instr(0, "i32.const", "constant"),
-            make_instr(2, "i32.add", "arithmetic"),
+            make_instr(2, mnemonic, category),
         ];
         let mut patterns = Vec::new();
         detect_dead_code_after_unreachable(&instructions, &mut patterns);
@@ -88,16 +87,15 @@ mod tests {
     }
 
     #[test]
+    fn test_detect_dead_code_no_unreachable_no_pattern() {
+        check_detect_dead_code_no_pattern("i32.add", "arithmetic");
+    }
+
+    #[test]
     fn test_detect_dead_code_unreachable_at_end_no_pattern() {
         // PIN: trailing `unreachable` with no following instructions emits no pattern
         // (dead_count == 0 short-circuits the push).
-        let instructions = vec![
-            make_instr(0, "i32.const", "constant"),
-            make_instr(2, "unreachable", "control"),
-        ];
-        let mut patterns = Vec::new();
-        detect_dead_code_after_unreachable(&instructions, &mut patterns);
-        assert!(patterns.is_empty());
+        check_detect_dead_code_no_pattern("unreachable", "control");
     }
 
     #[test]

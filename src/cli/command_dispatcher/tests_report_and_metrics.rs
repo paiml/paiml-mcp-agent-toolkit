@@ -50,8 +50,7 @@
         assert!(crate::error_of(result).contains("--include-visualizations is not implemented"));
     }
 
-    #[tokio::test]
-    async fn test_report_text_format() {
+    async fn check_report_format(text: bool, markdown: bool, csv: bool) {
         use tempfile::TempDir;
         let temp_dir = TempDir::new().expect("internal error");
         let test_file = temp_dir.path().join("test.rs");
@@ -67,62 +66,30 @@
             50,
             None,
             false,
-            true, // text
-            false,
-            false,
+            text,
+            markdown,
+            csv,
         )
         .await;
         assert!(result.is_ok(), "{:?}", result.err());
+    }
+
+    #[tokio::test]
+    async fn test_report_text_format() {
+        // text
+        check_report_format(true, false, false).await;
     }
 
     #[tokio::test]
     async fn test_report_markdown_format() {
-        use tempfile::TempDir;
-        let temp_dir = TempDir::new().expect("internal error");
-        let test_file = temp_dir.path().join("test.rs");
-        std::fs::write(&test_file, "fn main() {}").expect("internal error");
-
-        let result = CommandDispatcher::execute_report_command(
-            Some(temp_dir.path().to_path_buf()),
-            crate::cli::enums::ReportOutputFormat::Text,
-            false,
-            None,
-            None,
-            vec![crate::cli::enums::AnalysisType::Complexity],
-            50,
-            None,
-            false,
-            false,
-            true, // markdown
-            false,
-        )
-        .await;
-        assert!(result.is_ok(), "{:?}", result.err());
+        // markdown
+        check_report_format(false, true, false).await;
     }
 
     #[tokio::test]
     async fn test_report_csv_format() {
-        use tempfile::TempDir;
-        let temp_dir = TempDir::new().expect("internal error");
-        let test_file = temp_dir.path().join("test.rs");
-        std::fs::write(&test_file, "fn main() {}").expect("internal error");
-
-        let result = CommandDispatcher::execute_report_command(
-            Some(temp_dir.path().to_path_buf()),
-            crate::cli::enums::ReportOutputFormat::Text,
-            false,
-            None,
-            None,
-            vec![crate::cli::enums::AnalysisType::Complexity],
-            50,
-            None,
-            false,
-            false,
-            false,
-            true, // csv
-        )
-        .await;
-        assert!(result.is_ok(), "{:?}", result.err());
+        // csv
+        check_report_format(false, false, true).await;
     }
 
     // Test: execute_show_metrics_command

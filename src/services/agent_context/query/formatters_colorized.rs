@@ -122,15 +122,9 @@ fn build_text_metrics(r: &QueryResult) -> String {
 }
 
 fn push_churn_text(r: &QueryResult, out: &mut String) {
-    if r.churn_score > 0.5 {
-        out.push_str(&format!(
-            " | {BOLD_RED}🔥 Hot: {} commits ({:.0}%){RESET}",
-            r.commit_count,
-            r.churn_score * 100.0
-        ));
-    } else if r.commit_count > 0 {
-        out.push_str(&format!(" | {DIM}{}c{RESET}", r.commit_count));
-    }
+    let hot = [format!("{BOLD_RED}🔥 Hot: "), RESET.to_string()];
+    let calm = [DIM.to_string(), format!("c{RESET}")];
+    push_churn(r, &hot, &calm, out);
 }
 
 fn format_text_details(r: &QueryResult, output: &mut String) {

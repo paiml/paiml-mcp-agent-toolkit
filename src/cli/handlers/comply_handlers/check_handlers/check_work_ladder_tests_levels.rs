@@ -10,10 +10,8 @@ mod tests_work_ladder_levels {
 
     // ─── CB-1613: L3 falsification evidence ──────────────────────────────────
 
-    fn write_falsification_log(project: &Path, id: &str, body: &str) {
-        let dir = project.join(".pmat-work").join(id);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("falsification.log"), body).unwrap();
+    fn write_falsification_log(project: &Path, ticket: &str, text: &str) {
+        crate::test_support::write_work_file(project, ticket, "falsification.log", text);
     }
 
     #[test]
@@ -155,10 +153,8 @@ mod tests_work_ladder_levels {
 
     // ─── CB-1614: L4 Kani evidence ───────────────────────────────────────────
 
-    fn write_kani_report(project: &Path, id: &str, body: &str) {
-        let dir = project.join(".pmat-work").join(id);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("kani-report.json"), body).unwrap();
+    fn write_kani_report(project: &Path, ticket: &str, text: &str) {
+        crate::test_support::write_work_file(project, ticket, "kani-report.json", text);
     }
 
     #[test]
@@ -212,24 +208,23 @@ mod tests_work_ladder_levels {
         assert!(r.message.contains("success=false"));
     }
 
-    #[test]
-    fn l4_kani_fails_on_malformed_report() {
+    fn check_l4_kani_fails(text: &str, part: &str) {
         let tmp = tempdir().unwrap();
         make_contract("T-1", "L4").save(tmp.path()).unwrap();
-        write_kani_report(tmp.path(), "T-1", "not-json");
+        write_kani_report(tmp.path(), "T-1", text);
         let r = check_ladder_l4_kani(tmp.path());
         assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("malformed"));
+        assert!(r.message.contains(part));
+    }
+
+    #[test]
+    fn l4_kani_fails_on_malformed_report() {
+        check_l4_kani_fails("not-json", "malformed");
     }
 
     #[test]
     fn l4_kani_fails_when_success_missing() {
-        let tmp = tempdir().unwrap();
-        make_contract("T-1", "L4").save(tmp.path()).unwrap();
-        write_kani_report(tmp.path(), "T-1", r#"{"harnesses":[]}"#);
-        let r = check_ladder_l4_kani(tmp.path());
-        assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("missing `success`"));
+        check_l4_kani_fails(r#"{"harnesses":[]}"#, "missing `success`");
     }
 
     #[test]
@@ -271,10 +266,8 @@ mod tests_work_ladder_levels {
 
     // ─── CB-1616: L5 Lean proof zero-sorry ───────────────────────────────────
 
-    fn write_lean_proof(project: &Path, id: &str, body: &str) {
-        let dir = project.join(".pmat-work").join(id);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("lean-proof.json"), body).unwrap();
+    fn write_lean_proof(project: &Path, ticket: &str, text: &str) {
+        crate::test_support::write_work_file(project, ticket, "lean-proof.json", text);
     }
 
     #[test]
@@ -285,22 +278,22 @@ mod tests_work_ladder_levels {
         assert!(r.message.contains("No `.pmat-work/*/contract.json`"));
     }
 
-    #[test]
-    fn l5_lean_skips_without_l5_ticket() {
+    fn check_l5_lean_skips(level: &str, part: &str) {
         let tmp = tempdir().unwrap();
-        make_contract("T-1", "L4").save(tmp.path()).unwrap();
+        make_contract("T-1", level).save(tmp.path()).unwrap();
         let r = check_ladder_l5_lean(tmp.path());
         assert_eq!(r.status, CheckStatus::Skip);
-        assert!(r.message.contains("No L5"));
+        assert!(r.message.contains(part));
+    }
+
+    #[test]
+    fn l5_lean_skips_without_l5_ticket() {
+        check_l5_lean_skips("L4", "No L5");
     }
 
     #[test]
     fn l5_lean_skips_when_no_report_yet() {
-        let tmp = tempdir().unwrap();
-        make_contract("T-1", "L5").save(tmp.path()).unwrap();
-        let r = check_ladder_l5_lean(tmp.path());
-        assert_eq!(r.status, CheckStatus::Skip);
-        assert!(r.message.contains("1 eligible"));
+        check_l5_lean_skips("L5", "1 eligible");
     }
 
     #[test]
@@ -327,34 +320,28 @@ mod tests_work_ladder_levels {
         assert!(r.message.contains("sorry_count=3"));
     }
 
-    #[test]
-    fn l5_lean_fails_on_negative_sorry() {
+    fn check_l5_lean_fails(body: &str, part: &str) {
         let tmp = tempdir().unwrap();
         make_contract("T-1", "L5").save(tmp.path()).unwrap();
-        write_lean_proof(tmp.path(), "T-1", r#"{"sorry_count":-1}"#);
+        write_lean_proof(tmp.path(), "T-1", body);
         let r = check_ladder_l5_lean(tmp.path());
         assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("non-negative"));
+        assert!(r.message.contains(part));
+    }
+
+    #[test]
+    fn l5_lean_fails_on_negative_sorry() {
+        check_l5_lean_fails(r#"{"sorry_count":-1}"#, "non-negative");
     }
 
     #[test]
     fn l5_lean_fails_on_malformed_report() {
-        let tmp = tempdir().unwrap();
-        make_contract("T-1", "L5").save(tmp.path()).unwrap();
-        write_lean_proof(tmp.path(), "T-1", "not-json");
-        let r = check_ladder_l5_lean(tmp.path());
-        assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("malformed"));
+        check_l5_lean_fails("not-json", "malformed");
     }
 
     #[test]
     fn l5_lean_fails_when_sorry_count_missing() {
-        let tmp = tempdir().unwrap();
-        make_contract("T-1", "L5").save(tmp.path()).unwrap();
-        write_lean_proof(tmp.path(), "T-1", r#"{"theorems":[]}"#);
-        let r = check_ladder_l5_lean(tmp.path());
-        assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("missing `sorry_count`"));
+        check_l5_lean_fails(r#"{"theorems":[]}"#, "missing `sorry_count`");
     }
 
     #[test]

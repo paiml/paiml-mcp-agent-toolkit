@@ -46,8 +46,9 @@
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tests {
+    use crate::test_support::rust_files_below as rust_files;
     use std::collections::BTreeMap;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     fn repo_root() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -75,34 +76,6 @@ mod tests {
     /// new unhygienic spawns, which is the thing being prevented.
     const LEDGER: &[(&str, usize, &str)] = &[
         // ── Legitimate raw control ───────────────────────────────────────────
-        // ── Dead code the widened scanner exposed (#1228) ────────────────────
-        //
-        // These two files were invisible to this scanner until it learned to
-        // match a spawn whose argv[0] comes from a variable. They are unhygienic
-        // AND their `get_pmat_binary_path()` carries the very `.parent()` defect
-        // #1228 is about — `current_dir().parent()/target/debug/pmat`, one level
-        // ABOVE the repository, with a nested `cargo build` when it is missing.
-        //
-        // They have never run: 6 of 6 and 3 of 3 tests in them are `#[ignore]`d,
-        // which is why a helper that cannot work has never failed. Ledgered
-        // rather than migrated because migrating dead code proves nothing and
-        // would hide, behind a green diff, that these tests do not execute at
-        // all. Un-ignoring them is the real work and belongs with #1230, which
-        // is already about a guard whose tests are all ignored.
-        (
-            "tests/modules/predict_quality_integration_test.rs",
-            7,
-            "all 6 tests are #[ignore]d, so no spawn happens and no environment \
-             can leak. The 7 sites are 6 spawns plus the nested `cargo build` in \
-             `get_pmat_binary_path`, whose path climbs out of the repository \
-             (#1228). Un-ignore and migrate together, not separately.",
-        ),
-        (
-            "tests/modules/quality_gate_integration_test.rs",
-            6,
-            "all 3 tests are #[ignore]d, so no spawn happens and no environment \
-             can leak. Same `get_pmat_binary_path` defect as its sibling above.",
-        ),
         (
             "tests/e2e_cli_t.rs",
             1,
@@ -129,13 +102,13 @@ mod tests {
         ("tests/modules/analyze_exit_status.rs", 5, "MIGRATION"),
         (
             "tests/modules/cli_comprehensive_integration.rs",
-            29,
+            28,
             "MIGRATION",
         ),
         ("tests/modules/cli_context_tests.rs", 4, "MIGRATION"),
         ("tests/modules/cli_docs_enforcement.rs", 12, "MIGRATION"),
         ("tests/modules/cli_functional_harness.rs", 5, "MIGRATION"),
-        ("tests/modules/cli_semantic_integration.rs", 15, "MIGRATION"),
+        ("tests/modules/cli_semantic_integration.rs", 12, "MIGRATION"),
         ("tests/modules/cli_smoke_test.rs", 1, "MIGRATION"),
         (
             "tests/modules/command_discoverability_test.rs",
@@ -149,7 +122,7 @@ mod tests {
         ),
         (
             "tests/modules/comprehensive_assert_cmd_coverage.rs",
-            133,
+            131,
             "MIGRATION: the single biggest holder, all `Command::cargo_bin(\"pmat\")`. \
              Mechanical to route once the release is out.",
         ),
@@ -167,7 +140,7 @@ mod tests {
         ),
         ("tests/modules/mcp_stdio_no_truncation.rs", 1, "MIGRATION"),
         ("tests/modules/mcp_tool_composition.rs", 6, "MIGRATION"),
-        ("tests/modules/prompt_integration_tests.rs", 20, "MIGRATION"),
+        ("tests/modules/prompt_integration_tests.rs", 12, "MIGRATION"),
         (
             "tests/modules/quality_gate_cwd_independence_test.rs",
             1,
@@ -181,21 +154,6 @@ mod tests {
             "MIGRATION",
         ),
     ];
-
-    /// Every Rust file below `dir`.
-    fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for e in entries.flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                rust_files(&p, out);
-            } else if p.extension().is_some_and(|x| x == "rs") {
-                out.push(p);
-            }
-        }
-    }
 
     /// The lines of one file that name the pmat binary directly.
     ///

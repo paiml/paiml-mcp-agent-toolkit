@@ -26,6 +26,7 @@
 //! - Citations: Lewis et al. (2020) RAG, Teyton et al. (2013) PageRank
 
 use crate::cli::registry::{CommandMetadata, CommandRegistry};
+use crate::models::roadmap::levenshtein_distance;
 use std::collections::{HashMap, HashSet};
 
 // Re-export for convenience

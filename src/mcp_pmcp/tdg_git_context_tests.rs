@@ -5,22 +5,8 @@
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
 
-    // Helper: Get repository root
-    fn get_repo_root() -> PathBuf {
-        let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        let mut current = manifest_dir.clone();
-        loop {
-            let git_dir = current.join(".git");
-            if git_dir.exists() && git_dir.join("HEAD").exists() {
-                return current;
-            }
-            if !current.pop() {
-                return manifest_dir.parent().unwrap().to_path_buf();
-            }
-        }
-    }
+    use crate::cli::handlers::tdg_git_context_tests::tests::get_repo_root;
 
     // RED TEST 1: analyze_tdg should accept with_git_context parameter
     #[test]

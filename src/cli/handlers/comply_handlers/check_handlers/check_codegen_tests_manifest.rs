@@ -16,10 +16,12 @@ mod tests_manifest {
         sha256_hex(body)
     }
 
-    fn write_manifest(project: &Path, name: &str, body: &str) {
-        let dir = project.join("contracts/work");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join(format!("{}.manifest.json", name)), body).unwrap();
+    fn write_manifest(project: &Path, name: &str, text: &str) {
+        crate::test_support::write_file(
+            project,
+            &format!("contracts/work/{name}.manifest.json"),
+            text,
+        );
     }
 
     #[test]
@@ -59,31 +61,25 @@ mod tests_manifest {
         assert!(r.message.contains("2 entry"));
     }
 
-    #[test]
-    fn manifest_sha_accepts_files_alias() {
+    /// A manifest that lists its files under `key` instead of `entries`.
+    fn check_alias(key: &str) {
         let tmp = tempdir().unwrap();
-        let sha_a = write_file(tmp.path(), "src/a.rs", b"fn a(){}");
-        // Alternate naming — `files` instead of `entries`
-        write_manifest(
-            tmp.path(),
-            "PMAT-1",
-            &format!(r#"{{"files":[{{"path":"src/a.rs","sha":"{sha_a}"}}]}}"#),
-        );
+        let sha = write_file(tmp.path(), "src/a.rs", b"fn a(){}");
+        let manifest = format!(r#"{{"{key}":[{{"path":"src/a.rs","sha":"{sha}"}}]}}"#);
+        write_manifest(tmp.path(), "PMAT-1", &manifest);
         let r = check_manifest_sha_drift(tmp.path());
         assert_eq!(r.status, CheckStatus::Pass, "{}", r.message);
     }
 
     #[test]
+    fn manifest_sha_accepts_files_alias() {
+        // Alternate naming — `files` instead of `entries`
+        check_alias("files");
+    }
+
+    #[test]
     fn manifest_sha_accepts_sources_alias() {
-        let tmp = tempdir().unwrap();
-        let sha_a = write_file(tmp.path(), "src/a.rs", b"fn a(){}");
-        write_manifest(
-            tmp.path(),
-            "PMAT-1",
-            &format!(r#"{{"sources":[{{"path":"src/a.rs","sha":"{sha_a}"}}]}}"#),
-        );
-        let r = check_manifest_sha_drift(tmp.path());
-        assert_eq!(r.status, CheckStatus::Pass, "{}", r.message);
+        check_alias("sources");
     }
 
     #[test]
@@ -117,22 +113,22 @@ mod tests_manifest {
         assert!(r.message.contains("src/ghost.rs"));
     }
 
-    #[test]
-    fn manifest_sha_fails_on_malformed_json() {
+    fn check_manifest_sha_fails_on(body: &str, part: &str) {
         let tmp = tempdir().unwrap();
-        write_manifest(tmp.path(), "PMAT-1", "not-json{");
+        write_manifest(tmp.path(), "PMAT-1", body);
         let r = check_manifest_sha_drift(tmp.path());
         assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("not valid JSON"));
+        assert!(r.message.contains(part));
+    }
+
+    #[test]
+    fn manifest_sha_fails_on_malformed_json() {
+        check_manifest_sha_fails_on("not-json{", "not valid JSON");
     }
 
     #[test]
     fn manifest_sha_fails_on_missing_entries_key() {
-        let tmp = tempdir().unwrap();
-        write_manifest(tmp.path(), "PMAT-1", r#"{"ticket":"PMAT-1"}"#);
-        let r = check_manifest_sha_drift(tmp.path());
-        assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("missing `entries`"));
+        check_manifest_sha_fails_on(r#"{"ticket":"PMAT-1"}"#, "missing `entries`");
     }
 
     #[test]

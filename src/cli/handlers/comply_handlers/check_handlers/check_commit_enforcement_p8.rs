@@ -7,155 +7,85 @@ fn generate_work_contract_yamls(project_path: &Path) -> anyhow::Result<usize> {
     if !work_dir.exists() {
         return Ok(0);
     }
-
     let out_dir = project_path.join("contracts/work");
     fs::create_dir_all(&out_dir)?;
 
     let mut count = 0usize;
-    let entries = fs::read_dir(&work_dir)?;
-
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_dir() {
+    for entry in fs::read_dir(&work_dir)?.flatten() {
+        let Ok(content) = fs::read_to_string(entry.path().join("contract.json")) else {
             continue;
-        }
-        let contract = path.join("contract.json");
-        if !contract.exists() {
+        };
+        let Ok(contract) = serde_json::from_str::<serde_json::Value>(&content) else {
             continue;
-        }
-        let content = match fs::read_to_string(&contract) {
-            Ok(c) => c,
-            Err(_) => continue,
         };
-        let v: serde_json::Value = match serde_json::from_str(&content) {
-            Ok(v) => v,
-            Err(_) => continue,
-        };
-
-        let id = v
-            .get("work_item_id")
-            .and_then(|w| w.as_str())
-            .unwrap_or("unknown");
-
-        // Sanitize ID for filename
-        let safe_id: String = id
-            .chars()
-            .map(|c| {
-                if c.is_alphanumeric() || c == '-' || c == '_' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-
-        let level = v
-            .get("verification_level")
-            .and_then(|l| l.as_str())
-            .unwrap_or("L1");
-
-        // Extract preconditions from require objects
-        let mut preconditions = Vec::new();
-        if let Some(req) = v.get("require").and_then(|r| r.as_array()) {
-            for r in req {
-                if let Some(s) = r.get("description").and_then(|d| d.as_str()) {
-                    preconditions.push(s.to_string());
-                }
-            }
-        }
-
-        // Extract falsifiable_claims from claims objects
-        let mut falsifiable_claims = Vec::new();
-        if let Some(claims) = v.get("claims").and_then(|c| c.as_array()) {
-            for claim in claims {
-                if let Some(text) = claim.get("hypothesis").and_then(|t| t.as_str()) {
-                    falsifiable_claims.push(text.to_string());
-                }
-            }
-        }
-
-        // Extract postconditions
-        let mut postconditions = Vec::new();
-        if let Some(ens) = v.get("ensure").and_then(|e| e.as_array()) {
-            for e in ens {
-                // Ensure clauses are objects with a description
-                if let Some(s) = e.get("description").and_then(|d| d.as_str()) {
-                    postconditions.push(s.to_string());
-                } else if let Some(s) = e.as_str() {
-                    // Fallback for older formats if any
-                    postconditions.push(s.to_string());
-                }
-            }
-        }
-
-        // Count all contractual obligations for verification_summary.total_obligations
-        // Schema requires this field; omitting it causes pv lint PV-VAL-001 failures.
-        let count_array =
-            |key: &str| -> usize { v.get(key).and_then(|a| a.as_array()).map_or(0, |a| a.len()) };
-        let total_obligations = count_array("claims")
-            + count_array("ensure")
-            + count_array("require")
-            + count_array("invariant");
-
-        // Build YAML (hand-written to avoid serde_yaml dependency)
-        // Quote name: always, to safely handle colons/special chars in IDs
-        let mut yaml = format!(
-            "# Auto-generated from .pmat-work/{}/contract.json\n",
-            safe_id
-        );
-        yaml.push_str(&format!("name: \"{}\"\n", yaml_escape_string(id)));
-        // Emit metadata block (KAIZEN-0175): pv 0.31 schema requires metadata
-        // with version/description/references. Deterministic values only —
-        // no timestamps, to avoid daily churn in contracts/work/*.yaml.
-        //
-        // KAIZEN-0190 (SCHEMA-003): declare `kind: schema` so pv treats these
-        // as reference documents, not mathematical kernel contracts. Work
-        // contracts are derived from .pmat-work/*/contract.json and document
-        // work-item obligations, not provable math. Without this, pv's kernel
-        // validator demands `equations`, `proof_obligations`, `falsification_tests`,
-        // and `kani_harnesses` — none of which apply to work-tracking artifacts.
-        yaml.push_str("metadata:\n");
-        yaml.push_str("  version: \"1.0.0\"\n");
-        yaml.push_str("  kind: schema\n");
-        yaml.push_str(&format!(
-            "  description: \"Auto-generated work-contract for {}\"\n",
-            yaml_escape_string(id)
-        ));
-        yaml.push_str("  references:\n");
-        yaml.push_str(&format!("    - \".pmat-work/{}/contract.json\"\n", safe_id));
-        yaml.push_str("surface: work-contract\n");
-        yaml.push_str(&format!(
-            "verification_summary:\n  target_level: {}\n  current_level: {}\n  total_obligations: {}\n",
-            level, level, total_obligations
-        ));
-
-        if !preconditions.is_empty() {
-            yaml.push_str("preconditions:\n");
-            for p in &preconditions {
-                yaml.push_str(&format!("  - \"{}\"\n", yaml_escape_string(p)));
-            }
-        }
-
-        if !postconditions.is_empty() {
-            yaml.push_str("postconditions:\n");
-            for p in &postconditions {
-                yaml.push_str(&format!("  - \"{}\"\n", yaml_escape_string(p)));
-            }
-        }
-
-        if !falsifiable_claims.is_empty() {
-            yaml.push_str("falsifiable_claims:\n");
-            for c in &falsifiable_claims {
-                yaml.push_str(&format!("  - id: \"{}\"\n", yaml_escape_string(c)));
-            }
-        }
-
-        let yaml_path = out_dir.join(format!("{}.yaml", safe_id));
-        fs::write(&yaml_path, &yaml)?;
+        let id = contract["work_item_id"].as_str().unwrap_or("unknown");
+        let file = sanitize_work_id(id);
+        let yaml = work_contract_yaml(&contract, id, &file);
+        fs::write(out_dir.join(format!("{file}.yaml")), yaml)?;
         count += 1;
     }
-
     Ok(count)
+}
+
+/// The YAML of one contract, written by hand. `file` is its id as a file name.
+///
+/// The metadata block (KAIZEN-0175): the pv 0.31 schema requires metadata with
+/// version/description/references. Deterministic values only — no timestamps, to
+/// avoid daily churn in contracts/work/*.yaml.
+///
+/// `kind: schema` (KAIZEN-0190, SCHEMA-003): pv then treats these as reference
+/// documents, not mathematical kernel contracts. Work contracts document
+/// work-item obligations, not provable math. Without this, pv's kernel validator
+/// demands `equations`, `proof_obligations`, `falsification_tests`, and
+/// `kani_harnesses` — none of which apply to work-tracking artifacts.
+fn work_contract_yaml(contract: &serde_json::Value, id: &str, file: &str) -> String {
+    let clauses = |key: &str| contract[key].as_array().map_or(&[][..], Vec::as_slice);
+    // The schema requires the number; without it `pv lint` reports PV-VAL-001.
+    let obligations: usize = ["claims", "ensure", "require", "invariant"]
+        .iter()
+        .map(|key| clauses(key).len())
+        .sum();
+    let level = contract["verification_level"].as_str().unwrap_or("L1");
+    // Quoted: an id may contain colons and other special characters.
+    let id = yaml_escape_string(id);
+    let mut yaml = format!(
+        "# Auto-generated from .pmat-work/{file}/contract.json\n\
+         name: \"{id}\"\n\
+         metadata:\n  \
+           version: \"1.0.0\"\n  \
+           kind: schema\n  \
+           description: \"Auto-generated work-contract for {id}\"\n  \
+           references:\n    \
+             - \".pmat-work/{file}/contract.json\"\n\
+         surface: work-contract\n\
+         verification_summary:\n  \
+           target_level: {level}\n  \
+           current_level: {level}\n  \
+           total_obligations: {obligations}\n"
+    );
+
+    let mut add_list = |heading: &str, item: &str, texts: Vec<&str>| {
+        if texts.is_empty() {
+            return;
+        }
+        yaml.push_str(&format!("{heading}:\n"));
+        for text in texts {
+            yaml.push_str(&format!("  - {item}\"{}\"\n", yaml_escape_string(text)));
+        }
+    };
+    let texts = |key: &str, field: &str| -> Vec<&str> {
+        clauses(key)
+            .iter()
+            .filter_map(|clause| clause[field].as_str())
+            .collect()
+    };
+    add_list("preconditions", "", texts("require", "description"));
+    // An older format has plain strings.
+    let ensured = clauses("ensure").iter();
+    let ensured = ensured.filter_map(|c| c["description"].as_str().or_else(|| c.as_str()));
+    add_list("postconditions", "", ensured.collect());
+    add_list("falsifiable_claims", "id: ", texts("claims", "hypothesis"));
+    yaml
 }
 
 /// R-7: Override verification level ratchet for a specific binding.

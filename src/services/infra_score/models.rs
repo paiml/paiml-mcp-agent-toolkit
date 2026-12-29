@@ -7,7 +7,6 @@
 use crate::services::normalized_score::NormalizedScore;
 use serde::{Deserialize, Serialize};
 use std::fmt;
-use std::path::PathBuf;
 
 /// Maximum possible raw points for Infra Score (no bonuses — strict 100)
 pub const INFRA_SCORE_MAX_POINTS: f64 = 100.0;
@@ -119,17 +118,11 @@ pub enum InfraPriority {
     Critical = 4,
 }
 
-/// Metadata about the scoring run
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct InfraScoreMetadata {
-    pub timestamp: String,
-    pub repository_path: PathBuf,
-    pub git_branch: Option<String>,
-    pub git_commit: Option<String>,
-    pub pmat_version: String,
-    pub spec_version: String,
-    pub execution_time_ms: u64,
-}
+/// Metadata about the scoring run, the same as for the repository score.
+pub use crate::services::repo_score::models::ScoreMetadata as InfraScoreMetadata;
+
+/// The version of the specification behind the infrastructure score.
+pub(crate) const SPEC_VERSION: &str = "0.1.0";
 
 // --- impl blocks ---
 
@@ -320,6 +313,17 @@ impl InfraCategoryScore {
     }
 }
 
+/// A check that passes when the content holds any of its patterns.
+pub(super) struct AnySign {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub points: f64,
+    pub patterns: &'static [&'static str],
+    /// The evidence in front of the pattern that was found.
+    pub found: &'static str,
+    pub missing: &'static str,
+}
+
 impl InfraCheck {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Pass.
@@ -333,6 +337,20 @@ impl InfraCheck {
             evidence,
             not_measured: false,
         }
+    }
+
+    /// Passes with the first pattern that stands in `content`.
+    pub(super) fn any_of(content: &str, sign: &AnySign) -> Self {
+        let max = sign.points;
+        let Some(found) = sign.patterns.iter().find(|p| content.contains(**p)) else {
+            return Self::fail(sign.id, sign.name, max, vec![sign.missing.to_string()]);
+        };
+        Self::pass(
+            sign.id,
+            sign.name,
+            max,
+            vec![format!("{}: {found}", sign.found)],
+        )
     }
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -379,26 +397,11 @@ impl InfraCheck {
     }
 }
 
-impl InfraScoreMetadata {
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    /// Create a new instance.
-    pub fn new(repository_path: PathBuf) -> Self {
-        Self {
-            timestamp: chrono::Utc::now().to_rfc3339(),
-            repository_path,
-            git_branch: None,
-            git_commit: None,
-            pmat_version: env!("CARGO_PKG_VERSION").to_string(),
-            spec_version: "0.1.0".to_string(),
-            execution_time_ms: 0,
-        }
-    }
-}
-
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     #[test]
     fn test_infra_grade_from_score() {
@@ -541,7 +544,7 @@ mod tests {
             auto_fail: false,
             categories: InfraCategoryScores::default(),
             recommendations: vec![],
-            metadata: InfraScoreMetadata::new(PathBuf::from("/tmp/test")),
+            metadata: InfraScoreMetadata::for_spec(PathBuf::from("/tmp/test"), SPEC_VERSION),
         };
         let display = format!("{}", score);
         assert!(display.contains("92.0"));
@@ -557,7 +560,7 @@ mod tests {
             auto_fail: true,
             categories: InfraCategoryScores::default(),
             recommendations: vec![],
-            metadata: InfraScoreMetadata::new(PathBuf::from("/tmp/test")),
+            metadata: InfraScoreMetadata::for_spec(PathBuf::from("/tmp/test"), SPEC_VERSION),
         };
         let display = format!("{}", score);
         assert!(display.contains("AUTO-FAIL"));
@@ -571,7 +574,7 @@ mod tests {
             auto_fail: true,
             categories: InfraCategoryScores::default(),
             recommendations: vec![],
-            metadata: InfraScoreMetadata::new(PathBuf::from("/tmp/test")),
+            metadata: InfraScoreMetadata::for_spec(PathBuf::from("/tmp/test"), SPEC_VERSION),
         };
         assert!((score.raw() - 85.0).abs() < f64::EPSILON);
         assert!((score.max_raw() - 100.0).abs() < f64::EPSILON);
@@ -580,7 +583,7 @@ mod tests {
 
     #[test]
     fn test_metadata_new() {
-        let meta = InfraScoreMetadata::new(PathBuf::from("/tmp/repo"));
+        let meta = InfraScoreMetadata::for_spec(PathBuf::from("/tmp/repo"), SPEC_VERSION);
         assert_eq!(meta.repository_path, PathBuf::from("/tmp/repo"));
         assert_eq!(meta.spec_version, "0.1.0");
         assert!(meta.git_branch.is_none());

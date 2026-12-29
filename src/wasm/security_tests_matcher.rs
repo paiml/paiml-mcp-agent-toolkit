@@ -68,10 +68,11 @@ mod coverage_tests_matcher {
 
     #[test]
     fn test_severity_serialization() {
-        let severity = Severity::High;
-        let serialized = serde_json::to_string(&severity).unwrap();
-        let deserialized: Severity = serde_json::from_str(&serialized).unwrap();
-        assert_eq!(severity, deserialized);
+        for severity in [Severity::Medium, Severity::High, Severity::Critical] {
+            let serialized = serde_json::to_string(&severity).unwrap();
+            let deserialized: Severity = serde_json::from_str(&serialized).unwrap();
+            assert_eq!(severity, deserialized);
+        }
     }
 
     // ==================== VulnerabilityMatch Tests ====================

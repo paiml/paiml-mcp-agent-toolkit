@@ -34,9 +34,9 @@ pub async fn handle_test(
         }
         TestSuite::Property => run_property_expansion_tests(iterations, timeout, output).await,
         TestSuite::Integration => run_integration_tests(timeout, output).await,
-        TestSuite::Regression => run_regression_suite(iterations).await,
-        TestSuite::Memory => run_memory_suite(iterations).await,
-        TestSuite::Throughput => run_throughput_suite(iterations).await,
+        TestSuite::Regression | TestSuite::Memory | TestSuite::Throughput => {
+            run_single_suite(suite, iterations).await
+        }
         TestSuite::All => {
             run_all_suites(iterations, memory, throughput, regression, timeout, output).await
         }
@@ -142,46 +142,17 @@ fn write_performance_report(
     Ok(())
 }
 
-/// Run regression test suite
-async fn run_regression_suite(iterations: usize) -> Result<()> {
-    info!("Running regression test suite");
+/// Run one of the suites for regressions, memory and throughput.
+async fn run_single_suite(suite: TestSuite, iterations: usize) -> Result<()> {
+    info!("Running {suite:?} test suite");
 
-    let config = PerformanceTestConfig {
-        enable_memory_tests: false,
-        enable_throughput_tests: false,
-        enable_regression_tests: true,
+    run_performance_test_suite(PerformanceTestConfig {
+        enable_memory_tests: matches!(suite, TestSuite::Memory),
+        enable_throughput_tests: matches!(suite, TestSuite::Throughput),
+        enable_regression_tests: matches!(suite, TestSuite::Regression),
         test_iterations: iterations,
-    };
-
-    run_performance_test_suite(config).await
-}
-
-/// Run memory test suite
-async fn run_memory_suite(iterations: usize) -> Result<()> {
-    info!("Running memory test suite");
-
-    let config = PerformanceTestConfig {
-        enable_memory_tests: true,
-        enable_throughput_tests: false,
-        enable_regression_tests: false,
-        test_iterations: iterations,
-    };
-
-    run_performance_test_suite(config).await
-}
-
-/// Run throughput test suite
-async fn run_throughput_suite(iterations: usize) -> Result<()> {
-    info!("Running throughput test suite");
-
-    let config = PerformanceTestConfig {
-        enable_memory_tests: false,
-        enable_throughput_tests: true,
-        enable_regression_tests: false,
-        test_iterations: iterations,
-    };
-
-    run_performance_test_suite(config).await
+    })
+    .await
 }
 
 /// Run all test suites

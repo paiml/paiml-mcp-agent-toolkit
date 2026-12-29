@@ -1692,25 +1692,7 @@ mod satd_surface_agreement_tests {
     use super::*;
 
     fn fixture() -> tempfile::TempDir {
-        let d = tempfile::tempdir().expect("tempdir");
-        std::fs::create_dir_all(d.path().join("src")).expect("src");
-        std::fs::create_dir_all(d.path().join("tests")).expect("tests");
-        std::fs::write(
-            d.path().join("Cargo.toml"),
-            "[package]\nname=\"f\"\nversion=\"0.1.0\"\nedition=\"2021\"\n\n[workspace]\n",
-        )
-        .expect("manifest");
-        std::fs::write(
-            d.path().join("src/lib.rs"),
-            "// TODO: production marker\n// FIXME: production fixme\npub fn f() -> i32 { 1 }\n",
-        )
-        .expect("lib");
-        std::fs::write(
-            d.path().join("tests/it.rs"),
-            "// TODO: integration-test marker\n#[test] fn t() { assert_eq!(1,1); }\n",
-        )
-        .expect("it");
-        d
+        crate::test_support::write_crate_with_test("[package]\nname=\"f\"\nversion=\"0.1.0\"\nedition=\"2021\"\n\n[workspace]\n", "// TODO: production marker\n// FIXME: production fixme\npub fn f() -> i32 { 1 }\n", "// TODO: integration-test marker\n#[test] fn t() { assert_eq!(1,1); }\n")
     }
 
     fn total(v: &serde_json::Value) -> u64 {
@@ -1720,32 +1702,28 @@ mod satd_surface_agreement_tests {
             .expect("total_satd in the payload")
     }
 
-    /// The default must match the CLI's default: production only.
-    #[tokio::test]
-    async fn default_excludes_test_files_like_the_cli() {
+    async fn check_total_satd(include_tests: bool, expected: u64, message: &str) {
         let d = fixture();
-        let out = analyze_satd(&[d.path().to_path_buf()], false, false)
+        let out = analyze_satd(&[d.path().to_path_buf()], false, include_tests)
             .await
             .expect("analysis");
         assert_eq!(
             total(&out),
-            2,
-            "MCP default must agree with `analyze satd` (2 production markers): {out}"
+            expected,
+            "{message}: {out}"
         );
+    }
+
+    /// The default must match the CLI's default: production only.
+    #[tokio::test]
+    async fn default_excludes_test_files_like_the_cli() {
+        check_total_satd(false, 2, "MCP default must agree with `analyze satd` (2 production markers)").await;
     }
 
     /// And the flag must be able to reach the CLI's `--include-tests` answer.
     #[tokio::test]
     async fn include_tests_reaches_the_cli_include_tests_answer() {
-        let d = fixture();
-        let out = analyze_satd(&[d.path().to_path_buf()], false, true)
-            .await
-            .expect("analysis");
-        assert_eq!(
-            total(&out),
-            3,
-            "include_tests must agree with `--include-tests` (3 markers): {out}"
-        );
+        check_total_satd(true, 3, "include_tests must agree with `--include-tests` (3 markers)").await;
     }
 
     /// REGRESSION: `include_tests` has TWO effects and they must move together.
@@ -1836,35 +1814,29 @@ mod dag_tool_surface_tests {
     use super::*;
 
     fn branchy_fixture() -> tempfile::TempDir {
-        let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::write(
-            dir.path().join("branchy.rs"),
-            r"
+        crate::test_support::folder_with("branchy.rs", r"
 pub fn caller() {
-    branchy(1, 2);
+branchy(1, 2);
 }
 
 pub fn branchy(a: i32, b: i32) -> i32 {
-    if a > 0 && b > 0 {
-        return 1;
-    }
-    if a < 0 || b < 0 {
-        return 2;
-    }
-    for i in 0..a {
-        if i == b {
-            return 3;
-        }
-    }
-    match a {
-        0 => 4,
-        _ => 5,
+if a > 0 && b > 0 {
+    return 1;
+}
+if a < 0 || b < 0 {
+    return 2;
+}
+for i in 0..a {
+    if i == b {
+        return 3;
     }
 }
-",
-        )
-        .expect("write fixture");
-        dir
+match a {
+    0 => 4,
+    _ => 5,
+}
+}
+")
     }
 
     /// The two tools must not answer the same question two ways in one process.
@@ -1939,44 +1911,38 @@ pub fn branchy(a: i32, b: i32) -> i32 {
     /// function (measurable), plus a struct, a trait and a module (nothing the
     /// complexity analyzer is asked about).
     fn mixed_node_kinds_fixture() -> tempfile::TempDir {
-        let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::write(
-            dir.path().join("shapes.rs"),
-            r"
+        crate::test_support::folder_with("shapes.rs", r"
 pub struct Widget {
-    pub id: u32,
-    pub name: String,
+pub id: u32,
+pub name: String,
 }
 
 pub trait Draw {
-    fn draw(&self);
+fn draw(&self);
 }
 
 pub mod inner {
-    pub fn helper() {}
+pub fn helper() {}
 }
 
 pub fn branchy(a: i32, b: i32) -> i32 {
-    if a > 0 && b > 0 {
-        return 1;
-    }
-    if a < 0 || b < 0 {
-        return 2;
-    }
-    for i in 0..a {
-        if i == b {
-            return 3;
-        }
-    }
-    match a {
-        0 => 4,
-        _ => 5,
+if a > 0 && b > 0 {
+    return 1;
+}
+if a < 0 || b < 0 {
+    return 2;
+}
+for i in 0..a {
+    if i == b {
+        return 3;
     }
 }
-",
-        )
-        .expect("write fixture");
-        dir
+match a {
+    0 => 4,
+    _ => 5,
+}
+}
+")
     }
 
     /// REGRESSION: a node said "nobody measured this" and quoted a number in

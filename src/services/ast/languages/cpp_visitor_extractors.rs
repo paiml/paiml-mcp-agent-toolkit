@@ -1,102 +1,45 @@
 #[cfg(feature = "cpp-ast")]
 impl CppAstVisitor {
-
     /// Extracts function declarations (complexity ≤10)
     #[allow(clippy::cast_possible_truncation)]
     fn extract_function_declarations(&mut self, source: &str) -> Result<(), String> {
-        // Track namespace context while parsing
-        let mut namespace_stack: Vec<String> = Vec::new();
+        let mut namespaces: Vec<String> = Vec::new();
         let mut brace_depth = 0;
-        let mut class_depth = 0; // Track if we're inside a class
-        let mut in_multiline_comment = false; // BUG-009 FIX: Track multiline comment state
-
-        for (line_num, line) in source.lines().enumerate() {
-            let trimmed = line.trim();
-
-            // BUG-009 FIX: Handle multiline comment state
-            // Check if we're entering a multiline comment
-            if trimmed.contains("/*") {
-                in_multiline_comment = true;
+        // The depth inside the class that is being read, or 0
+        let mut class_depth = 0;
+        for (line, text) in code_lines(source) {
+            let text = text.as_str();
+            if text.starts_with("namespace ") {
+                namespaces.extend(self.extract_namespace_name(text));
             }
-
-            // Check if we're exiting a multiline comment
-            if trimmed.contains("*/") {
-                in_multiline_comment = false;
-                continue; // Skip the line with the closing comment
+            if text.starts_with("class ") || text.starts_with("struct ") {
+                class_depth = brace_depth + 1;
             }
-
-            // Skip if we're inside a multiline comment
-            if in_multiline_comment {
-                continue;
-            }
-
-            // Skip single-line comments and preprocessor directives
-            if trimmed.starts_with("//") || trimmed.starts_with("/*") || trimmed.starts_with("#") {
-                continue;
-            }
-
-            // Track namespace declarations
-            if trimmed.starts_with("namespace ") {
-                if let Some(ns_name) = self.extract_namespace_name(trimmed) {
-                    namespace_stack.push(ns_name);
-                }
-            }
-
-            // Track class/struct declarations to avoid extracting methods
-            if trimmed.starts_with("class ") || trimmed.starts_with("struct ") {
-                class_depth = brace_depth + 1; // Methods will be at this depth or deeper
-            }
-
-            // Track brace depth
-            brace_depth += trimmed.chars().filter(|&c| c == '{').count() as i32;
-            brace_depth -= trimmed.chars().filter(|&c| c == '}').count() as i32;
-
-            // Reset class depth when we exit the class
-            if class_depth > 0 && brace_depth < class_depth {
+            brace_depth += brace_balance(text);
+            if brace_depth < class_depth {
                 class_depth = 0;
             }
-
-            // Check for closing namespace
-            if trimmed.contains("}")
-                && !namespace_stack.is_empty()
-                && brace_depth < namespace_stack.len() as i32
-            {
-                namespace_stack.pop();
+            if text.contains('}') && brace_depth < namespaces.len() as i32 {
+                namespaces.pop();
             }
 
-            // Skip if we're inside a class
-            if class_depth > 0 && brace_depth >= class_depth {
+            // Methods are read on their own.
+            let is_method = class_depth > 0 || self.is_class_method(text);
+            if is_method || !self.is_function_declaration(text) {
                 continue;
             }
-
-            // Check for function declaration
-            if self.is_function_declaration(trimmed) && !self.is_class_method(trimmed) {
-                if let Ok(name) = self.extract_function_name(trimmed) {
-                    // Build qualified name with current namespace
-                    let qualified_name = if !namespace_stack.is_empty() {
-                        format!("{}::{}", namespace_stack.join("::"), name)
-                    } else {
-                        name
-                    };
-
-                    // Check for function visibility
-                    let visibility = if trimmed.contains("static ") {
-                        "private"
-                    } else {
-                        "public"
-                    }
-                    .to_string();
-
-                    // Check if function is async (C++20 feature)
-                    let is_async = trimmed.contains("async ") || trimmed.contains("co_await ");
-
-                    self.items.push(AstItem::Function {
-                        name: qualified_name,
-                        visibility: visibility.clone(),
-                        is_async,
-                        line: line_num + 1,
-                    });
-                }
+            if let Ok(name) = self.extract_function_name(text) {
+                let path: Vec<&str> = namespaces
+                    .iter()
+                    .chain([&name])
+                    .map(String::as_str)
+                    .collect();
+                self.items.push(AstItem::Function {
+                    name: path.join("::"),
+                    visibility: visibility(text),
+                    is_async: is_async(text),
+                    line,
+                });
             }
         }
         Ok(())
@@ -105,93 +48,43 @@ impl CppAstVisitor {
     /// Extracts class method declarations (complexity ≤10)
     #[allow(clippy::cast_possible_truncation)]
     fn extract_method_declarations(&mut self, source: &str) -> Result<(), String> {
-        let mut in_class = false;
-        let mut current_class_name = String::new();
         let mut brace_depth = 0;
-        let mut visibility = "private".to_string();
-
-        for (line_num, line) in source.lines().enumerate() {
-            let trimmed = line.trim();
-
-            // Skip comments and preprocessor directives
-            if trimmed.starts_with("//") || trimmed.starts_with("/*") || trimmed.starts_with("#") {
-                continue;
+        // Name of the class that is being read and the visibility at this line
+        let mut class: Option<(String, &str)> = None;
+        for (line, text) in code_lines(source) {
+            let text = text.as_str();
+            let unstated = [("class ", "private"), ("struct ", "public")];
+            let unstated = unstated
+                .iter()
+                .find(|(keyword, _)| text.starts_with(keyword));
+            if let (None, Some((_, visibility))) = (&class, unstated) {
+                let name = self.extract_class_name(text);
+                class = name.map(|name| (self.get_qualified_name(&name), *visibility));
             }
 
-            // Track class declarations
-            if (trimmed.starts_with("class ") || trimmed.starts_with("struct ")) && !in_class {
-                let class_type = if trimmed.starts_with("class ") {
-                    "class"
-                } else {
-                    "struct"
+            if let Some((class_name, visibility)) = &mut class {
+                let mut modifiers = ["public", "private", "protected"].into_iter();
+                let is_stated = |word: &&str| {
+                    text.strip_prefix(word)
+                        .is_some_and(|rest| rest.starts_with(':'))
                 };
-
-                if let Some(name) = self.extract_class_name(trimmed) {
-                    // Set default visibility based on type
-                    visibility = if class_type == "class" {
-                        "private"
-                    } else {
-                        "public"
+                *visibility = modifiers.find(is_stated).unwrap_or(*visibility);
+                if self.is_function_declaration(text) {
+                    if let Ok(name) = self.extract_function_name(text) {
+                        // Use Function for Method
+                        self.items.push(AstItem::Function {
+                            name: format!("{class_name}::{name}"),
+                            visibility: method_visibility(visibility, text),
+                            is_async: is_async(text),
+                            line,
+                        });
                     }
-                    .to_string();
-
-                    current_class_name = self.get_qualified_name(&name);
-                    in_class = true;
                 }
             }
 
-            // Track access modifiers within class
-            if in_class {
-                if trimmed.starts_with("public:") {
-                    visibility = "public".to_string();
-                } else if trimmed.starts_with("private:") {
-                    visibility = "private".to_string();
-                } else if trimmed.starts_with("protected:") {
-                    visibility = "protected".to_string();
-                }
-            }
-
-            // Check for method declaration within class
-            if in_class && self.is_function_declaration(trimmed) {
-                if let Ok(method_name) = self.extract_function_name(trimmed) {
-                    let qualified_name = format!("{}::{}", current_class_name, method_name);
-
-                    // Check for virtual/static/const modifiers
-                    let is_virtual = trimmed.contains("virtual ");
-                    let is_static = trimmed.contains("static ");
-                    let is_const = trimmed.contains(" const");
-
-                    // Add more detail to visibility
-                    let method_visibility = if is_virtual {
-                        format!("{}_virtual", visibility)
-                    } else if is_static {
-                        format!("{}_static", visibility)
-                    } else if is_const {
-                        format!("{}_const", visibility)
-                    } else {
-                        visibility.clone()
-                    };
-
-                    // Check if method is async
-                    let is_async = trimmed.contains("async ") || trimmed.contains("co_await ");
-
-                    // Use Function for Method
-                    self.items.push(AstItem::Function {
-                        name: qualified_name,
-                        visibility: method_visibility,
-                        is_async,
-                        line: line_num + 1,
-                    });
-                }
-            }
-
-            // Track brace depth
-            brace_depth += trimmed.chars().filter(|&c| c == '{').count() as i32;
-            brace_depth -= trimmed.chars().filter(|&c| c == '}').count() as i32;
-
-            // Check if we're exiting a class
-            if in_class && trimmed.contains("}") && (brace_depth == 0 || trimmed.ends_with("};")) {
-                in_class = false;
+            brace_depth += brace_balance(text);
+            if text.contains('}') && (brace_depth == 0 || text.ends_with("};")) {
+                class = None;
             }
         }
         Ok(())
@@ -262,7 +155,7 @@ impl CppAstVisitor {
                 || (trimmed.starts_with("using ") && trimmed.contains("="))
             {
                 if let Some(name) = if trimmed.starts_with("typedef ") {
-                    self.extract_typedef_name(trimmed)
+                    super::declared_names::typedef_name(trimmed)
                 } else {
                     self.extract_using_name(trimmed)
                 } {
@@ -284,49 +177,34 @@ impl CppAstVisitor {
 
     /// Extracts template declarations (complexity ≤10)
     fn extract_template_declarations(&mut self, source: &str) -> Result<(), String> {
-        let mut in_template = false;
-        let mut template_line = 0;
-
-        for (line_num, line) in source.lines().enumerate() {
-            let trimmed = line.trim();
-
-            // Check for template declaration start
-            if trimmed.starts_with("template<") || trimmed.starts_with("template <") {
-                in_template = true;
-                template_line = line_num;
+        let is_template =
+            |line: &str| line.starts_with("template<") || line.starts_with("template <");
+        let lines: Vec<&str> = source.lines().map(str::trim).collect();
+        for (line_num, pair) in lines.windows(2).enumerate() {
+            let declared = pair[1];
+            if !is_template(pair[0]) || is_template(declared) {
                 continue;
             }
-
-            // Check what follows the template
-            if in_template {
-                in_template = false;
-
-                if trimmed.starts_with("class ") || trimmed.starts_with("struct ") {
-                    // Template class/struct
-                    if let Some(name) = self.extract_class_name(trimmed) {
-                        let qualified_name = self.get_qualified_name(&name);
-
-                        // Use Struct for GenericType
-                        self.items.push(AstItem::Struct {
-                            name: qualified_name,
-                            visibility: "public".to_string(),
-                            fields_count: 0,
-                            derives: Vec::new(),
-                            line: template_line + 1,
-                        });
-                    }
-                } else if self.is_function_declaration(trimmed) {
-                    // Template function
-                    if let Ok(name) = self.extract_function_name(trimmed) {
-                        let qualified_name = self.get_qualified_name(&name);
-
-                        self.items.push(AstItem::Function {
-                            name: format!("template::{}", qualified_name),
-                            visibility: "public".to_string(),
-                            is_async: false,
-                            line: template_line + 1,
-                        });
-                    }
+            let line = line_num + 1;
+            if declared.starts_with("class ") || declared.starts_with("struct ") {
+                if let Some(name) = self.extract_class_name(declared) {
+                    // Use Struct for GenericType
+                    self.items.push(AstItem::Struct {
+                        name: self.get_qualified_name(&name),
+                        visibility: "public".to_string(),
+                        fields_count: 0,
+                        derives: Vec::new(),
+                        line,
+                    });
+                }
+            } else if self.is_function_declaration(declared) {
+                if let Ok(name) = self.extract_function_name(declared) {
+                    self.items.push(AstItem::Function {
+                        name: format!("template::{}", self.get_qualified_name(&name)),
+                        visibility: "public".to_string(),
+                        is_async: false,
+                        line,
+                    });
                 }
             }
         }
@@ -369,5 +247,22 @@ impl CppAstVisitor {
         // Ensure at least 1 variant
         std::cmp::max(1, variant_count)
     }
+}
 
+/// Whether a function is a coroutine (C++20).
+#[cfg(feature = "cpp-ast")]
+fn is_async(line: &str) -> bool {
+    line.contains("async ") || line.contains("co_await ")
+}
+
+/// The visibility of a method, with the first of its modifiers.
+#[cfg(feature = "cpp-ast")]
+fn method_visibility(visibility: &str, line: &str) -> String {
+    let modifiers = [
+        ("virtual ", "_virtual"),
+        ("static ", "_static"),
+        (" const", "_const"),
+    ];
+    let modifier = modifiers.iter().find(|(word, _)| line.contains(word));
+    format!("{visibility}{}", modifier.map_or("", |(_, suffix)| suffix))
 }

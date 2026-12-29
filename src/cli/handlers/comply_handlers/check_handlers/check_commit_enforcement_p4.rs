@@ -4,72 +4,44 @@
 /// Handles Rust string forms: "...", '...', r"...", r#"..."#, r##"..."## etc.
 /// Returns (open_count, close_count).
 fn count_braces_outside_literals(line: &str) -> (i64, i64) {
-    let mut opens = 0i64;
-    let mut closes = 0i64;
-    let mut in_string = false;
-    let mut in_char = false;
-    let mut escape = false;
-    let mut raw_hashes = 0usize; // For raw strings, number of # delimiters; 0 = not raw
     let bytes = line.as_bytes();
+    let (mut opens, mut closes) = (0i64, 0i64);
     let mut i = 0;
     while i < bytes.len() {
-        let b = bytes[i];
-        // Detect start of raw string: r#...#"  or r"
-        if !in_string && !in_char && b == b'r' {
-            // Look ahead for ' or " preceded by optional #s
-            let mut j = i + 1;
-            let mut hashes = 0;
-            while j < bytes.len() && bytes[j] == b'#' {
-                hashes += 1;
-                j += 1;
-            }
-            if j < bytes.len() && bytes[j] == b'"' {
-                in_string = true;
-                raw_hashes = hashes;
-                i = j + 1;
-                continue;
-            }
-        }
-        if escape {
-            escape = false;
-            i += 1;
+        if let Some(end) = end_of_literal(line, i) {
+            i = end;
             continue;
         }
-        if b == b'\\' && (in_string || in_char) && raw_hashes == 0 {
-            escape = true;
-            i += 1;
-            continue;
-        }
-        if in_string && b == b'"' {
-            // Regular string ends at unescaped "
-            if raw_hashes == 0 {
-                in_string = false;
-            } else {
-                // Raw string ends at " followed by raw_hashes #s
-                let mut k = i + 1;
-                let mut matched = 0;
-                while k < bytes.len() && matched < raw_hashes && bytes[k] == b'#' {
-                    matched += 1;
-                    k += 1;
-                }
-                if matched == raw_hashes {
-                    in_string = false;
-                    raw_hashes = 0;
-                    i = k;
-                    continue;
-                }
-            }
-        } else if !in_string && !in_char && b == b'"' {
-            in_string = true;
-        } else if b == b'\'' && !in_string {
-            in_char = !in_char;
-        } else if !in_string && !in_char {
-            if b == b'{' { opens += 1; }
-            else if b == b'}' { closes += 1; }
-        }
+        opens += i64::from(bytes[i] == b'{');
+        closes += i64::from(bytes[i] == b'}');
         i += 1;
     }
     (opens, closes)
+}
+
+/// Where the string or character that starts at `at` ends. One without an end on
+/// this line takes the rest of it.
+fn end_of_literal(line: &str, at: usize) -> Option<usize> {
+    let bytes = line.as_bytes();
+    let quote = bytes[at];
+    if quote == b'r' {
+        let hashes = bytes[at + 1..].iter().take_while(|b| **b == b'#').count();
+        let body = at + hashes + 2;
+        if bytes.get(body - 1) != Some(&b'"') {
+            return None;
+        }
+        let closing = format!("\"{}", "#".repeat(hashes));
+        let end = line[body..].find(&closing);
+        return Some(end.map_or(line.len(), |end| body + end + closing.len()));
+    }
+    if quote != b'"' && quote != b'\'' {
+        return None;
+    }
+    let mut i = at + 1;
+    while i < bytes.len() && bytes[i] != quote {
+        i += if bytes[i] == b'\\' { 2 } else { 1 };
+    }
+    Some((i + 1).min(bytes.len()))
 }
 
 fn extract_level(content: &str, field: &str) -> Option<u8> {
@@ -96,90 +68,53 @@ fn extract_level(content: &str, field: &str) -> Option<u8> {
 /// A "ghost binding" is a binding.yaml entry for a function that doesn't exist.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_no_ghost_bindings(project_path: &Path) -> ComplianceCheck {
-    let binding = project_path.join("binding.yaml");
-    if !binding.exists() {
-        // Also check contracts/ subdirectory
-        let contracts_binding = project_path.join("contracts/binding.yaml");
-        if !contracts_binding.exists() {
-            return ComplianceCheck {
-                name: "CB-1338: No Ghost Bindings".into(),
-                status: CheckStatus::Skip,
-                message: "No binding.yaml found".into(),
-                severity: Severity::Info,
-            };
-        }
-    }
-
-    // Count binding entries and check if source files exist
-    let binding_path = if project_path.join("binding.yaml").exists() {
-        project_path.join("binding.yaml")
-    } else {
-        project_path.join("contracts/binding.yaml")
+    let name = "CB-1338: No Ghost Bindings";
+    let candidates = ["binding.yaml", "contracts/binding.yaml"];
+    let mut paths = candidates.iter().map(|file| project_path.join(file));
+    let Some(binding_path) = paths.find(|path| path.exists()) else {
+        return ComplianceCheck::skip(name, "No binding.yaml found");
+    };
+    let Ok(content) = fs::read_to_string(&binding_path) else {
+        return ComplianceCheck::warn(name, "Could not read binding.yaml");
     };
 
-    let content = match fs::read_to_string(&binding_path) {
-        Ok(c) => c,
-        Err(_) => {
-            return ComplianceCheck {
-                name: "CB-1338: No Ghost Bindings".into(),
-                status: CheckStatus::Warn,
-                message: "Could not read binding.yaml".into(),
-                severity: Severity::Warning,
-            };
-        }
-    };
+    let sources = sources_of_implemented_bindings(&content);
+    let is_ghost = |source: &&String| !project_path.join(source).exists();
+    let ghosts = sources.iter().flatten().filter(is_ghost).count();
 
-    let mut total_bindings = 0usize;
-    let mut ghost_count = 0usize;
-
-    // Parse binding entries — look for "status: implemented" with source file refs
-    let mut current_source: Option<String> = None;
-    for line in content.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with("source_file:") || trimmed.starts_with("file:") {
-            if let Some(val) = trimmed.split(':').nth(1) {
-                current_source = Some(val.trim().trim_matches('"').trim_matches('\'').to_string());
-            }
-        }
-        if trimmed.starts_with("status:") && trimmed.contains("implemented") {
-            total_bindings += 1;
-            if let Some(ref src) = current_source {
-                let src_path = project_path.join(src);
-                if !src_path.exists() {
-                    ghost_count += 1;
-                }
-            }
-        }
-        if trimmed.starts_with("- name:") || trimmed.starts_with("- module_path:") {
-            current_source = None;
-        }
-    }
-
-    if total_bindings == 0 {
-        ComplianceCheck {
-            name: "CB-1338: No Ghost Bindings".into(),
-            status: CheckStatus::Pass,
-            message: "No implemented bindings to verify".into(),
-            severity: Severity::Info,
-        }
-    } else if ghost_count == 0 {
-        ComplianceCheck {
-            name: "CB-1338: No Ghost Bindings".into(),
-            status: CheckStatus::Pass,
-            message: format!("{} binding(s) verified, 0 ghosts", total_bindings),
-            severity: Severity::Info,
-        }
+    if sources.is_empty() {
+        ComplianceCheck::pass(name, "No implemented bindings to verify")
+    } else if ghosts == 0 {
+        ComplianceCheck::pass(
+            name,
+            format!("{} binding(s) verified, 0 ghosts", sources.len()),
+        )
     } else {
-        ComplianceCheck {
-            name: "CB-1338: No Ghost Bindings".into(),
-            status: CheckStatus::Warn,
-            message: format!(
-                "{}/{} binding(s) are ghosts (source files missing)",
-                ghost_count, total_bindings
+        ComplianceCheck::warn(
+            name,
+            format!(
+                "{ghosts}/{} binding(s) are ghosts (source files missing)",
+                sources.len()
             ),
-            severity: Severity::Warning,
+        )
+    }
+}
+
+/// For each entry with `status: implemented`, the source file that it names above.
+fn sources_of_implemented_bindings(yaml: &str) -> Vec<Option<String>> {
+    let mut sources = Vec::new();
+    let mut current: Option<String> = None;
+    for line in yaml.lines().map(str::trim) {
+        if line.starts_with("source_file:") || line.starts_with("file:") {
+            let value = line.split(':').nth(1).unwrap_or_default().trim();
+            current = Some(value.trim_matches('"').trim_matches('\'').to_string());
+        } else if line.starts_with("status:") && line.contains("implemented") {
+            sources.push(current.clone());
+        } else if line.starts_with("- name:") || line.starts_with("- module_path:") {
+            current = None;
         }
     }
+    sources
 }
 
 /// CB-1339: No Placeholder Preconditions
@@ -188,79 +123,66 @@ pub(crate) fn check_no_ghost_bindings(project_path: &Path) -> ComplianceCheck {
 /// Domain-specific equations should have real preconditions, not boilerplate.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_no_placeholder_preconditions(project_path: &Path) -> ComplianceCheck {
+    let name = "CB-1339: No Placeholder Preconditions";
     let contracts_dir = project_path.join("contracts");
     if !contracts_dir.exists() {
-        return ComplianceCheck {
-            name: "CB-1339: No Placeholder Preconditions".into(),
-            status: CheckStatus::Skip,
-            message: "No contracts/ directory".into(),
-            severity: Severity::Info,
-        };
+        return ComplianceCheck::skip(name, "No contracts/ directory");
     }
 
-    let placeholders = [
+    let mut total = 0usize;
+    let mut placeholders = 0usize;
+    for (_, content) in yaml_files(&contracts_dir) {
+        for line in content.lines().map(str::trim).filter(|line| may_be_precondition(line)) {
+            placeholders += usize::from(is_placeholder(line));
+            total += usize::from(line.contains("precondition") || line.len() > 5);
+        }
+    }
+
+    if total == 0 {
+        return ComplianceCheck::pass(name, "No preconditions to check");
+    }
+    if placeholders == 0 {
+        return ComplianceCheck::pass(name, format!("{total} precondition(s), 0 placeholders"));
+    }
+    let ratio = placeholders as f64 / total as f64;
+    let message = format!(
+        "{placeholders}/{total} precondition(s) are placeholders ({:.0}%)",
+        ratio * 100.0
+    );
+    if ratio > 0.5 {
+        ComplianceCheck::fail(name, message)
+    } else {
+        ComplianceCheck::warn(name, message)
+    }
+}
+
+fn may_be_precondition(line: &str) -> bool {
+    let starts = ["- \"", "- '", "precondition"];
+    starts.iter().any(|start| line.starts_with(start))
+}
+
+/// A precondition that asks only for some input.
+fn is_placeholder(line: &str) -> bool {
+    [
         "!input.is_empty()",
         "!x.is_empty()",
         "input.len() > 0",
         "x.len() > 0",
         "!is_empty()",
-    ];
+    ]
+    .iter()
+    .any(|placeholder| line.contains(placeholder))
+}
 
-    let mut total_preconditions = 0usize;
-    let mut placeholder_count = 0usize;
-
-    for entry in walkdir::WalkDir::new(&contracts_dir)
-        .max_depth(3)
-        .into_iter()
-        .filter_map(|e| e.ok())
-    {
-        let path = entry.path();
-        if !path.is_file() || path.extension().is_none_or(|e| e != "yaml" && e != "yml") {
-            continue;
-        }
-        if let Ok(content) = fs::read_to_string(path) {
-            for line in content.lines() {
-                let trimmed = line.trim();
-                if trimmed.starts_with("precondition") || trimmed.starts_with("- \"") || trimmed.starts_with("- '") {
-                    if placeholders.iter().any(|p| trimmed.contains(p)) {
-                        placeholder_count += 1;
-                    }
-                    if trimmed.contains("precondition") || (trimmed.starts_with("- ") && trimmed.len() > 5) {
-                        total_preconditions += 1;
-                    }
-                }
-            }
-        }
-    }
-
-    if total_preconditions == 0 {
-        ComplianceCheck {
-            name: "CB-1339: No Placeholder Preconditions".into(),
-            status: CheckStatus::Pass,
-            message: "No preconditions to check".into(),
-            severity: Severity::Info,
-        }
-    } else if placeholder_count == 0 {
-        ComplianceCheck {
-            name: "CB-1339: No Placeholder Preconditions".into(),
-            status: CheckStatus::Pass,
-            message: format!("{} precondition(s), 0 placeholders", total_preconditions),
-            severity: Severity::Info,
-        }
-    } else {
-        let ratio = placeholder_count as f64 / total_preconditions.max(1) as f64;
-        ComplianceCheck {
-            name: "CB-1339: No Placeholder Preconditions".into(),
-            status: if ratio > 0.5 { CheckStatus::Fail } else { CheckStatus::Warn },
-            message: format!(
-                "{}/{} precondition(s) are placeholders ({:.0}%)",
-                placeholder_count,
-                total_preconditions,
-                ratio * 100.0
-            ),
-            severity: if ratio > 0.5 { Severity::Error } else { Severity::Warning },
-        }
-    }
+/// Path and text of each YAML file, at most three levels down.
+fn yaml_files(dir: &Path) -> impl Iterator<Item = (std::path::PathBuf, String)> {
+    let entries = walkdir::WalkDir::new(dir).max_depth(3).into_iter();
+    entries.flatten().filter_map(|entry| {
+        let path = entry.into_path();
+        let is_yaml = path.extension().is_some_and(|e| e == "yaml" || e == "yml");
+        let content = is_yaml.then(|| fs::read_to_string(&path).ok())??;
+        Some((path, content))
+    })
 }
 
 /// Per-crate enforcement measurement result.
@@ -273,50 +195,24 @@ struct CratePenetration {
 
 /// Count contract enforcement call sites (debug_assert!, contract macros) in a directory tree.
 fn count_enforcement(dir: &Path, calls: &mut usize, fns: &mut usize) {
-    let entries = match fs::read_dir(dir) {
-        Ok(e) => e,
-        Err(_) => return,
+    let is_test = |entry: &walkdir::DirEntry| {
+        entry.depth() > 0 && entry.file_name().to_string_lossy().contains("test")
     };
+    let entries = walkdir::WalkDir::new(dir).into_iter().filter_entry(|entry| !is_test(entry));
     for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() && !path.to_str().unwrap_or("").contains("test") {
-            count_enforcement(&path, calls, fns);
-        } else if path.extension().is_some_and(|e| e == "rs") {
-            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if name.contains("test") || name.contains("_tests") {
-                continue;
-            }
-            if let Ok(content) = fs::read_to_string(&path) {
-                count_enforcement_in_source(&content, calls, fns);
-            }
+        if entry.path().extension().is_some_and(|e| e == "rs") {
+            let content = fs::read_to_string(entry.path()).unwrap_or_default();
+            count_enforcement_in_source(&content, calls, fns);
         }
     }
 }
 
 /// Count fn definitions and enforcement call sites in source text, skipping test modules.
 fn count_enforcement_in_source(content: &str, calls: &mut usize, fns: &mut usize) {
-    let mut pending_test = false;
-    let mut in_test_module = false;
-    let mut brace_depth_at_test = 0i32;
-    let mut brace_depth = 0i32;
-    for line in content.lines() {
-        let t = line.trim();
-        if t.contains("#[cfg(test)]") { pending_test = true; }
-        let old_depth = brace_depth;
-        let (opens, closes) = count_braces_outside_literals(line);
-        brace_depth += (opens - closes) as i32;
-        if pending_test && brace_depth > old_depth {
-            in_test_module = true;
-            pending_test = false;
-            brace_depth_at_test = old_depth;
-        }
-        if in_test_module && brace_depth <= brace_depth_at_test { in_test_module = false; }
-        if in_test_module { continue; }
-        if t.starts_with("//") || t.starts_with("///") || t.starts_with("/*") || t.starts_with("*") {
-            continue;
-        }
-        if is_fn_definition(t) { *fns += 1; }
-        if is_enforcement_call(line) { *calls += 1; }
+    let is_comment = |line: &str| ["//", "/*", "*"].iter().any(|start| line.starts_with(start));
+    for line in lines_outside_test_modules(content).filter(|line| !is_comment(line)) {
+        *fns += usize::from(is_fn_definition(line));
+        *calls += usize::from(is_enforcement_call(line));
     }
 }
 

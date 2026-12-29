@@ -362,17 +362,6 @@ pub fn check_ledger_text(text: &str, repo: Option<&str>) -> EstimateLedgerReport
 
 // ---- CLI handlers -----------------------------------------------------------
 
-fn estimate_project_path(path: Option<PathBuf>) -> Result<PathBuf> {
-    let project_path = path.unwrap_or_else(|| PathBuf::from("."));
-    if !project_path.exists() {
-        anyhow::bail!(
-            "work estimate: path does not exist: {}",
-            project_path.display()
-        );
-    }
-    Ok(project_path)
-}
-
 /// Where `pmat work estimate record` writes, and how it reports.
 pub struct EstimateRecordTarget {
     /// `--repo`; the origin basename when absent
@@ -394,7 +383,7 @@ pub async fn handle_work_estimate_record(
     mut row: EstimateRow,
     target: EstimateRecordTarget,
 ) -> Result<()> {
-    let project_path = estimate_project_path(target.path)?;
+    let project_path = existing_project(target.path, "estimate")?;
     let origin = origin_repo_key(&project_path);
     row.repo = resolve_repo_key(target.repo.as_deref(), origin.as_deref())?;
     let ledger = target
@@ -414,7 +403,7 @@ pub async fn handle_work_estimate_check(
     format: QaOutputFormat,
     path: Option<PathBuf>,
 ) -> Result<()> {
-    let project_path = estimate_project_path(path)?;
+    let project_path = existing_project(path, "estimate")?;
     let ledger = ledger.unwrap_or_else(|| project_path.join(ESTIMATE_LEDGER_REL));
     if !ledger.is_file() {
         anyhow::bail!(

@@ -125,19 +125,11 @@ mod tests {
         assert!(result.file_metrics.functions[0].metrics.cyclomatic >= 1);
     }
 
-    #[tokio::test]
-    async fn test_analyze_with_match_expression() {
+    async fn check_analyze(content: &str) {
         let temp_file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(
             temp_file.path(),
-            r#"
-                fn process_option(opt: Option<i32>) -> i32 {
-                    match opt {
-                        Some(v) => v,
-                        None => 0,
-                    }
-                }
-            "#,
+            content,
         )
         .unwrap();
 
@@ -148,11 +140,20 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_analyze_with_match_expression() {
+        check_analyze(r#"
+                fn process_option(opt: Option<i32>) -> i32 {
+                    match opt {
+                        Some(v) => v,
+                        None => 0,
+                    }
+                }
+            "#).await;
+    }
+
+    #[tokio::test]
     async fn test_analyze_with_loops() {
-        let temp_file = tempfile::NamedTempFile::new().unwrap();
-        std::fs::write(
-            temp_file.path(),
-            r#"
+        check_analyze(r#"
                 fn sum_range(n: i32) -> i32 {
                     let mut sum = 0;
                     for i in 0..n {
@@ -160,33 +161,16 @@ mod tests {
                     }
                     sum
                 }
-            "#,
-        )
-        .unwrap();
-
-        let analyzer = UnifiedRustAnalyzer::new(temp_file.path().to_path_buf());
-        let result = analyzer.analyze().await.unwrap();
-
-        assert!(!result.file_metrics.functions.is_empty());
+            "#).await;
     }
 
     #[tokio::test]
     async fn test_analyze_async_function() {
-        let temp_file = tempfile::NamedTempFile::new().unwrap();
-        std::fs::write(
-            temp_file.path(),
-            r#"
+        check_analyze(r#"
                 async fn fetch_data() -> Result<String, std::io::Error> {
                     Ok("data".to_string())
                 }
-            "#,
-        )
-        .unwrap();
-
-        let analyzer = UnifiedRustAnalyzer::new(temp_file.path().to_path_buf());
-        let result = analyzer.analyze().await.unwrap();
-
-        assert!(!result.file_metrics.functions.is_empty());
+            "#).await;
     }
 
     #[tokio::test]

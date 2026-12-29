@@ -769,13 +769,8 @@ mod quality_gate_compare_json_tests {
 #[cfg(test)]
 mod mcp_quality_gate_parity_tests {
     use super::*;
+    use crate::test_support::write_file as write;
     use tempfile::TempDir;
-
-    fn write(dir: &Path, name: &str, body: &str) -> PathBuf {
-        let p = dir.join(name);
-        std::fs::write(&p, body).expect("write fixture");
-        p
-    }
 
     /// The CLI gate fails this file on SATD; MCP used to return
     /// `{"passed":true,"grade":"A","violations":[]}` for it.

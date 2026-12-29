@@ -60,25 +60,24 @@ fn roadmap_fragments_case_02_a_numeral_between_two_lands_at_its_sorted_slot() {
     );
 }
 
+fn check_roadmap_fragments_case_is_appended(id: &str, body: &str) {
+    let out = aggregate(BASE, &[frag(id, body)]).expect("aggregate accepts these fragments");
+    assert_eq!(ids(&out).last().map(String::as_str), Some(id));
+}
+
 #[test]
 fn roadmap_fragments_case_03_a_numeral_after_all_of_its_prefix_is_appended() {
-    let out = aggregate(BASE, &[frag("PMAT-400", "title: d")])
-        .expect("aggregate accepts these fragments");
-    assert_eq!(ids(&out).last().map(String::as_str), Some("PMAT-400"));
+    check_roadmap_fragments_case_is_appended("PMAT-400", "title: d");
 }
 
 #[test]
 fn roadmap_fragments_case_04_an_unseen_prefix_is_appended() {
-    let out = aggregate(BASE, &[frag("APEX-1", "title: new prefix")])
-        .expect("aggregate accepts these fragments");
-    assert_eq!(ids(&out).last().map(String::as_str), Some("APEX-1"));
+    check_roadmap_fragments_case_is_appended("APEX-1", "title: new prefix");
 }
 
 #[test]
 fn roadmap_fragments_case_05_a_legacy_id_is_appended() {
-    let out = aggregate(BASE, &[frag("FREEFORM", "title: legacy")])
-        .expect("aggregate accepts these fragments");
-    assert_eq!(ids(&out).last().map(String::as_str), Some("FREEFORM"));
+    check_roadmap_fragments_case_is_appended("FREEFORM", "title: legacy");
 }
 
 #[test]

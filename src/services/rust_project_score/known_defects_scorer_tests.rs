@@ -45,8 +45,7 @@ mod tests {
         assert_eq!(score.earned, 20.0, "Perfect score with no unwraps");
     }
 
-    #[test]
-    fn test_unwrap_penalty_production_code() {
+    fn check_unwrap_penalty_production_code(value: usize, expected_earned: f64, message: &str) {
         let temp_dir = TempDir::new().expect("create temp dir");
 
         fs::write(
@@ -57,9 +56,8 @@ mod tests {
 
         fs::create_dir_all(temp_dir.path().join("src")).expect("create src");
 
-        // Production code with 150 unwraps (should lose 5 points)
         let mut code = String::new();
-        for i in 0..150 {
+        for i in 0..value {
             code.push_str(&format!("let x{} = Some(42).unwrap();\n", i));
         }
 
@@ -68,11 +66,23 @@ mod tests {
         let scorer = KnownDefectsScorer::new();
         let score = scorer.score(temp_dir.path()).expect("score project");
 
-        assert_eq!(score.earned, 15.0, "150 unwraps = -5 points");
+        assert_eq!(score.earned, expected_earned, "{message}");
     }
 
     #[test]
-    fn test_test_code_exemption() {
+    fn test_unwrap_penalty_production_code() {
+        // Production code with 150 unwraps (should lose 5 points)
+        check_unwrap_penalty_production_code(150, 15.0, "150 unwraps = -5 points");
+    }
+
+    fn check_exemption(
+        file: &str,
+        message: &str,
+        file_2: &str,
+        content: &str,
+        why: &str,
+        message_3: &str,
+    ) {
         let temp_dir = TempDir::new().expect("create temp dir");
 
         fs::write(
@@ -81,13 +91,8 @@ mod tests {
         )
         .expect("write cargo.toml");
 
-        // Tests directory with unwraps (should not count)
-        fs::create_dir_all(temp_dir.path().join("tests")).expect("create tests");
-        fs::write(
-            temp_dir.path().join("tests/integration.rs"),
-            "fn test() { Some(42).unwrap(); Some(42).unwrap(); }",
-        )
-        .expect("write test");
+        fs::create_dir_all(temp_dir.path().join(file)).expect(message);
+        fs::write(temp_dir.path().join(file_2), content).expect(why);
 
         // Production code - clean
         fs::create_dir_all(temp_dir.path().join("src")).expect("create src");
@@ -100,7 +105,20 @@ mod tests {
         let scorer = KnownDefectsScorer::new();
         let score = scorer.score(temp_dir.path()).expect("score project");
 
-        assert_eq!(score.earned, 20.0, "Test unwraps don't count against score");
+        assert_eq!(score.earned, 20.0, "{message_3}");
+    }
+
+    #[test]
+    fn test_test_code_exemption() {
+        // Tests directory with unwraps (should not count)
+        check_exemption(
+            "tests",
+            "create tests",
+            "tests/integration.rs",
+            "fn test() { Some(42).unwrap(); Some(42).unwrap(); }",
+            "write test",
+            "Test unwraps don't count against score",
+        );
     }
 
     #[test]
@@ -137,97 +155,36 @@ mod tests {
 
     #[test]
     fn test_maximum_penalty() {
-        let temp_dir = TempDir::new().expect("create temp dir");
-
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"\nversion = \"0.1.0\"",
-        )
-        .expect("write cargo.toml");
-
-        fs::create_dir_all(temp_dir.path().join("src")).expect("create src");
-
         // 500 unwraps (should max out penalty at 0 points)
-        let mut code = String::new();
-        for i in 0..500 {
-            code.push_str(&format!("let x{} = Some(42).unwrap();\n", i));
-        }
-
-        fs::write(temp_dir.path().join("src/lib.rs"), code).expect("write lib.rs");
-
-        let scorer = KnownDefectsScorer::new();
-        let score = scorer.score(temp_dir.path()).expect("score project");
-
-        assert_eq!(score.earned, 0.0, "Maximum penalty capped at 0");
+        check_unwrap_penalty_production_code(500, 0.0, "Maximum penalty capped at 0");
     }
 
     #[test]
     fn test_examples_dir_exemption() {
         // Fixes #234: examples/ directory should not count as production code
-        let temp_dir = TempDir::new().expect("create temp dir");
-
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"\nversion = \"0.1.0\"",
-        )
-        .expect("write cargo.toml");
-
         // Examples with unwraps (should not count)
-        fs::create_dir_all(temp_dir.path().join("examples")).expect("create examples");
-        fs::write(
-            temp_dir.path().join("examples/demo.rs"),
+        check_exemption(
+            "examples",
+            "create examples",
+            "examples/demo.rs",
             "fn main() { let x = Some(42).unwrap(); let y = None::<i32>.unwrap(); }",
-        )
-        .expect("write example");
-
-        // Production code - clean
-        fs::create_dir_all(temp_dir.path().join("src")).expect("create src");
-        fs::write(
-            temp_dir.path().join("src/lib.rs"),
-            "pub fn safe() -> i32 { 42 }",
-        )
-        .expect("write lib.rs");
-
-        let scorer = KnownDefectsScorer::new();
-        let score = scorer.score(temp_dir.path()).expect("score project");
-
-        assert_eq!(
-            score.earned, 20.0,
-            "Example unwraps don't count against score"
+            "write example",
+            "Example unwraps don't count against score",
         );
     }
 
     #[test]
     fn test_book_dir_exemption() {
         // Fixes #234: book/ directory should not count as production code
-        let temp_dir = TempDir::new().expect("create temp dir");
-
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"\nversion = \"0.1.0\"",
-        )
-        .expect("write cargo.toml");
-
         // Book content with unwraps (should not count)
-        fs::create_dir_all(temp_dir.path().join("book/ch01")).expect("create book");
-        fs::write(
-            temp_dir.path().join("book/ch01/snippet.rs"),
+        check_exemption(
+            "book/ch01",
+            "create book",
+            "book/ch01/snippet.rs",
             "fn main() { Some(42).unwrap(); Some(42).unwrap(); Some(42).unwrap(); }",
-        )
-        .expect("write book snippet");
-
-        // Production code - clean
-        fs::create_dir_all(temp_dir.path().join("src")).expect("create src");
-        fs::write(
-            temp_dir.path().join("src/lib.rs"),
-            "pub fn safe() -> i32 { 42 }",
-        )
-        .expect("write lib.rs");
-
-        let scorer = KnownDefectsScorer::new();
-        let score = scorer.score(temp_dir.path()).expect("score project");
-
-        assert_eq!(score.earned, 20.0, "Book unwraps don't count against score");
+            "write book snippet",
+            "Book unwraps don't count against score",
+        );
     }
 
     #[test]
@@ -290,11 +247,12 @@ mod tests {
         );
     }
 
-    #[test]
-    fn test_calculate_unwrap_score_boundary_99_vs_100() {
-        // calculate_unwrap_score uses integer division `production_unwraps / 100`:
-        // 99 → bucket 0 → 20.0; 100 → bucket 1 → 15.0. This pair kills off-by-one
-        // mutations on the integer-division threshold.
+    fn check_calculate_unwrap_score_boundary(
+        value: usize,
+        message: &str,
+        expected_earned: f64,
+        why: &str,
+    ) {
         let temp_dir = TempDir::new().expect("create temp dir");
         fs::write(
             temp_dir.path().join("Cargo.toml"),
@@ -304,46 +262,40 @@ mod tests {
         fs::create_dir_all(temp_dir.path().join("src")).expect("create src");
 
         let mut code = String::new();
-        for i in 0..99 {
+        for i in 0..value {
             code.push_str(&format!("let x{i} = Some({i}).unwrap();\n"));
         }
         fs::write(temp_dir.path().join("src/lib.rs"), code).expect("write lib.rs");
 
         let scorer = KnownDefectsScorer::new();
-        let score = scorer
-            .score(temp_dir.path())
-            .expect("score 99-unwrap project");
+        let score = scorer.score(temp_dir.path()).expect(message);
         assert!(
-            (score.earned - 20.0).abs() < f64::EPSILON,
-            "99 unwraps must still be perfect score, got {}",
+            (score.earned - expected_earned).abs() < f64::EPSILON,
+            "{why}, got {}",
             score.earned
         );
     }
 
     #[test]
+    fn test_calculate_unwrap_score_boundary_99_vs_100() {
+        // calculate_unwrap_score uses integer division `production_unwraps / 100`:
+        // 99 → bucket 0 → 20.0; 100 → bucket 1 → 15.0. This pair kills off-by-one
+        // mutations on the integer-division threshold.
+        check_calculate_unwrap_score_boundary(
+            99,
+            "score 99-unwrap project",
+            20.0,
+            "99 unwraps must still be perfect score",
+        );
+    }
+
+    #[test]
     fn test_calculate_unwrap_score_boundary_100_first_penalty() {
-        let temp_dir = TempDir::new().expect("create temp dir");
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"\nversion = \"0.1.0\"",
-        )
-        .expect("write cargo.toml");
-        fs::create_dir_all(temp_dir.path().join("src")).expect("create src");
-
-        let mut code = String::new();
-        for i in 0..100 {
-            code.push_str(&format!("let x{i} = Some({i}).unwrap();\n"));
-        }
-        fs::write(temp_dir.path().join("src/lib.rs"), code).expect("write lib.rs");
-
-        let scorer = KnownDefectsScorer::new();
-        let score = scorer
-            .score(temp_dir.path())
-            .expect("score 100-unwrap project");
-        assert!(
-            (score.earned - 15.0).abs() < f64::EPSILON,
-            "100 unwraps must cross into first penalty bucket, got {}",
-            score.earned
+        check_calculate_unwrap_score_boundary(
+            100,
+            "score 100-unwrap project",
+            15.0,
+            "100 unwraps must cross into first penalty bucket",
         );
     }
 

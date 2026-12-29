@@ -249,24 +249,5 @@ fn test_final_output_is_clean() {
 // =============================================================================
 
 fn create_simple_rust_project() -> TempDir {
-    use std::fs;
-
-    let temp = TempDir::new().unwrap();
-
-    // Create a simple main.rs file
-    let code = r#"
-fn main() {
-    println!("Hello, world!");
-}
-"#;
-
-    fs::create_dir_all(temp.path().join("src")).unwrap();
-    fs::write(temp.path().join("src/main.rs"), code).unwrap();
-    fs::write(
-        temp.path().join("Cargo.toml"),
-        "[package]\nname = \"test\"\nversion = \"0.1.0\"\n",
-    )
-    .unwrap();
-
-    temp
+    super::rust_projects::hello_world_project("")
 }

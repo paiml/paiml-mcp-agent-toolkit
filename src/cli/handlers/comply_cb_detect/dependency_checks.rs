@@ -387,12 +387,10 @@ mod analysis_tests {
         assert!(violations.is_empty());
     }
 
-    #[test]
-    fn test_check_trend_regression_no_increase_no_violation() {
-        // delta == 0 → pct stays 0.0, no violation.
+    fn check_trend_regression_increase_no_violation(transitive_delta: i32) {
         let trend = Some(DependencyTrend {
             direct_delta: 0,
-            transitive_delta: 0,
+            transitive_delta,
             previous_timestamp: "2026-04-01".into(),
         });
         let mut violations = Vec::new();
@@ -401,16 +399,15 @@ mod analysis_tests {
     }
 
     #[test]
+    fn test_check_trend_regression_no_increase_no_violation() {
+        // delta == 0 → pct stays 0.0, no violation.
+        check_trend_regression_increase_no_violation(0);
+    }
+
+    #[test]
     fn test_check_trend_regression_small_increase_no_violation() {
         // 100 transitive, +5 delta → 5/(100-5) = 5.26% — under the 10% gate.
-        let trend = Some(DependencyTrend {
-            direct_delta: 0,
-            transitive_delta: 5,
-            previous_timestamp: "2026-04-01".into(),
-        });
-        let mut violations = Vec::new();
-        check_trend_regression_violation("Cargo.toml", &trend, 100, &mut violations);
-        assert!(violations.is_empty());
+        check_trend_regression_increase_no_violation(5);
     }
 
     #[test]

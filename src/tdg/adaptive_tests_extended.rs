@@ -1,4 +1,4 @@
-fn create_sample_full(
+pub(crate) fn create_sample_full(
     duration_ms: u64,
     cache_hit_ratio: f32,
     memory_mb: f32,

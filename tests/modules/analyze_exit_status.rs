@@ -9,10 +9,17 @@ use assert_cmd::Command;
 use std::fs;
 use tempfile::TempDir;
 
-/// Create a test file with high complexity
+fn write_in(dir: &TempDir, name: &str, text: &str) -> std::path::PathBuf {
+    let path = dir.path().join(name);
+    fs::write(&path, text).unwrap();
+    path
+}
+
 fn create_complex_file(dir: &TempDir) -> std::path::PathBuf {
-    let path = dir.path().join("complex.rs");
-    let content = r#"
+    write_in(
+        dir,
+        "complex.rs",
+        r#"
 fn very_complex_function(x: i32, y: i32, z: i32) -> i32 {
     let mut result = 0;
     
@@ -50,15 +57,15 @@ fn very_complex_function(x: i32, y: i32, z: i32) -> i32 {
     
     result
 }
-"#;
-    fs::write(&path, content).unwrap();
-    path
+"#,
+    )
 }
 
-/// Create a test file with SATD
 fn create_satd_file(dir: &TempDir) -> std::path::PathBuf {
-    let path = dir.path().join("satd.rs");
-    let content = r#"
+    write_in(
+        dir,
+        "satd.rs",
+        r#"
 // TODO: This is technical debt that needs to be fixed
 fn hacky_function() {
     // FIXME: This is a terrible hack
@@ -67,9 +74,8 @@ fn hacky_function() {
     // HACK: Don't do this in production
     println!("{}", x);
 }
-"#;
-    fs::write(&path, content).unwrap();
-    path
+"#,
+    )
 }
 
 #[test]

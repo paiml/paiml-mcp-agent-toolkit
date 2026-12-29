@@ -2,6 +2,7 @@
 //! Shared complexity calculation logic: BraceState, brace-balanced end finding,
 //! and the generic ComplexityVisitor used by multiple language analyzers.
 
+use super::types::FunctionInfo;
 use crate::services::complexity::ComplexityMetrics;
 
 /// State machine for string-aware brace counting.
@@ -339,6 +340,35 @@ impl ComplexityVisitor {
             lines: self.lines,
             halstead: None,
         }
+    }
+}
+
+/// The complexity of a function, read from its lines.
+pub(super) fn complexity_of_lines(content: &str, function: &FunctionInfo) -> ComplexityMetrics {
+    let lines: Vec<&str> = content.lines().collect();
+    let mut visitor = ComplexityVisitor::new();
+    visitor.analyze_lines(&lines[function.line_start..=function.line_end]);
+    visitor.into_metrics()
+}
+
+/// Finds functions by their first lines, without a syntax tree.
+pub(super) trait ByLine {
+    fn is_function_declaration(&self, line: &str) -> bool;
+    fn extract_function_name(&self, line: &str) -> Option<String>;
+    fn find_function_end(&self, lines: &[&str], start: usize) -> usize;
+
+    fn functions_by_line(&self, content: &str) -> Vec<FunctionInfo> {
+        let lines: Vec<&str> = content.lines().collect();
+        let trimmed = lines.iter().map(|line| line.trim()).enumerate();
+        let opening = trimmed.filter(|(_, line)| self.is_function_declaration(line));
+        let named = opening.filter_map(|(at, line)| Some((at, self.extract_function_name(line)?)));
+        named
+            .map(|(line_start, name)| FunctionInfo {
+                name,
+                line_start,
+                line_end: self.find_function_end(&lines, line_start),
+            })
+            .collect()
     }
 }
 

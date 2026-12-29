@@ -80,13 +80,20 @@ match arch {
     assert!(violations[0].description.contains("3"));
 }
 
-#[test]
-fn test_cb524_allows_few_wildcard_matches() {
+fn check_cb524(file: &str, content: &str) {
     let temp = TempDir::new().unwrap();
     let src = temp.path().join("src");
     fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("simple.rs"),
+    fs::write(src.join(file), content).unwrap();
+
+    let violations = detect_cb524_incomplete_enum_match(temp.path());
+    assert!(violations.is_empty());
+}
+
+#[test]
+fn test_cb524_allows_few_wildcard_matches() {
+    check_cb524(
+        "simple.rs",
         r#"
 fn name(x: Kind) -> &'static str {
 match x {
@@ -95,20 +102,13 @@ match x {
 }
 }
 "#,
-    )
-    .unwrap();
-
-    let violations = detect_cb524_incomplete_enum_match(temp.path());
-    assert!(violations.is_empty());
+    );
 }
 
 #[test]
 fn test_cb524_skips_test_code() {
-    let temp = TempDir::new().unwrap();
-    let src = temp.path().join("src");
-    fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("lib.rs"),
+    check_cb524(
+        "lib.rs",
         r#"
 #[cfg(test)]
 mod tests {
@@ -117,11 +117,7 @@ fn b() -> i32 { match x { X::B => 3, _ => 4 } }
 fn c() -> i32 { match x { X::C => 5, _ => 6 } }
 }
 "#,
-    )
-    .unwrap();
-
-    let violations = detect_cb524_incomplete_enum_match(temp.path());
-    assert!(violations.is_empty());
+    );
 }
 
 // ---- CB-525: Hardcoded Field Names Without Aliases ----
@@ -151,13 +147,20 @@ Config { hidden, layers, heads, vocab, intermediate }
     assert_eq!(violations[0].pattern_id, "CB-525");
 }
 
-#[test]
-fn test_cb525_allows_with_or_fallback() {
+fn check_cb525_allows(file: &str, content: &str) {
     let temp = TempDir::new().unwrap();
     let src = temp.path().join("src");
     fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("config.rs"),
+    fs::write(src.join(file), content).unwrap();
+
+    let violations = detect_cb525_hardcoded_field_names(temp.path());
+    assert!(violations.is_empty());
+}
+
+#[test]
+fn test_cb525_allows_with_or_fallback() {
+    check_cb525_allows(
+        "config.rs",
         r#"
 fn parse_config(json: &serde_json::Value) -> Config {
 let hidden = json.get("hidden_size").or_else(|| json.get("n_embd")).unwrap();
@@ -168,30 +171,19 @@ let intermediate = json.get("intermediate_size").or(json.get("n_inner")).unwrap(
 Config { hidden, layers, heads, vocab, intermediate }
 }
 "#,
-    )
-    .unwrap();
-
-    let violations = detect_cb525_hardcoded_field_names(temp.path());
-    assert!(violations.is_empty());
+    );
 }
 
 #[test]
 fn test_cb525_allows_few_gets() {
-    let temp = TempDir::new().unwrap();
-    let src = temp.path().join("src");
-    fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("small.rs"),
+    check_cb525_allows(
+        "small.rs",
         r#"
 fn get_name(json: &serde_json::Value) -> String {
 json.get("name").unwrap().as_str().unwrap().to_string()
 }
 "#,
-    )
-    .unwrap();
-
-    let violations = detect_cb525_hardcoded_field_names(temp.path());
-    assert!(violations.is_empty());
+    );
 }
 
 // ---- CB-526: Single-Path File Resolution ----
@@ -266,32 +258,32 @@ name.contains("embed") || name.contains("wte") || name.contains("wpe") || name.c
     assert_eq!(violations[0].pattern_id, "CB-527");
 }
 
-#[test]
-fn test_cb527_allows_short_chains() {
+fn check_cb527(file: &str, content: &str) {
     let temp = TempDir::new().unwrap();
     let src = temp.path().join("src");
     fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("simple.rs"),
-        r#"
-fn is_special(name: &str) -> bool {
-name.contains("test") || name.contains("bench")
-}
-"#,
-    )
-    .unwrap();
+    fs::write(src.join(file), content).unwrap();
 
     let violations = detect_cb527_incomplete_pattern_list(temp.path());
     assert!(violations.is_empty());
 }
 
 #[test]
+fn test_cb527_allows_short_chains() {
+    check_cb527(
+        "simple.rs",
+        r#"
+fn is_special(name: &str) -> bool {
+name.contains("test") || name.contains("bench")
+}
+"#,
+    );
+}
+
+#[test]
 fn test_cb527_skips_test_code() {
-    let temp = TempDir::new().unwrap();
-    let src = temp.path().join("src");
-    fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("lib.rs"),
+    check_cb527(
+        "lib.rs",
         r#"
 #[cfg(test)]
 mod tests {
@@ -300,9 +292,5 @@ fn check(s: &str) -> bool {
 }
 }
 "#,
-    )
-    .unwrap();
-
-    let violations = detect_cb527_incomplete_pattern_list(temp.path());
-    assert!(violations.is_empty());
+    );
 }

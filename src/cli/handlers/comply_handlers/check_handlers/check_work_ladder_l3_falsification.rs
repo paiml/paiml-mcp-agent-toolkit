@@ -17,104 +17,57 @@
 ///     malformed                                 → Fail
 pub(crate) fn check_ladder_l3_falsification(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1613: L3 Falsification Evidence";
-    let contracts = load_active_contracts(project_path);
+    let mut contracts = load_active_contracts(project_path);
     if contracts.is_empty() {
         return skip_no_contracts(name);
     }
-
-    let l3_plus: Vec<&WorkContract> = contracts.iter().filter(|c| is_l3_or_higher(c)).collect();
-    if l3_plus.is_empty() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No L3+ ticket present".into(),
-            severity: Severity::Info,
-        };
+    contracts.retain(is_l3_or_higher);
+    if contracts.is_empty() {
+        return ComplianceCheck::skip(name, "No L3+ ticket present");
     }
 
-    let mut any_log_present = false;
     let mut checked = 0usize;
     let mut failing: Vec<String> = Vec::new();
-
-    for c in &l3_plus {
-        let log = project_path
-            .join(".pmat-work")
-            .join(&c.work_item_id)
-            .join("falsification.log");
-        if !log.exists() {
-            continue; // in-progress ticket — per-ticket skip
+    for c in &contracts {
+        let id = &c.work_item_id;
+        match log_entries(project_path, id) {
+            None => continue, // in-progress ticket — per-ticket skip
+            Some(Err(_)) => failing.push(format!("  {id} (unreadable log)")),
+            Some(Ok(entries)) => {
+                let problems = entries.iter().filter_map(|(line, entry)| match entry {
+                    None => Some(format!("  {id} line {line} (malformed JSON)")),
+                    Some(entry) => Some(format!("  {id} {}", log_entry_problem(entry)?)),
+                });
+                failing.extend(problems);
+            }
         }
-        any_log_present = true;
         checked += 1;
-
-        let Ok(contents) = std::fs::read_to_string(&log) else {
-            failing.push(format!("  {} (unreadable log)", c.work_item_id));
-            continue;
-        };
-
-        for (idx, raw) in contents.lines().enumerate() {
-            let line = raw.trim();
-            if line.is_empty() {
-                continue;
-            }
-            let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
-                failing.push(format!(
-                    "  {} line {} (malformed JSON)",
-                    c.work_item_id,
-                    idx + 1
-                ));
-                continue;
-            };
-            let status = v
-                .get("status")
-                .and_then(|s| s.as_str())
-                .unwrap_or("<missing>");
-            if status != "pass" {
-                let label = v
-                    .get("test_id")
-                    .and_then(|s| s.as_str())
-                    .or_else(|| v.get("method").and_then(|s| s.as_str()))
-                    .unwrap_or("?");
-                failing.push(format!(
-                    "  {} entry '{}' status={}",
-                    c.work_item_id, label, status
-                ));
-            }
-        }
     }
 
     if !failing.is_empty() {
-        let mut msg = format!("{} L3+ log entry/entries not passing:\n", failing.len());
-        for line in &failing {
-            msg.push_str(line);
-            msg.push('\n');
-        }
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Fail,
-            message: msg,
-            severity: Severity::Error,
-        };
+        let what = "L3+ log entry/entries not passing";
+        return ComplianceCheck::fail(name, listed(&failing, what));
     }
-
-    if !any_log_present {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: format!(
+    if checked == 0 {
+        return ComplianceCheck::skip(
+            name,
+            format!(
                 "No L3+ ticket has a `falsification.log` yet ({} eligible)",
-                l3_plus.len()
+                contracts.len()
             ),
-            severity: Severity::Info,
-        };
+        );
     }
+    ComplianceCheck::pass(
+        name,
+        format!("{checked} L3+ log(s) checked, all entries pass"),
+    )
+}
 
-    ComplianceCheck {
-        name: name.into(),
-        status: CheckStatus::Pass,
-        message: format!("{} L3+ log(s) checked, all entries pass", checked),
-        severity: Severity::Info,
-    }
+fn log_entry_problem(entry: &serde_json::Value) -> Option<String> {
+    let status = text_of(entry, "status").unwrap_or("<missing>");
+    let label = text_of(entry, "test_id").or_else(|| text_of(entry, "method"));
+    let label = label.unwrap_or("?");
+    (status != "pass").then(|| format!("entry '{label}' status={status}"))
 }
 
 /// Ticket strings are typed like `"L3"` or `"L4 (kani_proof)"` — take the

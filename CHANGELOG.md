@@ -54,6 +54,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `comply cross-crate`: CC-001 reports a group of copies once for each pair of crates, and CC-005 names the function in the example. Write your baseline again.
 - **`analyze reachability` has a fourth answer, "read as text" (`#2778`).** A `.rs` file that a compiled file reads with `include_str!`, or by its path if it lies among test data, was called an orphan. The JSON lists such files in `read_as_text`. The targets of packages outside the workspace count too, such as those in `fuzz/`, and a `mod x;` in a string is no declaration any more.
 
+- **Rust files made for `include!` are parsed too (`#2779`).** Files named like one, such as `*_tests.rs`, were read word by word, so a function in a string of a test had a complexity, and the function around it had a wrong one. Now only a file that does not parse is read word by word.
+- **`context` names C and C++ items better (`#2779`).** Words in a comment such as "the" or "GOODS" came out as items, and calls with a string or a comment in the brackets as functions. In C++, the namespace of a function behind such a line was lost. In C#, the members of a class no longer include those of the next one.
+- **`comply check` counts all AI commits without a work contract (`#2779`),** not at most five. It still names the first five. A list of workspace members over several lines is read, and only the path inside the project decides whether a file is a test.
 - **Large projects are read whole.** Every command that looks for source files stopped at 50,000 files without a word, and which files it had by then changed from run to run. Files more than 15 folders deep were left out too. Both limits are gone. `context` still reads at most 5,000 files for complexity and 10,000 for the syntax tree. These are now always the same files, and a warning says so.
 
 ### Added
@@ -72,6 +75,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **pmat's own 680 groups of copied functions are one function each (`#2779`),** and every function in a file that this touched is under the limits for complexity. From the library went `CSharpComplexityAnalyzer` and `KotlinComplexityAnalyzer`: call `csharp_complexity` and `kotlin_complexity`. `HarnessFinding` and `InfraScoreMetadata` are gone too, and so are the scripts `fix_property_test_warnings.py` and `fix_proptest_backslashes.py`.
 - **22 `.rs` files that no build compiled and no code read (`#2778`),** among them the packages `fuzz/`, `test_coverage/` and `fixtures/rust/`, which cargo could not load, and the `make fuzz` targets.
 - **Library: every public item that no command, MCP tool or example reaches (`#2778`).** 830 source files and 240,000 lines, tests of these items included. pmat is a program, and crates.io lists no crate that uses it as a library. If you do, stay on 3.76.0 and open an issue. What the programs do is unchanged. Gone are these public modules, and functions and types in others:
   - whole: `pmat::agents_md`, `pmat::maintenance`, `pmat::protocol`, `pmat::resources`, `pmat::state`, `pmat::unified_protocol`

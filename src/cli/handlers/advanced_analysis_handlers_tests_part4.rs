@@ -67,11 +67,10 @@ mod edge_case_tests {
         assert!(result.is_ok());
     }
 
-    #[tokio::test]
-    async fn test_handle_deep_context_empty_file() {
+    async fn check_handle_deep_context(file: &str, content: &str, message: &str, top_files: usize) {
         let temp_dir = TempDir::new().expect("Failed to create temp dir");
-        let empty_rs = temp_dir.path().join("empty.rs");
-        fs::write(&empty_rs, "").expect("Failed to write empty file");
+        let empty_rs = temp_dir.path().join(file);
+        fs::write(&empty_rs, content).expect(message);
 
         let result = handle_analyze_deep_context(
             temp_dir.path().to_path_buf(),
@@ -88,11 +87,16 @@ mod edge_case_tests {
             None,
             false,
             false,
-            10,
+            top_files,
         )
         .await;
 
         assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_handle_deep_context_empty_file() {
+        check_handle_deep_context("empty.rs", "", "Failed to write empty file", 10).await;
     }
 
     #[tokio::test]
@@ -127,30 +131,8 @@ mod edge_case_tests {
 
     #[tokio::test]
     async fn test_handle_deep_context_large_top_files() {
-        let temp_dir = TempDir::new().expect("Failed to create temp dir");
-        let main_rs = temp_dir.path().join("main.rs");
-        fs::write(&main_rs, "fn main() {}").expect("Failed to write file");
-
-        let result = handle_analyze_deep_context(
-            temp_dir.path().to_path_buf(),
-            None,
-            DeepContextOutputFormat::Json,
-            false,
-            vec![],
-            vec![],
-            30,
-            None,
-            None,
-            vec![],
-            vec![],
-            None,
-            false,
-            false,
-            1000, // Large top_files value
-        )
-        .await;
-
-        assert!(result.is_ok());
+        // Large top_files value
+        check_handle_deep_context("main.rs", "fn main() {}", "Failed to write file", 1000).await;
     }
 
     #[tokio::test]

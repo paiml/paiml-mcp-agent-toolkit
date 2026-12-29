@@ -317,8 +317,7 @@ pub fn compute_checksum(bytes: &[u8]) -> u32 {
     .unwrap();
 }
 
-#[tokio::test]
-async fn test_search_mode_semantic_returns_results() {
+async fn check_search_mode_returns_results(text: &str) {
     let temp_dir = TempDir::new().unwrap();
     write_fixture_corpus(temp_dir.path());
 
@@ -353,7 +352,7 @@ async fn test_search_mode_semantic_returns_results() {
         false,
         false,
         false,
-        Some("semantic".to_string()), // search_mode
+        Some(text.to_string()), // search_mode
         false,
         false,
         false,
@@ -380,9 +379,14 @@ async fn test_search_mode_semantic_returns_results() {
     .await;
     assert!(
         result.is_ok(),
-        "semantic mode must return results: {:?}",
+        "{text} mode must return results: {:?}",
         result
     );
+}
+
+#[tokio::test]
+async fn test_search_mode_semantic_returns_results() {
+    check_search_mode_returns_results("semantic").await;
 }
 
 #[tokio::test]
@@ -463,70 +467,7 @@ async fn test_search_mode_lexical_does_not_require_embeddings() {
 
 #[tokio::test]
 async fn test_search_mode_hybrid_returns_results() {
-    let temp_dir = TempDir::new().unwrap();
-    write_fixture_corpus(temp_dir.path());
-
-    let result = handle_query(
-        "literal".to_string(),
-        5,
-        None,
-        None,
-        None,
-        None,
-        Vec::new(),
-        temp_dir.path().to_path_buf(),
-        QueryOutputFormat::Json,
-        false,
-        true, // rebuild_index
-        false,
-        None,
-        None,
-        vec![],
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        None,
-        None,
-        false,
-        false,
-        None,
-        false,
-        false,
-        false,
-        false,
-        Some("hybrid".to_string()), // search_mode
-        false,
-        false,
-        false,
-        Vec::new(),
-        Vec::new(),
-        false,
-        false,
-        false,  // fail_on_empty
-        None,
-        None,
-        None,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        500,
-        50_000,
-        60,
-        false,
-    )
-    .await;
-    assert!(
-        result.is_ok(),
-        "hybrid mode must return results: {:?}",
-        result
-    );
+    check_search_mode_returns_results("hybrid").await;
 }
 
 #[test]

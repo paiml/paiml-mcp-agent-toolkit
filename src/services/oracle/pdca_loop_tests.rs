@@ -174,54 +174,45 @@ mod coverage_tests {
         assert!((progress - 0.5).abs() < 0.01);
     }
 
-    #[test]
-    fn test_calculate_progress_zero_initial_defects() {
+    fn check_calculate_progress(
+        defects_found: usize,
+        defects_skipped: usize,
+        converged: bool,
+        expected_progress: f32,
+    ) {
         let pdca = PdcaLoop::new();
         let results = vec![
             PdcaIterationResult {
                 iteration: 1,
-                defects_found: 0,
+                defects_found,
                 defects_fixed: 0,
-                defects_skipped: 0,
-                converged: true,
+                defects_skipped,
+                converged,
             },
             PdcaIterationResult {
                 iteration: 2,
-                defects_found: 0,
+                defects_found,
                 defects_fixed: 0,
-                defects_skipped: 0,
-                converged: true,
+                defects_skipped,
+                converged,
             },
         ];
 
-        // Zero initial defects should return 1.0
         let progress = pdca.calculate_progress(&results);
-        assert!((progress - 1.0).abs() < f32::EPSILON);
+        assert!((progress - expected_progress).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn test_calculate_progress_zero_initial_defects() {
+        // Zero initial defects should return 1.0
+        check_calculate_progress(0, 0, true, 1.0);
     }
 
     #[test]
     fn test_calculate_progress_no_improvement() {
-        let pdca = PdcaLoop::new();
-        let results = vec![
-            PdcaIterationResult {
-                iteration: 1,
-                defects_found: 10,
-                defects_fixed: 0,
-                defects_skipped: 10,
-                converged: false,
-            },
-            PdcaIterationResult {
-                iteration: 2,
-                defects_found: 10, // No change
-                defects_fixed: 0,
-                defects_skipped: 10,
-                converged: false,
-            },
-        ];
-
+        // No change
         // No progress = 0.0
-        let progress = pdca.calculate_progress(&results);
-        assert!((progress - 0.0).abs() < f32::EPSILON);
+        check_calculate_progress(10, 10, false, 0.0);
     }
 
     // ==================== Run Tests (with temp directory) ====================
@@ -316,17 +307,16 @@ mod coverage_tests {
         assert_eq!(targets.max_build_time, Duration::from_secs(60));
     }
 
-    #[test]
-    fn test_convergence_targets_check_converged() {
+    fn check_converged(mutation_score: f32, rust_project_score: u32) {
         let targets = ConvergenceTargets::default();
         let metrics = ProjectMetrics {
             test_coverage: 0.96,
-            mutation_score: 0.90,
+            mutation_score,
             compiler_errors: 0,
             clippy_warnings: 0,
             test_failures: 0,
             tdg_score: 96.0,
-            rust_project_score: 95,
+            rust_project_score,
             satd_markers: 0,
             dead_code_items: 0,
             max_cyclomatic_complexity: 10,
@@ -336,6 +326,16 @@ mod coverage_tests {
 
         let status = targets.check(&metrics);
         assert!(matches!(status, ConvergenceStatus::Converged));
+    }
+
+    #[test]
+    fn test_convergence_targets_check_converged() {
+        check_converged(0.90, 95);
+    }
+
+    #[test]
+    fn test_check_converged() {
+        check_converged(0.86, 92);
     }
 
     #[test]

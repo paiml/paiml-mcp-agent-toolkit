@@ -285,53 +285,43 @@ fn test_crate_pair_excluded() {
     assert!(!is_crate_pair_excluded("trueno", "realizar", &excluded));
 }
 
-#[test]
-fn test_baseline_ratchet_passes_when_equal() {
+fn check_baseline_ratchet(
+    value: usize,
+    total_findings: usize,
+    total_findings_2: usize,
+    warnings: usize,
+    value_2: usize,
+    message: &str,
+) {
     let baseline = CrossCrateBaseline {
         version: "1.0".to_string(),
         generated: "2026-02-20".to_string(),
-        rule_counts: HashMap::from([("CC-001".to_string(), 10)]),
-        total_findings: 10,
+        rule_counts: HashMap::from([("CC-001".to_string(), value)]),
+        total_findings,
     };
     let report = CrossCrateReport {
         findings: Vec::new(),
         summary: CrossCrateSummary {
-            total_findings: 10,
+            total_findings: total_findings_2,
             errors: 0,
-            warnings: 10,
+            warnings,
             advisories: 0,
-            rules_triggered: HashMap::from([("CC-001".to_string(), 10)]),
+            rules_triggered: HashMap::from([("CC-001".to_string(), value_2)]),
         },
         crates_analyzed: vec!["a".to_string()],
     };
     let violations = baseline.check_ratchet(&report);
-    assert!(violations.is_empty(), "Same counts should pass ratchet");
+    assert!(violations.is_empty(), "{message}");
+}
+
+#[test]
+fn test_baseline_ratchet_passes_when_equal() {
+    check_baseline_ratchet(10, 10, 10, 10, 10, "Same counts should pass ratchet");
 }
 
 #[test]
 fn test_baseline_ratchet_passes_when_decreased() {
-    let baseline = CrossCrateBaseline {
-        version: "1.0".to_string(),
-        generated: "2026-02-20".to_string(),
-        rule_counts: HashMap::from([("CC-001".to_string(), 10)]),
-        total_findings: 10,
-    };
-    let report = CrossCrateReport {
-        findings: Vec::new(),
-        summary: CrossCrateSummary {
-            total_findings: 5,
-            errors: 0,
-            warnings: 5,
-            advisories: 0,
-            rules_triggered: HashMap::from([("CC-001".to_string(), 5)]),
-        },
-        crates_analyzed: vec!["a".to_string()],
-    };
-    let violations = baseline.check_ratchet(&report);
-    assert!(
-        violations.is_empty(),
-        "Decreased counts should pass ratchet"
-    );
+    check_baseline_ratchet(10, 10, 5, 5, 5, "Decreased counts should pass ratchet");
 }
 
 #[test]
@@ -366,27 +356,13 @@ fn test_baseline_ratchet_fails_when_increased() {
 #[test]
 fn test_baseline_ratchet_tolerates_a_few_more_similar_functions() {
     // CC-001 has 25% tolerance: baseline=100, threshold=125
-    let baseline = CrossCrateBaseline {
-        version: "1.0".to_string(),
-        generated: "2026-02-20".to_string(),
-        rule_counts: HashMap::from([("CC-001".to_string(), 100)]),
-        total_findings: 100,
-    };
-    let report = CrossCrateReport {
-        findings: Vec::new(),
-        summary: CrossCrateSummary {
-            total_findings: 120,
-            errors: 0,
-            warnings: 120,
-            advisories: 0,
-            rules_triggered: HashMap::from([("CC-001".to_string(), 120)]),
-        },
-        crates_analyzed: vec!["a".to_string()],
-    };
-    let violations = baseline.check_ratchet(&report);
-    assert!(
-        violations.is_empty(),
-        "20% increase in CC-001 should be within tolerance"
+    check_baseline_ratchet(
+        100,
+        100,
+        120,
+        120,
+        120,
+        "20% increase in CC-001 should be within tolerance",
     );
 }
 

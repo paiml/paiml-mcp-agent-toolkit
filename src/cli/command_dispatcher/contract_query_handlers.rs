@@ -235,28 +235,25 @@ mod contract_query_handlers_tests {
         );
     }
 
-    #[test]
-    fn test_collect_rs_files_skips_target_dir() {
+    fn check_collect_rs_files_skips_dir(file: &str, file_2: &str, file_3: &str) {
         let tmp = tempfile::tempdir().unwrap();
-        let target = tmp.path().join("target");
+        let target = tmp.path().join(file);
         std::fs::create_dir(&target).unwrap();
-        std::fs::write(target.join("ignored.rs"), "").unwrap();
-        std::fs::write(tmp.path().join("kept.rs"), "").unwrap();
+        std::fs::write(target.join(file_2), "").unwrap();
+        std::fs::write(tmp.path().join(file_3), "").unwrap();
         let mut out = Vec::new();
         collect_rs_files(tmp.path(), tmp.path(), &mut out);
-        assert_eq!(out, vec!["kept.rs".to_string()]);
+        assert_eq!(out, vec![file_3.to_string()]);
+    }
+
+    #[test]
+    fn test_collect_rs_files_skips_target_dir() {
+        check_collect_rs_files_skips_dir("target", "ignored.rs", "kept.rs");
     }
 
     #[test]
     fn test_collect_rs_files_skips_dot_git_dir() {
-        let tmp = tempfile::tempdir().unwrap();
-        let git = tmp.path().join(".git");
-        std::fs::create_dir(&git).unwrap();
-        std::fs::write(git.join("hook.rs"), "").unwrap();
-        std::fs::write(tmp.path().join("real.rs"), "").unwrap();
-        let mut out = Vec::new();
-        collect_rs_files(tmp.path(), tmp.path(), &mut out);
-        assert_eq!(out, vec!["real.rs".to_string()]);
+        check_collect_rs_files_skips_dir(".git", "hook.rs", "real.rs");
     }
 
     #[test]

@@ -42,84 +42,84 @@ pub(crate) fn check_inherited_roster_coverage(project_path: &Path) -> Compliance
     check_inherited_roster_coverage_at(project_path, Utc::now().date_naive())
 }
 
-fn check_inherited_roster_coverage_at(
-    project_path: &Path,
-    today: NaiveDate,
-) -> ComplianceCheck {
+fn check_inherited_roster_coverage_at(project_path: &Path, today: NaiveDate) -> ComplianceCheck {
     let name = "CB-1620: Inherited Roster Coverage";
     let contracts = load_active_contracts(project_path);
-    let any_binding = contracts.iter().any(|c| !c.implements.is_empty());
-    if !any_binding {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No ticket has `implements:` bindings to enforce".into(),
-            severity: Severity::Info,
-        };
+    if contracts.iter().all(|c| c.implements.is_empty()) {
+        return ComplianceCheck::skip(name, "No ticket has `implements:` bindings to enforce");
     }
-    let mut gaps: Vec<String> = Vec::new();
-    for c in &contracts {
-        for binding in &c.implements {
-            let file = if binding.file.is_absolute() {
-                binding.file.clone()
-            } else {
-                project_path.join(&binding.file)
-            };
-            let Ok(yaml) = std::fs::read_to_string(&file) else {
-                continue;
-            };
-            let expected_ids = yaml_falsification_test_ids(&yaml);
-            if expected_ids.is_empty() {
-                continue;
-            }
-            let entries = provable_contract_entries(c);
-            for id in &expected_ids {
-                let present = entries.iter().any(|(path, eq, test_id)| {
-                    path == &binding.file && eq == &binding.equation && test_id == id
-                });
-                if !present {
-                    gaps.push(format!(
-                        "{} → {}/{}#{}",
-                        c.work_item_id, binding.contract, binding.equation, id
-                    ));
-                }
-            }
-        }
+
+    let gaps = tests_without_claim(project_path, &contracts);
+    if gaps.tests.is_empty() {
+        return ComplianceCheck::pass(
+            name,
+            "All bound tickets have inherited ProvableContract entries",
+        );
     }
-    if gaps.is_empty() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Pass,
-            message: "All bound tickets have inherited ProvableContract entries".into(),
-            severity: Severity::Info,
-        };
-    }
+
     let (status, severity) = cb1620_gap_severity(today);
-    let preview: Vec<String> = gaps.iter().take(5).cloned().collect();
-    let more = gaps.len().saturating_sub(5);
+    let cutoff = cb1620_fail_mode_cutoff();
     let window = if matches!(status, CheckStatus::Fail) {
-        format!(
-            " Migration window closed on {}.",
-            cb1620_fail_mode_cutoff()
-        )
+        format!("Migration window closed on {cutoff}.")
     } else {
-        format!(
-            " Migration window closes {}; this is a warning until then.",
-            cb1620_fail_mode_cutoff()
-        )
+        format!("Migration window closes {cutoff}; this is a warning until then.")
     };
     ComplianceCheck {
         name: name.into(),
         status,
         message: format!(
-            "{} inherited test(s) missing from roster (e.g. {}{}). Add a `ProvableContract` claim for each to the ticket's contract.json.{}",
-            gaps.len(),
-            preview.join(", "),
-            if more > 0 { format!(", +{} more", more) } else { String::new() },
-            window
+            "{} inherited test(s) missing from roster (e.g. {}). Add a `ProvableContract` claim for each to the ticket's contract.json. {window}",
+            gaps.tests.len(),
+            gaps.preview(),
         ),
         severity,
     }
+}
+
+/// The falsification tests of bound YAML files that no claim of the ticket names.
+struct UnclaimedTests {
+    /// Bindings whose YAML declares falsification tests.
+    checked_bindings: usize,
+    tests: Vec<String>,
+}
+
+impl UnclaimedTests {
+    /// The first five, and how many more there are.
+    fn preview(&self) -> String {
+        let shown = self.tests[..self.tests.len().min(5)].join(", ");
+        match self.tests.len().saturating_sub(5) {
+            0 => shown,
+            more => format!("{shown}, +{more} more"),
+        }
+    }
+}
+
+fn tests_without_claim(project_path: &Path, contracts: &[WorkContract]) -> UnclaimedTests {
+    let mut found = UnclaimedTests {
+        checked_bindings: 0,
+        tests: Vec::new(),
+    };
+    for c in contracts {
+        let claims = provable_contract_entries(c);
+        for binding in &c.implements {
+            let yaml = std::fs::read_to_string(project_path.join(&binding.file));
+            let declared = yaml_falsification_test_ids(&yaml.unwrap_or_default());
+            found.checked_bindings += usize::from(!declared.is_empty());
+            let is_claimed = |id: &String| {
+                claims.iter().any(|(path, equation, test_id)| {
+                    path == &binding.file && equation == &binding.equation && test_id == id
+                })
+            };
+            let unclaimed = declared.iter().filter(|id| !is_claimed(id));
+            found.tests.extend(unclaimed.map(|id| {
+                format!(
+                    "{} → {}/{}#{id}",
+                    c.work_item_id, binding.contract, binding.equation
+                )
+            }));
+        }
+    }
+    found
 }
 
 // ─── CB-1623: No duplicate (yaml_path, test_id) across a ticket's roster ─────

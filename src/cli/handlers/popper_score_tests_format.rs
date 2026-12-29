@@ -28,16 +28,21 @@ fn test_format_text_gateway_failed() {
     assert!(output.contains("Without falsifiable claims"));
 }
 
+fn check_format_text(value: bool, parts: [&str; 4]) {
+    let score = create_test_score_passed();
+    let output = format_text(&score, value, false);
+
+    for part in parts {
+        assert!(output.contains(part));
+    }
+}
+
 #[test]
 fn test_format_text_verbose() {
-    let score = create_test_score_passed();
-    let output = format_text(&score, true, false);
-
     // Verbose shows sub-scores with id and description
-    assert!(output.contains("A1"));
-    assert!(output.contains("Unit test coverage")); // description not name
-    assert!(output.contains("A2"));
-    assert!(output.contains("Testable claims")); // description
+    // description not name
+    // description
+    check_format_text(true, ["A1", "Unit test coverage", "A2", "Testable claims"]);
 }
 
 #[test]
@@ -52,25 +57,25 @@ fn test_format_text_not_verbose_hides_subscores() {
 
 #[test]
 fn test_format_text_recommendations() {
-    let score = create_test_score_passed();
-    let output = format_text(&score, false, false);
-
-    assert!(output.contains("Recommendations"));
-    assert!(output.contains("Add mutation testing"));
-    assert!(output.contains("cargo mutants"));
-    assert!(output.contains("Add CI pipeline"));
+    check_format_text(
+        false,
+        [
+            "Recommendations",
+            "Add mutation testing",
+            "cargo mutants",
+            "Add CI pipeline",
+        ],
+    );
 }
 
 #[test]
 fn test_format_text_recommendation_priorities() {
-    let score = create_test_score_passed();
-    let output = format_text(&score, false, false);
-
     // Check priority icons
-    assert!(output.contains("🔴")); // Critical
-    assert!(output.contains("🟠")); // High
-    assert!(output.contains("🟡")); // Medium
-    assert!(output.contains("🟢")); // Low
+    // Critical
+    // High
+    // Medium
+    // Low
+    check_format_text(false, ["🔴", "🟠", "🟡", "🟢"]);
 }
 
 #[test]
@@ -167,14 +172,25 @@ fn test_format_json_categories_structure() {
 // format_markdown Tests
 // ========================================================================
 
+fn check_format_markdown(value: bool, parts: [&str; 3]) {
+    let score = create_test_score_passed();
+    let output = format_markdown(&score, value, false);
+
+    for part in parts {
+        assert!(output.contains(part));
+    }
+}
+
 #[test]
 fn test_format_markdown_basic() {
-    let score = create_test_score_passed();
-    let output = format_markdown(&score, false, false);
-
-    assert!(output.contains("# 🔬 Popper Falsifiability Score"));
-    assert!(output.contains("## 📌 Summary"));
-    assert!(output.contains("## 📂 Categories"));
+    check_format_markdown(
+        false,
+        [
+            "# 🔬 Popper Falsifiability Score",
+            "## 📌 Summary",
+            "## 📂 Categories",
+        ],
+    );
 }
 
 #[test]
@@ -206,12 +222,14 @@ fn test_format_markdown_table() {
 
 #[test]
 fn test_format_markdown_verbose() {
-    let score = create_test_score_passed();
-    let output = format_markdown(&score, true, false);
-
-    assert!(output.contains("## 📊 Detailed Breakdown"));
-    assert!(output.contains("### A. Falsifiability & Testability"));
-    assert!(output.contains("**A1**"));
+    check_format_markdown(
+        true,
+        [
+            "## 📊 Detailed Breakdown",
+            "### A. Falsifiability & Testability",
+            "**A1**",
+        ],
+    );
 }
 
 #[test]

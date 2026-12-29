@@ -191,12 +191,9 @@ impl TdgAnalyzerAst {
 
     /// A line that opens a structured sub-proof rather than closing a goal.
     fn opens_lean_subproof(trimmed: &str) -> bool {
-        trimmed.starts_with("by ")
-            || trimmed.starts_with("calc")
-            || trimmed.starts_with("have ")
-            || trimmed.starts_with("show ")
-            || trimmed.starts_with("suffices ")
-            || trimmed.starts_with("obtain ")
+        ["by ", "calc", "have ", "show ", "suffices ", "obtain "]
+            .iter()
+            .any(|word| trimmed.starts_with(word))
     }
 
     /// A line invoking one of the common Lean/Mathlib tactics.

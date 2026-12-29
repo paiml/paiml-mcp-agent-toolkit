@@ -28,7 +28,18 @@
 
 use std::fs;
 use std::path::Path;
-use std::process::Command;
+
+#[path = "shared/run_and_filter.rs"]
+mod run_and_filter;
+use run_and_filter::run_and_filter;
+
+#[path = "shared/contract_stub.rs"]
+mod contract_stub;
+use contract_stub::thresholds_stub;
+
+#[path = "shared/project_files.rs"]
+mod project_files;
+use project_files::write_min_project_files;
 
 const TICKETS: &[(&str, &str)] = &[
     ("COMPLETE-001", "L1"),
@@ -43,40 +54,33 @@ fn main() {
     let root = tmp.path();
     println!("Synthesizing project tree at {}\n", root.display());
 
-    write_min_project_files(root);
+    write_min_project_files(
+        root,
+        "cb16xx-complete",
+        "pub fn finish() -> bool { true }\n",
+    );
     for (id, lvl) in TICKETS {
         write_work_contract(root, id, lvl);
     }
 
     // ── Phase 1: contracts exist, no reports — CB-1619 Skip ──────────────────
     println!("── Phase 1: contracts only, no verification-report.json (Skip) ──");
-    run_and_filter(root, 1619);
+    run_and_filter(root, &[1619]);
 
     // ── Phase 2: each ticket achieved its target — CB-1619 Pass ──────────────
     println!("\n── Phase 2: write matching reports (achieved == target) (Pass) ──");
     for (id, lvl) in TICKETS {
         write_verification_report(root, id, lvl, lvl);
     }
-    run_and_filter(root, 1619);
+    run_and_filter(root, &[1619]);
 
     // ── Phase 3: COMPLETE-003 downgrades silently — CB-1619 Fail ─────────────
     println!("\n── Phase 3: mutate COMPLETE-003 to achieved=L2 (Fail) ──");
     write_verification_report(root, "COMPLETE-003", "L4", "L2");
-    run_and_filter(root, 1619);
+    run_and_filter(root, &[1619]);
 
     println!("\n=== Completion-Target Semantics ===");
     print_notes();
-}
-
-fn write_min_project_files(root: &Path) {
-    fs::write(
-        root.join("Cargo.toml"),
-        "[package]\nname = \"cb16xx-complete\"\nversion = \"0.0.1\"\nedition = \"2021\"\n",
-    )
-    .expect("write Cargo.toml");
-    let src = root.join("src");
-    fs::create_dir_all(&src).expect("mkdir src");
-    fs::write(src.join("lib.rs"), "pub fn finish() -> bool { true }\n").expect("write lib.rs");
 }
 
 /// Write `.pmat-work/<ticket>/contract.json` at the given target level. The
@@ -130,68 +134,12 @@ fn write_verification_report(root: &Path, ticket: &str, target: &str, achieved: 
         .expect("write verification-report.json");
 }
 
-fn thresholds_stub() -> serde_json::Value {
-    serde_json::json!({
-        "min_coverage_pct": 95.0,
-        "min_per_file_coverage_pct": 95.0,
-        "max_tdg_regression": 0.0,
-        "max_function_complexity": 20,
-        "max_file_lines": 500,
-        "min_spec_score": 95,
-        "require_github_sync": false,
-        "require_spec_update": false,
-        "require_roadmap_update": false,
-        "block_on_new_satd": false,
-        "block_on_new_dead_code": false,
-        "require_lint_pass": false
-    })
-}
-
 fn manifest_stub() -> serde_json::Value {
     serde_json::json!({
         "files": {},
         "coverage_required": [],
         "manifest_hash": "stub"
     })
-}
-
-/// Run `pmat comply check` on `root` and echo CB-<cb_id> rows only. Missing
-/// `pmat` is non-fatal — the notes still print as a documentation fallback.
-fn run_and_filter(root: &Path, cb_id: u32) {
-    let binary = option_env!("CARGO_BIN_EXE_pmat").unwrap_or("pmat");
-    let out = Command::new(binary)
-        .args(["comply", "check", "-p"])
-        .arg(root)
-        .args(["-f", "text"])
-        .output();
-
-    let output = match out {
-        Ok(o) => o,
-        Err(e) => {
-            println!("  (pmat not found on PATH: {e}; skipping run)");
-            return;
-        }
-    };
-    println!("  exit status: {}", output.status);
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let needle = format!("CB-{}:", cb_id);
-    let rows: Vec<&str> = stdout
-        .lines()
-        .chain(stderr.lines())
-        .filter(|l| l.contains(&needle))
-        .collect();
-    if rows.is_empty() {
-        println!(
-            "  (no CB-{} row — likely a pmat build predating PR #302)",
-            cb_id
-        );
-    } else {
-        for line in rows {
-            println!("    {}", line.trim_start());
-        }
-    }
 }
 
 fn print_notes() {

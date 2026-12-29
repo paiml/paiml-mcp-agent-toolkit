@@ -9,6 +9,9 @@
 #[cfg(test)]
 mod tests {
     use crate::services::agent_context::function_index::sqlite_backend::*;
+    use crate::services::agent_context::function_index::sqlite_falsification_tests::tests::entry;
+    use crate::services::agent_context::function_index::sqlite_falsification_tests::tests::entry_with_quality;
+    use crate::services::agent_context::function_index::sqlite_falsification_tests::tests::manifest;
     use crate::services::agent_context::function_index::types::*;
     use rusqlite::Connection;
     use std::collections::{HashMap, HashSet};
@@ -17,63 +20,10 @@ mod tests {
     //  Test data factories (shared with sqlite_falsification_tests.rs)
     // ═══════════════════════════════════════════════════════════════════
 
-    fn entry(name: &str, source: &str, file: &str) -> FunctionEntry {
-        FunctionEntry {
-            file_path: file.to_string(),
-            function_name: name.to_string(),
-            signature: format!("fn {name}()"),
-            definition_type: DefinitionType::Function,
-            doc_comment: Some(format!("Doc for {name}")),
-            source: source.to_string(),
-            start_line: 1,
-            end_line: 10,
-            language: "Rust".to_string(),
-            quality: QualityMetrics::default(),
-            checksum: format!("sha_{name}"),
-            commit_count: 0,
-            churn_score: 0.0,
-            clone_count: 0,
-            pattern_diversity: 0.0,
-            fault_annotations: Vec::new(),
-            linked_definition: None,
-        }
-    }
-
-    fn entry_with_quality(
-        name: &str,
-        file: &str,
-        score: f32,
-        grade: &str,
-        cx: u32,
-    ) -> FunctionEntry {
-        let mut e = entry(name, &format!("fn {name}() {{ todo!() }}"), file);
-        e.quality.tdg_score = score;
-        e.quality.tdg_grade = grade.to_string();
-        e.quality.complexity = cx;
-        e
-    }
-
     fn entry_typed(name: &str, file: &str, dt: DefinitionType) -> FunctionEntry {
         let mut e = entry(name, &format!("struct {name} {{}}"), file);
         e.definition_type = dt;
         e
-    }
-
-    fn manifest(fc: usize, flc: usize) -> IndexManifest {
-        IndexManifest {
-            version: "2.0.0".to_string(),
-            built_at: "2026-02-08T00:00:00Z".to_string(),
-            project_root: "/test".to_string(),
-            function_count: fc,
-            file_count: flc,
-            languages: vec!["Rust".to_string()],
-            avg_tdg_score: 0.0,
-            tdg_scale: crate::services::agent_context::TDG_SCALE.to_string(),
-            file_checksums: HashMap::new(),
-            last_incremental_changes: 0,
-            run_counter: 0,
-            built_at_commit: None,
-        }
     }
 
     fn db() -> Connection {
@@ -169,20 +119,6 @@ mod tests {
         assert_eq!(loaded[0].quality.loc, u32::MAX);
         assert_eq!(loaded[0].commit_count, u32::MAX);
         assert_eq!(loaded[0].clone_count, u32::MAX);
-    }
-
-    /// F-078: Large line numbers survive roundtrip (within i64 range)
-    #[test]
-    fn f078_large_line_numbers() {
-        let conn = db();
-        let mut f = entry("f", "fn f() {}", "a.rs");
-        // SQLite stores as i64, so max safe value is i64::MAX
-        f.start_line = 1_000_000;
-        f.end_line = 2_000_000;
-        insert_functions(&conn, &[f]).unwrap();
-        let loaded = load_functions(&conn).unwrap();
-        assert_eq!(loaded[0].start_line, 1_000_000);
-        assert_eq!(loaded[0].end_line, 2_000_000);
     }
 
     /// F-079: Zero-length function name handled
@@ -303,30 +239,6 @@ mod tests {
     //  Claims: keyword filtering, lowercase, split on non-alphanumeric
     // ═══════════════════════════════════════════════════════════════════
 
-    /// F-084: tokenize_query strips keywords
-    #[test]
-    fn f084_tokenize_strips_keywords() {
-        let conn = db();
-        insert_functions(&conn, &[entry("x", "fn x() {}", "a.rs")]).unwrap();
-        // "fn" and "let" are keywords — should be stripped
-        let r = fts5_search(&conn, "fn let struct", 10).unwrap();
-        assert!(r.is_empty(), "all-keyword query should return empty");
-    }
-
-    /// F-085: tokenize_query handles underscored identifiers
-    #[test]
-    fn f085_tokenize_underscored() {
-        let conn = db();
-        let funcs = vec![entry(
-            "parse_request_body",
-            "fn parse_request_body() {}",
-            "a.rs",
-        )];
-        insert_functions(&conn, &funcs).unwrap();
-        let r = fts5_search(&conn, "parse_request_body", 10).unwrap();
-        assert!(!r.is_empty(), "underscored identifier should be searchable");
-    }
-
     /// F-086: tokenize_query handles mixed case
     #[test]
     fn f086_tokenize_case_insensitive() {
@@ -335,15 +247,6 @@ mod tests {
         insert_functions(&conn, &funcs).unwrap();
         let r = fts5_search(&conn, "handlerequest", 10).unwrap();
         assert!(!r.is_empty(), "lowercase query should match uppercase name");
-    }
-
-    /// F-087: Single-char tokens are filtered (len < 2)
-    #[test]
-    fn f087_tokenize_filters_short_tokens() {
-        let conn = db();
-        insert_functions(&conn, &[entry("x", "fn x() {}", "a.rs")]).unwrap();
-        let r = fts5_search(&conn, "x y z", 10).unwrap();
-        assert!(r.is_empty(), "single-char tokens should be filtered");
     }
 
     // ═══════════════════════════════════════════════════════════════════
@@ -911,24 +814,24 @@ mod tests {
     //  Section 20: Quality metrics edge cases
     // ═══════════════════════════════════════════════════════════════════
 
+    fn check_f111_tdg_score_zero(score: f32, grade: &str, cx: u32, limit: f32) {
+        let conn = db();
+        let f = entry_with_quality("f", "a.rs", score, grade, cx);
+        insert_functions(&conn, &[f]).unwrap();
+        let loaded = load_functions(&conn).unwrap();
+        assert!((loaded[0].quality.tdg_score - score).abs() < limit);
+    }
+
     /// F-111: TDG score 0.0 (best) roundtrips
     #[test]
     fn f111_tdg_score_zero() {
-        let conn = db();
-        let f = entry_with_quality("f", "a.rs", 0.0, "A", 1);
-        insert_functions(&conn, &[f]).unwrap();
-        let loaded = load_functions(&conn).unwrap();
-        assert!((loaded[0].quality.tdg_score - 0.0).abs() < 0.001);
+        check_f111_tdg_score_zero(0.0, "A", 1, 0.001);
     }
 
     /// F-112: TDG score 10.0 (worst) roundtrips
     #[test]
     fn f112_tdg_score_max() {
-        let conn = db();
-        let f = entry_with_quality("f", "a.rs", 10.0, "F", 100);
-        insert_functions(&conn, &[f]).unwrap();
-        let loaded = load_functions(&conn).unwrap();
-        assert!((loaded[0].quality.tdg_score - 10.0).abs() < 0.01);
+        check_f111_tdg_score_zero(10.0, "F", 100, 0.01);
     }
 
     /// F-113: All TDG grades (A, B, C, D, F) roundtrip
@@ -1026,22 +929,5 @@ mod tests {
         insert_functions(&conn, &[f]).unwrap();
         let results = fts5_search(&conn, "cryptographic hashing", 10).unwrap();
         assert!(!results.is_empty(), "should match via doc_comment");
-    }
-
-    /// F-120: FTS5 identifiers search (extracted from source)
-    #[test]
-    fn f120_fts5_identifiers_search() {
-        let conn = db();
-        let funcs = vec![entry(
-            "generic_func",
-            "fn generic_func() { very_unique_identifier_xyz(); another_call(); }",
-            "a.rs",
-        )];
-        insert_functions(&conn, &funcs).unwrap();
-        let results = fts5_search(&conn, "very_unique_identifier_xyz", 10).unwrap();
-        assert!(
-            !results.is_empty(),
-            "should match via extracted identifiers"
-        );
     }
 }

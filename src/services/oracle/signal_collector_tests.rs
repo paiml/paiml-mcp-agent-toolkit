@@ -142,12 +142,11 @@ mod coverage_tests {
         assert!(defects.is_empty());
     }
 
-    #[test]
-    fn test_signals_to_defects_rustc_error() {
+    fn check_signals_to_defects_rustc(raw_message: &str) {
         let collector = AggregatedCollector::new();
         let signals = vec![SignalEvidence {
             source: SignalSource::Rustc,
-            raw_message: "error[E0308]: mismatched types".to_string(),
+            raw_message: raw_message.to_string(),
             error_code: Some("E0308".to_string()),
             weight: 1.0,
         }];
@@ -159,12 +158,21 @@ mod coverage_tests {
     }
 
     #[test]
-    fn test_signals_to_defects_clippy_warning() {
+    fn test_signals_to_defects_rustc_error() {
+        check_signals_to_defects_rustc("error[E0308]: mismatched types");
+    }
+
+    #[test]
+    fn test_signals_to_defects_rustc() {
+        check_signals_to_defects_rustc("mismatched types");
+    }
+
+    fn check_signals_to_defects_clippy(expected_error_code: &str) {
         let collector = AggregatedCollector::new();
         let signals = vec![SignalEvidence {
             source: SignalSource::Clippy,
             raw_message: "warning: unused variable".to_string(),
-            error_code: Some("clippy::unused_variable".to_string()),
+            error_code: Some(expected_error_code.to_string()),
             weight: 0.5,
         }];
 
@@ -174,11 +182,20 @@ mod coverage_tests {
     }
 
     #[test]
-    fn test_signals_to_defects_test_failure() {
+    fn test_signals_to_defects_clippy_warning() {
+        check_signals_to_defects_clippy("clippy::unused_variable");
+    }
+
+    #[test]
+    fn test_signals_to_defects_clippy() {
+        check_signals_to_defects_clippy("clippy::unused");
+    }
+
+    fn check_signals_to_defects_failure(raw_message: &str) {
         let collector = AggregatedCollector::new();
         let signals = vec![SignalEvidence {
             source: SignalSource::CargoTest,
-            raw_message: "Test failed: test_something".to_string(),
+            raw_message: raw_message.to_string(),
             error_code: None,
             weight: 1.0,
         }];
@@ -186,6 +203,16 @@ mod coverage_tests {
         let defects = collector.signals_to_defects(signals);
         assert_eq!(defects.len(), 1);
         assert_eq!(defects[0].severity, Severity::High);
+    }
+
+    #[test]
+    fn test_signals_to_defects_test_failure() {
+        check_signals_to_defects_failure("Test failed: test_something");
+    }
+
+    #[test]
+    fn test_signals_to_defects_test_failure_other_values() {
+        check_signals_to_defects_failure("test failed: test_something");
     }
 
     #[test]
@@ -265,36 +292,30 @@ mod coverage_tests {
 
     // ==================== Clippy Weight Tests ====================
 
-    #[test]
-    fn test_clippy_correctness_weight() {
+    fn check_clippy_weight(raw_message: &str, expected_error_code: &str, weight: f32, expected_weight: f32) {
         let collector = AggregatedCollector::new();
         let signals = vec![SignalEvidence {
             source: SignalSource::Clippy,
-            raw_message: "error: clippy correctness issue".to_string(),
-            error_code: Some("clippy::correctness::something".to_string()),
-            weight: 1.0,
+            raw_message: raw_message.to_string(),
+            error_code: Some(expected_error_code.to_string()),
+            weight,
         }];
 
         let defects = collector.signals_to_defects(signals);
         assert_eq!(defects.len(), 1);
+        assert!((defects[0].signals[0].weight - expected_weight).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn test_clippy_correctness_weight() {
         // Correctness issues should have weight 1.0
-        assert!((defects[0].signals[0].weight - 1.0).abs() < f32::EPSILON);
+        check_clippy_weight("error: clippy correctness issue", "clippy::correctness::something", 1.0, 1.0);
     }
 
     #[test]
     fn test_clippy_suspicious_weight() {
         // The weight is already set in the signal, not modified by signals_to_defects
         // This test verifies the signal structure is preserved
-        let collector = AggregatedCollector::new();
-        let signals = vec![SignalEvidence {
-            source: SignalSource::Clippy,
-            raw_message: "warning: suspicious pattern".to_string(),
-            error_code: Some("clippy::suspicious::something".to_string()),
-            weight: 0.9,
-        }];
-
-        let defects = collector.signals_to_defects(signals);
-        assert_eq!(defects.len(), 1);
-        assert!((defects[0].signals[0].weight - 0.9).abs() < f32::EPSILON);
+        check_clippy_weight("warning: suspicious pattern", "clippy::suspicious::something", 0.9, 0.9);
     }
 }

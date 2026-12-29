@@ -41,22 +41,43 @@ fn cb_2101_is_in_the_comply_rule_registry() {
     );
 }
 
+fn check_cb_is_declared_error_not_left_at_the_warning_default(check_id: &str, message: &str) {
+    let cfg = crate::models::comply_config::ComplyConfig::default();
+    assert_eq!(
+        cfg.get_severity(check_id),
+        crate::models::comply_config::CheckSeverity::Error,
+        "an unconfigured rule defaults to Warning, which does not fail a default comply run"
+    );
+    assert!(cfg.is_check_enabled(check_id));
+    assert!(
+        cfg.should_fail(cfg.get_severity(check_id), false),
+        "{message}"
+    );
+}
+
 /// A registered rule with no declared severity is a rule that cannot fail.
 /// `get_severity` answers `Warning` for an id nobody declares, and
 /// `should_fail(Warning, strict = false)` is `false` — so an unconfigured
 /// CB-2101 would be reported, counted, and completely inert.
 #[test]
 fn cb_2101_is_declared_error_not_left_at_the_warning_default() {
-    let cfg = crate::models::comply_config::ComplyConfig::default();
-    assert_eq!(
-        cfg.get_severity("cb-2101"),
-        crate::models::comply_config::CheckSeverity::Error,
-        "an unconfigured rule defaults to Warning, which does not fail a default comply run"
+    check_cb_is_declared_error_not_left_at_the_warning_default(
+        "cb-2101",
+        "CB-2101 must fail a non-strict `pmat comply check`, or it is a report, not a gate",
     );
-    assert!(cfg.is_check_enabled("cb-2101"));
-    assert!(
-        cfg.should_fail(cfg.get_severity("cb-2101"), false),
-        "CB-2101 must fail a non-strict `pmat comply check`, or it is a report, not a gate"
+}
+
+/// A registered rule with no declared severity is a rule that cannot fail.
+/// `get_severity` answers `Warning` for an id nobody declares, and
+/// `should_fail(Warning, strict = false)` is `false` — so an unconfigured
+/// CB-2102 would be reported, counted, and completely inert on a default `pmat
+/// comply check`. It would also sit outside the severity=error roster CB-2100
+/// checks reachability for, so nothing would notice.
+#[test]
+fn cb_2102_is_declared_error_not_left_at_the_warning_default() {
+    check_cb_is_declared_error_not_left_at_the_warning_default(
+        "cb-2102",
+        "CB-2102 must fail a non-strict `pmat comply check`, or it is a report, not a gate",
     );
 }
 
@@ -256,21 +277,6 @@ fn the_json_output_classifies_every_threshold() {
 
 // ── the contract's own honesty ──────────────────────────────────────────────
 
-fn has_a_kani_runner() -> bool {
-    let root = repo_root();
-    let mut candidates: Vec<std::path::PathBuf> = vec![root.join("Makefile")];
-    for dir in ["\u{2e}github/workflows", "scripts"] {
-        if let Ok(entries) = std::fs::read_dir(root.join(dir)) {
-            candidates.extend(entries.flatten().map(|e| e.path()));
-        }
-    }
-    candidates.iter().any(|p| {
-        std::fs::read_to_string(p)
-            .map(|t| t.contains("cargo kani") || t.contains("cargo-kani"))
-            .unwrap_or(false)
-    })
-}
-
 /// A named harness must exist. `#[cfg(kani)]` code is never compiled by `cargo
 /// test`, so a rename would silently orphan the contract's claim and nothing at
 /// all would notice.
@@ -314,24 +320,7 @@ fn the_contract_states_whether_its_kani_harnesses_discharge() {
 /// becomes a dishonest one the day somebody wires kani up and leaves it.
 #[test]
 fn a_discharged_claim_requires_something_that_actually_runs_kani() {
-    let contract = contract_text();
-    let claims_discharged = contract
-        .lines()
-        .filter_map(|l| l.trim().strip_prefix("kani_status:"))
-        .any(|v| v.trim() == "discharged");
-    if claims_discharged {
-        assert!(
-            has_a_kani_runner(),
-            "the contract claims its kani harnesses are discharged, but nothing in this \
-             repository runs kani"
-        );
-    } else {
-        assert!(
-            !has_a_kani_runner(),
-            "this repository now runs kani; the contract must stop saying its harnesses are \
-             not discharged"
-        );
-    }
+    crate::test_support::check_kani_claim(&contract_text());
 }
 
 /// The meta-guard, and the one CB-2102's contract does not have: every

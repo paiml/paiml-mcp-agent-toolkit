@@ -123,24 +123,23 @@
         assert!(result.is_err());
     }
 
-    #[tokio::test]
-    async fn test_stub_mapper_map_directory_valid() {
+    async fn check_stub_mapper_map_directory(recursive: bool) {
         let temp_dir = TempDir::new().unwrap();
 
         let mapper = StubMapper::new(Language::Go);
-        let result = mapper.map_directory(temp_dir.path(), false).await;
+        let result = mapper.map_directory(temp_dir.path(), recursive).await;
         assert!(result.is_ok());
         assert!(result.unwrap().is_empty());
     }
 
     #[tokio::test]
-    async fn test_stub_mapper_map_directory_recursive() {
-        let temp_dir = TempDir::new().unwrap();
+    async fn test_stub_mapper_map_directory_valid() {
+        check_stub_mapper_map_directory(false).await;
+    }
 
-        let mapper = StubMapper::new(Language::Go);
-        let result = mapper.map_directory(temp_dir.path(), true).await;
-        assert!(result.is_ok());
-        assert!(result.unwrap().is_empty());
+    #[tokio::test]
+    async fn test_stub_mapper_map_directory_recursive() {
+        check_stub_mapper_map_directory(true).await;
     }
 
     #[tokio::test]
@@ -272,10 +271,18 @@
         }
     }
 
+    async fn check_stub_mapper_map_source(complex_source: &str, text: &str) {
+        let mapper = StubMapper::new(Language::Python);
+        let result = mapper
+            .map_source(complex_source, Path::new(text))
+            .await;
+        assert!(result.is_ok());
+        assert!(result.unwrap().is_empty());
+    }
+
     #[tokio::test]
     async fn test_stub_mapper_map_source_with_complex_code() {
-        let mapper = StubMapper::new(Language::Python);
-        let complex_source = r#"
+        check_stub_mapper_map_source(r#"
 class Calculator:
     def __init__(self):
         self.value = 0
@@ -286,12 +293,15 @@ class Calculator:
 
     async def fetch_data(self):
         return await some_api()
-"#;
-        let result = mapper
-            .map_source(complex_source, Path::new("calc.py"))
-            .await;
-        assert!(result.is_ok());
-        assert!(result.unwrap().is_empty());
+"#, "calc.py").await;
+    }
+
+    #[tokio::test]
+    async fn test_stub_mapper_map_source_unicode() {
+        check_stub_mapper_map_source(r#"
+def greet(name):
+    return f"Hello, {name}! 你好！こんにちは！🎉"
+"#, "test.py").await;
     }
 
     #[test]

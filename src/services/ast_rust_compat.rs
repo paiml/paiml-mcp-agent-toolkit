@@ -121,7 +121,7 @@ fn clamp_u8(value: u32) -> u8 {
 mod fabrication_tests {
     use super::*;
 
-    async fn metrics_for(source: &str) -> FileComplexityMetrics {
+    pub(super) async fn metrics_for(source: &str) -> FileComplexityMetrics {
         let dir = tempfile::TempDir::new().unwrap();
         let file = dir.path().join("lib.rs");
         std::fs::write(&file, source).unwrap();
@@ -236,14 +236,8 @@ mod fabrication_tests {
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod total_complexity_is_a_total_tests {
+    use super::fabrication_tests::metrics_for;
     use super::*;
-
-    async fn metrics_for(source: &str) -> FileComplexityMetrics {
-        let dir = tempfile::TempDir::new().unwrap();
-        let file = dir.path().join("lib.rs");
-        std::fs::write(&file, source).unwrap();
-        analyze_rust_file_with_complexity(&file).await.unwrap()
-    }
 
     fn sum_of_functions(metrics: &FileComplexityMetrics) -> u16 {
         metrics.functions.iter().map(|f| f.metrics.cyclomatic).sum()

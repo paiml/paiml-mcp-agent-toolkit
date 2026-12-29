@@ -1768,9 +1768,9 @@ pub fn bundled_entry() -> u32 {
     )
     .expect("write unparseable.rs");
 
-    // A `*_tests.rs`, which `is_include_fragment` matches by FILENAME — see the
-    // note on `heuristic_include_fragment`. Without one the counter reads 0 on
-    // every corpus and marks nothing.
+    // Two `*_tests.rs`, which `is_include_fragment` matches by FILENAME. The first
+    // parses and counts as `ast`. The second is no Rust by itself, and without it
+    // `heuristic_include_fragment` reads 0 on every corpus and marks nothing.
     std::fs::write(
         root.join("src/helper_tests.rs"),
         "// An include fragment by pmat's filename heuristic (PMAT-507).\n\
@@ -1779,6 +1779,13 @@ pub fn bundled_entry() -> u32 {
          }\n",
     )
     .expect("write helper_tests.rs");
+    std::fs::write(
+        root.join("src/helper_arms_tests.rs"),
+        "// Match arms, for `match x { include!(..) }`.\n\
+         x if x > 3 => x * 2,\n\
+         _ => x,\n",
+    )
+    .expect("write helper_arms_tests.rs");
     // A VENDORED file: code this project cannot fix in place, so it books
     // `out_of_scope` rather than being read.
     //

@@ -9,17 +9,26 @@ mod coverage_tests_types {
     // HotFunction tests
     // =====================================================
 
-    #[test]
-    fn test_hot_function_creation() {
+    fn check_hot_function_creation(percentage: f64, expected_percentage: f64) {
         let hot = HotFunction {
             name: "main".to_string(),
             samples: 1000,
-            percentage: 50.5,
+            percentage,
         };
 
         assert_eq!(hot.name, "main");
         assert_eq!(hot.samples, 1000);
-        assert!((hot.percentage - 50.5).abs() < f64::EPSILON);
+        assert!((hot.percentage - expected_percentage).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn test_hot_function_creation() {
+        check_hot_function_creation(50.5, 50.5);
+    }
+
+    #[test]
+    fn test_hot_function_creation_other_values() {
+        check_hot_function_creation(50.0, 50.0);
     }
 
     #[test]
@@ -79,17 +88,30 @@ mod coverage_tests_types {
     // MemoryProfile tests
     // =====================================================
 
-    #[test]
-    fn test_memory_profile_creation() {
+    fn check_memory_profile_creation(
+        initial_pages: u32,
+        expected_max_pages: u32,
+        expected_initial_pages: u32,
+    ) {
         let profile = MemoryProfile {
-            initial_pages: 4,
-            max_pages: Some(64),
+            initial_pages,
+            max_pages: Some(expected_max_pages),
             growth_events: vec![],
         };
 
-        assert_eq!(profile.initial_pages, 4);
-        assert_eq!(profile.max_pages, Some(64));
+        assert_eq!(profile.initial_pages, expected_initial_pages);
+        assert_eq!(profile.max_pages, Some(expected_max_pages));
         assert!(profile.growth_events.is_empty());
+    }
+
+    #[test]
+    fn test_memory_profile_creation() {
+        check_memory_profile_creation(4, 64, 4);
+    }
+
+    #[test]
+    fn test_memory_profile_creation_other_values() {
+        check_memory_profile_creation(1, 16, 1);
     }
 
     #[test]
@@ -190,17 +212,33 @@ mod coverage_tests_types {
     // GrowthEvent tests
     // =====================================================
 
-    #[test]
-    fn test_growth_event_creation() {
+    fn check_growth_event_creation(
+        timestamp: u64,
+        pages_before: u32,
+        pages_after: u32,
+        expected_timestamp: u64,
+        expected_pages_before: u32,
+        expected_pages_after: u32,
+    ) {
         let event = GrowthEvent {
-            timestamp: 12345,
-            pages_before: 4,
-            pages_after: 8,
+            timestamp,
+            pages_before,
+            pages_after,
         };
 
-        assert_eq!(event.timestamp, 12345);
-        assert_eq!(event.pages_before, 4);
-        assert_eq!(event.pages_after, 8);
+        assert_eq!(event.timestamp, expected_timestamp);
+        assert_eq!(event.pages_before, expected_pages_before);
+        assert_eq!(event.pages_after, expected_pages_after);
+    }
+
+    #[test]
+    fn test_growth_event_creation() {
+        check_growth_event_creation(12345, 4, 8, 12345, 4, 8);
+    }
+
+    #[test]
+    fn test_growth_event_creation_other_values() {
+        check_growth_event_creation(1000, 1, 2, 1000, 1, 2);
     }
 
     #[test]
@@ -339,12 +377,11 @@ mod coverage_tests_types {
         assert!(report.hot_functions.is_empty());
     }
 
-    #[test]
-    fn test_hot_function_special_characters_in_name() {
+    fn check_hot_function_name(name: &str, samples: usize, percentage: f64) {
         let hot = HotFunction {
-            name: "module::namespace::func<T>".to_string(),
-            samples: 100,
-            percentage: 10.0,
+            name: name.to_string(),
+            samples,
+            percentage,
         };
 
         let serialized = serde_json::to_string(&hot).unwrap();
@@ -353,16 +390,13 @@ mod coverage_tests_types {
     }
 
     #[test]
-    fn test_hot_function_unicode_name() {
-        let hot = HotFunction {
-            name: "函数_处理".to_string(),
-            samples: 50,
-            percentage: 5.0,
-        };
+    fn test_hot_function_special_characters_in_name() {
+        check_hot_function_name("module::namespace::func<T>", 100, 10.0);
+    }
 
-        let serialized = serde_json::to_string(&hot).unwrap();
-        let deserialized: HotFunction = serde_json::from_str(&serialized).unwrap();
-        assert_eq!(hot.name, deserialized.name);
+    #[test]
+    fn test_hot_function_unicode_name() {
+        check_hot_function_name("函数_处理", 50, 5.0);
     }
 
     #[test]

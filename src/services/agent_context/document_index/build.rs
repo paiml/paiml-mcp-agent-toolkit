@@ -6,6 +6,7 @@
 //! extracts text content, and inserts into SQLite for FTS5 search.
 //! Uses SHA256 checksums for incremental updates.
 
+use super::super::function_index::path_slice_hash;
 use super::extractors::{extract_document, is_document_file};
 use super::sqlite_docs::{
     file_is_current, insert_document_chunks, load_doc_file_stats, next_doc_run_counter,
@@ -108,19 +109,9 @@ pub(crate) fn build_document_index(
 /// stat-unchanged documents so same-size same-mtime edits are caught and healed.
 const DOC_VERIFY_SLICE_DIVISOR: u64 = 64;
 
-/// Stable FNV-1a (64-bit) hash of a relative path for rotating slice selection.
-fn doc_path_slice_hash(relative_path: &str) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in relative_path.as_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    hash
-}
-
 /// Whether `relative_path` falls in the rotating 1/64 verification slice for `run_counter`.
 fn in_doc_verify_slice(relative_path: &str, run_counter: u64) -> bool {
-    doc_path_slice_hash(relative_path) % DOC_VERIFY_SLICE_DIVISOR
+    path_slice_hash(relative_path) % DOC_VERIFY_SLICE_DIVISOR
         == run_counter % DOC_VERIFY_SLICE_DIVISOR
 }
 
@@ -396,7 +387,7 @@ mod tests {
     fn pin_second_build_off_verify_slices(conn: &Connection, paths: &[&str]) {
         let slices: HashSet<u64> = paths
             .iter()
-            .map(|p| doc_path_slice_hash(p) % DOC_VERIFY_SLICE_DIVISOR)
+            .map(|p| path_slice_hash(p) % DOC_VERIFY_SLICE_DIVISOR)
             .collect();
         let stored = (0..DOC_VERIFY_SLICE_DIVISOR)
             .find(|s| !slices.contains(&((s + 2) % DOC_VERIFY_SLICE_DIVISOR)))
@@ -536,7 +527,7 @@ mod tests {
         .expect("update doc_files laundered stat");
 
         // Advance run_counter to the exact slice before 'notes.txt's slice
-        let target_slice = doc_path_slice_hash("notes.txt") % DOC_VERIFY_SLICE_DIVISOR;
+        let target_slice = path_slice_hash("notes.txt") % DOC_VERIFY_SLICE_DIVISOR;
         let prev_counter = (target_slice + DOC_VERIFY_SLICE_DIVISOR - 1) % DOC_VERIFY_SLICE_DIVISOR;
         conn.execute(
             "INSERT OR REPLACE INTO doc_meta (key, value) VALUES ('run_counter', ?1)",
@@ -565,7 +556,7 @@ mod tests {
         std::fs::write(dir.path().join("empty.md"), "").expect("write empty.md");
 
         // Set run_counter so the 2nd build doesn't land on empty.md's verify slice
-        let empty_slice = doc_path_slice_hash("empty.md") % DOC_VERIFY_SLICE_DIVISOR;
+        let empty_slice = path_slice_hash("empty.md") % DOC_VERIFY_SLICE_DIVISOR;
         let safe_start = (empty_slice + 1) % DOC_VERIFY_SLICE_DIVISOR;
         conn.execute(
             "INSERT OR REPLACE INTO doc_meta (key, value) VALUES ('run_counter', ?1)",

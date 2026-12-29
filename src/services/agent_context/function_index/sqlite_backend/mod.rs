@@ -69,30 +69,9 @@ pub(super) use schema::create_schema;
 mod tests {
     use super::types::*;
     use super::*;
+    use crate::services::agent_context::function_index::sqlite_falsification_tests::tests::entry as make_test_entry;
     use rusqlite::Connection;
     use std::collections::{HashMap, HashSet};
-
-    fn make_test_entry(name: &str, source: &str, file: &str) -> FunctionEntry {
-        FunctionEntry {
-            file_path: file.to_string(),
-            function_name: name.to_string(),
-            signature: format!("fn {name}()"),
-            definition_type: DefinitionType::Function,
-            doc_comment: Some(format!("Documentation for {name}")),
-            source: source.to_string(),
-            start_line: 1,
-            end_line: 10,
-            language: "Rust".to_string(),
-            quality: QualityMetrics::default(),
-            checksum: format!("checksum_{name}"),
-            commit_count: 0,
-            churn_score: 0.0,
-            clone_count: 0,
-            pattern_diversity: 0.0,
-            fault_annotations: Vec::new(),
-            linked_definition: None,
-        }
-    }
 
     #[test]
     fn test_create_schema() {

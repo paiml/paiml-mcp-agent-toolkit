@@ -380,34 +380,28 @@ mod tests_commit_enforcement_p2 {
         assert_eq!(check.status, CheckStatus::Pass);
     }
 
-    #[test]
-    fn test_cb1342_unbalanced_braces() {
+    fn check_cb1342(file: &str, content: &str, part: &str) {
         let dir = tempdir().unwrap();
         let contracts = dir.path().join("src/contracts");
         fs::create_dir_all(&contracts).unwrap();
         fs::write(
-            contracts.join("bad.rs"),
-            "fn broken() { if true { } \n",
+            contracts.join(file),
+            content,
         ).unwrap();
 
         let check = check_codegen_compiles(dir.path());
         assert_eq!(check.status, CheckStatus::Warn);
-        assert!(check.message.contains("unbalanced"));
+        assert!(check.message.contains(part));
+    }
+
+    #[test]
+    fn test_cb1342_unbalanced_braces() {
+        check_cb1342("bad.rs", "fn broken() { if true { } \n", "unbalanced");
     }
 
     #[test]
     fn test_cb1342_placeholder_in_codegen() {
-        let dir = tempdir().unwrap();
-        let contracts = dir.path().join("src/contracts");
-        fs::create_dir_all(&contracts).unwrap();
-        fs::write(
-            contracts.join("stub.rs"),
-            "fn check() { debug_assert!(TODO_PARAM > 0); }\n",
-        ).unwrap();
-
-        let check = check_codegen_compiles(dir.path());
-        assert_eq!(check.status, CheckStatus::Warn);
-        assert!(check.message.contains("placeholder"));
+        check_cb1342("stub.rs", "fn check() { debug_assert!(TODO_PARAM > 0); }\n", "placeholder");
     }
 
     // KAIZEN-0175: work-contract YAML generator must emit a `metadata:` block

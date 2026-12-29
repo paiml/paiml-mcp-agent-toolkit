@@ -49,6 +49,11 @@ pub const REASONS: &[(&str, &str)] = &[
          `#[cfg]` guards compile; `csharp-ast` is in neither `default` nor `full`.",
     ),
     (
+        "csharp-ast,java-ast,kotlin-ast,scala-ast",
+        "what the line readers of these four languages share; any one of the four \
+         flags compiles it, and no leg turns on any of them.",
+    ),
+    (
         "java-ast",
         "Sprint 46 removed the dependency and kept the flag; in neither \
          `default` nor `full`.",

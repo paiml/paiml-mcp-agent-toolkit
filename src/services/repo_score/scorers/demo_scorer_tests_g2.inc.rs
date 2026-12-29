@@ -23,15 +23,13 @@
         assert_eq!(result.max_score, 1.5);
     }
 
-    #[tokio::test]
-    async fn test_error_gracefulness_no_demo_files_with_error_section() {
+    async fn check_error_gracefulness_section(content: &str) {
         let temp_dir = create_temp_repo();
         let repo_path = temp_dir.path();
 
-        // README with error handling documentation
         fs::write(
             repo_path.join("README.md"),
-            "# Project\n\n## Error Handling\n\nThis project handles errors gracefully...",
+            content,
         )
         .expect("Write failed");
 
@@ -41,10 +39,16 @@
             .await
             .expect("Scoring failed");
 
+        assert_eq!(result.score, 0.0);
+    }
+
+    #[tokio::test]
+    async fn test_error_gracefulness_no_demo_files_with_error_section() {
+        // README with error handling documentation
         // No demo files were analysed, so G2 measured nothing and scores 0.0 —
         // a README section is documentation, not demo error handling. This
         // asserted 2.0 while the branch handed out credit for absence.
-        assert_eq!(result.score, 0.0);
+        check_error_gracefulness_section("# Project\n\n## Error Handling\n\nThis project handles errors gracefully...").await;
     }
 
     #[tokio::test]
@@ -70,23 +74,8 @@
 
     #[tokio::test]
     async fn test_error_gracefulness_common_issues_section() {
-        let temp_dir = create_temp_repo();
-        let repo_path = temp_dir.path();
-
-        fs::write(
-            repo_path.join("README.md"),
-            "# Project\n\n## Common Issues\n\nSome issues...",
-        )
-        .expect("Write failed");
-
-        let scorer = DemoScorer::new();
-        let result = scorer
-            .score_error_gracefulness(repo_path, RepoArchetype::DemoApp)
-            .await
-            .expect("Scoring failed");
-
         // Nothing analysed ⇒ nothing scored (see the no-demo-files branch).
-        assert_eq!(result.score, 0.0);
+        check_error_gracefulness_section("# Project\n\n## Common Issues\n\nSome issues...").await;
     }
 
     /// An EMPTY directory used to score 1.5/3.0 on G2 ("No demo files found to

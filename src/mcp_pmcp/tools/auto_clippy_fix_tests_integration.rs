@@ -5,8 +5,9 @@
 #[cfg(test)]
 mod integration_tests {
     use super::*;
-    use crate::services::clippy_fix::{ClippyDiagnostic, DiagnosticLevel};
-    use std::path::PathBuf;
+    
+    
+    use super::coverage_tests::create_test_diagnostic;
 
     /// Keys that can only be true of a tool that edits files.
     ///
@@ -19,20 +20,6 @@ mod integration_tests {
         "success_rate",
         "would_fix",
     ];
-
-    fn create_test_diagnostic(code: &str) -> ClippyDiagnostic {
-        ClippyDiagnostic {
-            code: code.to_string(),
-            level: DiagnosticLevel::Warning,
-            message: "test message".to_string(),
-            file: PathBuf::from("test.rs"),
-            line_start: 1,
-            line_end: 1,
-            column_start: 1,
-            column_end: 10,
-            suggestion: None,
-        }
-    }
 
     // ========================================================================
     // Tests for simulate_fixes

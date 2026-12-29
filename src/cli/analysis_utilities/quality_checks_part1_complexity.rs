@@ -380,20 +380,21 @@ mod part1_complexity_tests {
         assert!(paths.is_empty());
     }
 
-    #[test]
-    fn test_load_exclude_paths_invalid_toml_returns_empty() {
+    fn check_load_exclude_paths_returns_empty(content: &str) {
         let tmp = tempfile::tempdir().unwrap();
-        std::fs::write(tmp.path().join(".pmat-metrics.toml"), "not = [valid toml").unwrap();
+        std::fs::write(tmp.path().join(".pmat-metrics.toml"), content).unwrap();
         let paths = load_exclude_paths(tmp.path());
         assert!(paths.is_empty());
     }
 
     #[test]
+    fn test_load_exclude_paths_invalid_toml_returns_empty() {
+        check_load_exclude_paths_returns_empty("not = [valid toml");
+    }
+
+    #[test]
     fn test_load_exclude_paths_missing_section_returns_empty() {
-        let tmp = tempfile::tempdir().unwrap();
-        std::fs::write(tmp.path().join(".pmat-metrics.toml"), "[thresholds]\n").unwrap();
-        let paths = load_exclude_paths(tmp.path());
-        assert!(paths.is_empty());
+        check_load_exclude_paths_returns_empty("[thresholds]\n");
     }
 
     #[test]
@@ -505,18 +506,13 @@ mod complexity_threshold_resolution_tests {
     /// so any CWD a test runner could plausibly have reports zero violations for
     /// it. Only a threshold read out of the fixture itself flags it.
     fn write_fixture_project(dir: &Path) {
-        std::fs::create_dir_all(dir.join("src")).unwrap();
-        std::fs::write(
-            dir.join("Cargo.toml"),
-            "[package]\nname = \"fixture\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
-        )
-        .unwrap();
-        let mut body = String::from("pub fn branchy(n: i32) -> i32 {\n    let mut acc = 0;\n");
-        for i in 0..10 {
-            body.push_str(&format!("    if n > {i} {{ acc += 1; }}\n"));
-        }
-        body.push_str("    acc\n}\n");
-        std::fs::write(dir.join("src").join("lib.rs"), body).unwrap();
+        let branches: String = (0..10)
+            .map(|i| format!("    if n > {i} {{ acc += 1; }}\n"))
+            .collect();
+        let body = format!(
+            "pub fn branchy(n: i32) -> i32 {{\n    let mut acc = 0;\n{branches}    acc\n}}\n"
+        );
+        crate::test_support::write_crate(dir, "fixture", &body);
     }
 
     #[tokio::test]

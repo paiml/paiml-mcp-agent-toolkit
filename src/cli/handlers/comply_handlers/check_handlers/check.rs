@@ -3,6 +3,8 @@
 // This is the core compliance checking module, containing handle_check
 // and basic check_* functions (version, config, hooks, quality, CB patterns).
 
+use super::active_contracts::{count_work_contracts, work_contract_texts};
+use super::check_provable_contracts::has_contract_yamls;
 use crate::cli::commands::ComplyOutputFormat;
 use crate::cli::handlers::comply_cb_detect::{
     detect_bricks_without_assertions, detect_cb001_wgsl_no_bounds_check,

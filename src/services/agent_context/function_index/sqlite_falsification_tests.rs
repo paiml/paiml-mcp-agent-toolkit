@@ -7,7 +7,7 @@
 //! Spec: docs/specifications/index-v2-sqlite-fts5.md v2.2.0
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use crate::services::agent_context::function_index::sqlite_backend::*;
     use crate::services::agent_context::function_index::types::*;
     use rusqlite::Connection;
@@ -17,7 +17,7 @@ mod tests {
     //  Test data factories
     // ═══════════════════════════════════════════════════════════════════
 
-    fn entry(name: &str, source: &str, file: &str) -> FunctionEntry {
+    pub(crate) fn entry(name: &str, source: &str, file: &str) -> FunctionEntry {
         FunctionEntry {
             file_path: file.to_string(),
             function_name: name.to_string(),
@@ -39,7 +39,7 @@ mod tests {
         }
     }
 
-    fn entry_with_quality(
+    pub(crate) fn entry_with_quality(
         name: &str,
         file: &str,
         score: f32,
@@ -59,7 +59,7 @@ mod tests {
         e
     }
 
-    fn manifest(fc: usize, flc: usize) -> IndexManifest {
+    pub(crate) fn manifest(fc: usize, flc: usize) -> IndexManifest {
         IndexManifest {
             version: "2.0.0".to_string(),
             built_at: "2026-02-08T00:00:00Z".to_string(),
@@ -131,18 +131,22 @@ mod tests {
         assert_eq!(cols.len(), expected.len(), "unexpected extra columns");
     }
 
-    /// F-002: "call_graph" table exists with caller_id and callee_id
-    #[test]
-    fn f002_call_graph_table_schema() {
+    fn check_table_schema(text: &str, text_2: &str, text_3: &str) {
         let conn = db();
         let cols: Vec<String> = conn
-            .prepare("PRAGMA table_info(call_graph)")
+            .prepare(text)
             .unwrap()
             .query_map([], |r| r.get::<_, String>(1))
             .unwrap()
             .filter_map(|r| r.ok())
             .collect();
-        assert_eq!(cols, vec!["caller_id", "callee_id"]);
+        assert_eq!(cols, vec![text_2, text_3]);
+    }
+
+    /// F-002: "call_graph" table exists with caller_id and callee_id
+    #[test]
+    fn f002_call_graph_table_schema() {
+        check_table_schema("PRAGMA table_info(call_graph)", "caller_id", "callee_id");
     }
 
     /// F-003: "graph_metrics" table has pagerank, centrality, in/out_degree
@@ -171,15 +175,7 @@ mod tests {
     /// F-004: "metadata" table has key/value schema
     #[test]
     fn f004_metadata_table_schema() {
-        let conn = db();
-        let cols: Vec<String> = conn
-            .prepare("PRAGMA table_info(metadata)")
-            .unwrap()
-            .query_map([], |r| r.get::<_, String>(1))
-            .unwrap()
-            .filter_map(|r| r.ok())
-            .collect();
-        assert_eq!(cols, vec!["key", "value"]);
+        check_table_schema("PRAGMA table_info(metadata)", "key", "value");
     }
 
     /// F-005: FTS5 virtual table "functions_fts" exists
@@ -330,39 +326,73 @@ mod tests {
         assert!(top.contains("parse") || top.contains("json"), "top={top}");
     }
 
+    fn check_f012_fts5_porter_stemming(
+        text: &str,
+        text_2: &str,
+        text_3: &str,
+        query: &str,
+        message: &str,
+    ) {
+        let conn = db();
+        let funcs = vec![entry(text, text_2, text_3)];
+        insert_functions(&conn, &funcs).unwrap();
+        let results = fts5_search(&conn, query, 10).unwrap();
+        assert!(!results.is_empty(), "{message}");
+    }
+
     /// F-012: FTS5 uses Porter stemming — "serialize" matches "serialization"
     #[test]
     fn f012_fts5_porter_stemming() {
-        let conn = db();
-        let funcs = vec![entry(
+        check_f012_fts5_porter_stemming(
             "do_serialization",
             "fn do_serialization() { serialize_data(); }",
             "src/ser.rs",
-        )];
-        insert_functions(&conn, &funcs).unwrap();
-        let results = fts5_search(&conn, "serialize", 10).unwrap();
-        assert!(
-            !results.is_empty(),
-            "stemming should match 'serialize' -> 'serialization'"
+            "serialize",
+            "stemming should match 'serialize' -> 'serialization'",
         );
+    }
+
+    /// F-085: tokenize_query handles underscored identifiers
+    #[test]
+    fn f085_tokenize_underscored() {
+        check_f012_fts5_porter_stemming(
+            "parse_request_body",
+            "fn parse_request_body() {}",
+            "a.rs",
+            "parse_request_body",
+            "underscored identifier should be searchable",
+        );
+    }
+
+    /// F-120: FTS5 identifiers search (extracted from source)
+    #[test]
+    fn f120_fts5_identifiers_search() {
+        check_f012_fts5_porter_stemming(
+            "generic_func",
+            "fn generic_func() { very_unique_identifier_xyz(); another_call(); }",
+            "a.rs",
+            "very_unique_identifier_xyz",
+            "should match via extracted identifiers",
+        );
+    }
+
+    fn check_f013_fts5_empty_query(query: &str) {
+        let conn = db();
+        insert_functions(&conn, &[entry("a", "fn a() {}", "a.rs")]).unwrap();
+        let r = fts5_search(&conn, query, 10).unwrap();
+        assert!(r.is_empty());
     }
 
     /// F-013: FTS5 handles empty query gracefully
     #[test]
     fn f013_fts5_empty_query() {
-        let conn = db();
-        insert_functions(&conn, &[entry("a", "fn a() {}", "a.rs")]).unwrap();
-        let r = fts5_search(&conn, "", 10).unwrap();
-        assert!(r.is_empty());
+        check_f013_fts5_empty_query("");
     }
 
     /// F-014: FTS5 returns empty for non-existent terms
     #[test]
     fn f014_fts5_no_match() {
-        let conn = db();
-        insert_functions(&conn, &[entry("a", "fn a() {}", "a.rs")]).unwrap();
-        let r = fts5_search(&conn, "zzzznonexistent", 10).unwrap();
-        assert!(r.is_empty());
+        check_f013_fts5_empty_query("zzzznonexistent");
     }
 
     /// F-015: FTS5 scores are normalized to [0, 1]
@@ -462,29 +492,56 @@ mod tests {
     /// F-019: FTS5 tokenizer strips diacritics (remove_diacritics 2)
     #[test]
     fn f019_fts5_diacritics() {
-        let conn = db();
-        let funcs = vec![entry(
+        // With remove_diacritics=2, "café" should match "cafe"
+        check_f012_fts5_porter_stemming(
             "café_handler",
             "fn café_handler() { résumé(); }",
             "src/c.rs",
-        )];
-        insert_functions(&conn, &funcs).unwrap();
-        let results = fts5_search(&conn, "cafe", 10).unwrap();
-        // With remove_diacritics=2, "café" should match "cafe"
-        assert!(
-            !results.is_empty(),
-            "diacritic stripping should match café→cafe"
+            "cafe",
+            "diacritic stripping should match café→cafe",
         );
+    }
+
+    fn check_f020_keyword_filtering(text: &str, text_2: &str, query: &str, message: &str) {
+        let conn = db();
+        insert_functions(&conn, &[entry(text, text_2, "a.rs")]).unwrap();
+        let r = fts5_search(&conn, query, 10).unwrap();
+        assert!(r.is_empty(), "{message}");
     }
 
     /// F-020: Query-only keywords are filtered by tokenize_query_for_fts5
     #[test]
     fn f020_keyword_filtering() {
-        let conn = db();
-        insert_functions(&conn, &[entry("abc", "fn abc() {}", "a.rs")]).unwrap();
         // Pure keyword query should produce empty FTS5 query
-        let r = fts5_search(&conn, "fn let if", 10).unwrap();
-        assert!(r.is_empty(), "keyword-only query should return empty");
+        check_f020_keyword_filtering(
+            "abc",
+            "fn abc() {}",
+            "fn let if",
+            "keyword-only query should return empty",
+        );
+    }
+
+    /// F-084: tokenize_query strips keywords
+    #[test]
+    fn f084_tokenize_strips_keywords() {
+        // "fn" and "let" are keywords — should be stripped
+        check_f020_keyword_filtering(
+            "x",
+            "fn x() {}",
+            "fn let struct",
+            "all-keyword query should return empty",
+        );
+    }
+
+    /// F-087: Single-char tokens are filtered (len < 2)
+    #[test]
+    fn f087_tokenize_filters_short_tokens() {
+        check_f020_keyword_filtering(
+            "x",
+            "fn x() {}",
+            "x y z",
+            "single-char tokens should be filtered",
+        );
     }
 
     // ═══════════════════════════════════════════════════════════════════
@@ -589,17 +646,33 @@ mod tests {
         assert_eq!(loaded[0].source, source);
     }
 
+    fn check_line_numbers(
+        expected_start_line: usize,
+        expected_end_line: usize,
+        expected: usize,
+        expected_2: usize,
+    ) {
+        let conn = db();
+        let mut f = entry("f", "fn f() {}", "a.rs");
+        f.start_line = expected_start_line;
+        f.end_line = expected_end_line;
+        insert_functions(&conn, &[f]).unwrap();
+        let loaded = load_functions(&conn).unwrap();
+        assert_eq!(loaded[0].start_line, expected);
+        assert_eq!(loaded[0].end_line, expected_2);
+    }
+
     /// F-028: start_line and end_line survive roundtrip
     #[test]
     fn f028_roundtrip_line_numbers() {
-        let conn = db();
-        let mut f = entry("f", "fn f() {}", "a.rs");
-        f.start_line = 42;
-        f.end_line = 99;
-        insert_functions(&conn, &[f]).unwrap();
-        let loaded = load_functions(&conn).unwrap();
-        assert_eq!(loaded[0].start_line, 42);
-        assert_eq!(loaded[0].end_line, 99);
+        check_line_numbers(42, 99, 42, 99);
+    }
+
+    /// F-078: Large line numbers survive roundtrip (within i64 range)
+    #[test]
+    fn f078_large_line_numbers() {
+        // SQLite stores as i64, so max safe value is i64::MAX
+        check_line_numbers(1_000_000, 2_000_000, 1_000_000, 2_000_000);
     }
 
     /// F-029: Language survives roundtrip
@@ -1236,17 +1309,19 @@ mod tests {
         assert_eq!(mode.to_lowercase(), "wal", "should use WAL mode");
     }
 
-    /// F-067: synchronous = NORMAL (requires open_db for pragma setup)
-    #[test]
-    fn f067_synchronous_normal() {
+    fn check_f067_synchronous_normal(text: &str, expected_sync: i64, message: &str) {
         let tmp = tempfile::TempDir::new().unwrap();
         let db_path = tmp.path().join("test.db");
         let conn = open_db(&db_path).unwrap();
-        let sync: i64 = conn
-            .query_row("PRAGMA synchronous", [], |r| r.get(0))
-            .unwrap();
+        let sync: i64 = conn.query_row(text, [], |r| r.get(0)).unwrap();
+        assert_eq!(sync, expected_sync, "{message}");
+    }
+
+    /// F-067: synchronous = NORMAL (requires open_db for pragma setup)
+    #[test]
+    fn f067_synchronous_normal() {
         // NORMAL = 1
-        assert_eq!(sync, 1, "synchronous should be NORMAL (1)");
+        check_f067_synchronous_normal("PRAGMA synchronous", 1, "synchronous should be NORMAL (1)");
     }
 
     /// F-068: cache_size is set to -64000 (64MB)
@@ -1264,26 +1339,14 @@ mod tests {
     /// F-069: mmap_size is set to 256MB
     #[test]
     fn f069_mmap_size() {
-        let tmp = tempfile::TempDir::new().unwrap();
-        let db_path = tmp.path().join("test.db");
-        let conn = open_db(&db_path).unwrap();
-        let mmap: i64 = conn
-            .query_row("PRAGMA mmap_size", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(mmap, 268435456, "mmap_size should be 256MB");
+        check_f067_synchronous_normal("PRAGMA mmap_size", 268435456, "mmap_size should be 256MB");
     }
 
     /// F-070: temp_store = MEMORY
     #[test]
     fn f070_temp_store_memory() {
-        let tmp = tempfile::TempDir::new().unwrap();
-        let db_path = tmp.path().join("test.db");
-        let conn = open_db(&db_path).unwrap();
-        let ts: i64 = conn
-            .query_row("PRAGMA temp_store", [], |r| r.get(0))
-            .unwrap();
         // MEMORY = 2
-        assert_eq!(ts, 2, "temp_store should be MEMORY (2)");
+        check_f067_synchronous_normal("PRAGMA temp_store", 2, "temp_store should be MEMORY (2)");
     }
 
     // ═══════════════════════════════════════════════════════════════════

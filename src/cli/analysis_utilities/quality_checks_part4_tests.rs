@@ -17,14 +17,17 @@ mod quality_checks_part4_tests {
         assert_eq!(get_file_extensions(Some("rust")), vec!["rs"]);
     }
 
+    fn check_get_file_extensions(text: &str, parts: [&str; 4]) {
+        let exts = get_file_extensions(Some(text));
+        for part in parts {
+            assert!(exts.contains(&part));
+        }
+    }
+
     #[test]
     fn test_get_file_extensions_typescript_includes_jsx() {
         // PIN: "typescript" maps to BOTH ts/tsx AND js/jsx (Deno project bias).
-        let exts = get_file_extensions(Some("typescript"));
-        assert!(exts.contains(&"ts"));
-        assert!(exts.contains(&"tsx"));
-        assert!(exts.contains(&"js"));
-        assert!(exts.contains(&"jsx"));
+        check_get_file_extensions("typescript", ["ts", "tsx", "js", "jsx"]);
     }
 
     #[test]
@@ -50,11 +53,7 @@ mod quality_checks_part4_tests {
     #[test]
     fn test_get_file_extensions_cpp_includes_h_and_hxx() {
         // PIN: PMAT-BUG-004 — cpp toolchain must include `.h` (some C++ headers use it).
-        let exts = get_file_extensions(Some("cpp"));
-        assert!(exts.contains(&"cpp"));
-        assert!(exts.contains(&"h"));
-        assert!(exts.contains(&"hpp"));
-        assert!(exts.contains(&"hxx"));
+        check_get_file_extensions("cpp", ["cpp", "h", "hpp", "hxx"]);
     }
 
     #[test]

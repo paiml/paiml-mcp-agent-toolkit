@@ -127,14 +127,22 @@ mod accurate_complexity_tests {
         }
     }
 
-    /// Test match expressions with multiple arms
-    #[tokio::test]
-    async fn test_match_complexity() {
+    async fn check_complexity(content: &str, message: &str) {
         let temp_dir = TempDir::new().unwrap();
         let test_file = temp_dir.path().join("test.rs");
 
-        fs::write(
-            &test_file,
+        fs::write(&test_file, content).unwrap();
+
+        let analyzer = AccurateComplexityAnalyzer::new();
+        let result = analyzer.analyze_file(&test_file).await.unwrap();
+
+        assert_eq!(result.functions[0].cyclomatic_complexity, 4, "{message}");
+    }
+
+    /// Test match expressions with multiple arms
+    #[tokio::test]
+    async fn test_match_complexity() {
+        check_complexity(
             r#"
             fn match_function(x: Option<i32>) -> i32 {
                 match x {                       // +1 for match
@@ -145,26 +153,15 @@ mod accurate_complexity_tests {
                 }
             }
         "#,
+            "Match with 2 guards should have complexity 4: base(1) + match(1) + 2 guards(2) = 4",
         )
-        .unwrap();
-
-        let analyzer = AccurateComplexityAnalyzer::new();
-        let result = analyzer.analyze_file(&test_file).await.unwrap();
-
-        assert_eq!(
-            result.functions[0].cyclomatic_complexity, 4,
-            "Match with 2 guards should have complexity 4: base(1) + match(1) + 2 guards(2) = 4"
-        );
+        .await;
     }
 
     /// Test boolean operators (&&, ||) add to complexity
     #[tokio::test]
     async fn test_boolean_operator_complexity() {
-        let temp_dir = TempDir::new().unwrap();
-        let test_file = temp_dir.path().join("test.rs");
-
-        fs::write(
-            &test_file,
+        check_complexity(
             r#"
             fn boolean_logic(a: bool, b: bool, c: bool) -> bool {
                 if a && b || c {    // +3 (if + && + ||)
@@ -174,16 +171,9 @@ mod accurate_complexity_tests {
                 }
             }
         "#,
+            "Boolean operators should add to complexity: base(1) + if(1) + &&(1) + ||(1) = 4",
         )
-        .unwrap();
-
-        let analyzer = AccurateComplexityAnalyzer::new();
-        let result = analyzer.analyze_file(&test_file).await.unwrap();
-
-        assert_eq!(
-            result.functions[0].cyclomatic_complexity, 4,
-            "Boolean operators should add to complexity: base(1) + if(1) + &&(1) + ||(1) = 4"
-        );
+        .await;
     }
 
     /// Test the `?` operator does NOT add to cyclomatic complexity (GH-573).
@@ -231,11 +221,7 @@ mod accurate_complexity_tests {
     /// Test while and loop constructs
     #[tokio::test]
     async fn test_loop_complexity() {
-        let temp_dir = TempDir::new().unwrap();
-        let test_file = temp_dir.path().join("test.rs");
-
-        fs::write(
-            &test_file,
+        check_complexity(
             r#"
             fn loop_function(mut x: i32) -> i32 {
                 while x > 0 {           // +1
@@ -252,16 +238,9 @@ mod accurate_complexity_tests {
                 x
             }
         "#,
+            "while and loop should each add 1 to complexity",
         )
-        .unwrap();
-
-        let analyzer = AccurateComplexityAnalyzer::new();
-        let result = analyzer.analyze_file(&test_file).await.unwrap();
-
-        assert_eq!(
-            result.functions[0].cyclomatic_complexity, 4,
-            "while and loop should each add 1 to complexity"
-        );
+        .await;
     }
 
     /// Test recursion detection for cognitive complexity

@@ -28,112 +28,38 @@
 ///     no `falsification_tests[]`                → Skip
 pub(crate) fn check_post_bind_yaml_drift(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1627: Post-bind YAML Drift";
-    let work_dir = project_path.join(".pmat-work");
-    if !work_dir.exists() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No `.pmat-work/` directory".into(),
-            severity: Severity::Info,
-        };
+    if !project_path.join(".pmat-work").exists() {
+        return ComplianceCheck::skip(name, "No `.pmat-work/` directory");
     }
-
     let contracts = load_active_contracts(project_path);
     if contracts.is_empty() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No `.pmat-work/*/contract.json` tickets present".into(),
-            severity: Severity::Info,
-        };
+        return ComplianceCheck::skip(name, "No `.pmat-work/*/contract.json` tickets present");
+    }
+    if contracts.iter().all(|c| c.implements.is_empty()) {
+        return ComplianceCheck::skip(name, "No ticket has `implements:` bindings");
     }
 
-    let any_binding = contracts.iter().any(|c| !c.implements.is_empty());
-    if !any_binding {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No ticket has `implements:` bindings".into(),
-            severity: Severity::Info,
-        };
+    let found = tests_without_claim(project_path, &contracts);
+    if found.checked_bindings == 0 {
+        return ComplianceCheck::skip(name, "No binding's YAML declares `falsification_tests[]`");
     }
-
-    let mut checked_bindings = 0usize;
-    let mut drift: Vec<String> = Vec::new();
-
-    for c in &contracts {
-        let seeded = provable_contract_entries(c);
-        for binding in &c.implements {
-            let yaml_path = if binding.file.is_absolute() {
-                binding.file.clone()
-            } else {
-                project_path.join(&binding.file)
-            };
-            let Ok(yaml_body) = std::fs::read_to_string(&yaml_path) else {
-                continue;
-            };
-            let current_ids = yaml_falsification_test_ids(&yaml_body);
-            if current_ids.is_empty() {
-                continue;
-            }
-            checked_bindings += 1;
-
-            let bound_ids: std::collections::HashSet<&str> = seeded
-                .iter()
-                .filter(|(path, eq, _)| path == &binding.file && eq == &binding.equation)
-                .map(|(_, _, tid)| tid.as_str())
-                .collect();
-
-            for id in &current_ids {
-                if !bound_ids.contains(id.as_str()) {
-                    drift.push(format!(
-                        "{} → {}/{}#{}",
-                        c.work_item_id, binding.contract, binding.equation, id
-                    ));
-                }
-            }
-        }
-    }
-
-    if checked_bindings == 0 {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No binding's YAML declares `falsification_tests[]`".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    if drift.is_empty() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Pass,
-            message: format!(
+    if found.tests.is_empty() {
+        return ComplianceCheck::pass(
+            name,
+            format!(
                 "{} binding(s) checked, no post-bind YAML additions",
-                checked_bindings
+                found.checked_bindings
             ),
-            severity: Severity::Info,
-        };
+        );
     }
-
-    let preview: Vec<String> = drift.iter().take(5).cloned().collect();
-    let more = drift.len().saturating_sub(5);
-    let suffix = if more > 0 {
-        format!(", +{} more", more)
-    } else {
-        String::new()
-    };
-    ComplianceCheck {
-        name: name.into(),
-        status: CheckStatus::Warn,
-        message: format!(
-            "{} new `falsification_tests[]` entry/entries post-bind — rebind or opt-out: {}{}",
-            drift.len(),
-            preview.join(", "),
-            suffix
+    ComplianceCheck::warn(
+        name,
+        format!(
+            "{} new `falsification_tests[]` entry/entries post-bind — rebind or opt-out: {}",
+            found.tests.len(),
+            found.preview()
         ),
-        severity: Severity::Warning,
-    }
+    )
 }
 
 /// Decide whether a log line is an inherited (ProvableContract) receipt.

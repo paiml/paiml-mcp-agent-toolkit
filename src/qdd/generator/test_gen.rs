@@ -134,6 +134,7 @@ impl TestGenerator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::qdd::generator::ast_builder::tests::create_multi_param_spec;
     use crate::qdd::{CodeType, CreateSpec, Parameter};
 
     #[test]
@@ -262,37 +263,6 @@ mod tests {
             generator.generate_test_value("UnknownType"),
             "Default::default()"
         );
-    }
-
-    // Test helpers
-    fn create_multi_param_spec(name: &str) -> CreateSpec {
-        CreateSpec {
-            code_type: CodeType::Function,
-            name: name.to_string(),
-            purpose: "Multi-parameter function".to_string(),
-            inputs: vec![
-                Parameter {
-                    name: "x".to_string(),
-                    param_type: "u32".to_string(),
-                    description: Some("First parameter".to_string()),
-                },
-                Parameter {
-                    name: "y".to_string(),
-                    param_type: "i32".to_string(),
-                    description: Some("Second parameter".to_string()),
-                },
-                Parameter {
-                    name: "z".to_string(),
-                    param_type: "f64".to_string(),
-                    description: None,
-                },
-            ],
-            outputs: Parameter {
-                name: "result".to_string(),
-                param_type: "String".to_string(),
-                description: Some("Computed result".to_string()),
-            },
-        }
     }
 }
 

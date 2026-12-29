@@ -12,6 +12,8 @@
 //! - `csharp_property_tests.rs` - Property-based tests (proptest)
 
 #[cfg(feature = "csharp-ast")]
+use super::line_text::{self, Declarations};
+#[cfg(feature = "csharp-ast")]
 use crate::services::context::AstItem;
 #[cfg(feature = "csharp-ast")]
 use std::path::{Path, PathBuf};
@@ -22,14 +24,23 @@ pub struct CSharpAstVisitor {
     items: Vec<AstItem>,
     _file_path: PathBuf,
     namespace_name: String,
-    class_count: usize,
 }
 
 // CSharpAstVisitor implementation (AST extraction methods)
 include!("csharp_visitor.rs");
 
-// CSharpComplexityAnalyzer struct and implementation
-include!("csharp_complexity.rs");
+/// Cyclomatic and cognitive complexity of C# source, read line by line.
+#[cfg(feature = "csharp-ast")]
+#[must_use]
+pub fn csharp_complexity(source: &str) -> (u32, u32) {
+    line_text::complexity(source, |line| {
+        line_text::complexity_of_line(
+            line,
+            &["if ", "while ", "for ", "foreach "],
+            &["case ", "catch ", "switch "],
+        )
+    })
+}
 
 // Unit tests
 include!("csharp_tests.rs");

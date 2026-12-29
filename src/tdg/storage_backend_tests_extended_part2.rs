@@ -163,15 +163,19 @@
         assert_eq!(retrieved.len(), 10240);
     }
 
-    #[test]
-    fn test_libsql_backend_overwrite() {
+    fn check_libsql_backend(text: &[u8], text_2: &[u8], text_3: &[u8]) {
         let backend = LibsqlBackend::new_temporary().unwrap();
 
-        backend.put(b"key", b"value1").unwrap();
-        assert_eq!(backend.get(b"key").unwrap().unwrap(), b"value1");
+        backend.put(text, text_2).unwrap();
+        assert_eq!(backend.get(text).unwrap().unwrap(), text_2);
 
-        backend.put(b"key", b"value2").unwrap();
-        assert_eq!(backend.get(b"key").unwrap().unwrap(), b"value2");
+        backend.put(b"key", text_3).unwrap();
+        assert_eq!(backend.get(b"key").unwrap().unwrap(), text_3);
+    }
+
+    #[test]
+    fn test_libsql_backend_overwrite() {
+        check_libsql_backend(b"key", b"value1", b"value2");
     }
 
     #[test]
@@ -334,13 +338,7 @@
 
 #[test]
     fn test_libsql_backend_with_empty_key_value() {
-        let backend = LibsqlBackend::new_temporary().unwrap();
-
         // Empty key
-        backend.put(b"", b"value").unwrap();
-        assert_eq!(backend.get(b"").unwrap().unwrap(), b"value");
-
         // Empty value
-        backend.put(b"key", b"").unwrap();
-        assert_eq!(backend.get(b"key").unwrap().unwrap(), b"");
+        check_libsql_backend(b"", b"value", b"");
     }

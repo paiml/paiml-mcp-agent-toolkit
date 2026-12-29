@@ -420,12 +420,8 @@ mod tests {
 
     #[test]
     fn test_sc01_codeowners() {
-        let tmp = TempDir::new().unwrap();
-        let gh_dir = tmp.path().join(".github");
-        fs::create_dir_all(&gh_dir).unwrap();
-        fs::write(gh_dir.join("CODEOWNERS"), "* @org/team").unwrap();
-        let check = check_branch_protection(tmp.path());
-        assert!(check.passed);
+        let repo = crate::test_support::folder_with(".github/CODEOWNERS", "* @org/team");
+        assert!(check_branch_protection(repo.path()).passed);
     }
 
     /// A trigger is no protection: 5 points, and 3 more in the other category (GH-2725).

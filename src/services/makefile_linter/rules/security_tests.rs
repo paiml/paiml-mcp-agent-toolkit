@@ -14,45 +14,35 @@ fn test_shell_injection_detection() {
     assert!(violations[0].message.contains("shell injection"));
 }
 
+/// The rule finds nothing in `makefile`.
+fn check_safe(makefile: &str, why: &str) {
+    let mut parser = MakefileParser::new(makefile);
+    let ast = parser.parse().expect("internal error");
+    assert_eq!(ShellInjectionRule.check(&ast).len(), 0, "{why}");
+}
+
 /// RED TEST: Properly quoted Make variables with $${VAR} should NOT trigger warnings
 #[test]
 fn test_make_escaped_variables_are_safe() {
-    let content = r#"test:
+    check_safe(
+        r#"test:
 	@output="$$(./tool run)"; \
 	echo "$${output}" | head -n 5; \
 	issues="$$(echo "$${output}" | grep -c "error" || true)"
-"#;
-    let mut parser = MakefileParser::new(content);
-    let ast = parser.parse().expect("internal error");
-
-    let rule = ShellInjectionRule;
-    let violations = rule.check(&ast);
-
-    // MUST be zero - these are properly quoted Make variables
-    assert_eq!(
-        violations.len(),
-        0,
-        "Properly quoted Make variables ${{VAR}} should not trigger shell injection warnings"
+"#,
+        "Properly quoted Make variables ${VAR} should not trigger shell injection warnings",
     );
 }
 
 /// RED TEST: Quoted $(VAR) in dangerous commands should be SAFE
 #[test]
 fn test_quoted_command_substitution_is_safe() {
-    let content = r#"dangerous:
+    check_safe(
+        r#"dangerous:
 	find "$(SCRIPTS_DIR)" -name '*.test.ts'
 	rm -rf "$(BUILD_DIR)"
-"#;
-    let mut parser = MakefileParser::new(content);
-    let ast = parser.parse().expect("internal error");
-
-    let rule = ShellInjectionRule;
-    let violations = rule.check(&ast);
-
-    assert_eq!(
-        violations.len(),
-        0,
-        "Quoted $(VAR) in dangerous commands should not trigger warnings"
+"#,
+        "Quoted $(VAR) in dangerous commands should not trigger warnings",
     );
 }
 

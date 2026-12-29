@@ -4,6 +4,7 @@ mod tests_roadmap_coherence {
     use super::*;
     use crate::models::comply_config::{CheckSeverity, ComplyConfig};
     use std::path::Path;
+    use crate::test_support::git;
 
     const NAME: &str = "CB-2115: Roadmap Coherence";
 
@@ -18,7 +19,7 @@ mod tests_roadmap_coherence {
     }
 
     /// A project whose roadmap names `repo` (or none) and holds `items`.
-    fn project(repo: Option<&str>, items: &str) -> tempfile::TempDir {
+    pub(crate) fn project(repo: Option<&str>, items: &str) -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("tempdir");
         let rm = dir.path().join("docs/roadmaps/roadmap.yaml");
         std::fs::create_dir_all(rm.parent().expect("parent")).expect("mkdir");
@@ -65,18 +66,6 @@ mod tests_roadmap_coherence {
     /// The common case: judge from the fixture's `snapshot.json`.
     fn run(dir: &Path) -> ComplianceCheck {
         run_with(dir, Some(&dir.join("snapshot.json")))
-    }
-
-    fn git(dir: &Path, args: &[&str]) {
-        let out = std::process::Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"])
-            .args(args)
-            .env("LC_ALL", "C")
-            .output()
-            .expect("git runs");
-        assert!(out.status.success(), "git failed: {}", String::from_utf8_lossy(&out.stderr));
     }
 
     fn bijection() -> tempfile::TempDir {

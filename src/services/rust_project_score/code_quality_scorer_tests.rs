@@ -223,8 +223,7 @@ mod tests {
         assert_eq!(result, 9.0);
     }
 
-    #[test]
-    fn test_unsafe_no_unsafe_blocks() {
+    fn check_unsafe_blocks(content: &str, expected_result: f64) {
         let temp_dir = TempDir::new().unwrap();
         fs::create_dir_all(temp_dir.path().join("src")).unwrap();
         fs::write(
@@ -234,72 +233,45 @@ mod tests {
         .unwrap();
         fs::write(
             temp_dir.path().join("src/lib.rs"),
-            "fn safe_code() { println!(\"safe\"); }",
+            content,
         )
         .unwrap();
 
         let scorer = CodeQualityScorer::new();
         let result = scorer.score_unsafe(temp_dir.path(), None).unwrap();
 
+        assert_eq!(result, expected_result);
+    }
+
+    #[test]
+    fn test_unsafe_no_unsafe_blocks() {
         // No unsafe = full points
-        assert_eq!(result, 9.0);
+        check_unsafe_blocks("fn safe_code() { println!(\"safe\"); }", 9.0);
     }
 
     #[test]
     fn test_unsafe_documented_blocks() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::create_dir_all(temp_dir.path().join("src")).unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"",
-        )
-        .unwrap();
-        fs::write(
-            temp_dir.path().join("src/lib.rs"),
-            r#"
+        // 100% documented = full points
+        check_unsafe_blocks(r#"
 // SAFETY: This is safe because reasons
 unsafe {
     do_unsafe_thing();
 }
-"#,
-        )
-        .unwrap();
-
-        let scorer = CodeQualityScorer::new();
-        let result = scorer.score_unsafe(temp_dir.path(), None).unwrap();
-
-        // 100% documented = full points
-        assert_eq!(result, 9.0);
+"#, 9.0);
     }
 
     #[test]
     fn test_unsafe_undocumented_blocks() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::create_dir_all(temp_dir.path().join("src")).unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"",
-        )
-        .unwrap();
         // SAFETY: String literal test fixture -- not an actual unsafe block in this file.
-        fs::write(
-            temp_dir.path().join("src/lib.rs"),
-            r#"
+        // 0% documented = 1.0 points
+        check_unsafe_blocks(r#"
 // No SAFETY comment here
 fn foo() {
     unsafe {
         do_thing();
     }
 }
-"#,
-        )
-        .unwrap();
-
-        let scorer = CodeQualityScorer::new();
-        let result = scorer.score_unsafe(temp_dir.path(), None).unwrap();
-
-        // 0% documented = 1.0 points
-        assert_eq!(result, 1.0);
+"#, 1.0);
     }
 
     #[test]

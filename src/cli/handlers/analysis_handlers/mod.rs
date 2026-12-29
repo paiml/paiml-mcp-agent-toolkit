@@ -56,13 +56,18 @@ fn h_orphan_row(path: &str, lines: usize, tests: usize) -> String {
 
 /// `  [site] file:line  path  (reason)` — hardcoded-paths findings.
 fn h_hardcoded_row(site: &str, file: &str, line: usize, path: &str, reason: &str) -> String {
+    let place = h_place(site, file, line);
+    format!("{place}  {path}  ({})", c::dim(reason))
+}
+
+/// `  [label] file:line` — how a row about one line begins.
+fn h_place(label: &str, file: &str, line: usize) -> String {
+    let line = line.to_string();
     format!(
-        "  [{}] {}:{}  {}  ({})",
-        c::label(site),
+        "  [{}] {}:{}",
+        c::label(label),
         c::path(file),
-        c::number(&line.to_string()),
-        path,
-        c::dim(reason)
+        c::number(&line)
     )
 }
 
@@ -82,14 +87,7 @@ fn h_member_row(path: &str) -> String {
 
 /// `  [kind] file:line  name<detail>` — vacuous-tests rows.
 fn h_vacuous_row(kind: &str, file: &str, line: usize, name: &str, detail: &str) -> String {
-    format!(
-        "  [{}] {}:{}  {}{}",
-        c::label(kind),
-        c::path(file),
-        c::number(&line.to_string()),
-        name,
-        c::dim(detail)
-    )
+    format!("{}  {name}{}", h_place(kind, file, line), c::dim(detail))
 }
 
 /// A de-emphasised aside: `  skipped: x`, `  unresolved: x`, `  leg: x`.

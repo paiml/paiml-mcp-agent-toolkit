@@ -247,26 +247,23 @@ roadmap:
         assert!(roadmap.find_item_by_github_issue(999).is_none());
     }
 
-    #[test]
-    fn test_github_enabled_native_bool() {
-        let yaml = "roadmap_version: '1.0'\ngithub_enabled: true\nroadmap: []\n";
+    fn check_github_enabled(yaml: &str, yaml_2: &str) {
         let roadmap: Roadmap = crate::yaml::from_str(yaml).unwrap();
         assert!(roadmap.github_enabled);
 
-        let yaml = "roadmap_version: '1.0'\ngithub_enabled: false\nroadmap: []\n";
+        let yaml = yaml_2;
         let roadmap: Roadmap = crate::yaml::from_str(yaml).unwrap();
         assert!(!roadmap.github_enabled);
     }
 
     #[test]
-    fn test_github_enabled_quoted_string() {
-        let yaml = "roadmap_version: '1.0'\ngithub_enabled: \"true\"\nroadmap: []\n";
-        let roadmap: Roadmap = crate::yaml::from_str(yaml).unwrap();
-        assert!(roadmap.github_enabled);
+    fn test_github_enabled_native_bool() {
+        check_github_enabled("roadmap_version: '1.0'\ngithub_enabled: true\nroadmap: []\n", "roadmap_version: '1.0'\ngithub_enabled: false\nroadmap: []\n");
+    }
 
-        let yaml = "roadmap_version: '1.0'\ngithub_enabled: \"false\"\nroadmap: []\n";
-        let roadmap: Roadmap = crate::yaml::from_str(yaml).unwrap();
-        assert!(!roadmap.github_enabled);
+    #[test]
+    fn test_github_enabled_quoted_string() {
+        check_github_enabled("roadmap_version: '1.0'\ngithub_enabled: \"true\"\nroadmap: []\n", "roadmap_version: '1.0'\ngithub_enabled: \"false\"\nroadmap: []\n");
     }
 
     #[test]

@@ -24,32 +24,32 @@ vec.sort_by(|a, b| a.partial_cmp(b).unwrap());
     assert!(violations[0].description.contains("partial_cmp"));
 }
 
-#[test]
-fn test_cb120_skips_unwrap_or() {
+fn check_cb120_skips(file: &str, content: &str) {
     let temp = TempDir::new().unwrap();
     let src = temp.path().join("src");
     fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("safe.rs"),
-        r#"
-fn sort_floats(vec: &mut Vec<f64>) {
-vec.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-}
-"#,
-    )
-    .unwrap();
+    fs::write(src.join(file), content).unwrap();
 
     let violations = detect_cb120_nan_unsafe_comparison(temp.path());
     assert!(violations.is_empty());
 }
 
 #[test]
+fn test_cb120_skips_unwrap_or() {
+    check_cb120_skips(
+        "safe.rs",
+        r#"
+fn sort_floats(vec: &mut Vec<f64>) {
+vec.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+}
+"#,
+    );
+}
+
+#[test]
 fn test_cb120_skips_test_code() {
-    let temp = TempDir::new().unwrap();
-    let src = temp.path().join("src");
-    fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("lib.rs"),
+    check_cb120_skips(
+        "lib.rs",
         r#"
 #[cfg(test)]
 mod tests {
@@ -60,11 +60,7 @@ fn test_sort() {
 }
 }
 "#,
-    )
-    .unwrap();
-
-    let violations = detect_cb120_nan_unsafe_comparison(temp.path());
-    assert!(violations.is_empty());
+    );
 }
 
 // CB-121 Tests: Lock poisoning detection
@@ -198,42 +194,36 @@ fn slow_test() {}
     assert_eq!(violations[0].pattern_id, "CB-123");
 }
 
-#[test]
-fn test_cb123_skips_ignore_with_reason() {
+fn check_cb123_skips_ignore_with(content: &str) {
     let temp = TempDir::new().unwrap();
     let src = temp.path().join("src");
     fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("tests.rs"),
-        r#"
-#[ignore = "requires GPU"]
-#[test]
-fn gpu_test() {}
-"#,
-    )
-    .unwrap();
+    fs::write(src.join("tests.rs"), content).unwrap();
 
     let violations = detect_cb123_undocumented_ignore(temp.path());
     assert!(violations.is_empty());
 }
 
 #[test]
+fn test_cb123_skips_ignore_with_reason() {
+    check_cb123_skips_ignore_with(
+        r#"
+#[ignore = "requires GPU"]
+#[test]
+fn gpu_test() {}
+"#,
+    );
+}
+
+#[test]
 fn test_cb123_skips_ignore_with_comment() {
-    let temp = TempDir::new().unwrap();
-    let src = temp.path().join("src");
-    fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("tests.rs"),
+    check_cb123_skips_ignore_with(
         r#"
 #[ignore] // flaky on CI
 #[test]
 fn flaky_test() {}
 "#,
-    )
-    .unwrap();
-
-    let violations = detect_cb123_undocumented_ignore(temp.path());
-    assert!(violations.is_empty());
+    );
 }
 
 // CB-124 Tests: Coverage threshold enforcement

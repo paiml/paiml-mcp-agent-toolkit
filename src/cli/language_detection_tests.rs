@@ -43,56 +43,56 @@ impl ProjectFixture {
 mod property_tests {
     use super::*;
 
-    /// Property: TypeScript files must be detected as "typescript", never "deno" or "rust"
-    #[test]
-    fn test_typescript_detection_consistency() {
+    fn check_detection_consistency(
+        text: &str,
+        text_2: &str,
+        text_3: &str,
+        message: &str,
+        expected_lang: &str,
+        why: &str,
+    ) {
         let fixture = ProjectFixture::new();
 
-        // Create TypeScript files
-        fixture.create_file("src/main.ts", "console.log('Hello, TypeScript!');");
-        fixture.create_file(
-            "src/component.tsx",
-            "export const Component = () => <div>Hello</div>;",
-        );
+        fixture.create_file(text, text_2);
+        fixture.create_file(text_3, "export const Component = () => <div>Hello</div>;");
         fixture.create_file("package.json", r#"{"name": "test", "type": "module"}"#);
 
         let result = detect_primary_language_with_confidence(fixture.path());
 
-        // CRITICAL: Must detect as typescript, not deno/rust
-        assert!(result.is_some(), "TypeScript project must be detected");
+        assert!(result.is_some(), "{message}");
         let (lang, confidence) = result.unwrap();
-        assert_eq!(
-            lang, "typescript",
-            "TypeScript files must be detected as 'typescript', got '{}'",
-            lang
-        );
+        assert_eq!(lang, expected_lang, "{why}', got '{}'", lang);
         assert!(confidence > 0.0, "Confidence must be positive");
+    }
+
+    /// Property: TypeScript files must be detected as "typescript", never "deno" or "rust"
+    #[test]
+    fn test_typescript_detection_consistency() {
+        // Create TypeScript files
+        // CRITICAL: Must detect as typescript, not deno/rust
+        check_detection_consistency(
+            "src/main.ts",
+            "console.log('Hello, TypeScript!');",
+            "src/component.tsx",
+            "TypeScript project must be detected",
+            "typescript",
+            "TypeScript files must be detected as 'typescript",
+        );
     }
 
     /// Property: JavaScript files must be detected as "javascript", never "deno" or "rust"
     #[test]
     fn test_javascript_detection_consistency() {
-        let fixture = ProjectFixture::new();
-
         // Create JavaScript files
-        fixture.create_file("src/main.js", "console.log('Hello, JavaScript!');");
-        fixture.create_file(
-            "src/component.jsx",
-            "export const Component = () => <div>Hello</div>;",
-        );
-        fixture.create_file("package.json", r#"{"name": "test", "type": "module"}"#);
-
-        let result = detect_primary_language_with_confidence(fixture.path());
-
         // CRITICAL: Must detect as javascript, not deno/rust
-        assert!(result.is_some(), "JavaScript project must be detected");
-        let (lang, confidence) = result.unwrap();
-        assert_eq!(
-            lang, "javascript",
-            "JavaScript files must be detected as 'javascript', got '{}'",
-            lang
+        check_detection_consistency(
+            "src/main.js",
+            "console.log('Hello, JavaScript!');",
+            "src/component.jsx",
+            "JavaScript project must be detected",
+            "javascript",
+            "JavaScript files must be detected as 'javascript",
         );
-        assert!(confidence > 0.0, "Confidence must be positive");
     }
 
     /// Property: Rust files must be detected as "rust"

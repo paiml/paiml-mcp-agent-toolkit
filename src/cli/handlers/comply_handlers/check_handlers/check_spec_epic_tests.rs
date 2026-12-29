@@ -72,13 +72,13 @@ mod tests_spec_epics {
         dir
     }
 
-    fn assert_not_measured(c: &ComplianceCheck, needle: &str) {
+    pub(crate) fn assert_not_measured(c: &ComplianceCheck, needle: &str) {
         assert_eq!(c.status, CheckStatus::Fail, "{}", c.message);
         assert!(c.message.starts_with("not_measured:"), "{}", c.message);
         assert!(c.message.contains(needle), "{} lacks {needle:?}", c.message);
     }
 
-    fn assert_fail_with(c: &ComplianceCheck, rendered_prefix: &str) {
+    pub(crate) fn assert_fail_with(c: &ComplianceCheck, rendered_prefix: &str) {
         assert_eq!(c.status, CheckStatus::Fail, "{}", c.message);
         assert!(!c.message.starts_with("not_measured:"), "{}", c.message);
         assert!(c.message.contains(rendered_prefix), "{} lacks {rendered_prefix:?}", c.message);
@@ -288,23 +288,24 @@ mod tests_spec_epics {
         assert!(c.message.contains("snapshot: file"), "{}", c.message);
     }
 
+    fn check_is_refused(value: u64, text: &str, value_2: u64, text_2: &str) {
+        let dir = bound();
+        snapshot(dir.path(), vec![issue(value, text, &["epic"], Some(value_2))]);
+        let c = rule(dir.path());
+        assert_fail_with(&c, text_2);
+    }
+
     /// Mutant M5: the closed clause dropped.
     #[test]
     fn a_closed_epic_is_refused() {
-        let dir = bound();
-        snapshot(dir.path(), vec![issue(7, "closed", &["epic"], Some(1))]);
-        let c = rule(dir.path());
-        assert_fail_with(&c, "EPIC-CLOSED docs/specifications/a.md: names #7");
+        check_is_refused(7, "closed", 1, "EPIC-CLOSED docs/specifications/a.md: names #7");
     }
 
     /// Mutant: an absent issue read as open (a `find` result unwrapped to a
     /// default).
     #[test]
     fn an_absent_epic_is_refused() {
-        let dir = bound();
-        snapshot(dir.path(), vec![issue(8, "open", &["epic"], Some(1))]);
-        let c = rule(dir.path());
-        assert_fail_with(&c, "EPIC-ABSENT docs/specifications/a.md: names #7");
+        check_is_refused(8, "open", 1, "EPIC-ABSENT docs/specifications/a.md: names #7");
     }
 
     /// Mutant M4: the label clause dropped — any open issue is an epic.
@@ -319,10 +320,7 @@ mod tests_spec_epics {
     /// Mutant: `≥1` written as `≥0`.
     #[test]
     fn an_epic_with_no_sub_issue_is_refused() {
-        let dir = bound();
-        snapshot(dir.path(), vec![issue(7, "open", &["epic"], Some(0))]);
-        let c = rule(dir.path());
-        assert_fail_with(&c, "NO-SUB-ISSUES docs/specifications/a.md: #7 has no sub-issue");
+        check_is_refused(7, "open", 0, "NO-SUB-ISSUES docs/specifications/a.md: #7 has no sub-issue");
     }
 
     /// Mutant M3: a sub-issue count the snapshot did not carry read as zero

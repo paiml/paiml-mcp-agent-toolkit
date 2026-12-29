@@ -123,90 +123,97 @@ mod tests {
         assert!(suggestion.contains("complexity"));
     }
 
-    #[test]
-    fn test_generate_fix_suggestion_high_coupling() {
+    fn check_generate_fix_suggestion_high(
+        value: f64,
+        coupling: f64,
+        duplication: f64,
+        percentile: f64,
+        confidence: f64,
+        part: &str,
+    ) {
         let analyzer = ComplexityDefectAnalyzer;
         let score = TDGScore {
-            value: 2.5,
+            value,
             components: TDGComponents {
                 complexity: 0.3,
                 churn: 0.3,
-                coupling: 0.8,
+                coupling,
                 domain_risk: 0.1,
-                duplication: 0.2,
+                duplication,
                 dead_code: 0.0,
             },
             severity: TDGSeverity::Warning,
-            percentile: 80.0,
-            confidence: 0.85,
+            percentile,
+            confidence,
         };
         let suggestion = analyzer.generate_fix_suggestion(&score);
-        assert!(suggestion.contains("coupling"));
+        assert!(suggestion.contains(part));
+    }
+
+    #[test]
+    fn test_generate_fix_suggestion_high_coupling() {
+        check_generate_fix_suggestion_high(2.5, 0.8, 0.2, 80.0, 0.85, "coupling");
     }
 
     #[test]
     fn test_generate_fix_suggestion_high_duplication() {
-        let analyzer = ComplexityDefectAnalyzer;
-        let score = TDGScore {
-            value: 2.0,
-            components: TDGComponents {
-                complexity: 0.3,
-                churn: 0.3,
-                coupling: 0.3,
-                domain_risk: 0.1,
-                duplication: 0.6,
-                dead_code: 0.0,
-            },
-            severity: TDGSeverity::Warning,
-            percentile: 70.0,
-            confidence: 0.8,
-        };
-        let suggestion = analyzer.generate_fix_suggestion(&score);
-        assert!(suggestion.contains("duplication"));
+        check_generate_fix_suggestion_high(2.0, 0.3, 0.6, 70.0, 0.8, "duplication");
     }
 
-    #[test]
-    fn test_generate_fix_suggestion_default() {
+    fn check_generate_fix_suggestion_default(
+        [value, complexity, churn, coupling, duplication, percentile, confidence]: [f64; 7],
+    ) {
         let analyzer = ComplexityDefectAnalyzer;
         let score = TDGScore {
-            value: 1.5,
+            value,
             components: TDGComponents {
-                complexity: 0.4,
-                churn: 0.3,
-                coupling: 0.3,
+                complexity,
+                churn,
+                coupling,
                 domain_risk: 0.1,
-                duplication: 0.2,
+                duplication,
                 dead_code: 0.0,
             },
             severity: TDGSeverity::Normal,
-            percentile: 50.0,
-            confidence: 0.75,
+            percentile,
+            confidence,
         };
         let suggestion = analyzer.generate_fix_suggestion(&score);
         assert!(suggestion.contains("refactoring"));
     }
 
     #[test]
-    fn test_generate_fix_suggestion_multiple_issues() {
+    fn test_generate_fix_suggestion_default() {
+        check_generate_fix_suggestion_default([1.5, 0.4, 0.3, 0.3, 0.2, 50.0, 0.75]);
+    }
+
+    fn check_generate_fix_suggestion_multiple_issues(
+        [value, complexity, churn, coupling, domain_risk, duplication, percentile, confidence]: [f64; 8],
+    ) {
         let analyzer = ComplexityDefectAnalyzer;
         let score = TDGScore {
-            value: 4.0,
+            value,
             components: TDGComponents {
-                complexity: 0.8,
-                churn: 0.3,
-                coupling: 0.9,
-                domain_risk: 0.1,
-                duplication: 0.7,
+                complexity,
+                churn,
+                coupling,
+                domain_risk,
+                duplication,
                 dead_code: 0.0,
             },
             severity: TDGSeverity::Critical,
-            percentile: 99.0,
-            confidence: 0.95,
+            percentile,
+            confidence,
         };
         let suggestion = analyzer.generate_fix_suggestion(&score);
         assert!(suggestion.contains("complexity"));
         assert!(suggestion.contains("coupling"));
         assert!(suggestion.contains("duplication"));
+    }
+
+    #[test]
+    fn test_generate_fix_suggestion_multiple_issues() {
+        check_generate_fix_suggestion_multiple_issues([4.0, 0.8, 0.3, 0.9, 0.1, 0.7, 99.0, 0.95]);
     }
 
     #[test]
@@ -719,47 +726,13 @@ mod tests {
 
     #[test]
     fn test_tdg_score_with_all_components_high() {
-        let analyzer = ComplexityDefectAnalyzer;
-        let score = TDGScore {
-            value: 5.0,
-            components: TDGComponents {
-                complexity: 1.0,
-                churn: 1.0,
-                coupling: 1.0,
-                domain_risk: 1.0,
-                duplication: 1.0,
-                dead_code: 0.0,
-            },
-            severity: TDGSeverity::Critical,
-            percentile: 100.0,
-            confidence: 1.0,
-        };
-        let suggestion = analyzer.generate_fix_suggestion(&score);
         // All components > threshold, so all should be mentioned
-        assert!(suggestion.contains("complexity"));
-        assert!(suggestion.contains("coupling"));
-        assert!(suggestion.contains("duplication"));
+        check_generate_fix_suggestion_multiple_issues([5.0, 1.0, 1.0, 1.0, 1.0, 1.0, 100.0, 1.0]);
     }
 
     #[test]
     fn test_tdg_score_with_all_components_low() {
-        let analyzer = ComplexityDefectAnalyzer;
-        let score = TDGScore {
-            value: 0.5,
-            components: TDGComponents {
-                complexity: 0.1,
-                churn: 0.1,
-                coupling: 0.1,
-                domain_risk: 0.1,
-                duplication: 0.1,
-                dead_code: 0.0,
-            },
-            severity: TDGSeverity::Normal,
-            percentile: 10.0,
-            confidence: 0.5,
-        };
-        let suggestion = analyzer.generate_fix_suggestion(&score);
         // No component > threshold, so default message
-        assert!(suggestion.contains("refactoring"));
+        check_generate_fix_suggestion_default([0.5, 0.1, 0.1, 0.1, 0.1, 10.0, 0.5]);
     }
 }

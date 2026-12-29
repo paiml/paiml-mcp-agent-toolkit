@@ -20,13 +20,15 @@
 //! without a `mod` is never compiled (`docs/status/orphan-files-ledger.md`)
 //! and its silence would read as a pass.
 
-use crate::cli::commands::WorkPriority;
 use crate::models::roadmap::RoadmapItem;
 use crate::services::roadmap_text::{
     append_item, render_item_block, replace_item_block, row_indent,
 };
-use std::path::{Path, PathBuf};
-use tempfile::TempDir;
+use crate::test_support::add_ticket as add;
+use crate::test_support::edit_title;
+use crate::test_support::project_with_roadmap;
+use crate::test_support::roadmap_path;
+use std::path::Path;
 
 /// Everything the serde model cannot carry, in one roadmap that parses:
 /// a leading comment, an unknown key (`zeta`), a flow-style row, a block
@@ -70,55 +72,8 @@ const DUPLICATE_FIXTURE: &str = "roadmap:
   status: planned
 ";
 
-fn roadmap_path(project: &Path) -> PathBuf {
-    project.join("docs/roadmaps/roadmap.yaml")
-}
-
-/// Write `yaml` as `docs/roadmaps/roadmap.yaml` of a fresh project directory.
-fn project_with_roadmap(yaml: &str) -> TempDir {
-    let dir = tempfile::tempdir().expect("a temp dir must be creatable");
-    let path = roadmap_path(dir.path());
-    std::fs::create_dir_all(path.parent().expect("roadmap.yaml has a parent"))
-        .expect("docs/roadmaps must be creatable");
-    std::fs::write(&path, yaml).expect("roadmap.yaml must be writable");
-    dir
-}
-
 fn roadmap_text(project: &Path) -> String {
     std::fs::read_to_string(roadmap_path(project)).expect("roadmap.yaml must be readable")
-}
-
-async fn add(project: &Path, title: &str) -> anyhow::Result<()> {
-    crate::cli::handlers::work_handlers::add_ticket_row(
-        title.to_string(),
-        None,
-        WorkPriority::Medium,
-        None,
-        Some(project.to_path_buf()),
-        false,
-        None,
-        None,
-        None,
-        true, // --sequential-id: these tests exist to pin the allocator itself
-        None, // no epic: these tests pin the row writer, not the FLOW-03 gate
-    )
-    .await
-}
-
-async fn edit_title(project: &Path, id: &str, title: &str) -> anyhow::Result<()> {
-    crate::cli::handlers::work_handlers::handle_work_edit(
-        id.to_string(),
-        Some(title.to_string()),
-        None,
-        None,
-        None,
-        None,
-        Some(project.to_path_buf()),
-        None,
-        vec![],
-        None,
-    )
-    .await
 }
 
 /// How many lines the write moved: positional differences plus the length

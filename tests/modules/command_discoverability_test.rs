@@ -7,33 +7,42 @@ use std::process::Command;
 
 const PMAT_BINARY: &str = env!("CARGO_BIN_EXE_pmat");
 
-#[test]
-#[ignore] // Integration test requires pmat binary
-fn test_agent_analyze_suggests_correct_command() {
-    // TDD Test: Common mistake "pmat agent analyze" should suggest "pmat analyze"
+fn check_agent_analyze_suggests_correct_command(
+    text: &str,
+    text_2: &str,
+    message: &str,
+    why: &str,
+    part: &str,
+) {
     let output = Command::new(PMAT_BINARY)
-        .args(["agent", "analyze"])
+        .args([text, text_2])
         .output()
         .expect("Failed to run command");
 
     let stderr = String::from_utf8_lossy(&output.stderr);
 
-    // Command should fail
-    assert!(
-        !output.status.success(),
-        "Command should fail with unrecognized subcommand"
-    );
+    assert!(!output.status.success(), "{message}");
 
-    // Should contain helpful suggestion
+    assert!(stderr.contains("Did you mean"), "{why}. Got: {}", stderr);
     assert!(
-        stderr.contains("Did you mean"),
-        "Error should contain 'Did you mean' suggestion. Got: {}",
+        stderr.contains(part),
+        "Should suggest '{part}'. Got: {}",
         stderr
     );
-    assert!(
-        stderr.contains("pmat analyze"),
-        "Should suggest 'pmat analyze'. Got: {}",
-        stderr
+}
+
+#[test]
+#[ignore] // Integration test requires pmat binary
+fn test_agent_analyze_suggests_correct_command() {
+    // TDD Test: Common mistake "pmat agent analyze" should suggest "pmat analyze"
+    // Command should fail
+    // Should contain helpful suggestion
+    check_agent_analyze_suggests_correct_command(
+        "agent",
+        "analyze",
+        "Command should fail with unrecognized subcommand",
+        "Error should contain 'Did you mean' suggestion",
+        "pmat analyze",
     );
 }
 
@@ -41,23 +50,12 @@ fn test_agent_analyze_suggests_correct_command() {
 #[ignore] // Integration test requires pmat binary
 fn test_typo_analize_suggests_analyze() {
     // TDD Test: Typo "analize" should suggest "analyze"
-    let output = Command::new(PMAT_BINARY)
-        .args(["analize", "complexity"])
-        .output()
-        .expect("Failed to run command");
-
-    let stderr = String::from_utf8_lossy(&output.stderr);
-
-    assert!(!output.status.success(), "Command should fail");
-    assert!(
-        stderr.contains("Did you mean"),
-        "Should suggest correction. Got: {}",
-        stderr
-    );
-    assert!(
-        stderr.contains("analyze"),
-        "Should suggest 'analyze'. Got: {}",
-        stderr
+    check_agent_analyze_suggests_correct_command(
+        "analize",
+        "complexity",
+        "Command should fail",
+        "Should suggest correction",
+        "analyze",
     );
 }
 

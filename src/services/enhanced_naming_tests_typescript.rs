@@ -1,23 +1,5 @@
         fn parse_typescript(code: &str) -> Module {
-            let source_map = Arc::new(SourceMap::default());
-            let source_file = source_map
-                .new_source_file(FileName::Custom("test.ts".into()).into(), code.to_string());
-
-            let lexer = Lexer::new(
-                Syntax::Typescript(TsSyntax {
-                    tsx: true,
-                    decorators: true,
-                    dts: false,
-                    no_early_errors: true,
-                    disallow_ambiguous_jsx_like: true,
-                }),
-                Default::default(),
-                StringInput::from(&*source_file),
-                None,
-            );
-
-            let mut parser = Parser::new_from(lexer);
-            parser.parse_module().expect("Failed to parse TypeScript")
+            crate::test_support::parse_typescript(code, true)
         }
 
         /// Test: TypeScript type information should be preserved in function names

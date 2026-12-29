@@ -26,9 +26,8 @@ fn classify_line(trimmed: &str) -> LineClassification {
     let is_else_if = trimmed.starts_with("else if") || trimmed.contains("} else if");
     let is_switch = trimmed.starts_with("switch ");
     let is_case = trimmed.starts_with("case ") || trimmed.starts_with("default:");
-    let is_loop = trimmed.starts_with("while ")
-        || trimmed.starts_with("for ")
-        || trimmed.starts_with("do ");
+    let is_loop =
+        trimmed.starts_with("while ") || trimmed.starts_with("for ") || trimmed.starts_with("do ");
     let is_try = trimmed.starts_with("try ");
     let is_catch = trimmed.starts_with("catch ");
     let is_goto = trimmed.starts_with("goto ");

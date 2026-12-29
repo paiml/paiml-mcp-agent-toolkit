@@ -1,8 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 
 use super::*;
-use std::fs;
-use std::path::Path;
+use crate::test_support::write_file as create_file;
 use tempfile::TempDir;
 
 fn create_temp_repo() -> TempDir {
@@ -13,14 +12,6 @@ fn create_temp_repo() -> TempDir {
         .output()
         .expect("Failed to initialize git repo");
     temp_dir
-}
-
-fn create_file(repo_path: &Path, relative_path: &str, content: &str) {
-    let file_path = repo_path.join(relative_path);
-    if let Some(parent) = file_path.parent() {
-        fs::create_dir_all(parent).unwrap();
-    }
-    fs::write(file_path, content).unwrap();
 }
 
 // =========================================================================
@@ -69,19 +60,30 @@ fn test_matches_pattern_substring_match() {
 // Cruft Files (C1) Tests - Additional Edge Cases
 // =========================================================================
 
-#[tokio::test]
-async fn test_cruft_pyc_files() {
+async fn check_cruft(text: &str, content: &str, text_2: &str, content_2: &str, message: &str) {
     let temp_dir = create_temp_repo();
     let repo_path = temp_dir.path();
 
-    create_file(repo_path, "module.pyc", "binary content");
-    create_file(repo_path, "src/main.py", "print('hello')");
+    create_file(repo_path, text, content);
+    create_file(repo_path, text_2, content_2);
 
     let scorer = HygieneScorer::new();
     let result = scorer.score_cruft(repo_path).await.unwrap();
 
+    assert!(result.score < 5.0, "{message}");
+}
+
+#[tokio::test]
+async fn test_cruft_pyc_files() {
     // .pyc files are cruft
-    assert!(result.score < 5.0, "Should penalize .pyc files");
+    check_cruft(
+        "module.pyc",
+        "binary content",
+        "src/main.py",
+        "print('hello')",
+        "Should penalize .pyc files",
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -101,72 +103,62 @@ async fn test_cruft_swap_files() {
 
 #[tokio::test]
 async fn test_cruft_backup_tilde_files() {
-    let temp_dir = create_temp_repo();
-    let repo_path = temp_dir.path();
-
-    create_file(repo_path, "file.txt~", "backup content");
-    create_file(repo_path, "src/main.rs", "fn main() {}");
-
-    let scorer = HygieneScorer::new();
-    let result = scorer.score_cruft(repo_path).await.unwrap();
-
-    assert!(result.score < 5.0, "Should penalize backup tilde files");
+    check_cruft(
+        "file.txt~",
+        "backup content",
+        "src/main.rs",
+        "fn main() {}",
+        "Should penalize backup tilde files",
+    )
+    .await;
 }
 
 #[tokio::test]
 async fn test_cruft_orig_files() {
-    let temp_dir = create_temp_repo();
-    let repo_path = temp_dir.path();
-
-    create_file(repo_path, "file.orig", "original content");
-    create_file(repo_path, "src/main.rs", "fn main() {}");
-
-    let scorer = HygieneScorer::new();
-    let result = scorer.score_cruft(repo_path).await.unwrap();
-
-    assert!(result.score < 5.0, "Should penalize .orig files");
+    check_cruft(
+        "file.orig",
+        "original content",
+        "src/main.rs",
+        "fn main() {}",
+        "Should penalize .orig files",
+    )
+    .await;
 }
 
 #[tokio::test]
 async fn test_cruft_ds_store_file() {
-    let temp_dir = create_temp_repo();
-    let repo_path = temp_dir.path();
-
-    create_file(repo_path, ".DS_Store", "binary");
-    create_file(repo_path, "src/main.rs", "fn main() {}");
-
-    let scorer = HygieneScorer::new();
-    let result = scorer.score_cruft(repo_path).await.unwrap();
-
-    assert!(result.score < 5.0, "Should penalize .DS_Store");
+    check_cruft(
+        ".DS_Store",
+        "binary",
+        "src/main.rs",
+        "fn main() {}",
+        "Should penalize .DS_Store",
+    )
+    .await;
 }
 
 #[tokio::test]
 async fn test_cruft_thumbs_db() {
-    let temp_dir = create_temp_repo();
-    let repo_path = temp_dir.path();
-
-    create_file(repo_path, "Thumbs.db", "binary");
-    create_file(repo_path, "src/main.rs", "fn main() {}");
-
-    let scorer = HygieneScorer::new();
-    let result = scorer.score_cruft(repo_path).await.unwrap();
-
-    assert!(result.score < 5.0, "Should penalize Thumbs.db");
+    check_cruft(
+        "Thumbs.db",
+        "binary",
+        "src/main.rs",
+        "fn main() {}",
+        "Should penalize Thumbs.db",
+    )
+    .await;
 }
 
 #[tokio::test]
 async fn test_cruft_desktop_ini() {
-    let temp_dir = create_temp_repo();
-    let repo_path = temp_dir.path();
-
-    create_file(repo_path, "desktop.ini", "[Desktop]");
-    create_file(repo_path, "src/main.rs", "fn main() {}");
-
-    let scorer = HygieneScorer::new();
-    let result = scorer.score_cruft(repo_path).await.unwrap();
-
-    assert!(result.score < 5.0, "Should penalize desktop.ini");
+    check_cruft(
+        "desktop.ini",
+        "[Desktop]",
+        "src/main.rs",
+        "fn main() {}",
+        "Should penalize desktop.ini",
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -230,119 +222,108 @@ async fn test_team_files_vs_code() {
     assert!(result.score < 5.0, "Should penalize .vscode directory");
 }
 
-#[tokio::test]
-async fn test_team_files_idea() {
+async fn check_team_files_2(
+    text: &str,
+    content: &str,
+    text_2: &str,
+    content_2: &str,
+    message: &str,
+) {
     let temp_dir = create_temp_repo();
     let repo_path = temp_dir.path();
 
-    create_file(repo_path, ".idea/workspace.xml", "<xml/>");
-    create_file(repo_path, ".idea/modules.xml", "<xml/>");
+    create_file(repo_path, text, content);
+    create_file(repo_path, text_2, content_2);
     create_file(repo_path, "src/main.rs", "fn main() {}");
 
     let scorer = HygieneScorer::new();
     let result = scorer.score_team_files(repo_path).await.unwrap();
 
-    assert!(result.score < 5.0, "Should penalize .idea directory");
+    assert!(result.score < 5.0, "{message}");
+}
+
+#[tokio::test]
+async fn test_team_files_idea() {
+    check_team_files_2(
+        ".idea/workspace.xml",
+        "<xml/>",
+        ".idea/modules.xml",
+        "<xml/>",
+        "Should penalize .idea directory",
+    )
+    .await;
+}
+
+async fn check_team_files(text: &str, content: &str, message: &str) {
+    let temp_dir = create_temp_repo();
+    let repo_path = temp_dir.path();
+
+    create_file(repo_path, text, content);
+    create_file(repo_path, "src/main.rs", "fn main() {}");
+
+    let scorer = HygieneScorer::new();
+    let result = scorer.score_team_files(repo_path).await.unwrap();
+
+    assert!(result.score < 5.0, "{message}");
 }
 
 #[tokio::test]
 async fn test_team_files_visual_studio() {
-    let temp_dir = create_temp_repo();
-    let repo_path = temp_dir.path();
-
-    create_file(repo_path, ".vs/config.json", "{}");
-    create_file(repo_path, "src/main.rs", "fn main() {}");
-
-    let scorer = HygieneScorer::new();
-    let result = scorer.score_team_files(repo_path).await.unwrap();
-
-    assert!(result.score < 5.0, "Should penalize .vs directory");
+    check_team_files(".vs/config.json", "{}", "Should penalize .vs directory").await;
 }
 
 #[tokio::test]
 async fn test_team_files_iml() {
-    let temp_dir = create_temp_repo();
-    let repo_path = temp_dir.path();
-
-    create_file(repo_path, "project.iml", "<module/>");
-    create_file(repo_path, "src/main.rs", "fn main() {}");
-
-    let scorer = HygieneScorer::new();
-    let result = scorer.score_team_files(repo_path).await.unwrap();
-
-    assert!(result.score < 5.0, "Should penalize .iml files");
+    check_team_files("project.iml", "<module/>", "Should penalize .iml files").await;
 }
 
 #[tokio::test]
 async fn test_team_files_eclipse() {
-    let temp_dir = create_temp_repo();
-    let repo_path = temp_dir.path();
-
-    create_file(repo_path, ".project", "<project/>");
-    create_file(repo_path, ".classpath", "<classpath/>");
-    create_file(repo_path, "src/main.rs", "fn main() {}");
-
-    let scorer = HygieneScorer::new();
-    let result = scorer.score_team_files(repo_path).await.unwrap();
-
-    assert!(result.score < 5.0, "Should penalize Eclipse files");
+    check_team_files_2(
+        ".project",
+        "<project/>",
+        ".classpath",
+        "<classpath/>",
+        "Should penalize Eclipse files",
+    )
+    .await;
 }
 
 #[tokio::test]
 async fn test_team_files_settings_dir() {
-    let temp_dir = create_temp_repo();
-    let repo_path = temp_dir.path();
-
-    create_file(repo_path, ".settings/prefs.xml", "<xml/>");
-    create_file(repo_path, "src/main.rs", "fn main() {}");
-
-    let scorer = HygieneScorer::new();
-    let result = scorer.score_team_files(repo_path).await.unwrap();
-
-    assert!(result.score < 5.0, "Should penalize .settings directory");
+    check_team_files(
+        ".settings/prefs.xml",
+        "<xml/>",
+        "Should penalize .settings directory",
+    )
+    .await;
 }
 
 #[tokio::test]
 async fn test_team_files_fleet() {
-    let temp_dir = create_temp_repo();
-    let repo_path = temp_dir.path();
-
-    create_file(repo_path, ".fleet/settings.json", "{}");
-    create_file(repo_path, "src/main.rs", "fn main() {}");
-
-    let scorer = HygieneScorer::new();
-    let result = scorer.score_team_files(repo_path).await.unwrap();
-
-    assert!(result.score < 5.0, "Should penalize .fleet directory");
+    check_team_files(
+        ".fleet/settings.json",
+        "{}",
+        "Should penalize .fleet directory",
+    )
+    .await;
 }
 
 #[tokio::test]
 async fn test_team_files_sublime() {
-    let temp_dir = create_temp_repo();
-    let repo_path = temp_dir.path();
-
-    create_file(repo_path, "project.sublime-project", "{}");
-    create_file(repo_path, "project.sublime-workspace", "{}");
-    create_file(repo_path, "src/main.rs", "fn main() {}");
-
-    let scorer = HygieneScorer::new();
-    let result = scorer.score_team_files(repo_path).await.unwrap();
-
-    assert!(result.score < 5.0, "Should penalize Sublime files");
+    check_team_files_2(
+        "project.sublime-project",
+        "{}",
+        "project.sublime-workspace",
+        "{}",
+        "Should penalize Sublime files",
+    )
+    .await;
 }
 
 #[tokio::test]
 async fn test_team_files_atom() {
-    let temp_dir = create_temp_repo();
-    let repo_path = temp_dir.path();
-
-    create_file(repo_path, ".atom/config.cson", "{}");
-    create_file(repo_path, "src/main.rs", "fn main() {}");
-
-    let scorer = HygieneScorer::new();
-    let result = scorer.score_team_files(repo_path).await.unwrap();
-
-    assert!(result.score < 5.0, "Should penalize .atom directory");
+    check_team_files(".atom/config.cson", "{}", "Should penalize .atom directory").await;
 }
 
 #[tokio::test]

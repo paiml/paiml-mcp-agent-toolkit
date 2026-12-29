@@ -3,6 +3,7 @@
 //! A case names what has to be dead and what has to be uncertain. All other definitions have to
 //! count as used.
 
+use super::c_tests::names;
 use super::go_project::analyze;
 use super::project::{Finding, Report};
 use tempfile::TempDir;
@@ -22,12 +23,6 @@ fn report_of(text: &str) -> (TempDir, Report) {
     }
     let report = analyze(dir.path());
     (dir, report)
-}
-
-fn names(findings: &[Finding]) -> Vec<&str> {
-    let mut names: Vec<&str> = findings.iter().map(|f| f.name.as_str()).collect();
-    names.sort_unstable();
-    names
 }
 
 /// The case, and beside it a function that is dead in every project.

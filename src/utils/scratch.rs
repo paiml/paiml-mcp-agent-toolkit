@@ -203,38 +203,38 @@ mod tests {
     }
 
     #[cfg(target_os = "linux")]
-    #[test]
-    fn test_sweep_spares_fresh_scratch_from_foreign_namespace_or_host() {
+    fn check_sweep_spares_fresh(file: &str, content: &str, message: &str, why: &str) {
         let dir = tempfile::TempDir::new().expect("tempdir");
         let target = dir.path().join("context.db");
-        // PID does not exist locally, but tag belongs to a different host/container.
-        let foreign = dir
-            .path()
-            .join("context.db.tmp.deadbeef-9999999999.4000000000");
-        std::fs::write(&foreign, "remote container writer").expect("write foreign");
+        let foreign = dir.path().join(file);
+        std::fs::write(&foreign, content).expect(message);
 
         sweep_stale_scratch(&target, Duration::from_secs(3600));
 
-        assert!(
-            foreign.exists(),
-            "fresh scratch from another host/namespace must not be deleted by local /proc check"
+        assert!(foreign.exists(), "{why}");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_sweep_spares_fresh_scratch_from_foreign_namespace_or_host() {
+        // PID does not exist locally, but tag belongs to a different host/container.
+        check_sweep_spares_fresh(
+            "context.db.tmp.deadbeef-9999999999.4000000000",
+            "remote container writer",
+            "write foreign",
+            "fresh scratch from another host/namespace must not be deleted by local /proc check",
         );
     }
 
     #[cfg(target_os = "linux")]
     #[test]
     fn test_sweep_spares_fresh_legacy_untagged_scratch() {
-        let dir = tempfile::TempDir::new().expect("tempdir");
-        let target = dir.path().join("context.db");
         // Legacy format without owner tag: cannot tell if PID is in this namespace.
-        let legacy = dir.path().join("context.db.tmp.4000000000");
-        std::fs::write(&legacy, "legacy writer").expect("write legacy");
-
-        sweep_stale_scratch(&target, Duration::from_secs(3600));
-
-        assert!(
-            legacy.exists(),
-            "fresh untagged scratch must fall back to max_age"
+        check_sweep_spares_fresh(
+            "context.db.tmp.4000000000",
+            "legacy writer",
+            "write legacy",
+            "fresh untagged scratch must fall back to max_age",
         );
     }
 }

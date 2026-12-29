@@ -158,30 +158,6 @@ pub fn check(project_root: &Path, report: &Report) -> Drift {
     }
 }
 
-/// Tracked-file changes in `project_root`'s git tree, `git status --porcelain`
-/// output verbatim (empty when clean).
-///
-/// `--untracked-files=no` matches `build.rs`'s `PMAT_GIT_DIRTY` check: a
-/// scratch file dropped in the tree does not itself count, only edits to
-/// something git already knows about.
-///
-/// `None` when git is unavailable or `project_root` is not a worktree at
-/// all (a crates.io tarball build, for instance) — there is no commit to be
-/// inconsistent with, so [`write`] proceeds rather than refusing something
-/// it cannot check.
-fn dirty_tracked_files(project_root: &Path) -> Option<String> {
-    let out = std::process::Command::new("git")
-        .args(["status", "--porcelain", "--untracked-files=no"])
-        .current_dir(project_root)
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    (!s.is_empty()).then_some(s)
-}
-
 /// Write the ledger.
 ///
 /// # Errors
@@ -200,7 +176,8 @@ fn dirty_tracked_files(project_root: &Path) -> Option<String> {
 /// Also propagates any filesystem error from the write itself.
 pub fn write(project_root: &Path, report: &Report, allow_dirty: bool) -> Result<(), String> {
     if !allow_dirty {
-        if let Some(dirty) = dirty_tracked_files(project_root) {
+        if let Some(dirty) = crate::services::reachability_ledger::dirty_tracked_files(project_root)
+        {
             return Err(format!(
                 "refusing to write {LEDGER_PATH} from a dirty git tree: it would record \
                  whatever these uncommitted, possibly-unrelated changes happen to add or \

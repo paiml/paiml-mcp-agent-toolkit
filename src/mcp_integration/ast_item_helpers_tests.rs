@@ -2,6 +2,7 @@
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::impl_item as create_impl;
 
     // Helper to create test items
     fn create_function(name: &str, visibility: &str, is_async: bool, line: usize) -> AstItem {
@@ -36,14 +37,6 @@ mod tests {
         AstItem::Trait {
             name: name.to_string(),
             visibility: visibility.to_string(),
-            line,
-        }
-    }
-
-    fn create_impl(type_name: &str, trait_name: Option<&str>, line: usize) -> AstItem {
-        AstItem::Impl {
-            type_name: type_name.to_string(),
-            trait_name: trait_name.map(|s| s.to_string()),
             line,
         }
     }

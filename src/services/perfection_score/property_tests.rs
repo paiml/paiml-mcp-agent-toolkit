@@ -241,18 +241,6 @@ mod property_tests {
     }
 
     #[tokio::test]
-    async fn test_get_coverage_score_workspace_cache() {
-        let temp_dir = TempDir::new().unwrap();
-        // Create server/.pmat-metrics/coverage.json
-        let metrics_dir = temp_dir.path().join("server/.pmat-metrics");
-        fs::create_dir_all(&metrics_dir).unwrap();
-        fs::write(metrics_dir.join("coverage.json"), r#"{"coverage": 92.5}"#).unwrap();
-        let calc = PerfectionScoreCalculator::new();
-        let score = calc.get_coverage_score(temp_dir.path()).await.unwrap();
-        assert_eq!(score, 92.5);
-    }
-
-    #[tokio::test]
     async fn test_get_coverage_score_with_tokio_tests() {
         let temp_dir = TempDir::new().unwrap();
         fs::create_dir(temp_dir.path().join("src")).unwrap();

@@ -1,34 +1,16 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 
 use super::*;
-use std::fs;
-use std::path::Path;
+use crate::test_support::git;
+use crate::test_support::write_file as create_file;
 use tempfile::TempDir;
 
-fn git(repo: &Path, args: &[&str]) {
-    let output = std::process::Command::new("git")
-        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
-        .args(args)
-        .current_dir(repo)
-        .output()
-        .expect("git runs");
-    assert!(output.status.success(), "{args:?}: {output:?}");
-}
-
 /// A repository with one empty commit, because the check of the history needs a history.
-fn create_temp_repo() -> TempDir {
+pub(crate) fn create_temp_repo() -> TempDir {
     let temp_dir = TempDir::new().expect("tempdir");
     git(temp_dir.path(), &["init"]);
     git(temp_dir.path(), &["commit", "--allow-empty", "-m", "first"]);
     temp_dir
-}
-
-fn create_file(repo_path: &Path, relative_path: &str, content: &str) {
-    let file_path = repo_path.join(relative_path);
-    if let Some(parent) = file_path.parent() {
-        fs::create_dir_all(parent).unwrap();
-    }
-    fs::write(file_path, content).unwrap();
 }
 
 // =========================================================================

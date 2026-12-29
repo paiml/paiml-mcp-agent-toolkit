@@ -427,17 +427,19 @@ async fn test_unified_node_cross_language_dependencies() {
     );
 
     // Add cross-language relationships
-    kotlin_user.add_reference(
-        ReferenceKind::Inherits,
-        "BaseModel".to_string(),
-        Some("Java:class:com.example.BaseModel".to_string()),
-    );
+    kotlin_user.references.push(NodeReference {
+        kind: ReferenceKind::Inherits,
+        target_id: "Java:class:com.example.BaseModel".to_string(),
+        target_name: "BaseModel".to_string(),
+        target_language: None,
+    });
 
-    ts_user_model.add_reference(
-        ReferenceKind::DependsOn,
-        "User".to_string(),
-        Some("Kotlin:record:com.example.User".to_string()),
-    );
+    ts_user_model.references.push(NodeReference {
+        kind: ReferenceKind::DependsOn,
+        target_id: "Kotlin:record:com.example.User".to_string(),
+        target_name: "User".to_string(),
+        target_language: None,
+    });
 
     // Collect nodes for dependency analysis
     let nodes = vec![
@@ -726,35 +728,6 @@ fn create_unified_node(
         documentation: None,
         original_item: None,
         metadata: HashMap::new(),
-    }
-}
-
-/// Extension trait for UnifiedNode in test context
-#[allow(dead_code)]
-trait UnifiedNodeExt {
-    /// Add a reference to another node (helper method for tests)
-    fn add_reference(
-        &mut self,
-        kind: ReferenceKind,
-        target_name: String,
-        target_id: Option<String>,
-    );
-}
-
-impl UnifiedNodeExt for UnifiedNode {
-    fn add_reference(
-        &mut self,
-        kind: ReferenceKind,
-        target_name: String,
-        target_id: Option<String>,
-    ) {
-        let reference = NodeReference {
-            kind,
-            target_id: target_id.unwrap_or_default(),
-            target_name,
-            target_language: None,
-        };
-        self.references.push(reference);
     }
 }
 
