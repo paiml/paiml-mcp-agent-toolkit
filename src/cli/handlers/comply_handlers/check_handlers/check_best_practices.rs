@@ -896,14 +896,6 @@ pub(crate) fn check_scala_best_practices_with_config(
     )
 }
 
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub(crate) fn check_lean_best_practices_with_config(
-    project_path: &Path,
-    comply_config: Option<&ComplyConfig>,
-) -> ComplianceCheck {
-    check_lean_best_practices_with_options(project_path, comply_config, false)
-}
-
 fn lean_best_practice_detectors(
     project_path: &Path,
 ) -> Vec<(&'static str, Vec<CbPatternViolation>)> {
@@ -951,6 +943,28 @@ fn lean_best_practice_detectors(
     ]
 }
 
+#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+pub(crate) fn check_lean_best_practices_with_config(
+    project_path: &Path,
+    comply_config: Option<&ComplyConfig>,
+) -> ComplianceCheck {
+    if !comply_cb_detect::has_lean_project(project_path) {
+        return ComplianceCheck {
+            name: "CB-1050: Lean 4 Best Practices (CB-1050 to CB-1059)".into(),
+            status: CheckStatus::Pass,
+            message: "Not a Lean project (no lakefile or .lean files found)".into(),
+            severity: Severity::Info,
+        };
+    }
+    let detectors = lean_best_practice_detectors(project_path);
+    aggregate_violations(
+        "CB-1050: Lean 4 Best Practices (CB-1050 to CB-1059)",
+        &detectors,
+        comply_config,
+        true,
+    )
+}
+
 pub(crate) fn check_lean_verify_workspace(
     project_path: &Path,
     comply_config: Option<&ComplyConfig>,
@@ -961,34 +975,6 @@ pub(crate) fn check_lean_verify_workspace(
     )];
     aggregate_violations(
         "CB-1059-VERIFY: Lean 4 Lake Build Verification",
-        &detectors,
-        comply_config,
-        true,
-    )
-}
-
-pub(crate) fn check_lean_best_practices_with_options(
-    project_path: &Path,
-    comply_config: Option<&ComplyConfig>,
-    verify_lean: bool,
-) -> ComplianceCheck {
-    if !comply_cb_detect::has_lean_project(project_path) {
-        return ComplianceCheck {
-            name: "CB-1050: Lean 4 Best Practices (CB-1050 to CB-1059)".into(),
-            status: CheckStatus::Pass,
-            message: "Not a Lean project (no lakefile or .lean files found)".into(),
-            severity: Severity::Info,
-        };
-    }
-    let mut detectors = lean_best_practice_detectors(project_path);
-    if verify_lean {
-        detectors.push((
-            "CB-1059-VERIFY",
-            comply_cb_detect::verify_lean_workspace(project_path),
-        ));
-    }
-    aggregate_violations(
-        "CB-1050: Lean 4 Best Practices (CB-1050 to CB-1059)",
         &detectors,
         comply_config,
         true,

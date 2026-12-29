@@ -25,7 +25,7 @@ use super::check_best_practices::{
     check_cb1221_modularity_violations, check_cb1227_same_lock_deadlock_with_config,
     check_cb1228_float_div_zero_with_config, check_concurrency_error_safety_with_config,
     check_contracts_folder_hygiene, check_custom_scores, check_doc_contract_drift_with_config,
-    check_lean_best_practices_with_options, check_lean_verify_workspace,
+    check_lean_best_practices_with_config, check_lean_verify_workspace,
     check_lua_best_practices_with_config, check_markdown_best_practices_with_config,
     check_model_quality_with_config, check_rattle_antt_best_practices_with_config,
     check_rust_best_practices_with_config, check_scala_best_practices_with_config,
@@ -90,7 +90,16 @@ pub(crate) async fn handle_check_with_options(
     let mut report = compute_compliance_report_with(project_path, &overrides)?;
     // PMAT-718: before `failures_only`, so a deselected rule cannot be retained
     // as a failure, and before the summary is re-tallied.
-    select_checks(&mut report.checks, selected)?;
+    let effective_selected: Vec<String> = if verify_lean && !selected.is_empty() {
+        let mut s = selected.to_vec();
+        if !s.iter().any(|id| id == "CB-1059-VERIFY") {
+            s.push("CB-1059-VERIFY".to_string());
+        }
+        s
+    } else {
+        selected.to_vec()
+    };
+    select_checks(&mut report.checks, &effective_selected)?;
     report.summary = CheckSummary::tally(&report.checks);
     report.is_compliant = report.checks.iter().all(|c| c.status != CheckStatus::Fail);
     if failures_only {
@@ -241,8 +250,14 @@ pub(crate) fn compute_compliance_report_with(
     let (config, version_source) = load_project_config_with_source(project_path)?;
     let project_version = &config.pmat.version;
 
-    let checks =
+    let mut checks =
         build_all_compliance_checks(project_path, comply_config, project_version, overrides);
+    if overrides.verify_lean {
+        checks.push(check_lean_verify_workspace(
+            project_path,
+            Some(comply_config),
+        ));
+    }
     Ok(build_compliance_report(
         checks,
         project_version,
@@ -815,9 +830,7 @@ fn compliance_check_groups<'a>(
         (
             "language",
             GROUP_IDS_LANGUAGE,
-            Box::new(move || {
-                build_language_best_practices(project_path, comply_config, overrides.verify_lean)
-            }),
+            Box::new(move || build_language_best_practices(project_path, comply_config)),
         ),
         (
             "custom-score",

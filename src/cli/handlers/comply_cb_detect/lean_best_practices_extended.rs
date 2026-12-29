@@ -157,15 +157,24 @@ fn is_lake_subpath(pat: &str) -> bool {
     p == ".lake" || p.starts_with(".lake/")
 }
 
+fn clears_lake_ignore(neg: &str, state: LakeIgnoreState) -> bool {
+    if classify_lake_pattern(neg).is_some() || matches!(neg, "*" | "/*" | "**" | "/**") {
+        return true;
+    }
+    state == LakeIgnoreState::Glob && (is_lake_subpath(neg) || neg.ends_with(".olean"))
+}
+
 fn apply_gitignore_line(line: &str, state: LakeIgnoreState) -> LakeIgnoreState {
-    let t = line.trim();
+    let t = line.trim_end();
     if t.is_empty() || t.starts_with('#') {
         return state;
     }
     if let Some(neg) = t.strip_prefix('!') {
-        let clears = classify_lake_pattern(neg).is_some()
-            || (state == LakeIgnoreState::Glob && is_lake_subpath(neg));
-        return if clears { LakeIgnoreState::None } else { state };
+        return if clears_lake_ignore(neg, state) {
+            LakeIgnoreState::None
+        } else {
+            state
+        };
     }
     classify_lake_pattern(t).unwrap_or(state)
 }
@@ -201,30 +210,80 @@ pub fn detect_cb1057_lake_build_hygiene(project_path: &Path) -> Vec<CbPatternVio
     }]
 }
 
+fn flush_cur_tok(cur: &mut String, line_no: usize, tokens: &mut Vec<(usize, String)>) {
+    if !cur.is_empty() {
+        tokens.push((line_no, std::mem::take(cur)));
+    }
+}
+
+fn push_lean_tokens_from_line(code: &str, line_no: usize, tokens: &mut Vec<(usize, String)>) {
+    let mut cur = String::new();
+    let mut in_guil = false;
+    for ch in code.chars() {
+        if in_guil {
+            cur.push(ch);
+            in_guil = ch != '»';
+        } else if ch == '«' {
+            in_guil = true;
+            cur.push(ch);
+        } else if ch.is_whitespace() {
+            flush_cur_tok(&mut cur, line_no, tokens);
+        } else if ch == ']' {
+            cur.push(ch);
+            flush_cur_tok(&mut cur, line_no, tokens);
+        } else {
+            cur.push(ch);
+        }
+    }
+    flush_cur_tok(&mut cur, line_no, tokens);
+}
+
 fn tokenize_lean_code(content: &str) -> Vec<(usize, String)> {
     let mut depth = 0i32;
     let mut tokens = Vec::new();
     for (idx, line) in content.lines().enumerate() {
         let code = strip_lean_comments_and_strings(line, &mut depth);
-        for tok in code.split_whitespace() {
-            tokens.push((idx + 1, tok.to_string()));
-        }
+        push_lean_tokens_from_line(&code, idx + 1, &mut tokens);
     }
     tokens
 }
 
-fn clean_axiom_ident(raw: &str) -> Option<String> {
-    if let Some(after_open) = raw.strip_prefix('«') {
-        let inner = after_open.split('»').next().unwrap_or("");
-        return (!inner.is_empty()).then(|| inner.to_string());
+fn truncate_outside_guillemets(raw: &str) -> &str {
+    let mut in_guil = false;
+    for (idx, ch) in raw.char_indices() {
+        if ch == '«' {
+            in_guil = true;
+        } else if ch == '»' {
+            in_guil = false;
+        } else if !in_guil && matches!(ch, ':' | '(' | '{' | '[' | '<' | '⦃') {
+            return &raw[..idx];
+        }
     }
-    let stripped = raw
-        .split(|c: char| matches!(c, ':' | '(' | '{' | '[' | '<'))
-        .next()
-        .unwrap_or("")
-        .trim_end_matches('.');
-    let short = stripped.rsplit('.').next().unwrap_or(stripped);
-    let unescaped = short.trim_matches(['«', '»']);
+    raw
+}
+
+fn last_dot_segment_outside_guillemets(s: &str) -> &str {
+    let mut in_guil = false;
+    let mut last_dot = None;
+    for (idx, ch) in s.char_indices() {
+        if ch == '«' {
+            in_guil = true;
+        } else if ch == '»' {
+            in_guil = false;
+        } else if !in_guil && ch == '.' {
+            last_dot = Some(idx);
+        }
+    }
+    match last_dot {
+        Some(pos) => &s[pos + 1..],
+        None => s,
+    }
+}
+
+fn clean_axiom_ident(raw: &str) -> Option<String> {
+    let head = truncate_outside_guillemets(raw).trim_end_matches('.');
+    let seg = last_dot_segment_outside_guillemets(head);
+    let unescaped = seg.trim_matches(['«', '»']);
     (!unescaped.is_empty()).then(|| unescaped.to_string())
 }
 
@@ -256,9 +315,9 @@ fn insert_guillemet_idents(code: &str, words: &mut BTreeSet<String>) {
 }
 
 fn is_axioms_header_directive(trimmed: &str) -> bool {
-    trimmed.starts_with("import ")
-        || trimmed.starts_with("open ")
-        || trimmed.starts_with("namespace ")
+    let mut iter = trimmed.split_whitespace();
+    let first = iter.find(|t| !matches!(*t, "public" | "private" | "meta" | "scoped"));
+    matches!(first, Some("import" | "open" | "namespace"))
 }
 
 fn extract_words_from_axioms_file(path: &Path, words: &mut BTreeSet<String>) {

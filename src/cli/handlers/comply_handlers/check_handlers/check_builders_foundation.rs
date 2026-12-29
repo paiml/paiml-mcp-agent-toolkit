@@ -101,9 +101,8 @@ fn build_foundation_checks(
 fn build_language_best_practices(
     project_path: &Path,
     comply_config: &crate::models::comply_config::ComplyConfig,
-    verify_lean: bool,
 ) -> Vec<ComplianceCheck> {
-    let mut checks = vec![
+    vec![
         filter_check_by_config(
             check_rust_best_practices_with_config(project_path, Some(comply_config)),
             "cb-500",
@@ -140,7 +139,7 @@ fn build_language_best_practices(
             comply_config,
         ),
         filter_check_by_config(
-            check_lean_best_practices_with_options(project_path, Some(comply_config), false),
+            check_lean_best_practices_with_config(project_path, Some(comply_config)),
             "cb-1050",
             comply_config,
         ),
@@ -149,14 +148,7 @@ fn build_language_best_practices(
             "cb-1060",
             comply_config,
         ),
-    ];
-    if verify_lean {
-        checks.push(check_lean_verify_workspace(
-            project_path,
-            Some(comply_config),
-        ));
-    }
-    checks
+    ]
 }
 
 /// CB-1100: custom score checks produced per-project by `check_custom_scores`.
