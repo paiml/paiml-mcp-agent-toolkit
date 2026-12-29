@@ -199,6 +199,50 @@ fn test_cc001_detects_identical_source() {
     assert_eq!(findings[0].rule, "CC-001");
 }
 
+/// Two copies in one crate and one in each of two others: one finding for each
+/// pair of crates, not one for each pair of functions.
+#[test]
+fn cc001_reports_a_group_of_copies_once_for_each_pair_of_crates() {
+    let source = |name: &str, x: &str| {
+        format!(
+            "pub fn {name}(input: &[f32], output: &mut [f32]) {{\n    \
+             for i in 0..input.len() {{\n        let {x} = input[i];\n        \
+             output[i] = {x} * (1.0 / (1.0 + (-{x}).exp()));\n    }}\n}}\n"
+        )
+    };
+    let of_crate = |name: &str, functions: &[(&str, &str)]| {
+        let info = CrateInfo {
+            name: name.to_string(),
+            path: PathBuf::from("/tmp").join(name),
+            cargo_deps: vec![],
+        };
+        let functions = functions
+            .iter()
+            .map(|(f, x)| make_test_func(f, &source(f, x), "src/lib.rs"));
+        (info, functions.collect())
+    };
+    let crates = [
+        of_crate("a", &[("silu", "x"), ("swish", "y")]),
+        of_crate("b", &[("silu", "value")]),
+        of_crate("c", &[("activate", "z")]),
+    ];
+    let mut config = default_detection_config();
+    let pairs = |config: &DetectionConfig| -> Vec<_> {
+        detect_cc001_function_clones(&crates, 0.80, config)
+            .into_iter()
+            .map(|f| (f.crate_a, f.crate_b, f.similarity, f.severity))
+            .collect()
+    };
+    let pair = |a: &str, b: &str| (a.to_string(), b.to_string(), Some(1.0), CcSeverity::Error);
+    assert_eq!(
+        pairs(&config),
+        [pair("a", "b"), pair("a", "c"), pair("b", "c")]
+    );
+    let excluded = ("c".to_string(), "b".to_string());
+    config.excluded_crate_pairs.insert(excluded);
+    assert_eq!(pairs(&config), [pair("a", "b"), pair("a", "c")]);
+}
+
 #[test]
 fn test_cc001_no_finding_within_same_crate() {
     let crate_a = CrateInfo {

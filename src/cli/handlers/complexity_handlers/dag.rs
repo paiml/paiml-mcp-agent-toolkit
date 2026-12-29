@@ -305,9 +305,8 @@ fn same_file(a: &str, b: &str) -> bool {
 
 /// Apply `--include-duplicates`: mark the nodes that sit inside a detected clone.
 ///
-/// Runs the project's existing clone detector (`DuplicateDetectionEngine`, the
-/// same engine `DuplicationDefectAnalyzer` uses) with its default config, so
-/// this adds no second opinion about what a duplicate is.
+/// Asks the engine of `pmat analyze duplicates`, so this adds no second opinion
+/// about what a duplicate is.
 fn annotate_duplicates(
     graph: crate::models::dag::DependencyGraph,
     project_path: &std::path::Path,
@@ -317,51 +316,20 @@ fn annotate_duplicates(
         return Ok(graph);
     }
 
-    use crate::services::duplicate_detector::{
-        DuplicateDetectionConfig, DuplicateDetectionEngine, Language,
-    };
-
-    let files =
-        crate::services::file_discovery::ProjectFileDiscovery::new(project_path.to_path_buf())
-            .discover_files()
-            .unwrap_or_default();
-
-    let mut contents = Vec::new();
-    for file in files {
-        let language = match file.extension().and_then(|e| e.to_str()) {
-            Some("rs") => Language::Rust,
-            Some("ts") => Language::TypeScript,
-            Some("js") => Language::JavaScript,
-            Some("py") => Language::Python,
-            Some("c") => Language::C,
-            Some("cpp" | "cc" | "cxx" | "cu" | "cuh") => Language::Cpp,
-            Some("kt") => Language::Kotlin,
-            _ => continue,
-        };
-        if let Ok(source) = std::fs::read_to_string(&file) {
-            contents.push((file, source, language));
-        }
-    }
-
-    let engine = DuplicateDetectionEngine::new(DuplicateDetectionConfig::default());
-    let report = engine.detect_duplicates(&contents)?;
-
-    let mut fragments: Vec<(String, usize, usize)> = Vec::new();
-    for group in &report.groups {
-        for fragment in &group.fragments {
-            fragments.push((
-                fragment.file.to_string_lossy().to_string(),
-                fragment.start_line,
-                fragment.end_line,
-            ));
-        }
-    }
+    use crate::services::duplicate_functions::{project, Options};
+    let options = Options::default();
+    let report = project::measure(project_path, &project::Paths::default(), Some(&options));
+    let blocks = || report.duplicate_blocks.iter().chain(&report.similar_blocks);
+    let fragments: Vec<(String, usize, usize)> = blocks()
+        .flat_map(|block| &block.locations)
+        .map(|place| (place.file.clone(), place.start_line, place.end_line))
+        .collect();
 
     let marked = nodes_in_line_ranges(&graph, &fragments);
 
     crate::status_eprintln!(
         "⧉ --include-duplicates: {} clone group(s), {} node(s) marked",
-        report.groups.len(),
+        blocks().count(),
         marked.len()
     );
 

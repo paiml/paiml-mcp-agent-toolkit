@@ -544,7 +544,7 @@ Comprehensive deep context analysis with:
 
 ### `analyze_duplicates` ✨ **NEW**
 
-**NEW**: Detect code duplicates using SIMD-accelerated MinHash algorithms with four detection types.
+Lists copied functions, read from the syntax tree.
 
 **Arguments:**
 - `project_path` (string, optional): Path to analyze (default: current directory)
@@ -556,11 +556,9 @@ Comprehensive deep context analysis with:
 - `min_lines` (number, optional): Minimum lines of code for duplicate detection (default: 5)
 
 **Detection Types:**
-1. **Exact**: Identical code blocks
-2. **Renamed**: Code with renamed variables/functions  
-3. **Gapped**: Code with inserted/deleted lines
-4. **Semantic**: Functionally equivalent code with different syntax
-5. **All**: Comprehensive detection using all methods
+1. **Exact**: The same function
+2. **Renamed**: The same function with other names of variables or other values
+3. **All**: Also functions that are similar at `threshold`
 
 **Returns:**
 - Duplicate detection results with performance metrics (if requested)

@@ -69,7 +69,7 @@ pub struct AnalysisResults {
     pub churn_analysis: Option<CodeChurnAnalysis>,
     pub dependency_graph: Option<DependencyGraph>,
     pub dead_code_results: Option<crate::models::dead_code::DeadCodeRankingResult>,
-    pub duplicate_code_results: Option<crate::services::duplicate_detector::CloneReport>,
+    pub duplicate_code_results: Option<crate::services::duplicate_functions::project::DuplicateReport>,
     pub satd_results: Option<SATDAnalysisResult>,
     pub provability_results:
         Option<Vec<crate::services::lightweight_provability_analyzer::ProofSummary>>,

@@ -1,6 +1,8 @@
 use super::*;
 use crate::cli::DuplicateOutputFormat as Format;
 use serde_json::Value;
+use std::collections::BTreeSet;
+use std::path::Path;
 
 /// Thirteen lines, and more than the 50 tokens that a comparison needs.
 const TALLY: &str = "\
@@ -248,26 +250,6 @@ fn the_options_leave_out_short_and_long_functions() {
         blocks(5, Some(500)),
     ];
     assert_eq!(found, [1, 0, 0, 1]);
-}
-
-#[test]
-fn a_filter_is_a_glob_or_a_part_of_the_path() {
-    let path = Path::new("/home/u/project/src/utils/path_validator.rs");
-    for pattern in [
-        "**/*.rs",
-        "*.rs",
-        "**",
-        "**/utils/*.rs",
-        "path_validator",
-        ".rs",
-    ] {
-        assert!(is_selected(path, Some(pattern), None), "{pattern}");
-        assert!(!is_selected(path, None, Some(pattern)), "{pattern}");
-    }
-    for pattern in ["**/*.py", "tests", "[broken"] {
-        assert!(!is_selected(path, Some(pattern), None), "{pattern}");
-        assert!(is_selected(path, None, Some(pattern)), "{pattern}");
-    }
 }
 
 #[test]

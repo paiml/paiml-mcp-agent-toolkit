@@ -22,7 +22,7 @@ Phase 1 (sequential): AST analysis
 Phase 2 (parallel, 8 phases):
     ├── Complexity (reads from DashMap cache)
     ├── Churn (git log analysis, 3s timeout)
-    ├── Duplicate detection (MinHash/LSH)
+    ├── Duplicate detection (syntax trees)
     ├── SATD detection (comment analysis)
     ├── Dead code (lightweight static analysis)
     ├── Provability (reuses Arc<ProjectContext>)

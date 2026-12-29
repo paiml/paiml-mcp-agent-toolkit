@@ -14,7 +14,8 @@ pub(crate) struct ParallelAnalysisResults {
     pub(crate) churn_analysis: Option<CodeChurnAnalysis>,
     pub(crate) dependency_graph: Option<DependencyGraph>,
     pub(crate) dead_code_results: Option<crate::models::dead_code::DeadCodeRankingResult>,
-    pub(crate) duplicate_code_results: Option<crate::services::duplicate_detector::CloneReport>,
+    pub(crate) duplicate_code_results:
+        Option<crate::services::duplicate_functions::project::DuplicateReport>,
     pub(crate) satd_results: Option<SATDAnalysisResult>,
     pub(crate) provability_results:
         Option<Vec<crate::services::lightweight_provability_analyzer::ProofSummary>>,
@@ -26,7 +27,7 @@ pub(crate) enum AnalysisResult {
     Complexity(anyhow::Result<ComplexityReport>),
     Churn(anyhow::Result<CodeChurnAnalysis>),
     DeadCode(anyhow::Result<crate::models::dead_code::DeadCodeRankingResult>),
-    DuplicateCode(anyhow::Result<crate::services::duplicate_detector::CloneReport>),
+    DuplicateCode(anyhow::Result<crate::services::duplicate_functions::project::DuplicateReport>),
     Satd(anyhow::Result<SATDAnalysisResult>),
     Provability(
         anyhow::Result<Vec<crate::services::lightweight_provability_analyzer::ProofSummary>>,

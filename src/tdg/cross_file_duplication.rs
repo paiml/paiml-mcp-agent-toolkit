@@ -18,14 +18,14 @@
 //! cloned20        88.2%           20.0 / 20
 //! ```
 //!
-//! This module closes that gap with `DuplicateDetectionEngine` (MinHash + LSH).
+//! This module closes that gap with `services::duplicate_functions`: a line counts
+//! if its function is an exact copy of another one, or its file of another file.
 //!
 //! ## It is not the number of `analyze duplicates`
 //!
-//! `analyze duplicates` lists copied functions, also with other names. This module
-//! compares runs of tokens, takes names as they are, and measures only the files
-//! that TDG graded. What it guarantees is an order: a tree with more cross-file
-//! duplication loses more of the component than one with less.
+//! `analyze duplicates` also lists functions that differ only in names and values.
+//! A grade does not fall for those: ten functions of one shape are ordinary code
+//! (the ticket's own fixture). It also measures only the files that TDG graded.
 //!
 //! ## What it does NOT do
 //!
@@ -35,13 +35,10 @@
 //! that scope. The defect was never that the number existed; it was that a
 //! within-file number was presented as a PROJECT verdict.
 
-use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::collections::{BTreeSet, HashMap};
+use std::path::PathBuf;
 
-use crate::services::duplicate_detector::types::CloneReport;
-use crate::services::duplicate_detector::{
-    DuplicateDetectionConfig, DuplicateDetectionEngine, Language as CloneLanguage,
-};
+use crate::services::duplicate_functions::{self, find, project, Options, Scope, NO_PARSER};
 use crate::tdg::score::TdgScore;
 
 /// Cross-file duplication over the files a project score covers.
@@ -92,51 +89,6 @@ impl CrossFileDuplication {
     }
 }
 
-/// The clone engine's language for a path, or `None` when it has no tokenizer
-/// for that extension.
-///
-/// TDG grades more languages than the clone engine tokenizes (Go, Java, Ruby,
-/// Lua, SQL, Lean, …); those files are counted as UNMEASURED rather than as
-/// clean, which is the whole point of #1050.
-/// The extension table, as DATA rather than control flow.
-///
-/// This was a `match` with eight arms. It is the same mapping either way, and a
-/// table is the honest shape for a lookup: adding a language is a row, not a
-/// branch, and the reader sees the whole mapping as one object.
-///
-/// It also stops the incumbent complexity scanner charging this function 10 for
-/// being a dictionary. That scanner counts every `=>` as a decision point, which
-/// is the miscalibration `crate::services::ttg` exists to replace — TTG scores a
-/// `match` 1 for the DISPATCH, on McCabe's own CASE caveat, and takes
-/// `classify_command` from 73 to 1 on exactly this shape. TTG is not wired to
-/// the production grader yet, so the old charge still applies here and CB-200's
-/// ratchet refused the new debt. Restructuring a dictionary into a dictionary is
-/// a fair answer to that; raising the baseline would not have been.
-const CLONE_LANGUAGES: &[(&str, CloneLanguage)] = &[
-    ("rs", CloneLanguage::Rust),
-    ("ts", CloneLanguage::TypeScript),
-    ("tsx", CloneLanguage::TypeScript),
-    ("js", CloneLanguage::JavaScript),
-    ("jsx", CloneLanguage::JavaScript),
-    ("py", CloneLanguage::Python),
-    ("c", CloneLanguage::C),
-    ("h", CloneLanguage::C),
-    ("cpp", CloneLanguage::Cpp),
-    ("cc", CloneLanguage::Cpp),
-    ("cxx", CloneLanguage::Cpp),
-    ("hpp", CloneLanguage::Cpp),
-    ("kt", CloneLanguage::Kotlin),
-    ("kts", CloneLanguage::Kotlin),
-];
-
-fn clone_language(path: &Path) -> Option<CloneLanguage> {
-    let ext = path.extension().and_then(|e| e.to_str())?;
-    CLONE_LANGUAGES
-        .iter()
-        .find(|(name, _)| *name == ext)
-        .map(|(_, language)| *language)
-}
-
 /// Lines that carry code, by the SAME rule the per-file scorer
 /// (`analyze_duplication_ast`) uses for its denominator: non-blank, not a
 /// comment. Both ratios therefore sit on one scale, so a file cannot be scored
@@ -149,158 +101,75 @@ fn code_line_count(source: &str) -> usize {
         .count()
 }
 
-/// Run the project-wide clone detector over `files`.
-///
-/// `files` is the gradable population the project score is computed over, so
-/// the duplication verdict covers exactly the files the score claims to cover.
-/// Detector settings for GRADING, which are not the settings for refactoring.
-///
-/// `DuplicateDetectionConfig::default()` sets `normalize_identifiers: true` and
-/// `normalize_literals: true`. That is right for a refactoring tool — it finds
-/// Type-2 clones, code that is the same shape under different names, which is
-/// exactly what you want to see when hunting for something to extract.
-///
-/// It is wrong for a PENALTY. Measured on issue #1050's own acceptance fixture,
-/// ten files of 800 functions each of the form
-///
-/// ```text
-/// pub fn u3_17(x:i32)->i32{ if x>3 {x*3} else {-x-17} }
-/// ```
-///
-/// every function normalises to the same token sequence, so ten genuinely
-/// distinct files scored `cross_file_ratio: 1.0` — identical to ten
-/// byte-identical copies. `analyze duplicates` calls the first tree 0.0% and the
-/// second 99.9%.
-///
-/// The first version of this module used the default and therefore INVERTED the
-/// defect it was written to fix: the component went from awarding full marks to
-/// everything (20/20 on a 100%-duplicated tree) to penalising everything (0/20
-/// on a 0%-duplicated one). Both fixtures scored the same either way, which is
-/// the actual bug in both directions — the component was not measuring
-/// duplication, it was measuring nothing and reporting a constant.
-///
-/// Grading therefore asks the narrower question: is this text repeated, not is
-/// this shape repeated. Identifiers and literals are significant, and the
-/// similarity bar is raised, so a penalty means near-verbatim repetition.
-fn grading_config() -> DuplicateDetectionConfig {
-    DuplicateDetectionConfig {
-        // The two that matter: renaming a variable is not deduplication, but it
-        // IS enough to make this not the same code for the purpose of a grade.
-        normalize_identifiers: false,
-        normalize_literals: false,
-        // Near-verbatim, not merely similar.
-        similarity_threshold: 0.95,
-        ..DuplicateDetectionConfig::default()
+/// The lines of each source that stand in an exact copy: of a function, or of a
+/// whole file, which also covers a file without functions.
+fn copied_lines(sources: &[(String, String)], found: &duplicate_functions::Report) -> Lines {
+    let mut lines = Lines::new();
+    for &member in found.groups.iter().flat_map(|group| &group.members) {
+        let f = &found.functions[member];
+        let of_file = lines.entry(f.file.clone()).or_default();
+        of_file.extend(f.line..=f.end_line);
     }
-}
-
-/// The subset of `files` the clone engine can actually read: a known extension
-/// AND readable bytes.
-///
-/// Split out of `measure` because they are two questions — WHICH FILES can be
-/// measured, and WHAT do they say — and answering them in one function put the
-/// two `let ... else` skips and the emptiness test on the same control-flow
-/// budget as the detection and the aggregation.
-///
-/// The two skips are silent by design, and that is safe HERE only because the
-/// caller reports the denominator: `measure` returns `files_measured` alongside
-/// `files_total`, so a file dropped here shows up as coverage that is less than
-/// 1, not as a clean result. A silent skip with no denominator is the defect
-/// this whole module was written to fix.
-fn readable_sources(files: &[PathBuf]) -> Vec<(PathBuf, String, CloneLanguage)> {
-    files
-        .iter()
-        .filter_map(|path| {
-            let language = clone_language(path)?;
-            let source = std::fs::read_to_string(path).ok()?;
-            Some((path.clone(), source, language))
-        })
-        .collect()
-}
-
-/// Duplicated-line ratio per file, from a whole-project clone report.
-///
-/// Split out of `measure` for the same reason `readable_sources` was: turning a
-/// clone report into per-file ratios is its own question, and inlining it put a
-/// nested walk and a division guard on the same control-flow budget as the
-/// detection.
-///
-/// Distinct duplicated LINE NUMBERS per file — a SET, not a sum. A line covered
-/// by two overlapping clone groups is one duplicated line, and summing instance
-/// lengths (which is what `compute_hotspots` does for its severity ranking) can
-/// report more duplicated lines than the file has.
-fn per_file_ratios(
-    report: &CloneReport,
-    sources: &[(PathBuf, String, CloneLanguage)],
-) -> HashMap<PathBuf, f64> {
-    let mut duplicated_lines: HashMap<&Path, HashSet<usize>> = HashMap::new();
-    for group in &report.groups {
-        for instance in &group.fragments {
-            let lines = duplicated_lines.entry(instance.file.as_path()).or_default();
-            lines.extend(instance.start_line..=instance.end_line);
+    let mut same_text: HashMap<&str, Vec<&str>> = HashMap::new();
+    for (file, source) in sources {
+        same_text.entry(source).or_default().push(file);
+    }
+    for (source, files) in same_text.iter().filter(|(_, files)| files.len() > 1) {
+        for file in files {
+            let of_file = lines.entry((*file).to_string()).or_default();
+            of_file.extend(1..=source.lines().count());
         }
     }
-
-    sources
-        .iter()
-        .filter_map(|(path, source, _)| {
-            // A file of nothing but comments has no denominator; it is not
-            // 0% duplicated, it is unmeasurable, so it is absent from the map
-            // rather than present as a zero.
-            let code_lines = code_line_count(source);
-            if code_lines == 0 {
-                return None;
-            }
-            let duplicated = duplicated_lines.get(path.as_path()).map_or(0, HashSet::len);
-            // `u32::try_from` then `f64::from`: both conversions are checked or
-            // lossless, so no lint needs silencing. The ratchet counting allow
-            // attributes sits exactly on its ceiling, and one is a worse way to
-            // pay for a cast than simply not making a lossy one.
-            let ratio = match (u32::try_from(duplicated), u32::try_from(code_lines)) {
-                (Ok(dup), Ok(total)) if total > 0 => {
-                    (f64::from(dup) / f64::from(total)).clamp(0.0, 1.0)
-                }
-                // A file with more than u32::MAX lines is not a file we can
-                // report a meaningful ratio for; absent beats wrong.
-                _ => return None,
-            };
-            Some((path.clone(), ratio))
-        })
-        .collect()
+    lines
 }
 
+/// Lines of each file. A set: a line in two groups is one copied line.
+type Lines = HashMap<String, BTreeSet<usize>>;
+
+/// The part of `total`, or `None` without a denominator: a file of nothing but
+/// comments is not 0% duplicated, it cannot be measured.
+fn part_of(copied: usize, total: usize) -> Option<f64> {
+    let (copied, total) = (u32::try_from(copied).ok()?, u32::try_from(total).ok()?);
+    (total > 0).then(|| (f64::from(copied) / f64::from(total)).min(1.0))
+}
+
+/// The cross-file duplication of the files that a project score covers.
+///
+/// A file that no parser of this build reads is left out and shows up in
+/// `files_measured`, which is then less than `files_total`.
 pub(crate) fn measure(files: &[PathBuf]) -> CrossFileDuplication {
     let files_total = files.len();
-
-    let sources = readable_sources(files);
-
+    let mut sources = project::read(files);
+    let options = Options {
+        scope: Scope::Exact,
+        min_lines: 1,
+        ..Options::default()
+    };
+    let found = find(&sources, &options);
+    sources.retain(|(file, _)| found.not_measured.get(file) != Some(&NO_PARSER));
     if sources.is_empty() {
         return CrossFileDuplication::unmeasured(
             format!(
-                "no file among the {files_total} graded has a clone tokenizer \
-                 (supported: rs, ts, js, py, c, cpp, kt)"
+                "this build has no parser that finds copied functions in any of the \
+                 {files_total} graded files"
             ),
             files_total,
         );
     }
-
-    let engine = DuplicateDetectionEngine::new(grading_config());
-    let report = match engine.detect_duplicates(&sources) {
-        Ok(report) => report,
-        Err(error) => {
-            return CrossFileDuplication::unmeasured(
-                format!("clone detection failed: {error}"),
-                files_total,
-            )
-        }
-    };
-
-    let per_file = per_file_ratios(&report, &sources);
-
+    let copied = copied_lines(&sources, &found);
+    let count = |file: &str| copied.get(file).map_or(0, BTreeSet::len);
+    let code: Vec<_> = sources
+        .iter()
+        .map(|(file, source)| (file, count(file), code_line_count(source)))
+        .collect();
+    let all = code.iter().map(|(_, copied, code)| copied.min(code)).sum();
     CrossFileDuplication {
-        ratio: Some(report.summary.duplication_ratio.clamp(0.0, 1.0)),
+        ratio: Some(part_of(all, code.iter().map(|(_, _, code)| code).sum()).unwrap_or(0.0)),
         unmeasured_reason: None,
-        per_file,
+        per_file: code
+            .iter()
+            .filter_map(|(file, copied, code)| Some((file.into(), part_of(*copied, *code)?)))
+            .collect(),
         files_measured: sources.len(),
         files_total,
     }
@@ -393,13 +262,6 @@ mod tests {
         assert_eq!(code_line_count(source), 2);
     }
 
-    #[test]
-    fn unknown_extensions_have_no_clone_tokenizer() {
-        assert!(clone_language(Path::new("a.go")).is_none());
-        assert!(clone_language(Path::new("a.lua")).is_none());
-        assert!(clone_language(Path::new("a.rs")).is_some());
-    }
-
     /// An unmeasured result must leave every component exactly as it found it —
     /// it must not invent a penalty any more than it may award full marks.
     #[test]
@@ -446,11 +308,11 @@ mod tests {
     /// UNMEASURED, never as a clean 0.0 ratio.
     #[test]
     fn a_tree_the_engine_cannot_read_is_unmeasured_not_clean() {
-        let measured = measure(&[PathBuf::from("a.go"), PathBuf::from("b.lua")]);
+        let measured = measure(&[PathBuf::from("a.sql"), PathBuf::from("b.lean")]);
         assert!(measured.ratio.is_none(), "must not report a ratio");
         assert_eq!(measured.files_total, 2);
         assert_eq!(measured.files_measured, 0);
         let reason = measured.unmeasured_reason.expect("a reason");
-        assert!(reason.contains("clone tokenizer"), "got {reason}");
+        assert!(reason.contains("no parser"), "got {reason}");
     }
 }

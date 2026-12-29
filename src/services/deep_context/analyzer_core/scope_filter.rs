@@ -101,7 +101,15 @@ impl DeepContextAnalyzer {
 
     fn retain_duplicates_in_scope(results: &mut ParallelAnalysisResults, scope: &FileScope) {
         if let Some(dupes) = results.duplicate_code_results.as_mut() {
-            dupes.hotspots.retain(|h| scope.contains_file(&h.file));
+            dupes
+                .file_statistics
+                .retain(|file, _| scope.contains_file_str(file));
+            for blocks in [&mut dupes.duplicate_blocks, &mut dupes.similar_blocks] {
+                blocks.retain(|block| {
+                    let mut places = block.locations.iter();
+                    places.any(|place| scope.contains_file_str(&place.file))
+                });
+            }
         }
     }
 

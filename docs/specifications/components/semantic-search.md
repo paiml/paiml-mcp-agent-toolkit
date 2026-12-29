@@ -122,8 +122,8 @@ Git volatility metrics (90-day window):
 
 ### `--duplicates`
 
-Code clone detection via MinHash + LSH:
-- Clone count and similarity score
+Copied and similar functions, by the engine of `pmat analyze duplicates`:
+- How many copies of the function the files of all results hold, and how close they are
 - Identifies DRY violations
 
 ### `--entropy`

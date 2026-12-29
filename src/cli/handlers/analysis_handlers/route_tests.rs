@@ -435,6 +435,7 @@ async fn test_handle_duplicates_basic() {
         exclude: None,
         output: None,
         top_files: 10,
+        write_baseline: false,
     };
 
     let result = route_analyze_command(cmd).await;
@@ -457,6 +458,7 @@ async fn test_handle_duplicates_exact_with_filters() {
         exclude: Some("**/target/**".to_string()),
         output: Some(PathBuf::from("/tmp/dup-output.json")),
         top_files: 5,
+        write_baseline: false,
     };
 
     let result = route_analyze_command(cmd).await;
@@ -478,6 +480,7 @@ async fn test_handle_duplicates_semantic() {
         exclude: None,
         output: None,
         top_files: 20,
+        write_baseline: false,
     };
 
     let result = route_analyze_command(cmd).await;

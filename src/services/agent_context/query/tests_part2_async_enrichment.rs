@@ -95,3 +95,38 @@ async fn test_enrich_results_with_entropy_empty_results() {
     let res = enrich_results_with_entropy(&mut results, std::path::Path::new("/tmp")).await;
     assert!(res.is_ok());
 }
+
+/// `sum` and `total` are one function with other names; `other` is not.
+#[tokio::test]
+async fn the_copies_of_a_function_are_counted_for_that_function_only() {
+    let copy = |name: &str, x: &str| {
+        format!(
+            "pub fn {name}({x}: &[f32], limit: f32) -> f32 {{\n    let mut best = 0.0;\n    \
+             for value in {x} {{\n        if *value > limit && *value > best {{\n            \
+             best = *value;\n        }}\n    }}\n    best * 2.0 + limit\n}}\n"
+        )
+    };
+    let dir = tempfile::tempdir().expect("temp dir");
+    let a = copy("sum", "input") + "\npub fn other() -> usize {\n    7\n}\n";
+    std::fs::write(dir.path().join("a.rs"), a).expect("a.rs");
+    std::fs::write(dir.path().join("b.rs"), copy("total", "data")).expect("b.rs");
+    let result = |name: &str, file: &str, lines: (usize, usize)| {
+        let mut entry = create_test_entry(name, 3, 92.0);
+        entry.file_path = file.to_string();
+        (entry.start_line, entry.end_line) = lines;
+        QueryResult::from_entry(&entry, 0.8, false)
+    };
+    let mut results = vec![
+        result("sum", "a.rs", (1, 9)),
+        result("other", "a.rs", (11, 13)),
+        result("total", "b.rs", (1, 9)),
+    ];
+    enrich_results_with_duplicates(&mut results, dir.path())
+        .await
+        .expect("enriched");
+    let found: Vec<_> = results
+        .iter()
+        .map(|r| (r.clone_count, r.duplication_score))
+        .collect();
+    assert_eq!(found, [(1, 1.0), (0, 0.0), (1, 1.0)]);
+}

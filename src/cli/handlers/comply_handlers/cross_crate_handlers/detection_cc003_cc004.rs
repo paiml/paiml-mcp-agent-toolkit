@@ -1,32 +1,29 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 
-// CC-003: Primitive should be upstream detection (with MinHash similarity gate)
+// CC-003: Primitive should be upstream detection (with similarity gate)
 // CC-004: Cross-crate churn correlation detection
 
-use super::helpers::{is_crate_pair_excluded, is_excluded_function, parse_language};
+use super::helpers::{is_crate_pair_excluded, named_functions};
 use super::types::{CcSeverity, CrateFuncRef, CrateInfo, CrossCrateFinding, DetectionConfig};
 use crate::services::agent_context::FunctionEntry;
-use crate::services::duplicate_detector::{
-    DuplicateDetectionConfig, MinHashGenerator, MinHashSignature, UniversalFeatureExtractor,
-};
+use crate::services::duplicate_functions::similarity_of;
 use std::collections::HashMap;
 use std::path::Path;
 
 /// CC-003: Detect when a downstream crate reimplements a function already in an upstream dep.
 ///
-/// Uses MinHash similarity to reduce false positives: only flags when the source code
-/// is actually similar (Jaccard >= cc003_min_similarity), not just same-named functions.
+/// Only flags functions whose code is similar (from `cc003_min_similarity`), not
+/// just functions of the same name.
 pub(super) fn detect_cc003_primitive_upstream(
     crate_functions: &[(CrateInfo, Vec<FunctionEntry>)],
     config: &DetectionConfig,
 ) -> Vec<CrossCrateFinding> {
-    let signatures = precompute_cc003_signatures(crate_functions, config);
     let func_by_name = build_func_by_name(crate_functions, config);
 
     let mut findings: Vec<CrossCrateFinding> = func_by_name
         .iter()
         .filter(|(_, impls)| impls.len() >= 2)
-        .flat_map(|(func_name, impls)| check_cc003_pairs(func_name, impls, config, &signatures))
+        .flat_map(|(func_name, impls)| check_cc003_pairs(func_name, impls, config))
         .collect();
 
     // Deduplicate (A->B and B->A would both trigger, only downstream direction matters)
@@ -43,17 +40,12 @@ pub(super) fn detect_cc003_primitive_upstream(
 /// Build function name -> crate references map, excluding generic names.
 fn build_func_by_name<'a>(
     crate_functions: &'a [(CrateInfo, Vec<FunctionEntry>)],
-    config: &DetectionConfig,
+    config: &'a DetectionConfig,
 ) -> HashMap<&'a str, Vec<CrateFuncRef<'a>>> {
     let mut map: HashMap<&str, Vec<CrateFuncRef<'_>>> = HashMap::new();
-    for (crate_info, functions) in crate_functions {
-        for func in functions {
-            if !is_excluded_function(&func.function_name, config) {
-                map.entry(func.function_name.as_str())
-                    .or_default()
-                    .push(CrateFuncRef { crate_info, func });
-            }
-        }
+    for function in named_functions(crate_functions, config) {
+        let of_name = map.entry(function.func.function_name.as_str());
+        of_name.or_default().push(function);
     }
     map
 }
@@ -63,7 +55,6 @@ fn check_cc003_pairs(
     func_name: &str,
     impls: &[CrateFuncRef<'_>],
     config: &DetectionConfig,
-    signatures: &HashMap<(&str, &str, &str), MinHashSignature>,
 ) -> Vec<CrossCrateFinding> {
     let mut findings = Vec::new();
 
@@ -72,8 +63,7 @@ fn check_cc003_pairs(
             if i == j {
                 continue;
             }
-            if let Some(finding) =
-                check_cc003_single_pair(func_name, &impls[i], &impls[j], config, signatures)
+            if let Some(finding) = check_cc003_single_pair(func_name, &impls[i], &impls[j], config)
             {
                 findings.push(finding);
             }
@@ -89,7 +79,6 @@ fn check_cc003_single_pair(
     upstream: &CrateFuncRef<'_>,
     downstream: &CrateFuncRef<'_>,
     config: &DetectionConfig,
-    signatures: &HashMap<(&str, &str, &str), MinHashSignature>,
 ) -> Option<CrossCrateFinding> {
     if upstream.crate_info.name == downstream.crate_info.name {
         return None;
@@ -123,16 +112,15 @@ fn check_cc003_single_pair(
         return None;
     }
 
-    // MinHash similarity gate
-    let similarity = compute_cc003_similarity(
-        upstream.crate_info.name.as_str(),
-        upstream.func.file_path.as_str(),
-        downstream.crate_info.name.as_str(),
-        downstream.func.file_path.as_str(),
-        func_name,
-        config.cc003_min_similarity,
-        signatures,
-    )?;
+    // Functions too small to compare have the name in common, and no similarity.
+    let similarity = similarity_of(
+        (&upstream.func.file_path, up_src),
+        (&downstream.func.file_path, down_src),
+        &config.options(config.cc003_min_similarity),
+    );
+    if similarity.is_some_and(|same| same < config.cc003_min_similarity) {
+        return None;
+    }
 
     Some(CrossCrateFinding {
         rule: "CC-003".to_string(),
@@ -149,83 +137,6 @@ fn check_cc003_single_pair(
             upstream.crate_info.name, func_name, downstream.crate_info.name
         ),
     })
-}
-
-/// Compute MinHash similarity between two function implementations.
-/// Returns `Some(Some(sim))` if similar enough, `Some(None)` for name-only match,
-/// `None` if below threshold.
-fn compute_cc003_similarity(
-    up_crate: &str,
-    up_file: &str,
-    down_crate: &str,
-    down_file: &str,
-    func_name: &str,
-    min_similarity: f64,
-    signatures: &HashMap<(&str, &str, &str), MinHashSignature>,
-) -> Option<Option<f64>> {
-    let up_key = (up_crate, up_file, func_name);
-    let down_key = (down_crate, down_file, func_name);
-
-    match (signatures.get(&up_key), signatures.get(&down_key)) {
-        (Some(up_sig), Some(down_sig)) => {
-            let sim = up_sig.jaccard_similarity(down_sig);
-            if sim < min_similarity {
-                None // Below threshold
-            } else {
-                Some(Some(sim))
-            }
-        }
-        _ => Some(None), // No signatures — name-only match
-    }
-}
-
-/// Pre-compute MinHash signatures for CC-003 similarity gating.
-/// Key: (crate_name, file_path, function_name) -> MinHashSignature
-fn precompute_cc003_signatures<'a>(
-    crate_functions: &'a [(CrateInfo, Vec<FunctionEntry>)],
-    config: &DetectionConfig,
-) -> HashMap<(&'a str, &'a str, &'a str), MinHashSignature> {
-    let dup_config = DuplicateDetectionConfig {
-        normalize_identifiers: true,
-        normalize_literals: true,
-        ignore_comments: true,
-        ..Default::default()
-    };
-    let extractor = UniversalFeatureExtractor::new(dup_config);
-    let hasher = MinHashGenerator::new(128);
-
-    let mut sigs = HashMap::new();
-
-    for (crate_info, functions) in crate_functions {
-        for func in functions {
-            if func.source.is_empty() || func.source.lines().count() < config.min_body_lines {
-                continue;
-            }
-            if is_excluded_function(&func.function_name, config) {
-                continue;
-            }
-            let lang = parse_language(&func.language);
-            let tokens = extractor.extract_features(&func.source, lang);
-            if tokens.len() < config.min_tokens {
-                continue;
-            }
-            let shingles = hasher.generate_shingles(&tokens, 3);
-            if shingles.is_empty() {
-                continue;
-            }
-            let minhash = hasher.compute_signature(&shingles);
-            sigs.insert(
-                (
-                    crate_info.name.as_str(),
-                    func.file_path.as_str(),
-                    func.function_name.as_str(),
-                ),
-                minhash,
-            );
-        }
-    }
-
-    sigs
 }
 
 /// CC-004: Detect shotgun surgery — correlated file changes across crate boundaries.
@@ -323,31 +234,22 @@ fn get_recent_file_changes(crate_path: &Path, window_days: u32) -> HashMap<Strin
     let mut result: HashMap<String, Vec<String>> = HashMap::new();
     let mut current_date = String::new();
 
-    for line in stdout.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
+    for line in stdout.lines().map(str::trim).filter(|l| !l.is_empty()) {
         // Date lines look like "2026-02-15"
-        if trimmed.len() == 10 && trimmed.chars().nth(4) == Some('-') {
-            current_date = trimmed.to_string();
-            continue;
-        }
-        // File path lines
-        if let Some(basename) = Path::new(trimmed).file_name().and_then(|n| n.to_str()) {
-            // Only track source files
-            if basename.ends_with(".rs")
-                || basename.ends_with(".py")
-                || basename.ends_with(".ts")
-                || basename.ends_with(".go")
-            {
-                result
-                    .entry(basename.to_string())
-                    .or_default()
-                    .push(current_date.clone());
-            }
+        if line.len() == 10 && line.chars().nth(4) == Some('-') {
+            current_date = line.to_string();
+        } else if let Some(source_file) = source_file_name(line) {
+            let dates = result.entry(source_file.to_string()).or_default();
+            dates.push(current_date.clone());
         }
     }
 
     result
+}
+
+/// The name of the file at this path, when it holds source code.
+fn source_file_name(path: &str) -> Option<&str> {
+    let name = Path::new(path).file_name()?.to_str()?;
+    let extensions = [".rs", ".py", ".ts", ".go"];
+    extensions.iter().any(|e| name.ends_with(e)).then_some(name)
 }

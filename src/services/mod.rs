@@ -19,7 +19,7 @@
 //! - **complexity**: Cyclomatic complexity analysis
 //! - **`satd_detector`**: Self-Admitted Technical Debt detection
 //! - **`dead_code_detector`**: Unused code identification
-//! - **`duplicate_detector`**: Code duplication analysis
+//! - **`duplicate_functions`**: Copied and similar functions
 //! - **`big_o_analyzer`**: Algorithmic complexity analysis
 //! - **`coupling_analyzer`**: Module coupling metrics
 //!
@@ -81,6 +81,7 @@ pub mod ast_rust_compat; // Compatibility layer during migration
 pub mod ast_typescript;
 #[cfg(feature = "typescript-ast")]
 pub mod ast_typescript_compat; // Compatibility layer for TypeScript AST migration
+pub(crate) mod baseline_file;
 pub mod big_o_analyzer;
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
@@ -125,13 +126,6 @@ pub mod brick_score; // ComputeBrick Profiling Score (PMAT-446) - trueno/realiza
 pub mod commit_traceability; // CB-2113: every PR commit carries a Pmat-Ticket trailer naming a live roadmap item
 pub mod debug_formatters;
 pub mod doc_validator;
-pub mod duplicate_detector;
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod duplicate_detector_property_tests;
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod duplicate_detector_scaling_tests;
 #[cfg(feature = "standard-deps")]
 pub mod duplicate_functions;
 pub mod embedded_decision_model;
@@ -194,7 +188,6 @@ pub mod showcase_mp4; // #2632: deterministic 1080p60 60s MP4 repo-tour exporter
 pub mod showcase_proof_metrics; // #2632: contract/Lean proof index, git churn & duplicate ratios (v3.71.0)
 pub mod showcase_serve; // #2632: hardened loopback-only --serve (v3.71.0)
 pub mod showcase_webgpu_bundle; // #2632: embedded 3D WebGPU/Canvas2D WASM bundle (v3.71.0)
-pub mod similarity; // Advanced similarity and entropy detection
 pub use quality_gates as quality_gate;
 // every contract citation must resolve (1,187 did not)
 #[cfg_attr(coverage_nightly, coverage(off))]

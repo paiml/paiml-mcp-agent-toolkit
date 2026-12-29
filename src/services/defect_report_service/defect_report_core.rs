@@ -181,10 +181,9 @@ impl DefectReportService {
 
         use crate::services::defect_analyzers::{DuplicationConfig, DuplicationDefectAnalyzer};
 
-        let analyzer = DuplicationDefectAnalyzer::new();
-        let config = DuplicationConfig::default();
-
-        analyzer.analyze(project_path, config).await
+        DuplicationDefectAnalyzer
+            .analyze(project_path, DuplicationConfig::default())
+            .await
     }
 
     /// Analyze performance defects

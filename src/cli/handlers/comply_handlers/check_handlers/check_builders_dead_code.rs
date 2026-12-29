@@ -1,19 +1,19 @@
-// CB-304 builder. Included from check.rs — no `use` imports here.
+// The builder of CB-304 and CB-306. Included from check.rs — no `use` imports here.
 
-/// CB-304: is there dead code that the baseline does not have? A switched-off rule measures nothing.
-fn build_dead_code_checks(
-    project_path: &Path,
+/// Runs a check that reads the whole project. A switched-off rule measures nothing.
+fn build_unless_switched_off(
+    (id, title): RuleDecl,
     comply_config: &crate::models::comply_config::ComplyConfig,
-    selected: &[String],
+    check: impl Fn() -> ComplianceCheck,
 ) -> Vec<ComplianceCheck> {
-    let check = match comply_config.is_check_enabled("cb-304") {
-        true => check_dead_code(project_path, selected),
+    let check = match comply_config.is_check_enabled(id) {
+        true => check(),
         false => ComplianceCheck {
-            name: "CB-304: Dead Code".into(),
+            name: format!("{}: {title}", id.to_uppercase()),
             status: CheckStatus::Skip,
             message: "switched off".into(),
             severity: Severity::Info,
         },
     };
-    vec![filter_check_by_config(check, "cb-304", comply_config)]
+    vec![filter_check_by_config(check, id, comply_config)]
 }

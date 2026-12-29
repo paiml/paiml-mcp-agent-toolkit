@@ -7,6 +7,7 @@
 // - check_best_practices: Language-specific best practices (CB-400+, CB-500+, CB-600+, etc.)
 // - check_dead_code: Code that nothing uses (CB-304)
 // - check_commented_code: Code in comments (CB-305)
+// - check_duplicates: Copied functions (CB-306)
 // - check_tdg_grade: TDG grade gate (CB-200)
 // - check_extended: Extended checks (CB-300+, CB-081, file health)
 // - check_sovereign: Sovereign stack patterns and PAIML deps
@@ -21,6 +22,7 @@ pub(crate) mod check_commented_code;
 pub(crate) mod check_cot_proof;
 pub(crate) mod check_dead_code;
 pub(crate) mod check_dev_ram_hygiene;
+pub(crate) mod check_duplicates;
 pub(crate) mod check_evidence_gates;
 pub(crate) mod check_extended;
 pub(crate) mod check_falsification_unification;

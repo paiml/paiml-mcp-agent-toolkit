@@ -1,7 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 
 use crate::services::agent_context::FunctionEntry;
-use crate::services::duplicate_detector::MinHashSignature;
+use crate::services::duplicate_functions::{Options, Scope};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -69,15 +69,6 @@ pub struct CrossCrateReport {
 
 // --- Internal types ---
 
-/// A function with its computed MinHash signature, grouped by crate.
-pub(super) struct SignedFunction {
-    pub(super) crate_name: String,
-    pub(super) function_name: String,
-
-    pub(super) file_path: String,
-    pub(super) minhash: MinHashSignature,
-}
-
 /// Ratchet baseline — persisted to `.pmat/cross-crate-baseline.json`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct CrossCrateBaseline {
@@ -97,6 +88,17 @@ pub(super) struct DetectionConfig {
 }
 
 impl DetectionConfig {
+    /// What counts as a function worth comparing, and how close is similar.
+    pub(super) fn options(&self, threshold: f64) -> Options {
+        Options {
+            scope: Scope::Similar,
+            threshold,
+            min_lines: self.min_body_lines,
+            min_tokens: self.min_tokens,
+            max_tokens: None,
+        }
+    }
+
     pub(super) fn from_yaml(cc: &crate::models::comply_config::CrossCrateConfig) -> Self {
         let excluded_functions: HashSet<String> = cc
             .excluded_functions
@@ -125,7 +127,8 @@ impl DetectionConfig {
     }
 }
 
-/// A function reference with crate context for CC-003/CC-004.
+/// A function reference with crate context.
+#[derive(Clone, Copy)]
 pub(super) struct CrateFuncRef<'a> {
     pub(super) crate_info: &'a CrateInfo,
     pub(super) func: &'a FunctionEntry,

@@ -1,28 +1,12 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 
 use super::types::{
-    CcSeverity, CrateInfo, CrossCrateFinding, CrossCrateReport, CrossCrateSummary, DetectionConfig,
-    SignedFunction,
+    CcSeverity, CrateFuncRef, CrateInfo, CrossCrateFinding, CrossCrateReport, CrossCrateSummary,
+    DetectionConfig,
 };
 use crate::services::agent_context::{AgentContextIndex, FunctionEntry};
-use crate::services::duplicate_detector::{
-    DuplicateDetectionConfig, Language, MinHashGenerator, UniversalFeatureExtractor,
-};
+use crate::services::duplicate_functions::{find, Options};
 use std::collections::{HashMap, HashSet};
-
-/// Parse a language string into the duplicate_detector Language enum, defaulting to Rust.
-pub(super) fn parse_language(lang: &str) -> Language {
-    match lang.to_lowercase().as_str() {
-        "rust" => Language::Rust,
-        "typescript" => Language::TypeScript,
-        "javascript" => Language::JavaScript,
-        "python" => Language::Python,
-        "c" => Language::C,
-        "cpp" | "c++" => Language::Cpp,
-        "kotlin" => Language::Kotlin,
-        _ => Language::Rust,
-    }
-}
 
 /// Parse --rules filter into a set of enabled rule IDs.
 pub(super) fn parse_rules_filter(rules: Option<&str>) -> Option<HashSet<String>> {
@@ -84,79 +68,48 @@ pub(super) fn is_generic_impl_name(name: &str) -> bool {
     )
 }
 
-/// Compute MinHash signatures for all functions across all crates.
-/// Filters out excluded functions and very short functions.
-/// Uses parallel threads for CPU-bound feature extraction.
-pub(super) fn compute_signatures(
-    crate_functions: &[(CrateInfo, Vec<FunctionEntry>)],
-    config: &DetectionConfig,
-) -> Vec<SignedFunction> {
-    // Collect candidate functions first (cheap filter pass)
-    let candidates: Vec<_> = crate_functions
+/// The functions of all crates whose name is not excluded.
+pub(super) fn named_functions<'a>(
+    crate_functions: &'a [(CrateInfo, Vec<FunctionEntry>)],
+    config: &'a DetectionConfig,
+) -> impl Iterator<Item = CrateFuncRef<'a>> + 'a {
+    crate_functions
         .iter()
-        .flat_map(|(crate_info, functions)| {
-            functions.iter().filter_map(|func| {
-                if func.source.is_empty() || func.source.lines().count() < config.min_body_lines {
-                    return None;
-                }
-                if is_excluded_function(&func.function_name, config) {
-                    return None;
-                }
-                Some((crate_info.name.clone(), func.clone()))
-            })
+        .flat_map(move |(crate_info, functions)| {
+            let wanted = |func: &&FunctionEntry| !is_excluded_function(&func.function_name, config);
+            let functions = functions.iter().filter(wanted);
+            functions.map(move |func| CrateFuncRef { crate_info, func })
         })
-        .collect();
-
-    // Process in parallel chunks for CPU-bound MinHash computation
-    let chunk_size = (candidates.len() / crate::utils::parallelism::logical_parallelism()).max(64);
-    let chunks: Vec<_> = candidates.chunks(chunk_size).collect();
-
-    let handles: Vec<_> = chunks
-        .into_iter()
-        .map(|chunk| {
-            let chunk: Vec<_> = chunk.to_vec();
-            std::thread::spawn(move || sign_candidates(&chunk))
-        })
-        .collect();
-
-    handles
-        .into_iter()
-        .flat_map(|h| h.join().unwrap_or_default())
-        .collect()
 }
 
-/// MinHash-sign each `(crate name, function)` candidate, dropping those too
-/// small to fingerprint (under 5 tokens, or no shingles).
-fn sign_candidates(candidates: &[(String, FunctionEntry)]) -> Vec<SignedFunction> {
-    let dup_config = DuplicateDetectionConfig {
-        normalize_identifiers: true,
-        normalize_literals: true,
-        ignore_comments: true,
-        ..Default::default()
-    };
-    let extractor = UniversalFeatureExtractor::new(dup_config);
-    let hasher = MinHashGenerator::new(128);
-    let mut signed = Vec::new();
+/// Functions that say the same or nearly the same.
+pub(super) struct Copies {
+    pub(super) similarity: f64,
+    /// The source each function comes from, as a place in the list, and its name.
+    pub(super) functions: Vec<(usize, String)>,
+}
 
-    for (crate_name, func) in candidates {
-        let lang = parse_language(&func.language);
-        let tokens = extractor.extract_features(&func.source, lang);
-        if tokens.len() < 5 {
-            continue;
-        }
-        let shingles = hasher.generate_shingles(&tokens, 3);
-        if shingles.is_empty() {
-            continue;
-        }
-        let minhash = hasher.compute_signature(&shingles);
-        signed.push(SignedFunction {
-            crate_name: crate_name.clone(),
-            function_name: func.function_name.clone(),
-            file_path: func.file_path.clone(),
-            minhash,
-        });
-    }
-    signed
+/// The copies among `sources`, each a path, which names the language, and a text.
+pub(super) fn copies(sources: &[(&str, &str)], options: &Options) -> Vec<Copies> {
+    let files: Vec<_> = sources
+        .iter()
+        .enumerate()
+        .map(|(i, (path, text))| {
+            let ending = path.rsplit('.').next().unwrap_or_default();
+            (format!("{i}.{ending}"), (*text).to_string())
+        })
+        .collect();
+    let found = find(&files, options);
+    let place = |member: &usize| {
+        let function = &found.functions[*member];
+        let source = function.file.split('.').next()?.parse().ok()?;
+        Some((source, function.name.clone()))
+    };
+    let groups = found.groups.iter().map(|group| Copies {
+        similarity: group.similarity,
+        functions: group.members.iter().filter_map(place).collect(),
+    });
+    groups.collect()
 }
 
 pub(super) fn build_report(

@@ -5,8 +5,8 @@ use super::Options;
 use std::collections::HashMap;
 use tree_sitter::{Node, Parser};
 
-/// Shorter functions look alike without having been copied.
-pub(super) const MIN_TOKENS: usize = 50;
+/// Why a file of another language has no verdict.
+pub const NO_PARSER: &str = "no parser for this language in this build";
 
 /// One function of the project.
 #[derive(Debug, Clone)]
@@ -83,10 +83,7 @@ pub(super) fn read_file(
 ) -> (Vec<Function>, Option<&'static str>) {
     let ending = file.rsplit('.').next().unwrap_or_default();
     let Some((language, kinds)) = grammar(ending) else {
-        return (
-            Vec::new(),
-            Some("no parser for this language in this build"),
-        );
+        return (Vec::new(), Some(NO_PARSER));
     };
     let mut parser = Parser::new();
     let tree = parser.set_language(&language).ok();
@@ -103,29 +100,44 @@ pub(super) fn read_file(
                 found.extend(
                     read_function(file, source, node, place, test, outer).filter(|f| {
                         f.lines() >= options.min_lines
+                            && f.tokens >= options.min_tokens
                             && options.max_tokens.is_none_or(|most| f.tokens <= most)
                     }),
                 );
             }
             around = Some(place);
         }
-        let (mut marked, mut inside) = (false, test);
-        for child in (0..node.child_count() as u32).filter_map(|i| node.child(i)) {
-            if child.kind() == "inner_attribute_item" {
-                inside |= is_test_attribute(&source[child.byte_range()].replacen("#!", "#", 1));
-            } else if child.kind() == "attribute_item" {
-                marked |= is_test_attribute(&source[child.byte_range()]);
-            } else if !child.kind().contains("comment") {
-                open.push((child, inside || marked, around));
-                marked = false;
-            }
-        }
+        let children = children(node, source, test);
+        open.extend(
+            children
+                .into_iter()
+                .map(|(child, test)| (child, test, around)),
+        );
     }
     let note = tree
         .root_node()
         .has_error()
         .then_some("does not parse completely");
     (found, note)
+}
+
+/// What stands in `node`, and whether it is test code.
+fn children<'t>(node: Node<'t>, source: &str, test: bool) -> Vec<(Node<'t>, bool)> {
+    let (mut marked, mut inside) = (false, test);
+    let mut found = Vec::new();
+    for child in (0..node.child_count() as u32).filter_map(|i| node.child(i)) {
+        let text = &source[child.byte_range()];
+        match child.kind() {
+            "inner_attribute_item" => inside |= is_test_attribute(&text.replacen("#!", "#", 1)),
+            "attribute_item" => marked |= is_test_attribute(text),
+            kind if kind.contains("comment") => {}
+            _ => {
+                found.push((child, inside || marked));
+                marked = false;
+            }
+        }
+    }
+    found
 }
 
 fn read_function(
@@ -139,9 +151,6 @@ fn read_function(
     node.child_by_field_name("body")?;
     let own = name_of(node);
     let tokens = tokens(node, source, own);
-    if tokens.len() < MIN_TOKENS {
-        return None;
-    }
     let mut numbers: HashMap<&str, String> = HashMap::new();
     let mut renamed = Vec::with_capacity(tokens.len());
     let mut loose = Vec::with_capacity(tokens.len());

@@ -32,6 +32,7 @@ use super::check_best_practices::{
 };
 use super::check_commented_code::check_commented_out_code;
 use super::check_dead_code::check_dead_code;
+use super::check_duplicates::check_duplicates;
 use super::check_extended::{
     check_dependency_count, check_edd_compliance, check_file_health, check_golden_trace_drift,
     check_muda_waste_score, check_paiml_deps_workspace, check_reproducibility_level,
@@ -603,6 +604,7 @@ const GROUP_IDS_GATE_EFFECT: &[RuleDecl] = &[("cb-2100", "Comply Gate Effect")];
 const GROUP_IDS_RATCHET: &[RuleDecl] = &[("cb-2102", "Ratchet Baselines")];
 const GROUP_IDS_DEAD_CODE: &[RuleDecl] = &[("cb-304", "Dead Code")];
 const GROUP_IDS_COMMENTED_CODE: &[RuleDecl] = &[("cb-305", "Commented-Out Code")];
+const GROUP_IDS_DUPLICATES: &[RuleDecl] = &[("cb-306", "Copied Functions")];
 const GROUP_IDS_DERIVED_FRESH: &[RuleDecl] = &[("cb-2120", "Derived Artifacts Fresh")];
 const GROUP_IDS_GATE_SMELLS: &[RuleDecl] = &[
     ("GS-01", "Network Fetch In PR Gate"),
@@ -863,7 +865,18 @@ fn compliance_check_groups<'a>(
             "dead-code",
             GROUP_IDS_DEAD_CODE,
             Box::new(move || {
-                build_dead_code_checks(project_path, comply_config, &overrides.selected)
+                build_unless_switched_off(GROUP_IDS_DEAD_CODE[0], comply_config, || {
+                    check_dead_code(project_path, &overrides.selected)
+                })
+            }),
+        ),
+        (
+            "duplicates",
+            GROUP_IDS_DUPLICATES,
+            Box::new(move || {
+                build_unless_switched_off(GROUP_IDS_DUPLICATES[0], comply_config, || {
+                    check_duplicates(project_path)
+                })
             }),
         ),
         (
