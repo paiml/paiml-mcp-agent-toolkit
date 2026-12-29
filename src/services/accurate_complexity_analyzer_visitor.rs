@@ -192,13 +192,10 @@ struct PureLookupCheck {
     pure: bool,
 }
 
-impl<'ast> Visit<'ast> for PureLookupCheck {
-    fn visit_expr(&mut self, expr: &'ast Expr) {
-        if !self.pure {
-            return;
-        }
-        match expr {
-            Expr::If(_)
+fn is_impure_expr(expr: &Expr) -> bool {
+    matches!(
+        expr,
+        Expr::If(_)
             | Expr::Match(_)
             | Expr::While(_)
             | Expr::ForLoop(_)
@@ -211,24 +208,38 @@ impl<'ast> Visit<'ast> for PureLookupCheck {
             | Expr::Try(_)
             | Expr::Break(_)
             | Expr::Continue(_)
-            | Expr::Yield(_) => {
-                self.pure = false;
-            }
-            Expr::Binary(bin) if matches!(bin.op, syn::BinOp::And(_) | syn::BinOp::Or(_)) => {
-                self.pure = false;
-            }
-            Expr::Block(b) => {
-                if b.block.stmts.len() > 1 {
-                    self.pure = false;
-                } else if let Some(stmt) = b.block.stmts.first() {
-                    match stmt {
-                        Stmt::Expr(e, _) => self.visit_expr(e),
-                        Stmt::Macro(_) => {}
-                        _ => self.pure = false,
-                    }
-                }
-            }
-            _ => syn::visit::visit_expr(self, expr),
+            | Expr::Yield(_)
+    ) || matches!(
+        expr,
+        Expr::Binary(bin) if matches!(bin.op, syn::BinOp::And(_) | syn::BinOp::Or(_))
+    )
+}
+
+impl PureLookupCheck {
+    fn check_block<'ast>(&mut self, block: &'ast syn::Block) {
+        if block.stmts.len() > 1 {
+            self.pure = false;
+            return;
+        }
+        match block.stmts.first() {
+            None | Some(Stmt::Macro(_)) => {}
+            Some(Stmt::Expr(e, _)) => self.visit_expr(e),
+            Some(_) => self.pure = false,
+        }
+    }
+}
+
+impl<'ast> Visit<'ast> for PureLookupCheck {
+    fn visit_expr(&mut self, expr: &'ast Expr) {
+        if !self.pure {
+            return;
+        }
+        if is_impure_expr(expr) {
+            self.pure = false;
+        } else if let Expr::Block(b) = expr {
+            self.check_block(&b.block);
+        } else {
+            syn::visit::visit_expr(self, expr);
         }
     }
 }

@@ -586,18 +586,17 @@ fn collect_case_body_children<'a>(case_node: Node<'a>) -> (Vec<Node<'a>>, bool) 
     let mut cursor = case_node.walk();
     let mut body = Vec::new();
     let mut has_terminator = false;
-    if cursor.goto_first_child() {
-        loop {
-            let child = cursor.node();
-            if is_case_terminator(child) {
-                has_terminator = true;
-            }
-            if child.is_named() && !is_case_ignored_child(cursor.field_name(), child) {
-                body.push(child);
-            }
-            if !cursor.goto_next_sibling() {
-                break;
-            }
+    if !cursor.goto_first_child() {
+        return (body, has_terminator);
+    }
+    loop {
+        let child = cursor.node();
+        has_terminator |= is_case_terminator(child);
+        if child.is_named() && !is_case_ignored_child(cursor.field_name(), child) {
+            body.push(child);
+        }
+        if !cursor.goto_next_sibling() {
+            break;
         }
     }
     (body, has_terminator)
@@ -606,31 +605,32 @@ fn collect_case_body_children<'a>(case_node: Node<'a>) -> (Vec<Node<'a>>, bool) 
 fn push_wrapper_children<'a>(node: Node<'a>, stack: &mut Vec<Node<'a>>, has_terminator: &mut bool) {
     let mut bc = node.walk();
     for ch in node.named_children(&mut bc) {
-        if is_case_terminator(ch) {
-            *has_terminator = true;
-        }
+        *has_terminator |= is_case_terminator(ch);
         if !matches!(ch.kind(), "comment" | "break_statement") {
             stack.push(ch);
         }
     }
 }
 
+fn count_case_stmts_and_terminator(case_node: Node<'_>) -> (usize, bool) {
+    let (mut stack, mut has_terminator) = collect_case_body_children(case_node);
+    let mut stmts = 0usize;
+    while let Some(node) = stack.pop() {
+        has_terminator |= is_case_terminator(node);
+        if is_stmt_wrapper_kind(node.kind()) {
+            push_wrapper_children(node, &mut stack, &mut has_terminator);
+        } else {
+            stmts += 1;
+        }
+    }
+    (stmts, has_terminator)
+}
+
 fn case_is_pure_lookup_arm(case_node: Node<'_>) -> bool {
     if subtree_has_control_flow(case_node) {
         return false;
     }
-    let (mut stack, mut has_terminator) = collect_case_body_children(case_node);
-    let mut stmts = 0usize;
-    while let Some(node) = stack.pop() {
-        if is_case_terminator(node) {
-            has_terminator = true;
-        }
-        if !is_stmt_wrapper_kind(node.kind()) {
-            stmts += 1;
-            continue;
-        }
-        push_wrapper_children(node, &mut stack, &mut has_terminator);
-    }
+    let (stmts, has_terminator) = count_case_stmts_and_terminator(case_node);
     let fallthrough_lang = matches!(
         case_node.kind(),
         "switch_case" | "switch_default" | "case_statement"
@@ -662,9 +662,7 @@ fn inspect_switch_child<'a>(
     stack: &mut Vec<Node<'a>>,
 ) -> bool {
     if role(&ch) == Role::Case {
-        if !is_default(&ch, content) {
-            *saw_valued_case = true;
-        }
+        *saw_valued_case |= !is_default(&ch, content);
         return case_is_pure_lookup_arm(ch);
     }
     if is_switch_body_container(ch.kind()) {
@@ -674,34 +672,36 @@ fn inspect_switch_child<'a>(
     !(cur != switch_node && ch.is_named() && ch.kind() != "comment")
 }
 
+fn is_non_lookup_switch_kind(switch_node: Node<'_>) -> bool {
+    switch_node.kind() == "select_statement"
+        || (switch_node.kind() == "expression_switch_statement"
+            && switch_node.child_by_field_name("value").is_none())
+}
+
 /// GH-2849: A `switch`/`match` where every arm (including `default`) has no
 /// guard, no fallthrough side-effects, and at most one expression/return
 /// statement with zero nested control flow is a pure lookup table (+1
 /// cyclomatic total across Rust, Go, TS/JS, Python, C, C++).
 fn is_pure_lookup_switch(switch_node: Node<'_>, content: &str) -> bool {
-    if switch_node.kind() == "select_statement" {
-        return false;
-    }
-    if switch_node.kind() == "expression_switch_statement"
-        && switch_node.child_by_field_name("value").is_none()
-    {
+    if is_non_lookup_switch_kind(switch_node) {
         return false;
     }
     let mut saw_valued_case = false;
     let mut stack = vec![switch_node];
     while let Some(cur) = stack.pop() {
         let mut c = cur.walk();
-        for ch in cur.children(&mut c) {
-            if !inspect_switch_child(
+        let ok = cur.children(&mut c).all(|ch| {
+            inspect_switch_child(
                 cur,
                 switch_node,
                 ch,
                 content,
                 &mut saw_valued_case,
                 &mut stack,
-            ) {
-                return false;
-            }
+            )
+        });
+        if !ok {
+            return false;
         }
     }
     saw_valued_case
