@@ -267,14 +267,7 @@ let b = another_call();
         assert!(score < analyzer.config.weights.coupling);
     }
 
-    #[test]
-    fn test_analyze_coupling_python_imports() {
-        let source = r#"
-import os
-import sys
-from pathlib import Path
-import json
-"#;
+    fn check_analyze_coupling(source: &str) {
         let analyzer = TdgAnalyzer::new().unwrap();
         let mut tracker = PenaltyTracker::new();
         let score = analyzer.analyze_coupling(source, &mut tracker);
@@ -282,16 +275,22 @@ import json
     }
 
     #[test]
+    fn test_analyze_coupling_python_imports() {
+        check_analyze_coupling(r#"
+import os
+import sys
+from pathlib import Path
+import json
+"#);
+    }
+
+    #[test]
     fn test_analyze_coupling_c_includes() {
-        let source = r#"
+        check_analyze_coupling(r#"
 #include <stdio.h>
 #include <stdlib.h>
 #include "myheader.h"
-"#;
-        let analyzer = TdgAnalyzer::new().unwrap();
-        let mut tracker = PenaltyTracker::new();
-        let score = analyzer.analyze_coupling(source, &mut tracker);
-        assert!(score > 0.0);
+"#);
     }
 
     #[test]
@@ -332,31 +331,26 @@ def func():
         assert_eq!(score, None, "nothing to measure");
     }
 
-    #[test]
-    fn test_analyze_consistency_tabs() {
-        let source = "\tfn foo() {\n\t\treturn 1;\n\t}";
+    fn check_analyze_consistency(source: &str) {
         let analyzer = TdgAnalyzer::new().unwrap();
         let mut tracker = PenaltyTracker::new();
         let score = analyzer.analyze_consistency(source, Language::Rust, &mut tracker).expect("measured");
         assert!(score > 0.0);
+    }
+
+    #[test]
+    fn test_analyze_consistency_tabs() {
+        check_analyze_consistency("\tfn foo() {\n\t\treturn 1;\n\t}");
     }
 
     #[test]
     fn test_analyze_consistency_spaces() {
-        let source = "    fn foo() {\n        return 1;\n    }";
-        let analyzer = TdgAnalyzer::new().unwrap();
-        let mut tracker = PenaltyTracker::new();
-        let score = analyzer.analyze_consistency(source, Language::Rust, &mut tracker).expect("measured");
-        assert!(score > 0.0);
+        check_analyze_consistency("    fn foo() {\n        return 1;\n    }");
     }
 
     #[test]
     fn test_analyze_consistency_mixed() {
-        let source = "\tfn foo() {\n    return 1;\n\t}";
-        let analyzer = TdgAnalyzer::new().unwrap();
-        let mut tracker = PenaltyTracker::new();
-        let score = analyzer.analyze_consistency(source, Language::Rust, &mut tracker).expect("measured");
-        assert!(score > 0.0);
+        check_analyze_consistency("\tfn foo() {\n    return 1;\n\t}");
     }
 
     #[test]
@@ -521,28 +515,25 @@ def unfinished : Nat := sorry
         Ok(())
     }
 
-    #[test]
-    fn test_analyze_lean_sorry_in_comment_not_counted() {
-        let source = "-- sorry this is a comment\ntheorem real : True := by trivial";
+    fn check_analyze_lean_sorry_in_not_counted(source: &str, message: &str) {
         let analyzer = TdgAnalyzer::new().unwrap();
         let score = analyzer.analyze_source(source, Language::Lean, None).unwrap();
-        assert!(!score.has_critical_defects, "sorry in comments should not trigger critical defects");
+        assert!(!score.has_critical_defects, "{message}");
+    }
+
+    #[test]
+    fn test_analyze_lean_sorry_in_comment_not_counted() {
+        check_analyze_lean_sorry_in_not_counted("-- sorry this is a comment\ntheorem real : True := by trivial", "sorry in comments should not trigger critical defects");
     }
 
     #[test]
     fn test_analyze_lean_sorry_in_block_comment_not_counted() {
-        let source = "/- sorry in block comment -/\ntheorem real : True := by trivial";
-        let analyzer = TdgAnalyzer::new().unwrap();
-        let score = analyzer.analyze_source(source, Language::Lean, None).unwrap();
-        assert!(!score.has_critical_defects, "sorry in block comments should not trigger critical defects");
+        check_analyze_lean_sorry_in_not_counted("/- sorry in block comment -/\ntheorem real : True := by trivial", "sorry in block comments should not trigger critical defects");
     }
 
     #[test]
     fn test_analyze_lean_sorry_in_identifier_not_counted() {
-        let source = "def sorry_helper := 42";
-        let analyzer = TdgAnalyzer::new().unwrap();
-        let score = analyzer.analyze_source(source, Language::Lean, None).unwrap();
-        assert!(!score.has_critical_defects, "sorry as part of identifier should not trigger critical defects");
+        check_analyze_lean_sorry_in_not_counted("def sorry_helper := 42", "sorry as part of identifier should not trigger critical defects");
     }
 
     #[test]

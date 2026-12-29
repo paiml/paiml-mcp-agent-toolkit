@@ -26,10 +26,9 @@ mod tests {
         assert_eq!(score.grade, PopperGrade::InsufficientFalsifiability);
     }
 
-    #[test]
-    fn test_gateway_passes_when_falsifiability_at_15() {
+    fn check_gateway_passes_when_falsifiability_15(expected_earned: f64, limit: f64) {
         let mut score = PopperScore::new();
-        score.categories.falsifiability.earned = 15.0; // At threshold
+        score.categories.falsifiability.earned = expected_earned;
         score.categories.reproducibility.earned = 20.0;
         score.categories.transparency.earned = 15.0;
         score.categories.statistical_rigor.earned = 10.0;
@@ -38,22 +37,18 @@ mod tests {
         score.calculate();
 
         assert!(score.gateway_passed);
-        assert!(score.normalized_score > 0.0);
+        assert!(score.normalized_score > limit);
+    }
+
+    #[test]
+    fn test_gateway_passes_when_falsifiability_at_15() {
+        // At threshold
+        check_gateway_passes_when_falsifiability_15(15.0, 0.0);
     }
 
     #[test]
     fn test_gateway_passes_when_falsifiability_above_15() {
-        let mut score = PopperScore::new();
-        score.categories.falsifiability.earned = 20.0;
-        score.categories.reproducibility.earned = 20.0;
-        score.categories.transparency.earned = 15.0;
-        score.categories.statistical_rigor.earned = 10.0;
-        score.categories.historical_integrity.earned = 8.0;
-
-        score.calculate();
-
-        assert!(score.gateway_passed);
-        assert!(score.normalized_score > 70.0);
+        check_gateway_passes_when_falsifiability_15(20.0, 70.0);
     }
 
     // ========================================================================

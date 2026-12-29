@@ -5,37 +5,25 @@
 /// Accepts: nested object `{"success": bool}`, numeric exit code, or flat
 /// `<profile>_success: bool` key.
 fn compile_profile_outcome(v: &serde_json::Value, profile: &str) -> Option<ReceiptOutcome> {
-    if let Some(obj) = v.get(profile) {
-        if let Some(b) = obj.get("success").and_then(|x| x.as_bool()) {
-            return Some(if b {
-                ReceiptOutcome::Pass
-            } else {
-                ReceiptOutcome::Fail("success=false".into())
-            });
-        }
-        if let Some(s) = obj.get("status").and_then(|x| x.as_str()) {
-            return Some(match s {
-                "pass" | "ok" | "success" => ReceiptOutcome::Pass,
-                other => ReceiptOutcome::Fail(format!("status=\"{}\"", other)),
-            });
-        }
-        if let Some(code) = obj.as_i64() {
-            return Some(if code == 0 {
-                ReceiptOutcome::Pass
-            } else {
-                ReceiptOutcome::Fail(format!("exit_code={}", code))
-            });
-        }
+    let flat_key = format!("{profile}_success");
+    let flat = || {
+        let success = v.get(&flat_key)?.as_bool()?;
+        Some(ReceiptOutcome::judged(success, format!("{flat_key}=false")))
+    };
+    v.get(profile).and_then(profile_receipt_outcome).or_else(flat)
+}
+
+/// `{"success": bool}`, `{"status": "pass"}`, or an exit code.
+fn profile_receipt_outcome(receipt: &serde_json::Value) -> Option<ReceiptOutcome> {
+    if let Some(success) = receipt.get("success").and_then(|x| x.as_bool()) {
+        return Some(ReceiptOutcome::judged(success, "success=false".into()));
     }
-    let flat_key = format!("{}_success", profile);
-    if let Some(b) = v.get(&flat_key).and_then(|x| x.as_bool()) {
-        return Some(if b {
-            ReceiptOutcome::Pass
-        } else {
-            ReceiptOutcome::Fail(format!("{}=false", flat_key))
-        });
+    if let Some(status) = receipt.get("status").and_then(|x| x.as_str()) {
+        let is_pass = matches!(status, "pass" | "ok" | "success");
+        return Some(ReceiptOutcome::judged(is_pass, format!("status=\"{status}\"")));
     }
-    None
+    let code = receipt.as_i64()?;
+    Some(ReceiptOutcome::judged(code == 0, format!("exit_code={code}")))
 }
 
 /// CB-1636 (L3): the generated `contracts/work/*.rs` modules must

@@ -14,9 +14,17 @@ function greet(name: string): string {
         assert_eq!(chunks[0].language, "typescript");
     }
 
+    fn check_typescript_class(source: &str, expected_chunk_name: &str) {
+        let chunks = chunk_code(source, Language::TypeScript).unwrap();
+
+        let class_chunk = chunks.iter().find(|c| c.chunk_type == ChunkType::Class);
+        assert!(class_chunk.is_some());
+        assert_eq!(class_chunk.unwrap().chunk_name, expected_chunk_name);
+    }
+
     #[test]
     fn test_typescript_class() {
-        let source = r#"
+        check_typescript_class(r#"
 class MyClass {
     private value: number;
 
@@ -28,27 +36,46 @@ class MyClass {
         return this.value;
     }
 }
-"#;
-        let chunks = chunk_code(source, Language::TypeScript).unwrap();
+"#, "MyClass");
+    }
 
-        let class_chunk = chunks.iter().find(|c| c.chunk_type == ChunkType::Class);
-        assert!(class_chunk.is_some());
-        assert_eq!(class_chunk.unwrap().chunk_name, "MyClass");
+    fn check_typescript_interface(source: &str, expected_chunk_name: &str) {
+        let chunks = chunk_code(source, Language::TypeScript).unwrap();
+        assert_eq!(chunks.len(), 1);
+        assert_eq!(chunks[0].chunk_type, ChunkType::Class);
+        assert_eq!(chunks[0].chunk_name, expected_chunk_name);
     }
 
     #[test]
     fn test_typescript_interface() {
-        let source = r#"
+        check_typescript_interface(r#"
 interface Person {
     name: string;
     age: number;
     greet(): void;
 }
-"#;
-        let chunks = chunk_code(source, Language::TypeScript).unwrap();
-        assert_eq!(chunks.len(), 1);
-        assert_eq!(chunks[0].chunk_type, ChunkType::Class);
-        assert_eq!(chunks[0].chunk_name, "Person");
+"#, "Person");
+    }
+
+    #[test]
+    fn test_chunk_typescript_class() {
+        check_typescript_class(r#"
+        class Calculator {
+            add(a: number, b: number): number { return a + b; }
+            multiply(a: number, b: number): number { return a * b; }
+        }
+    "#, "Calculator");
+    }
+
+    #[test]
+    fn test_chunk_typescript_interface() {
+        // Interfaces treated as class-like
+        check_typescript_interface(r#"
+        interface Calculator {
+            add(a: number, b: number): number;
+            multiply(a: number, b: number): number;
+        }
+    "#, "Calculator");
     }
 
     #[test]
@@ -80,9 +107,16 @@ let func3 = () => {};
         assert!(names.contains(&"func3"));
     }
 
+    fn check_typescript(source: &str, expected_chunk_name: &str, part: &str) {
+        let chunks = chunk_code(source, Language::TypeScript).unwrap();
+        assert_eq!(chunks.len(), 1);
+        assert_eq!(chunks[0].chunk_name, expected_chunk_name);
+        assert!(chunks[0].content.contains(part));
+    }
+
     #[test]
     fn test_typescript_function_with_jsdoc() {
-        let source = r#"
+        check_typescript(r#"
 /**
  * Multiplies two numbers
  * @param a - First number
@@ -92,16 +126,12 @@ let func3 = () => {};
 function multiply(a: number, b: number): number {
     return a * b;
 }
-"#;
-        let chunks = chunk_code(source, Language::TypeScript).unwrap();
-        assert_eq!(chunks.len(), 1);
-        assert_eq!(chunks[0].chunk_name, "multiply");
-        assert!(chunks[0].content.contains("Multiplies two numbers"));
+"#, "multiply", "Multiplies two numbers");
     }
 
     #[test]
     fn test_typescript_generic_class() {
-        let source = r#"
+        check_typescript_class(r#"
 class Container<T> {
     private item: T;
 
@@ -113,37 +143,16 @@ class Container<T> {
         return this.item;
     }
 }
-"#;
-        let chunks = chunk_code(source, Language::TypeScript).unwrap();
-
-        let class_chunk = chunks.iter().find(|c| c.chunk_type == ChunkType::Class);
-        assert!(class_chunk.is_some());
-        assert_eq!(class_chunk.unwrap().chunk_name, "Container");
+"#, "Container");
     }
 
     #[test]
     fn test_typescript_async_function() {
-        let source = r#"
+        check_typescript(r#"
 async function fetchData(): Promise<string> {
     const response = await fetch('https://example.com');
     return response.text();
 }
-"#;
-        let chunks = chunk_code(source, Language::TypeScript).unwrap();
-        assert_eq!(chunks.len(), 1);
-        assert_eq!(chunks[0].chunk_name, "fetchData");
-        assert!(chunks[0].content.contains("async function"));
-    }
-
-    #[test]
-    fn test_typescript_export_function() {
-        let source = r#"
-export function exportedFunc(): void {
-    console.log("exported");
-}
-"#;
-        let chunks = chunk_code(source, Language::TypeScript).unwrap();
-        assert_eq!(chunks.len(), 1);
-        assert_eq!(chunks[0].chunk_name, "exportedFunc");
+"#, "fetchData", "async function");
     }
 

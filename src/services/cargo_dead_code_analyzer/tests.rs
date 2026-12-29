@@ -144,52 +144,31 @@ fn used_function() {{
         );
     }
 
-    #[test]
-    fn test_suppression_scan_handles_nested_attributes() {
-        let temp_dir = TempDir::new().unwrap();
-        let src_dir = temp_dir.path().join("src");
-        fs::create_dir_all(&src_dir).unwrap();
+    /// The scan finds one item, `name`. `LINT` stands for the name of the lint in `code`.
+    fn check_suppressed_item(code: &str, name: &str) {
+        let package = TempDir::new().unwrap();
+        fs::create_dir_all(package.path().join("src")).unwrap();
+        let code = code.replace("LINT", "dead_code");
+        fs::write(package.path().join("src/lib.rs"), code).unwrap();
 
-        // Test with multiple stacked attributes
-        let adc = format!("#[allow({})]", "dead_code");
-        let rust_code = format!(
-            r#"
-#[derive(Debug)]
-{adc}
-#[derive(Clone)]
-struct StackedAttributes {{
-    value: i32,
-}}
-"#
-        );
-
-        fs::write(src_dir.join("lib.rs"), rust_code).unwrap();
-
-        let analyzer = CargoDeadCodeAnalyzer::new(temp_dir.path()).without_cache();
+        let analyzer = CargoDeadCodeAnalyzer::new(package.path()).without_cache();
         let items = analyzer.scan_for_suppression_attributes().unwrap();
 
         assert_eq!(items.len(), 1);
-        assert_eq!(items[0].1.name, "StackedAttributes");
+        assert_eq!(items[0].1.name, name);
+    }
+
+    #[test]
+    fn test_suppression_scan_handles_nested_attributes() {
+        let code = "\n#[derive(Debug)]\n#[allow(LINT)]\n#[derive(Clone)]\nstruct StackedAttributes {\n    value: i32,\n}\n";
+        check_suppressed_item(code, "StackedAttributes");
     }
 
     #[test]
     fn test_suppression_scan_module_level() {
-        let temp_dir = TempDir::new().unwrap();
-        let src_dir = temp_dir.path().join("src");
-        fs::create_dir_all(&src_dir).unwrap();
-
-        // Module-level suppression (inner attribute)
-        let adc_inner = format!("#![allow({})]", "dead_code");
-        let rust_code = format!("\n{adc_inner}\n\nfn function_in_suppressed_module() {{}}\n");
-
-        fs::write(src_dir.join("lib.rs"), rust_code).unwrap();
-
-        let analyzer = CargoDeadCodeAnalyzer::new(temp_dir.path()).without_cache();
-        let items = analyzer.scan_for_suppression_attributes().unwrap();
-
-        // Inner attribute should also trigger detection
-        assert_eq!(items.len(), 1);
-        assert_eq!(items[0].1.name, "function_in_suppressed_module");
+        // An inner attribute counts for the item behind it.
+        let code = "\n#![allow(LINT)]\n\nfn function_in_suppressed_module() {}\n";
+        check_suppressed_item(code, "function_in_suppressed_module");
     }
 }
 

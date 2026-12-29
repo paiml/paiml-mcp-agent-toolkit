@@ -35,143 +35,53 @@ impl CAstVisitor {
     fn extract_function_declarations(&mut self, source: &str) -> Result<(), String> {
         let mut in_function = false;
         let mut brace_depth = 0;
-        let mut current_function_name = String::new();
-        let mut has_static_modifier = false;
-        let mut _has_inline_modifier = false;
-        let mut in_multiline_comment = false; // BUG-009 FIX: Track multiline comment state
-
-        // Mark them as used
-        let _ = &current_function_name;
-        let _ = &has_static_modifier;
-
-        for (line_num, line) in source.lines().enumerate() {
-            let trimmed = line.trim();
-
-            // BUG-009 FIX: Handle multiline comment state
-            // Check if we're entering a multiline comment
-            if trimmed.contains("/*") {
-                in_multiline_comment = true;
-            }
-
-            // Check if we're exiting a multiline comment
-            if trimmed.contains("*/") {
-                in_multiline_comment = false;
-                continue; // Skip the line with the closing comment
-            }
-
-            // Skip if we're inside a multiline comment
-            if in_multiline_comment {
-                continue;
-            }
-
-            // Skip single-line comments and preprocessor directives
-            if trimmed.starts_with("//") || trimmed.starts_with("/*") || trimmed.starts_with("#") {
-                continue;
-            }
-
-            // Check for function declaration
-            if !in_function && self.is_function_declaration(trimmed) {
-                // Check modifiers
-                has_static_modifier = trimmed.contains("static ");
-                _has_inline_modifier = trimmed.contains("inline ");
-
-                if let Ok(name) = self.extract_function_name(trimmed) {
-                    current_function_name = name;
-
-                    // Only add function if it has a body (not just a declaration)
-                    if trimmed.contains("{") {
-                        self.items.push(AstItem::Function {
-                            name: current_function_name.clone(),
-                            visibility: if has_static_modifier {
-                                "private"
-                            } else {
-                                "public"
-                            }
-                            .to_string(),
-                            is_async: false,
-                            line: line_num + 1,
-                        });
-                        in_function = true;
-                    }
+        for (line, text) in code_lines(source) {
+            let text = text.as_str();
+            // Only a function that has a body, not just a declaration
+            if !in_function && text.contains('{') && self.is_function_declaration(text) {
+                if let Ok(name) = self.extract_function_name(text) {
+                    self.items.push(AstItem::Function {
+                        name,
+                        visibility: visibility(text),
+                        is_async: false,
+                        line,
+                    });
+                    in_function = true;
                 }
             }
-
-            // Track brace depth to know when we exit the function
-            brace_depth += trimmed.chars().filter(|&c| c == '{').count() as i32;
-            brace_depth -= trimmed.chars().filter(|&c| c == '}').count() as i32;
-
-            if in_function && brace_depth == 0 {
-                in_function = false;
-                let _ = &has_static_modifier; // Mark as used
-                _has_inline_modifier = false;
-            }
+            brace_depth += brace_balance(text);
+            in_function &= brace_depth != 0;
         }
         Ok(())
     }
 
     /// Extracts struct declarations (complexity ≤10)
     fn extract_struct_declarations(&mut self, source: &str) -> Result<(), String> {
-        let mut in_struct = false;
+        // A function that returns a struct has its parentheses before the brace.
+        let starts_struct = |line: &str| {
+            let before_brace = line.split_once('{').map(|(before, _)| before);
+            line.starts_with("struct ") && before_brace.is_some_and(|before| !before.contains('('))
+        };
         let mut brace_depth = 0;
-        let mut struct_start_line = 0;
-        let mut current_struct_name = String::new();
-        let mut fields_count = 0;
-
-        for (line_num, line) in source.lines().enumerate() {
-            let trimmed = line.trim();
-
-            // Check for struct declaration (but not function return types)
-            if !in_struct && trimmed.starts_with("struct ") {
-                // Skip if this is a function (has parentheses before brace)
-                let has_function_params = trimmed.contains("(")
-                    && trimmed.find("(").unwrap_or(usize::MAX)
-                        < trimmed.find("{").unwrap_or(usize::MAX);
-
-                if !has_function_params {
-                    if let Some(name) = self.extract_struct_name(trimmed) {
-                        current_struct_name = name;
-                        struct_start_line = line_num + 1;
-
-                        // Check if struct definition has opening brace
-                        if trimmed.contains("{") {
-                            in_struct = true;
-                            fields_count = 0;
-                        }
-                    }
-                }
+        // Name, first line and number of fields of the struct that is being read
+        let mut open: Option<(String, usize, usize)> = None;
+        for (line_num, line) in source.lines().map(str::trim).enumerate() {
+            if open.is_none() && starts_struct(line) {
+                open = word_after(line, "struct").map(|name| (name, line_num + 1, 0));
             }
-
-            // Count fields when in a struct
-            if in_struct
-                && !trimmed.is_empty()
-                && !trimmed.starts_with("{")
-                && !trimmed.starts_with("}")
-            {
-                // This is a field
-                fields_count += 1;
+            if let Some((_, _, fields)) = &mut open {
+                *fields += usize::from(!line.is_empty() && !line.starts_with(['{', '}']));
             }
-
-            // Track brace depth
-            brace_depth += trimmed.chars().filter(|&c| c == '{').count() as i32;
-            brace_depth -= trimmed.chars().filter(|&c| c == '}').count() as i32;
-
-            // Check if we're at the end of a struct definition
-            if in_struct
-                && trimmed.contains("}")
-                && (brace_depth == 0 || trimmed.trim_end().ends_with(";"))
-            {
-                in_struct = false;
-
-                // Only add struct if it has a name (avoids anonymous structs)
-                if !current_struct_name.is_empty() {
-                    self.items.push(AstItem::Struct {
-                        name: current_struct_name.clone(),
-                        visibility: "public".to_string(),
-                        fields_count,
-                        derives: vec![],
-                        line: struct_start_line,
-                    });
-                }
+            brace_depth += brace_balance(line);
+            let is_end = line.contains('}') && (brace_depth == 0 || line.ends_with(';'));
+            if let Some((name, line, fields_count)) = open.take_if(|_| is_end) {
+                self.items.push(AstItem::Struct {
+                    name,
+                    visibility: "public".to_string(),
+                    fields_count,
+                    derives: vec![],
+                    line,
+                });
             }
         }
         Ok(())
@@ -183,7 +93,7 @@ impl CAstVisitor {
             let trimmed = line.trim();
 
             if trimmed.starts_with("enum ") && trimmed.contains("{") {
-                if let Some(name) = self.extract_enum_name(trimmed) {
+                if let Some(name) = word_after(trimmed, "enum") {
                     self.items.push(AstItem::Enum {
                         name,
                         visibility: "public".to_string(),
@@ -202,7 +112,7 @@ impl CAstVisitor {
             let trimmed = line.trim();
 
             if trimmed.starts_with("typedef ") {
-                if let Some(name) = self.extract_typedef_name(trimmed) {
+                if let Some(name) = typedef_name(trimmed) {
                     self.items.push(AstItem::Struct {
                         name,
                         visibility: "public".to_string(),
@@ -221,47 +131,24 @@ impl CAstVisitor {
     fn extract_global_variables(&mut self, source: &str) -> Result<(), String> {
         let mut in_function = false;
         let mut brace_depth = 0;
-
-        for (line_num, line) in source.lines().enumerate() {
-            let trimmed = line.trim();
-
-            // Skip comments and preprocessor directives
-            if trimmed.starts_with("//") || trimmed.starts_with("/*") || trimmed.starts_with("#") {
+        for (line, text) in code_lines(source) {
+            let text = text.as_str();
+            in_function |= self.is_function_declaration(text);
+            brace_depth += brace_balance(text);
+            in_function &= brace_depth != 0;
+            let is_global = !in_function && brace_depth == 0;
+            if !is_global || !text.contains(';') || text.contains('(') {
                 continue;
             }
-
-            // Track function scope
-            if self.is_function_declaration(trimmed) {
-                in_function = true;
-            }
-
-            // Track brace depth
-            brace_depth += trimmed.chars().filter(|&c| c == '{').count() as i32;
-            brace_depth -= trimmed.chars().filter(|&c| c == '}').count() as i32;
-
-            if in_function && brace_depth == 0 {
-                in_function = false;
-            }
-
-            // Only process global variables (outside functions)
-            if !in_function && brace_depth == 0 && trimmed.contains(";") && !trimmed.contains("(") {
-                // Looks like a global variable
-                if let Some(name) = self.extract_variable_name(trimmed) {
-                    let visibility = if trimmed.contains("static ") {
-                        "private"
-                    } else {
-                        "public"
-                    };
-
-                    // Variables not supported in AstItem, use Struct as placeholder
-                    self.items.push(AstItem::Struct {
-                        name,
-                        visibility: visibility.to_string(),
-                        fields_count: 0,
-                        derives: Vec::new(),
-                        line: line_num + 1,
-                    });
-                }
+            if let Some(name) = self.extract_variable_name(text) {
+                // Variables not supported in AstItem, use Struct as placeholder
+                self.items.push(AstItem::Struct {
+                    name,
+                    visibility: visibility(text),
+                    fields_count: 0,
+                    derives: Vec::new(),
+                    line,
+                });
             }
         }
         Ok(())
@@ -310,56 +197,6 @@ impl CAstVisitor {
             Err("Could not extract function name".to_string())
         } else {
             Ok(name.to_string())
-        }
-    }
-
-    /// Extracts struct name from declaration line (complexity ≤10)
-    fn extract_struct_name(&self, line: &str) -> Option<String> {
-        let words: Vec<&str> = line.split_whitespace().collect();
-
-        // Find the word after "struct"
-        for (i, word) in words.iter().enumerate() {
-            if *word == "struct" && i + 1 < words.len() {
-                let next_word = words[i + 1];
-                // Strip any trailing characters like { or ;
-                let name = next_word.trim_end_matches(['{', ';']);
-                if !name.is_empty() {
-                    return Some(name.to_string());
-                }
-            }
-        }
-        None
-    }
-
-    /// Extracts enum name from declaration line (complexity ≤10)
-    fn extract_enum_name(&self, line: &str) -> Option<String> {
-        let words: Vec<&str> = line.split_whitespace().collect();
-
-        // Find the word after "enum"
-        for (i, word) in words.iter().enumerate() {
-            if *word == "enum" && i + 1 < words.len() {
-                let next_word = words[i + 1];
-                // Strip any trailing characters like { or ;
-                let name = next_word.trim_end_matches(['{', ';']);
-                if !name.is_empty() {
-                    return Some(name.to_string());
-                }
-            }
-        }
-        None
-    }
-
-    /// Extracts typedef name from declaration line (complexity ≤10)
-    fn extract_typedef_name(&self, line: &str) -> Option<String> {
-        // For typedef, the name is typically the last token before the semicolon
-        let before_semicolon = line.split(';').next().unwrap_or("");
-        let words: Vec<&str> = before_semicolon.split_whitespace().collect();
-
-        if !words.is_empty() {
-            // Last word is usually the new type name
-            Some(words.last().expect("checked is_empty").to_string())
-        } else {
-            None
         }
     }
 

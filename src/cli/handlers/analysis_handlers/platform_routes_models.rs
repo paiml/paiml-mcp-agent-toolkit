@@ -530,7 +530,7 @@ mod model_helper_tests {
 
     // ── --format is honoured, or refused (R44) ─────────────────────────────
 
-    fn model_entries() -> Vec<ModelInventoryEntry> {
+    pub(super) fn model_entries() -> Vec<ModelInventoryEntry> {
         vec![
             ModelInventoryEntry {
                 file: "models/small.gguf".to_string(),
@@ -806,46 +806,36 @@ mod model_helper_tests {
         assert!(patterns.contains(&"*.bin".to_string()));
     }
 
+    fn check_detect_lfs_patterns(content: &str, expected: &str) {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join(".gitattributes"), content).unwrap();
+        let patterns = detect_lfs_patterns(tmp.path());
+        assert_eq!(patterns.len(), 1);
+        assert_eq!(patterns[0], expected);
+    }
+
     #[test]
     fn test_detect_lfs_patterns_skips_comments_and_blank_lines() {
         // PIN: lines starting with `#` are skipped; blank lines are skipped.
-        let tmp = tempfile::tempdir().unwrap();
-        std::fs::write(
-            tmp.path().join(".gitattributes"),
-            "# Top-level comment\n\n*.gguf filter=lfs diff=lfs merge=lfs -text\n# Another comment\n",
-        )
-        .unwrap();
-        let patterns = detect_lfs_patterns(tmp.path());
-        assert_eq!(patterns.len(), 1);
-        assert_eq!(patterns[0], "*.gguf");
+        check_detect_lfs_patterns("# Top-level comment\n\n*.gguf filter=lfs diff=lfs merge=lfs -text\n# Another comment\n", "*.gguf");
     }
 
     #[test]
     fn test_detect_lfs_patterns_skips_non_lfs_lines() {
         // PIN: only lines containing `filter=lfs` are extracted.
-        let tmp = tempfile::tempdir().unwrap();
-        std::fs::write(
-            tmp.path().join(".gitattributes"),
+        check_detect_lfs_patterns(
             "*.txt text\n*.gguf filter=lfs diff=lfs merge=lfs -text\n*.md text=auto\n",
-        )
-        .unwrap();
-        let patterns = detect_lfs_patterns(tmp.path());
-        assert_eq!(patterns.len(), 1);
-        assert_eq!(patterns[0], "*.gguf");
+            "*.gguf",
+        );
     }
 
     #[test]
     fn test_detect_lfs_patterns_extracts_first_token() {
         // PIN: pattern = first whitespace-separated token.
-        let tmp = tempfile::tempdir().unwrap();
-        std::fs::write(
-            tmp.path().join(".gitattributes"),
+        check_detect_lfs_patterns(
             "models/*.safetensors filter=lfs diff=lfs merge=lfs -text\n",
-        )
-        .unwrap();
-        let patterns = detect_lfs_patterns(tmp.path());
-        assert_eq!(patterns.len(), 1);
-        assert_eq!(patterns[0], "models/*.safetensors");
+            "models/*.safetensors",
+        );
     }
 }
 
@@ -858,33 +848,15 @@ mod model_color_tests {
     // as plain strings, so `--color always` and `--color never` produced the
     // same md5 (a8c4b0db59da). The severity was already computed — it picked an
     // emoji and nothing else.
+    use super::model_helper_tests::model_entries;
     use super::*;
     use crate::cli::colors::{assert_honours_color, ForcedColor};
     use crate::cli::handlers::comply_cb_detect::{CbPatternViolation, Severity};
 
-    fn entries() -> Vec<ModelInventoryEntry> {
-        vec![
-            ModelInventoryEntry {
-                file: "models/small.gguf".to_string(),
-                format: "GGUF".to_string(),
-                size_bytes: 200,
-                lfs_tracked: false,
-                header_valid: false,
-            },
-            ModelInventoryEntry {
-                file: "models/big.safetensors".to_string(),
-                format: "SafeTensors".to_string(),
-                size_bytes: 4096,
-                lfs_tracked: true,
-                header_valid: true,
-            },
-        ]
-    }
-
     #[test]
     fn inventory_table_honours_color() {
         assert_honours_color("render_model_inventory_table", || {
-            render_model_inventory_table(&entries(), 4296)
+            render_model_inventory_table(&model_entries(), 4296)
         });
     }
 
@@ -922,14 +894,14 @@ mod model_color_tests {
             cli::OutputFormat::Csv,
             cli::OutputFormat::Markdown,
         ] {
-            let rendered = render_model_inventory(&entries(), 4296, format).unwrap();
+            let rendered = render_model_inventory(&model_entries(), 4296, format).unwrap();
             assert!(
                 !rendered.contains('\u{1b}'),
                 "--format {format} must never carry ANSI, got: {rendered:?}"
             );
         }
         // And the JSON one still parses.
-        let json = render_model_inventory(&entries(), 4296, cli::OutputFormat::Json).unwrap();
+        let json = render_model_inventory(&model_entries(), 4296, cli::OutputFormat::Json).unwrap();
         serde_json::from_str::<serde_json::Value>(&json).expect("json must parse");
     }
 
@@ -940,11 +912,11 @@ mod model_color_tests {
     fn colored_table_keeps_its_columns() {
         let plain = {
             let _guard = ForcedColor::off();
-            render_model_inventory_table(&entries(), 4296)
+            render_model_inventory_table(&model_entries(), 4296)
         };
         let colored = {
             let _guard = ForcedColor::on();
-            render_model_inventory_table(&entries(), 4296)
+            render_model_inventory_table(&model_entries(), 4296)
         };
         let visible = |s: &str| -> Vec<usize> {
             s.lines()

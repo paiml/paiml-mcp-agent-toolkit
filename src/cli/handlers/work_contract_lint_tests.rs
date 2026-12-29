@@ -86,8 +86,7 @@ fn test_lint_scr_001_score_below_threshold() {
     assert!(!report.passed);
 }
 
-#[test]
-fn test_lint_scr_001_score_above_threshold() {
+fn check_lint(expected_rule_id: &str, message: &str) {
     let contract = WorkContract::new("test".to_string(), "abc".to_string());
     let tmp = tempfile::tempdir().unwrap();
     let report = lint_contract(&contract, tmp.path(), 0.0);
@@ -95,21 +94,18 @@ fn test_lint_scr_001_score_above_threshold() {
     let scr001 = report
         .findings
         .iter()
-        .find(|f| f.rule_id == "DBC-SCR-001");
-    assert!(scr001.is_none(), "DBC-SCR-001 should not fire when threshold is 0");
+        .find(|f| f.rule_id == expected_rule_id);
+    assert!(scr001.is_none(), "{message}");
+}
+
+#[test]
+fn test_lint_scr_001_score_above_threshold() {
+    check_lint("DBC-SCR-001", "DBC-SCR-001 should not fire when threshold is 0");
 }
 
 #[test]
 fn test_lint_drf_001_not_stale() {
-    let contract = WorkContract::new("test".to_string(), "abc".to_string());
-    let tmp = tempfile::tempdir().unwrap();
-    let report = lint_contract(&contract, tmp.path(), 0.0);
-
-    let drf001 = report
-        .findings
-        .iter()
-        .find(|f| f.rule_id == "DBC-DRF-001");
-    assert!(drf001.is_none(), "DBC-DRF-001 should not fire for fresh contract");
+    check_lint("DBC-DRF-001", "DBC-DRF-001 should not fire for fresh contract");
 }
 
 #[test]
@@ -136,15 +132,7 @@ fn test_lint_report_counts() {
 
 #[test]
 fn test_lint_prv_001_no_violation_first_iteration() {
-    let contract = WorkContract::new("test".to_string(), "abc".to_string());
-    let tmp = tempfile::tempdir().unwrap();
-    let report = lint_contract(&contract, tmp.path(), 0.0);
-
-    let prv001 = report
-        .findings
-        .iter()
-        .find(|f| f.rule_id == "DBC-PRV-001");
-    assert!(prv001.is_none(), "DBC-PRV-001 should not fire on first iteration");
+    check_lint("DBC-PRV-001", "DBC-PRV-001 should not fire on first iteration");
 }
 
 #[test]
@@ -194,32 +182,17 @@ fn test_lint_report_serialization() {
 
 #[test]
 fn test_lint_scr_002_no_exclusions() {
-    let contract = WorkContract::new("test".to_string(), "abc".to_string());
-    let tmp = tempfile::tempdir().unwrap();
-    let report = lint_contract(&contract, tmp.path(), 0.0);
-
-    let scr002 = report.findings.iter().find(|f| f.rule_id == "DBC-SCR-002");
-    assert!(scr002.is_none(), "DBC-SCR-002 should not fire without exclusions");
+    check_lint("DBC-SCR-002", "DBC-SCR-002 should not fire without exclusions");
 }
 
 #[test]
 fn test_lint_trd_001_no_trend_data() {
-    let contract = WorkContract::new("test".to_string(), "abc".to_string());
-    let tmp = tempfile::tempdir().unwrap();
-    let report = lint_contract(&contract, tmp.path(), 0.0);
-
-    let trd001 = report.findings.iter().find(|f| f.rule_id == "DBC-TRD-001");
-    assert!(trd001.is_none(), "DBC-TRD-001 should not fire without trend data");
+    check_lint("DBC-TRD-001", "DBC-TRD-001 should not fire without trend data");
 }
 
 #[test]
 fn test_lint_trd_002_no_rescue_data() {
-    let contract = WorkContract::new("test".to_string(), "abc".to_string());
-    let tmp = tempfile::tempdir().unwrap();
-    let report = lint_contract(&contract, tmp.path(), 0.0);
-
-    let trd002 = report.findings.iter().find(|f| f.rule_id == "DBC-TRD-002");
-    assert!(trd002.is_none(), "DBC-TRD-002 should not fire without rescue data");
+    check_lint("DBC-TRD-002", "DBC-TRD-002 should not fire without rescue data");
 }
 
 // === SARIF Output Tests (§13.4) ===

@@ -42,32 +42,27 @@ mod tests_macs_derivation {
         assert_eq!(check.status, CheckStatus::Skip);
     }
 
-    #[test]
-    fn cb1658_red_when_counts_mismatch() {
+    fn check_cb1658_red(ticket: &str, body: &str, part: &str) {
         let project = tempdir().unwrap();
-        seed_ticket(project.path(), "T-D1");
+        seed_ticket(project.path(), ticket);
         write_artifact(
             project.path(),
-            "T-D1",
-            "proof_obligations:\n- id: \"PO-CoT-1\"\n  statement: \"alpha holds\"\n  evidence_method: \"cargo test alpha\"\nfalsifiable_claims:\n- hypothesis: \"alpha holds\"\n  method: \"cargo test alpha\"\n  from_step: \"CoT-1\"\n",
+            ticket,
+            body,
         );
         let check = check_derivation_completeness(project.path());
         assert_eq!(check.status, CheckStatus::Fail);
-        assert!(check.message.contains("2 step(s)"), "{}", check.message);
+        assert!(check.message.contains(part), "{}", check.message);
+    }
+
+    #[test]
+    fn cb1658_red_when_counts_mismatch() {
+        check_cb1658_red("T-D1", "proof_obligations:\n- id: \"PO-CoT-1\"\n  statement: \"alpha holds\"\n  evidence_method: \"cargo test alpha\"\nfalsifiable_claims:\n- hypothesis: \"alpha holds\"\n  method: \"cargo test alpha\"\n  from_step: \"CoT-1\"\n", "2 step(s)");
     }
 
     #[test]
     fn cb1658_red_on_paraphrase_drift() {
-        let project = tempdir().unwrap();
-        seed_ticket(project.path(), "T-D2");
-        write_artifact(
-            project.path(),
-            "T-D2",
-            "proof_obligations:\n- id: \"PO-CoT-1\"\n  statement: \"alpha holds\"\n  evidence_method: \"cargo test alpha\"\n- id: \"PO-CoT-2\"\n  statement: \"beta holds\"\n  evidence_method: \"cargo test beta\"\nfalsifiable_claims:\n- hypothesis: \"alpha mostly holds\"\n  method: \"cargo test alpha\"\n  from_step: \"CoT-1\"\n- hypothesis: \"beta holds\"\n  method: \"cargo test beta\"\n  from_step: \"CoT-2\"\n",
-        );
-        let check = check_derivation_completeness(project.path());
-        assert_eq!(check.status, CheckStatus::Fail);
-        assert!(check.message.contains("paraphrase drift"), "{}", check.message);
+        check_cb1658_red("T-D2", "proof_obligations:\n- id: \"PO-CoT-1\"\n  statement: \"alpha holds\"\n  evidence_method: \"cargo test alpha\"\n- id: \"PO-CoT-2\"\n  statement: \"beta holds\"\n  evidence_method: \"cargo test beta\"\nfalsifiable_claims:\n- hypothesis: \"alpha mostly holds\"\n  method: \"cargo test alpha\"\n  from_step: \"CoT-1\"\n- hypothesis: \"beta holds\"\n  method: \"cargo test beta\"\n  from_step: \"CoT-2\"\n", "paraphrase drift");
     }
 
     /// #1200 (PMAT-685): a v5.0 step carries `falsifiable_claim`, not

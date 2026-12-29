@@ -108,38 +108,31 @@
         assert!(node.attributes.contains_key("derive:Serialize"));
     }
 
-    #[test]
-    fn test_from_ast_item_struct_same_as_file() {
+    fn check_from_ast_item_struct_file(name: &str, text: &str, expected_fqn: &str) {
         let item = AstItem::Struct {
-            name: "MyModule".to_string(),
+            name: name.to_string(),
             visibility: "pub".to_string(),
             fields_count: 0,
             derives: vec![],
             line: 1,
         };
-        // When struct name matches file name, FQN should just be the name
-        let path = Path::new("/src/MyModule.rs");
+        let path = Path::new(text);
 
         let node = UnifiedNode::from_ast_item(&item, Language::Rust, path, None);
 
-        assert_eq!(node.fqn, "MyModule");
+        assert_eq!(node.fqn, expected_fqn);
+    }
+
+    #[test]
+    fn test_from_ast_item_struct_same_as_file() {
+        // When struct name matches file name, FQN should just be the name
+        check_from_ast_item_struct_file("MyModule", "/src/MyModule.rs", "MyModule");
     }
 
     #[test]
     fn test_from_ast_item_struct_different_from_file() {
-        let item = AstItem::Struct {
-            name: "InnerStruct".to_string(),
-            visibility: "pub".to_string(),
-            fields_count: 0,
-            derives: vec![],
-            line: 1,
-        };
-        let path = Path::new("/src/outer.rs");
-
-        let node = UnifiedNode::from_ast_item(&item, Language::Rust, path, None);
-
         // FQN should include file name prefix
-        assert_eq!(node.fqn, "outer.InnerStruct");
+        check_from_ast_item_struct_file("InnerStruct", "/src/outer.rs", "outer.InnerStruct");
     }
 
     #[test]

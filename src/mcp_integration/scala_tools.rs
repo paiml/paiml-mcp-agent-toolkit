@@ -1,4 +1,6 @@
-use crate::mcp_integration::ast_item_helpers::{extract_complexity, extract_kind, extract_name};
+use crate::mcp_integration::ast_item_helpers::{
+    extract_complexity, extract_kind, extract_name, language_tool,
+};
 use crate::mcp_integration::{McpError, McpTool, ToolMetadata};
 // Import the ScalaAstVisitor when available
 use crate::services::languages::scala::ScalaAstVisitor;

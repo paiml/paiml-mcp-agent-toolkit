@@ -55,5 +55,44 @@ pub fn extract_complexity(item: &AstItem) -> u32 {
     }
 }
 
+/// What the MCP tool that analyzes one language says of itself.
+#[cfg(any(feature = "java-ast", feature = "scala-ast"))]
+pub(super) fn language_tool(language: &str) -> super::ToolMetadata {
+    use super::ToolMetadata;
+    use serde_json::json;
+
+    ToolMetadata {
+        name: format!("analyze_{}", language.to_lowercase()),
+        description: format!(
+            "Analyzes {language} source code for complexity, structure, and quality metrics."
+        ),
+        input_schema: json!({
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": format!("Path to {language} file or directory to analyze")
+                },
+                "max_depth": {
+                    "type": "number",
+                    "description": "Maximum depth for recursive directory analysis",
+                    "default": 3
+                },
+                "include_metrics": {
+                    "type": "boolean",
+                    "description": "Include detailed complexity metrics",
+                    "default": true
+                },
+                "include_ast": {
+                    "type": "boolean",
+                    "description": "Include AST items in result",
+                    "default": false
+                }
+            },
+            "required": ["path"]
+        }),
+    }
+}
+
 // --- Tests (included from separate file) ---
 include!("ast_item_helpers_tests.rs");

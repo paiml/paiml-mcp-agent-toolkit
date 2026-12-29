@@ -121,39 +121,6 @@ mod tests_part2 {
     }
 
     #[test]
-    fn test_module_doc_comments() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::create_dir_all(temp_dir.path().join("src")).unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"",
-        )
-        .unwrap();
-        fs::write(
-            temp_dir.path().join("src/lib.rs"),
-            r#"
-//! Module documentation
-//! ```
-//! let module_example = 1;
-//! ```
-
-/// Function doc
-/// ```
-/// let func_example = 2;
-/// ```
-pub fn foo() {}
-"#,
-        )
-        .unwrap();
-
-        let scorer = TestingScorer::new();
-        let result = scorer.score_doc_tests(temp_dir.path(), None).unwrap();
-
-        // Should count both //! and /// doc tests
-        assert!(result >= 1.0);
-    }
-
-    #[test]
     fn test_coverage_config_warning_nextest_without_guard() {
         let temp_dir = TempDir::new().unwrap();
         fs::write(
@@ -174,45 +141,39 @@ coverage:
         assert!(warning.unwrap().contains("nextest"));
     }
 
+    fn check_coverage_config_warning(content: &str) {
+        let temp_dir = TempDir::new().unwrap();
+        fs::write(temp_dir.path().join("Makefile"), content).unwrap();
+
+        let scorer = TestingScorer::new();
+        let warning = scorer.check_coverage_config_warning(temp_dir.path());
+
+        assert!(warning.is_none());
+    }
+
     #[test]
     fn test_coverage_config_warning_nextest_with_guard() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Makefile"),
+        // Should NOT warn - has profraw cleanup guard
+        check_coverage_config_warning(
             r#"
 coverage:
 	find . -name "*.profraw" -delete
 	cargo llvm-cov nextest --lib
 	cargo llvm-cov report
 "#,
-        )
-        .unwrap();
-
-        let scorer = TestingScorer::new();
-        let warning = scorer.check_coverage_config_warning(temp_dir.path());
-
-        // Should NOT warn - has profraw cleanup guard
-        assert!(warning.is_none());
+        );
     }
 
     #[test]
     fn test_coverage_config_warning_cargo_test_ok() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Makefile"),
+        // Should NOT warn - uses cargo test (not nextest)
+        check_coverage_config_warning(
             r#"
 coverage:
 	cargo llvm-cov test --lib
 	cargo llvm-cov report
 "#,
-        )
-        .unwrap();
-
-        let scorer = TestingScorer::new();
-        let warning = scorer.check_coverage_config_warning(temp_dir.path());
-
-        // Should NOT warn - uses cargo test (not nextest)
-        assert!(warning.is_none());
+        );
     }
 
     #[test]

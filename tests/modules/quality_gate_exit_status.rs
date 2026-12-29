@@ -58,15 +58,7 @@ fn write_clean_fixture(dir: &Path) -> PathBuf {
 }
 
 fn write_crate(dir: &Path, lib_rs: &str) -> PathBuf {
-    std::fs::create_dir_all(dir.join("src")).expect("mkdir src");
-    std::fs::write(
-        dir.join("Cargo.toml"),
-        "[package]\nname = \"gate-fixture\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
-    )
-    .expect("write Cargo.toml");
-    let lib = dir.join("src").join("lib.rs");
-    std::fs::write(&lib, lib_rs).expect("write lib.rs");
-    lib
+    super::rust_projects::write_crate(dir, "gate-fixture", lib_rs)
 }
 
 /// What one gate run answered: (exit code, stdout, stderr).

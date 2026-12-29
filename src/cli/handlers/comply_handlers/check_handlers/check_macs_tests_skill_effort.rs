@@ -22,13 +22,17 @@ mod tests_macs_skill_effort {
         assert_eq!(check.status, CheckStatus::Skip);
     }
 
-    #[test]
-    fn cb1650_red_on_missing_effort() {
+    fn check_cb1650_red_on(frontmatter: &str, part: &str) {
         let project = tempdir().unwrap();
-        write_skill(project.path(), "alpha", "SKILL.md", "description: x");
+        write_skill(project.path(), "alpha", "SKILL.md", frontmatter);
         let check = check_skill_effort_pinned(project.path());
         assert_eq!(check.status, CheckStatus::Fail);
-        assert!(check.message.contains("no `effort:`"), "{}", check.message);
+        assert!(check.message.contains(part), "{}", check.message);
+    }
+
+    #[test]
+    fn cb1650_red_on_missing_effort() {
+        check_cb1650_red_on("description: x", "no `effort:`");
     }
 
     #[test]
@@ -44,11 +48,7 @@ mod tests_macs_skill_effort {
 
     #[test]
     fn cb1650_red_on_unknown_value() {
-        let project = tempdir().unwrap();
-        write_skill(project.path(), "alpha", "SKILL.md", "effort: turbo");
-        let check = check_skill_effort_pinned(project.path());
-        assert_eq!(check.status, CheckStatus::Fail);
-        assert!(check.message.contains("turbo"), "{}", check.message);
+        check_cb1650_red_on("effort: turbo", "turbo");
     }
 
     #[test]

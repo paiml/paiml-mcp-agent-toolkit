@@ -734,13 +734,7 @@ mod analysis_measurement_tests {
             name: name.to_string(),
             line_start: 1,
             line_end: 10,
-            metrics: ComplexityMetrics {
-                cyclomatic,
-                cognitive: cyclomatic,
-                nesting_max: 1,
-                lines: 10,
-                halstead: None,
-            },
+            metrics: ComplexityMetrics::new(cyclomatic, cyclomatic, 1, 10),
         }
     }
 

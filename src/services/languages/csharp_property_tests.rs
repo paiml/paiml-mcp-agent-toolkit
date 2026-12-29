@@ -70,14 +70,12 @@ mod property_tests {
             }
             source.push_str("} } }\n");
 
-            let mut analyzer = CSharpComplexityAnalyzer::new();
-            if let Ok((cyclomatic, cognitive)) = analyzer.analyze_complexity(&source) {
-                // Complexity should grow but stay reasonable
-                prop_assert!(cyclomatic >= depth);
-                prop_assert!(cognitive >= depth);
-                prop_assert!(cyclomatic <= depth * 2 + 5); // Reasonable upper bound
-                prop_assert!(cognitive <= depth * 3 + 5); // Reasonable upper bound
-            }
+            let (cyclomatic, cognitive) = csharp_complexity(&source);
+            // Complexity should grow but stay reasonable
+            prop_assert!(cyclomatic >= depth);
+            prop_assert!(cognitive >= depth);
+            prop_assert!(cyclomatic <= depth * 2 + 5); // Reasonable upper bound
+            prop_assert!(cognitive <= depth * 3 + 5); // Reasonable upper bound
         }
     }
 }

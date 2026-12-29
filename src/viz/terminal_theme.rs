@@ -6,38 +6,54 @@ impl TerminalTheme {
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn critical_color(&self) -> Rgba {
-        match self {
-            Self::Default => Rgba::new(255, 87, 34, 255), // Deep Orange
-            Self::HighContrast => Rgba::new(255, 255, 0, 255), // Yellow
-            Self::Light => Rgba::new(244, 67, 54, 255),   // Red
-            Self::ColorblindSafe => Rgba::new(230, 159, 0, 255), // Orange (Okabe-Ito)
-        }
+        self.colors()[0]
     }
 
     /// Get normal node color for this theme
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn normal_color(&self) -> Rgba {
-        match self {
-            Self::Default => Rgba::new(66, 133, 244, 255), // Blue
-            Self::HighContrast => Rgba::new(255, 255, 255, 255), // White
-            Self::Light => Rgba::new(33, 150, 243, 255),   // Light Blue
-            Self::ColorblindSafe => Rgba::new(0, 114, 178, 255), // Blue (Okabe-Ito)
-        }
+        self.colors()[1]
     }
 
     /// Get edge color for this theme
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn edge_color(&self) -> Rgba {
-        match self {
-            Self::Default => Rgba::new(150, 150, 150, 180),
-            Self::HighContrast => Rgba::new(200, 200, 200, 255),
-            Self::Light => Rgba::new(100, 100, 100, 180),
-            Self::ColorblindSafe => Rgba::new(150, 150, 150, 180),
-        }
+        self.colors()[2]
     }
 
+    /// The colors of critical nodes, of normal nodes and of edges.
+    fn colors(&self) -> [Rgba; 3] {
+        let of = |[r, g, b, a]: [u8; 4]| Rgba::new(r, g, b, a);
+        match self {
+            // Deep orange, blue
+            Self::Default => [
+                [255, 87, 34, 255],
+                [66, 133, 244, 255],
+                [150, 150, 150, 180],
+            ],
+            // Yellow, white
+            Self::HighContrast => [
+                [255, 255, 0, 255],
+                [255, 255, 255, 255],
+                [200, 200, 200, 255],
+            ],
+            // Red, light blue
+            Self::Light => [
+                [244, 67, 54, 255],
+                [33, 150, 243, 255],
+                [100, 100, 100, 180],
+            ],
+            // Orange, blue (Okabe-Ito)
+            Self::ColorblindSafe => [
+                [230, 159, 0, 255],
+                [0, 114, 178, 255],
+                [150, 150, 150, 180],
+            ],
+        }
+        .map(of)
+    }
 }
 
 impl Default for RenderConfig {

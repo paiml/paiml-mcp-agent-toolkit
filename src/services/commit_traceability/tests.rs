@@ -517,15 +517,19 @@ fn violations(m: &super::Measurement) -> Vec<Violation> {
     m.findings.iter().map(|f| f.violation.clone()).collect()
 }
 
+fn check_a_completed_at_the_base_is_still_a_finding(id: &str, text: &str) {
+    let dir = repo();
+    fragment(dir.path(), id, "completed", "Pmat-Ticket: PMAT-001");
+    on_feature(dir.path());
+    commit(dir.path(), "feat: late", Some(text));
+    let m = measure_against(dir.path(), None).expect("measured");
+    assert_eq!(violations(&m), terminal(id, "completed"), "{m:?}");
+}
+
 #[test]
 fn a_row_a_fragment_completed_at_the_base_is_still_a_finding() {
-    let dir = repo();
     // roadmap.yaml says `planned`; the fragment overrides it with `completed`.
-    fragment(dir.path(), "PMAT-001", "completed", "Pmat-Ticket: PMAT-001");
-    on_feature(dir.path());
-    commit(dir.path(), "feat: late", Some("Pmat-Ticket: PMAT-001"));
-    let m = measure_against(dir.path(), None).expect("measured");
-    assert_eq!(violations(&m), terminal("PMAT-001", "completed"), "{m:?}");
+    check_a_completed_at_the_base_is_still_a_finding("PMAT-001", "Pmat-Ticket: PMAT-001");
 }
 
 #[test]
@@ -541,12 +545,7 @@ fn a_fragment_only_row_open_at_the_base_may_be_completed_by_the_pr() {
 
 #[test]
 fn a_fragment_only_row_completed_at_the_base_is_still_a_finding() {
-    let dir = repo();
-    fragment(dir.path(), "PMAT-006", "completed", "Pmat-Ticket: PMAT-001");
-    on_feature(dir.path());
-    commit(dir.path(), "feat: late", Some("Pmat-Ticket: PMAT-006"));
-    let m = measure_against(dir.path(), None).expect("measured");
-    assert_eq!(violations(&m), terminal("PMAT-006", "completed"), "{m:?}");
+    check_a_completed_at_the_base_is_still_a_finding("PMAT-006", "Pmat-Ticket: PMAT-006");
 }
 
 #[test]

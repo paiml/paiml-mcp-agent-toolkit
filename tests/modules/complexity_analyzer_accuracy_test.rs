@@ -50,14 +50,33 @@ async fn test_cognitive_complexity_simple_if_else_chain() {
     );
 }
 
-#[tokio::test]
-async fn test_cognitive_complexity_nested_if() {
+async fn check_cognitive_complexity(
+    content: &str,
+    expected_cognitive_complexity: u32,
+    message: &str,
+) {
     let temp_dir = TempDir::new().unwrap();
     let test_file = temp_dir.path().join("test.rs");
 
+    fs::write(&test_file, content).unwrap();
+
+    let analyzer = AccurateComplexityAnalyzer::new();
+    let result = analyzer.analyze_file(&test_file).await.unwrap();
+
+    assert_eq!(result.functions.len(), 1);
+    let func = &result.functions[0];
+
+    assert_eq!(
+        func.cognitive_complexity, expected_cognitive_complexity,
+        "{message}"
+    );
+}
+
+#[tokio::test]
+async fn test_cognitive_complexity_nested_if() {
     // Nested if: cognitive should be 1 + (1+1) = 3
-    fs::write(
-        &test_file,
+    // Cognitive: 1 (outer if) + 2 (inner if with nesting) = 3
+    check_cognitive_complexity(
         r#"
         fn nested_if(x: i32, y: i32) -> i32 {
             if x > 0 {                  // +1 (no nesting)
@@ -71,29 +90,16 @@ async fn test_cognitive_complexity_nested_if() {
             }
         }
     "#,
+        3,
+        "Nested if should have cognitive complexity 3",
     )
-    .unwrap();
-
-    let analyzer = AccurateComplexityAnalyzer::new();
-    let result = analyzer.analyze_file(&test_file).await.unwrap();
-
-    assert_eq!(result.functions.len(), 1);
-    let func = &result.functions[0];
-
-    // Cognitive: 1 (outer if) + 2 (inner if with nesting) = 3
-    assert_eq!(
-        func.cognitive_complexity, 3,
-        "Nested if should have cognitive complexity 3"
-    );
+    .await;
 }
 
 #[tokio::test]
 async fn test_cognitive_complexity_loop_with_nested_if() {
-    let temp_dir = TempDir::new().unwrap();
-    let test_file = temp_dir.path().join("test.rs");
-
-    fs::write(
-        &test_file,
+    // Cognitive: 1 (for loop) + 2 (nested if) = 3
+    check_cognitive_complexity(
         r#"
         fn loop_with_nested_if(items: &[i32]) -> i32 {
             let mut sum = 0;
@@ -105,29 +111,16 @@ async fn test_cognitive_complexity_loop_with_nested_if() {
             sum
         }
     "#,
+        3,
+        "Loop with nested if should have cognitive complexity 3",
     )
-    .unwrap();
-
-    let analyzer = AccurateComplexityAnalyzer::new();
-    let result = analyzer.analyze_file(&test_file).await.unwrap();
-
-    assert_eq!(result.functions.len(), 1);
-    let func = &result.functions[0];
-
-    // Cognitive: 1 (for loop) + 2 (nested if) = 3
-    assert_eq!(
-        func.cognitive_complexity, 3,
-        "Loop with nested if should have cognitive complexity 3"
-    );
+    .await;
 }
 
 #[tokio::test]
 async fn test_cognitive_complexity_match_with_guards() {
-    let temp_dir = TempDir::new().unwrap();
-    let test_file = temp_dir.path().join("test.rs");
-
-    fs::write(
-        &test_file,
+    // Cognitive: 1 (match) + 1 (first guard) + 1 (second guard) = 3
+    check_cognitive_complexity(
         r#"
         fn match_with_guards(x: Option<i32>) -> i32 {
             match x {                    // +1
@@ -137,57 +130,31 @@ async fn test_cognitive_complexity_match_with_guards() {
             }
         }
     "#,
+        3,
+        "Match with 2 guards should have cognitive complexity 3",
     )
-    .unwrap();
-
-    let analyzer = AccurateComplexityAnalyzer::new();
-    let result = analyzer.analyze_file(&test_file).await.unwrap();
-
-    assert_eq!(result.functions.len(), 1);
-    let func = &result.functions[0];
-
-    // Cognitive: 1 (match) + 1 (first guard) + 1 (second guard) = 3
-    assert_eq!(
-        func.cognitive_complexity, 3,
-        "Match with 2 guards should have cognitive complexity 3"
-    );
+    .await;
 }
 
 #[tokio::test]
 async fn test_cognitive_complexity_binary_operators() {
-    let temp_dir = TempDir::new().unwrap();
-    let test_file = temp_dir.path().join("test.rs");
-
-    fs::write(
-        &test_file,
+    // Cognitive: 1 (&&) + 1 (||) = 2
+    check_cognitive_complexity(
         r#"
         fn binary_operators(x: bool, y: bool, z: bool) -> bool {
             x && y || z  // +1 for &&, +1 for ||
         }
     "#,
+        2,
+        "Binary operators && and || should add 2 to cognitive complexity",
     )
-    .unwrap();
-
-    let analyzer = AccurateComplexityAnalyzer::new();
-    let result = analyzer.analyze_file(&test_file).await.unwrap();
-
-    assert_eq!(result.functions.len(), 1);
-    let func = &result.functions[0];
-
-    // Cognitive: 1 (&&) + 1 (||) = 2
-    assert_eq!(
-        func.cognitive_complexity, 2,
-        "Binary operators && and || should add 2 to cognitive complexity"
-    );
+    .await;
 }
 
 #[tokio::test]
 async fn test_cognitive_complexity_deeply_nested() {
-    let temp_dir = TempDir::new().unwrap();
-    let test_file = temp_dir.path().join("test.rs");
-
-    fs::write(
-        &test_file,
+    // Cognitive: 1 + 2 + 3 + 4 = 10
+    check_cognitive_complexity(
         r#"
         fn deeply_nested(x: i32) -> i32 {
             let mut result = 0;
@@ -207,20 +174,10 @@ async fn test_cognitive_complexity_deeply_nested() {
             result
         }
     "#,
+        10,
+        "Deeply nested structure should have cognitive complexity 10",
     )
-    .unwrap();
-
-    let analyzer = AccurateComplexityAnalyzer::new();
-    let result = analyzer.analyze_file(&test_file).await.unwrap();
-
-    assert_eq!(result.functions.len(), 1);
-    let func = &result.functions[0];
-
-    // Cognitive: 1 + 2 + 3 + 4 = 10
-    assert_eq!(
-        func.cognitive_complexity, 10,
-        "Deeply nested structure should have cognitive complexity 10"
-    );
+    .await;
 }
 
 #[tokio::test]

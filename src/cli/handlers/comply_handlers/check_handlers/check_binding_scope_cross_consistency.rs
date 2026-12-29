@@ -26,21 +26,13 @@ pub(crate) fn check_binding_cross_consistency(project_path: &Path) -> Compliance
     let name = "CB-1608: Cross-Binding Consistency";
     let contracts = load_active_contracts(project_path);
     if contracts.is_empty() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No `.pmat-work/*/contract.json` tickets present".into(),
-            severity: Severity::Info,
-        };
+        return ComplianceCheck::skip(name, "No `.pmat-work/*/contract.json` tickets present");
     }
 
     let mut evaluated = 0usize;
     let mut violations: Vec<String> = Vec::new();
 
-    for c in &contracts {
-        if c.implements.len() < 2 {
-            continue;
-        }
+    for c in contracts.iter().filter(|c| c.implements.len() >= 2) {
         let log_path = project_path
             .join(".pmat-work")
             .join(&c.work_item_id)
@@ -50,31 +42,15 @@ pub(crate) fn check_binding_cross_consistency(project_path: &Path) -> Compliance
         };
         evaluated += 1;
 
-        // (yaml, equation) → (has_entry, all_entries_pass)
         let entries = parse_inherited_log_entries(&contents);
-        let mut passing: Vec<String> = Vec::new();
-        let mut failing: Vec<String> = Vec::new();
-        for b in &c.implements {
-            let mut saw_any = false;
-            let mut saw_fail = false;
-            for (yaml, eq, status) in &entries {
-                if yaml == &b.file && eq == &b.equation {
-                    saw_any = true;
-                    if status != "pass" {
-                        saw_fail = true;
-                    }
-                }
-            }
-            if !saw_any {
-                continue;
-            }
-            let label = format!("{}#{}", b.file.display(), b.equation);
-            if saw_fail {
-                failing.push(label);
-            } else {
-                passing.push(label);
-            }
-        }
+        let labels = |outcome: bool| -> Vec<String> {
+            let bindings = c.implements.iter();
+            bindings
+                .filter(|b| outcome_of(b, &entries) == Some(outcome))
+                .map(|b| format!("{}#{}", b.file.display(), b.equation))
+                .collect()
+        };
+        let (passing, failing) = (labels(true), labels(false));
         if !passing.is_empty() && !failing.is_empty() {
             violations.push(format!(
                 "  {} — passing: [{}] vs failing: [{}]",
@@ -86,40 +62,38 @@ pub(crate) fn check_binding_cross_consistency(project_path: &Path) -> Compliance
     }
 
     if evaluated == 0 {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No multi-bind ticket has a `.pmat-work/<ID>/falsification.log` yet".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    if !violations.is_empty() {
-        let mut msg = format!(
-            "{} multi-bind ticket(s) show inconsistent per-binding outcomes:\n",
-            violations.len()
+        return ComplianceCheck::skip(
+            name,
+            "No multi-bind ticket has a `.pmat-work/<ID>/falsification.log` yet",
         );
-        for line in &violations {
-            msg.push_str(line);
-            msg.push('\n');
-        }
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Fail,
-            message: msg,
-            severity: Severity::Error,
-        };
     }
+    if !violations.is_empty() {
+        return ComplianceCheck::fail(
+            name,
+            listed(
+                &violations,
+                "multi-bind ticket(s) show inconsistent per-binding outcomes",
+            ),
+        );
+    }
+    ComplianceCheck::pass(
+        name,
+        format!("{evaluated} multi-bind ticket(s) show consistent binding outcomes"),
+    )
+}
 
-    ComplianceCheck {
-        name: name.into(),
-        status: CheckStatus::Pass,
-        message: format!(
-            "{} multi-bind ticket(s) show consistent binding outcomes",
-            evaluated
-        ),
-        severity: Severity::Info,
-    }
+/// Whether all entries of a binding pass. A binding without an entry has no outcome.
+fn outcome_of(
+    binding: &ContractBinding,
+    entries: &[(std::path::PathBuf, String, String)],
+) -> Option<bool> {
+    let mut statuses = entries
+        .iter()
+        .filter(|(yaml, equation, _)| *yaml == binding.file && *equation == binding.equation)
+        .map(|(_, _, status)| status == "pass")
+        .peekable();
+    statuses.peek()?;
+    Some(statuses.all(|passes| passes))
 }
 
 /// Parse a `falsification.log` JSONL blob into `(yaml_path, equation, status)`

@@ -2,35 +2,32 @@
     // Edge Cases and Error Paths
     // ============================================================================
 
-    #[test]
-    fn test_evidence_summary_handles_missing_value_in_complexity() {
+    fn check_evidence_summary_handles_missing_in_complexity(text: &str, threshold: usize, text_2: &str, expected_complexity_violations: usize) {
         let mut why = create_test_why_iteration(1, 0.5);
         why.add_evidence(Evidence::new(
             EvidenceSource::Complexity,
             PathBuf::from("test.rs"),
             "complexity".to_string(),
-            serde_json::json!({"threshold": 20}), // Missing value
-            "Unknown".to_string(),
+            serde_json::json!({text: threshold}),
+            text_2.to_string(),
         ));
 
         let summary = EvidenceSummary::from_whys(&[why]);
-        assert_eq!(summary.complexity_violations, 0); // Should not count as violation
+        assert_eq!(summary.complexity_violations, expected_complexity_violations);
+    }
+
+    #[test]
+    fn test_evidence_summary_handles_missing_value_in_complexity() {
+        // Missing value
+        // Should not count as violation
+        check_evidence_summary_handles_missing_in_complexity("threshold", 20, "Unknown", 0);
     }
 
     #[test]
     fn test_evidence_summary_handles_missing_threshold_in_complexity() {
-        let mut why = create_test_why_iteration(1, 0.5);
-        why.add_evidence(Evidence::new(
-            EvidenceSource::Complexity,
-            PathBuf::from("test.rs"),
-            "complexity".to_string(),
-            serde_json::json!({"value": 25}), // Missing threshold
-            "High".to_string(),
-        ));
-
-        let summary = EvidenceSummary::from_whys(&[why]);
+        // Missing threshold
         // Missing threshold defaults to 20.0; value 25 > 20 = violation
-        assert_eq!(summary.complexity_violations, 1);
+        check_evidence_summary_handles_missing_in_complexity("value", 25, "High", 1);
     }
 
     #[test]

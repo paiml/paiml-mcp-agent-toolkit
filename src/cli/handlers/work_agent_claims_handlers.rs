@@ -45,12 +45,12 @@ pub struct FileClaimAcquireOutcome {
     pub superseded_expired: Vec<String>,
 }
 
-/// Resolve and validate the project path a claim journal lives under.
-fn claim_project_path(path: Option<PathBuf>) -> Result<PathBuf> {
+/// The project of `pmat work <command>`; an error when it does not exist.
+pub(super) fn existing_project(path: Option<PathBuf>, command: &str) -> Result<PathBuf> {
     let project_path = path.unwrap_or_else(|| PathBuf::from("."));
     if !project_path.exists() {
         anyhow::bail!(
-            "work claim: path does not exist: {}",
+            "work {command}: path does not exist: {}",
             project_path.display()
         );
     }
@@ -141,7 +141,7 @@ pub async fn handle_work_claim_acquire(
     format: QaOutputFormat,
     path: Option<PathBuf>,
 ) -> Result<()> {
-    let project_path = claim_project_path(path)?;
+    let project_path = existing_project(path, "claim")?;
     if ttl_secs == 0 {
         anyhow::bail!(
             "work claim: --ttl 0 would create a claim that never lapses; give a positive TTL"
@@ -239,7 +239,7 @@ pub async fn handle_work_claim_release(
     format: QaOutputFormat,
     path: Option<PathBuf>,
 ) -> Result<()> {
-    let project_path = claim_project_path(path)?;
+    let project_path = existing_project(path, "claim")?;
     let ledger = FileClaimLedger::new(&project_path);
     let now = chrono::Utc::now();
     let active = ledger.active_claims(now)?;
@@ -314,7 +314,7 @@ pub async fn handle_work_claim_list(
     format: QaOutputFormat,
     path: Option<PathBuf>,
 ) -> Result<()> {
-    let project_path = claim_project_path(path)?;
+    let project_path = existing_project(path, "claim")?;
     let ledger = FileClaimLedger::new(&project_path);
     let now = chrono::Utc::now();
     let claims: Vec<ActiveFileClaim> = ledger
@@ -334,7 +334,7 @@ pub async fn handle_work_claim_check(
     format: QaOutputFormat,
     path: Option<PathBuf>,
 ) -> Result<()> {
-    let project_path = claim_project_path(path)?;
+    let project_path = existing_project(path, "claim")?;
     let wanted = normalize_claim_paths(&paths, &project_path)?;
     let ledger = FileClaimLedger::new(&project_path);
     let now = chrono::Utc::now();

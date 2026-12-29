@@ -47,149 +47,102 @@ pub(crate) fn check_ladder_kani_harness_sha(project_path: &Path) -> ComplianceCh
     if contracts.is_empty() {
         return skip_no_contracts(name);
     }
-
     let l4_plus: Vec<&WorkContract> = contracts.iter().filter(|c| is_l4_or_higher(c)).collect();
     if l4_plus.is_empty() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No L4+ ticket present".into(),
-            severity: Severity::Info,
-        };
+        return ComplianceCheck::skip(name, "No L4+ ticket present");
     }
-
-    let with_bindings: Vec<&&WorkContract> = l4_plus
-        .iter()
-        .filter(|c| !c.implements.is_empty())
-        .collect();
+    let mut with_bindings = l4_plus;
+    with_bindings.retain(|c| !c.implements.is_empty());
     if with_bindings.is_empty() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No L4+ ticket has `implements:` bindings".into(),
-            severity: Severity::Info,
-        };
+        return ComplianceCheck::skip(name, "No L4+ ticket has `implements:` bindings");
     }
 
-    let mut any_snapshot = false;
-    let mut checked_tickets = 0usize;
-    let mut drift: Vec<String> = Vec::new();
-
-    for c in &with_bindings {
-        let snapshot_path = project_path
-            .join(".pmat-work")
-            .join(&c.work_item_id)
-            .join("kani-harness-shas.json");
-        if !snapshot_path.exists() {
-            continue;
-        }
-        any_snapshot = true;
-
-        let Ok(snapshot_body) = std::fs::read_to_string(&snapshot_path) else {
-            drift.push(format!(
-                "  {} (unreadable kani-harness-shas.json)",
-                c.work_item_id
-            ));
-            continue;
-        };
-        let Some(snapshot) = parse_kani_harness_sha_snapshot(&snapshot_body) else {
-            drift.push(format!(
-                "  {} (malformed kani-harness-shas.json)",
-                c.work_item_id
-            ));
-            continue;
-        };
-        if snapshot.is_empty() {
-            continue;
-        }
-        checked_tickets += 1;
-
-        // Compare against each binding's current YAML. A harness name may be
-        // scoped to a specific binding; if a binding's YAML doesn't declare
-        // it, that's handled by the "removed post-bind" check below only if
-        // no other binding's YAML claims it either.
-        let mut union_current: std::collections::HashMap<String, (String, String, String)> =
-            std::collections::HashMap::new();
-        for binding in &c.implements {
-            let yaml_path = if binding.file.is_absolute() {
-                binding.file.clone()
-            } else {
-                project_path.join(&binding.file)
-            };
-            let Ok(yaml) = std::fs::read_to_string(&yaml_path) else {
-                continue;
-            };
-            let Some(current) = yaml_kani_harness_shas(&yaml) else {
-                continue;
-            };
-            for (n, s) in current {
-                union_current.insert(n, (s, binding.contract.clone(), binding.equation.clone()));
-            }
-        }
-
-        for (hname, hsha) in &snapshot {
-            match union_current.get(hname) {
-                None => drift.push(format!(
-                    "  {} harness `{}` absent from any bound YAML (removed post-bind)",
-                    c.work_item_id, hname
-                )),
-                Some((now, contract, equation)) if now != hsha => {
-                    let snap_prefix: String = hsha.chars().take(8).collect();
-                    let now_prefix: String = now.chars().take(8).collect();
-                    drift.push(format!(
-                        "  {} [{}/{}] harness `{}` SHA drifted: {}… → {}…",
-                        c.work_item_id, contract, equation, hname, snap_prefix, now_prefix
-                    ));
-                }
-                _ => {}
-            }
-        }
-    }
-
-    if !any_snapshot {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: format!(
+    let snapshots: Vec<(&WorkContract, std::path::PathBuf)> = with_bindings
+        .iter()
+        .map(|c| {
+            let ticket = project_path.join(".pmat-work").join(&c.work_item_id);
+            (*c, ticket.join("kani-harness-shas.json"))
+        })
+        .filter(|(_, snapshot)| snapshot.exists())
+        .collect();
+    if snapshots.is_empty() {
+        return ComplianceCheck::skip(
+            name,
+            format!(
                 "No L4+ ticket has `kani-harness-shas.json` yet ({} eligible)",
                 with_bindings.len()
             ),
-            severity: Severity::Info,
-        };
+        );
+    }
+
+    let mut checked_tickets = 0usize;
+    let mut drift: Vec<String> = Vec::new();
+    for (c, path) in &snapshots {
+        match kani_sha_snapshot(path) {
+            Err(fault) => drift.push(format!("  {} ({fault})", c.work_item_id)),
+            Ok(snapshot) if snapshot.is_empty() => {}
+            Ok(snapshot) => {
+                checked_tickets += 1;
+                drift.extend(kani_sha_drift(project_path, c, &snapshot));
+            }
+        }
     }
 
     if !drift.is_empty() {
-        let mut msg = format!("{} Kani harness SHA drift(s):\n", drift.len());
-        for line in &drift {
-            msg.push_str(line);
-            msg.push('\n');
-        }
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Fail,
-            message: msg,
-            severity: Severity::Error,
-        };
+        return ComplianceCheck::fail(name, listed(&drift, "Kani harness SHA drift(s)"));
     }
-
     if checked_tickets == 0 {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "Bind-time snapshot(s) found but all empty".into(),
-            severity: Severity::Info,
-        };
+        return ComplianceCheck::skip(name, "Bind-time snapshot(s) found but all empty");
+    }
+    ComplianceCheck::pass(
+        name,
+        format!("{checked_tickets} ticket(s) — Kani harness SHAs match bind-time snapshot"),
+    )
+}
+
+/// The SHA of each harness at bind time, or what is wrong with the snapshot.
+fn kani_sha_snapshot(
+    path: &Path,
+) -> Result<std::collections::HashMap<String, String>, &'static str> {
+    let body = std::fs::read_to_string(path).map_err(|_| "unreadable kani-harness-shas.json")?;
+    parse_kani_harness_sha_snapshot(&body).ok_or("malformed kani-harness-shas.json")
+}
+
+/// One line for each harness of the snapshot that is gone or has another SHA.
+fn kani_sha_drift(
+    project_path: &Path,
+    c: &WorkContract,
+    snapshot: &std::collections::HashMap<String, String>,
+) -> Vec<String> {
+    // A harness name may be scoped to a specific binding. It is gone only if
+    // no binding's YAML declares it.
+    let mut current = std::collections::HashMap::new();
+    for binding in &c.implements {
+        let yaml = std::fs::read_to_string(project_path.join(&binding.file)).unwrap_or_default();
+        for (harness, sha) in yaml_kani_harness_shas(&yaml).unwrap_or_default() {
+            current.insert(harness, (sha, binding));
+        }
     }
 
-    ComplianceCheck {
-        name: name.into(),
-        status: CheckStatus::Pass,
-        message: format!(
-            "{} ticket(s) — Kani harness SHAs match bind-time snapshot",
-            checked_tickets
-        ),
-        severity: Severity::Info,
+    let mut drift = Vec::new();
+    for (harness, sha) in snapshot {
+        match current.get(harness) {
+            None => drift.push(format!(
+                "  {} harness `{harness}` absent from any bound YAML (removed post-bind)",
+                c.work_item_id
+            )),
+            Some((now, binding)) if now != sha => drift.push(format!(
+                "  {} [{}/{}] harness `{harness}` SHA drifted: {}… → {}…",
+                c.work_item_id,
+                binding.contract,
+                binding.equation,
+                sha.chars().take(8).collect::<String>(),
+                now.chars().take(8).collect::<String>()
+            )),
+            Some(_) => {}
+        }
     }
+    drift
 }
 
 /// Parse `.pmat-work/<ID>/kani-harness-shas.json`. Accepts either an array
@@ -199,34 +152,25 @@ pub(crate) fn check_ladder_kani_harness_sha(project_path: &Path) -> ComplianceCh
 fn parse_kani_harness_sha_snapshot(
     contents: &str,
 ) -> Option<std::collections::HashMap<String, String>> {
-    let v: serde_json::Value = serde_json::from_str(contents).ok()?;
-    let harnesses = v.get("harnesses")?;
-    let mut map = std::collections::HashMap::new();
-    if let Some(arr) = harnesses.as_array() {
-        for item in arr {
-            let Some(n) = item.get("name").and_then(|n| n.as_str()) else {
-                continue;
-            };
-            let Some(s) = item.get("sha").and_then(|s| s.as_str()) else {
-                continue;
-            };
-            if !n.is_empty() && !s.is_empty() {
-                map.insert(n.to_string(), s.to_string());
-            }
-        }
-        Some(map)
-    } else if let Some(obj) = harnesses.as_object() {
-        for (k, val) in obj {
-            if let Some(s) = val.as_str() {
-                if !k.is_empty() && !s.is_empty() {
-                    map.insert(k.clone(), s.to_string());
-                }
-            }
-        }
-        Some(map)
+    let snapshot: serde_json::Value = serde_json::from_str(contents).ok()?;
+    let harnesses = snapshot.get("harnesses")?;
+    let pairs: Vec<(&str, &str)> = if let Some(list) = harnesses.as_array() {
+        let pairs = list
+            .iter()
+            .map(|h| Some((text_of(h, "name")?, text_of(h, "sha")?)));
+        pairs.flatten().collect()
     } else {
-        None
-    }
+        let map = harnesses.as_object()?.iter();
+        map.filter_map(|(name, sha)| Some((name.as_str(), sha.as_str()?)))
+            .collect()
+    };
+    let is_complete = |(name, sha): &(&str, &str)| !name.is_empty() && !sha.is_empty();
+    let complete = pairs.into_iter().filter(is_complete);
+    Some(
+        complete
+            .map(|(name, sha)| (name.to_string(), sha.to_string()))
+            .collect(),
+    )
 }
 
 /// Scan a YAML's top-level `kani_harnesses:` block and extract
@@ -240,87 +184,9 @@ fn parse_kani_harness_sha_snapshot(
 /// skips the binding). An empty map means the section exists but declares
 /// no shas.
 fn yaml_kani_harness_shas(content: &str) -> Option<std::collections::HashMap<String, String>> {
-    let mut in_section = false;
-    let mut saw_section = false;
-    let mut map: std::collections::HashMap<String, String> = std::collections::HashMap::new();
-    let mut current_name: Option<String> = None;
-    let mut current_sha: Option<String> = None;
-
-    fn commit(
-        map: &mut std::collections::HashMap<String, String>,
-        name: &mut Option<String>,
-        sha: &mut Option<String>,
-    ) {
-        if let (Some(n), Some(s)) = (name.take(), sha.take()) {
-            map.insert(n, s);
-        } else {
-            *name = None;
-            *sha = None;
-        }
-    }
-
-    for line in content.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        // Top-level key (column 0, not a list item).
-        if !line.starts_with(' ') && !line.starts_with('-') {
-            commit(&mut map, &mut current_name, &mut current_sha);
-            if trimmed == "kani_harnesses:" {
-                in_section = true;
-                saw_section = true;
-            } else {
-                in_section = false;
-            }
-            continue;
-        }
-        if !in_section {
-            continue;
-        }
-        if let Some(after_dash) = trimmed.strip_prefix('-') {
-            commit(&mut map, &mut current_name, &mut current_sha);
-            let item = after_dash.trim();
-            if item.is_empty() {
-                continue;
-            }
-            // `- name: value`
-            if let Some(rest) = item.strip_prefix("name:") {
-                let val = rest.trim().trim_matches('"').trim_matches('\'').to_string();
-                if !val.is_empty() {
-                    current_name = Some(val);
-                }
-                continue;
-            }
-            // `- sha: value` is unusual but tolerate it — sha without a name
-            // can't be committed, so we drop it.
-            if item.strip_prefix("sha:").is_some() {
-                continue;
-            }
-            // `- verify_foo` string form: no sha available in this item.
-            if !item.contains(':') {
-                // Leave current_name/current_sha at None.
-                continue;
-            }
-            continue;
-        }
-        // Indented continuation of the current list item.
-        if let Some(rest) = trimmed.strip_prefix("name:") {
-            let val = rest.trim().trim_matches('"').trim_matches('\'').to_string();
-            if !val.is_empty() {
-                current_name = Some(val);
-            }
-        } else if let Some(rest) = trimmed.strip_prefix("sha:") {
-            let val = rest.trim().trim_matches('"').trim_matches('\'').to_string();
-            if !val.is_empty() {
-                current_sha = Some(val);
-            }
-        }
-    }
-    commit(&mut map, &mut current_name, &mut current_sha);
-    if saw_section {
-        Some(map)
-    } else {
-        None
-    }
+    let harnesses = yaml_lines::list_items(content, "kani_harnesses")?;
+    let shas = harnesses
+        .iter()
+        .filter_map(|harness| Some((harness.text("name")?, harness.text("sha")?)));
+    Some(shas.collect())
 }

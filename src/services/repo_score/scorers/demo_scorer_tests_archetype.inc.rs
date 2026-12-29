@@ -21,53 +21,48 @@
 
     // Archetype Detection Tests - Coverage for detect_archetype
 
-    #[tokio::test]
-    async fn test_archetype_detection_boilerplate_by_name() {
-        let temp_dir = TempDir::with_prefix("my-starter").expect("Failed to create temp dir");
+    async fn check_archetype_detection_by_name(text: &str) {
+        let temp_dir = TempDir::with_prefix(text).expect("Failed to create temp dir");
         let scorer = DemoScorer::new();
         let archetype = scorer.detect_archetype(temp_dir.path()).await;
         assert_eq!(archetype, RepoArchetype::Boilerplate);
+    }
+
+    #[tokio::test]
+    async fn test_archetype_detection_boilerplate_by_name() {
+        check_archetype_detection_by_name("my-starter").await;
     }
 
     #[tokio::test]
     async fn test_archetype_detection_template_by_name() {
-        let temp_dir = TempDir::with_prefix("rust-template").expect("Failed to create temp dir");
-        let scorer = DemoScorer::new();
-        let archetype = scorer.detect_archetype(temp_dir.path()).await;
-        assert_eq!(archetype, RepoArchetype::Boilerplate);
+        check_archetype_detection_by_name("rust-template").await;
     }
 
     #[tokio::test]
     async fn test_archetype_detection_scaffold_by_name() {
-        let temp_dir =
-            TempDir::with_prefix("project-scaffold").expect("Failed to create temp dir");
+        check_archetype_detection_by_name("project-scaffold").await;
+    }
+
+    async fn check_archetype_detection_by_name_2(text: &str) {
+        let temp_dir = TempDir::with_prefix(text).expect("Failed to create temp dir");
         let scorer = DemoScorer::new();
         let archetype = scorer.detect_archetype(temp_dir.path()).await;
-        assert_eq!(archetype, RepoArchetype::Boilerplate);
+        assert_eq!(archetype, RepoArchetype::Tutorial);
     }
 
     #[tokio::test]
     async fn test_archetype_detection_tutorial_by_name() {
-        let temp_dir = TempDir::with_prefix("rust-tutorial").expect("Failed to create temp dir");
-        let scorer = DemoScorer::new();
-        let archetype = scorer.detect_archetype(temp_dir.path()).await;
-        assert_eq!(archetype, RepoArchetype::Tutorial);
+        check_archetype_detection_by_name_2("rust-tutorial").await;
     }
 
     #[tokio::test]
     async fn test_archetype_detection_learn_by_name() {
-        let temp_dir = TempDir::with_prefix("learn-rust").expect("Failed to create temp dir");
-        let scorer = DemoScorer::new();
-        let archetype = scorer.detect_archetype(temp_dir.path()).await;
-        assert_eq!(archetype, RepoArchetype::Tutorial);
+        check_archetype_detection_by_name_2("learn-rust").await;
     }
 
     #[tokio::test]
     async fn test_archetype_detection_course_by_name() {
-        let temp_dir = TempDir::with_prefix("rust-course").expect("Failed to create temp dir");
-        let scorer = DemoScorer::new();
-        let archetype = scorer.detect_archetype(temp_dir.path()).await;
-        assert_eq!(archetype, RepoArchetype::Tutorial);
+        check_archetype_detection_by_name_2("rust-course").await;
     }
 
     #[tokio::test]
@@ -78,21 +73,21 @@
         assert_eq!(archetype, RepoArchetype::Cookbook);
     }
 
-    #[tokio::test]
-    async fn test_archetype_detection_demo_by_name() {
-        let temp_dir = TempDir::with_prefix("my-demo").expect("Failed to create temp dir");
+    async fn check_archetype_detection_by_name_3(text: &str) {
+        let temp_dir = TempDir::with_prefix(text).expect("Failed to create temp dir");
         let scorer = DemoScorer::new();
         let archetype = scorer.detect_archetype(temp_dir.path()).await;
         assert_eq!(archetype, RepoArchetype::DemoApp);
     }
 
     #[tokio::test]
+    async fn test_archetype_detection_demo_by_name() {
+        check_archetype_detection_by_name_3("my-demo").await;
+    }
+
+    #[tokio::test]
     async fn test_archetype_detection_example_by_name() {
-        let temp_dir =
-            TempDir::with_prefix("example-project").expect("Failed to create temp dir");
-        let scorer = DemoScorer::new();
-        let archetype = scorer.detect_archetype(temp_dir.path()).await;
-        assert_eq!(archetype, RepoArchetype::DemoApp);
+        check_archetype_detection_by_name_3("example-project").await;
     }
 
     #[tokio::test]

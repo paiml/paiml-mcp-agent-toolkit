@@ -1,6 +1,6 @@
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
-mod coverage_tests {
+pub(crate) mod coverage_tests {
     use super::*;
 
     /// A real directory with one analysable source file.
@@ -9,7 +9,7 @@ mod coverage_tests {
     /// which meant they exercised none of the options they are named for — the
     /// tools walked an absent tree, found nothing, and reported success. Now
     /// that missing paths are rejected (GH #639) the fixture has to be real.
-    fn fixture_dir() -> tempfile::TempDir {
+    pub(crate) fn fixture_dir() -> tempfile::TempDir {
         let dir = tempfile::TempDir::new().expect("tempdir");
         std::fs::write(
             dir.path().join("sample.rs"),

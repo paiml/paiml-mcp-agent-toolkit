@@ -49,8 +49,8 @@
 
 use std::path::Path;
 
+use crate::services::hex::sha256_hex;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 
 use super::types::*;
 

@@ -60,8 +60,10 @@ pub mod facades;
 pub mod gate_smells; // GH-1673: gate-smell detectors GS-03/04/05/12/14
 pub mod github_comply; // GHC-001: `pmat comply github` rules R1-R6 and the work add guards
 pub mod harness_comply; // GH #2066: `pmat comply harness` rules HC01-HC12
+pub mod hex;
 pub mod language_registry;
 pub mod languages;
+pub(crate) mod lean_text;
 pub mod loop_comply; // GH #2065: `pmat comply loop` rules LC01-LC10
 pub mod memory_manager;
 pub mod metric_trends;

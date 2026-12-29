@@ -6,13 +6,12 @@
 //!
 //! TDD: Test written as part of Sprint 78 quality restoration
 
+use super::pmat_cmd::pmat;
 use std::fs;
-use std::path::PathBuf;
 use tempfile::TempDir;
 
 /// Test that quality-gate correctly counts only violations above threshold
 #[test]
-#[ignore] // Slow test - requires pmat binary (>60s in coverage)
 fn test_quality_gate_counts_violations_correctly() {
     // Create test files with known complexity
     let temp_dir = TempDir::new().unwrap();
@@ -61,11 +60,8 @@ fn complex_function(x: i32, y: i32, z: i32) -> i32 {
 
     fs::write(&test_file, test_code).unwrap();
 
-    // Get binary path
-    let binary_path = get_pmat_binary_path();
-
     // Run quality-gate
-    let quality_output = std::process::Command::new(&binary_path)
+    let quality_output = pmat()
         .args([
             "quality-gate",
             "--file",
@@ -100,7 +96,6 @@ fn complex_function(x: i32, y: i32, z: i32) -> i32 {
 
 /// Test that quality-gate can run checks correctly
 #[test]
-#[ignore] // Slow test - requires pmat binary (>60s in coverage)
 fn test_quality_gate_multiple_checks() {
     let temp_dir = TempDir::new().unwrap();
     let test_file = temp_dir.path().join("test_multi.rs");
@@ -130,10 +125,8 @@ fn unused_function() -> i32 {
 
     fs::write(&test_file, test_code).unwrap();
 
-    let binary_path = get_pmat_binary_path();
-
     // Run quality-gate with complexity check
-    let complexity_output = std::process::Command::new(&binary_path)
+    let complexity_output = pmat()
         .args([
             "quality-gate",
             "--file",
@@ -163,7 +156,7 @@ fn unused_function() -> i32 {
     );
 
     // Run quality-gate with SATD check
-    let satd_output = std::process::Command::new(&binary_path)
+    let satd_output = pmat()
         .args([
             "quality-gate",
             "--file",
@@ -192,7 +185,6 @@ fn unused_function() -> i32 {
 
 /// Test that quality-gate respects thresholds correctly
 #[test]
-#[ignore] // Slow test - requires pmat binary (>60s in coverage)
 fn test_quality_gate_threshold_boundaries() {
     let temp_dir = TempDir::new().unwrap();
     let test_file = temp_dir.path().join("threshold_test.rs");
@@ -221,10 +213,8 @@ fn simple_function(x: i32) -> i32 {
 
     fs::write(&test_file, test_code).unwrap();
 
-    let binary_path = get_pmat_binary_path();
-
     // Test with threshold 5 (should pass - equal to threshold)
-    let output_5 = std::process::Command::new(&binary_path)
+    let output_5 = pmat()
         .args([
             "quality-gate",
             "--file",
@@ -245,7 +235,7 @@ fn simple_function(x: i32) -> i32 {
     );
 
     // Test with threshold 4 (should fail - below threshold)
-    let output_4 = std::process::Command::new(&binary_path)
+    let output_4 = pmat()
         .args([
             "quality-gate",
             "--file",
@@ -264,32 +254,4 @@ fn simple_function(x: i32) -> i32 {
         "Threshold 4 should find 1 violation for complexity 5, got:\n{}",
         stderr_4
     );
-}
-
-/// Helper function to get the pmat binary path
-fn get_pmat_binary_path() -> PathBuf {
-    // Get the workspace root (parent of server directory)
-    let workspace_root = std::env::current_dir()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .to_path_buf();
-
-    let binary_path = workspace_root.join("target").join("debug").join("pmat");
-
-    if !binary_path.exists() {
-        // Build the binary if it doesn't exist from workspace root
-        std::process::Command::new("cargo")
-            .current_dir(&workspace_root)
-            .args(["build", "--bin", "pmat", "-p", "pmat"])
-            .output()
-            .expect("Failed to build pmat");
-    }
-
-    assert!(
-        binary_path.exists(),
-        "pmat binary not found at {:?}",
-        binary_path
-    );
-    binary_path
 }

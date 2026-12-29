@@ -101,26 +101,23 @@ pub enum RuleId {
 impl RuleId {
     /// Stable identifier used in text and JSON output.
     pub fn as_str(self) -> &'static str {
+        self.names().0
+    }
+
+    fn names(self) -> (&'static str, &'static str) {
         match self {
-            RuleId::R1 => "R1",
-            RuleId::C1 => "C1",
-            RuleId::C2 => "C2",
-            RuleId::C3 => "C3",
-            RuleId::C4 => "C4",
-            RuleId::C5 => "C5",
+            RuleId::R1 => ("R1", "REPLICATED DIVERGENT CLAIM"),
+            RuleId::C1 => ("C1", "SELF-BREACH"),
+            RuleId::C2 => ("C2", "RESTATEMENT MISMATCH"),
+            RuleId::C3 => ("C3", "ARITHMETIC"),
+            RuleId::C4 => ("C4", "UNJUSTIFIED DIVERGENCE"),
+            RuleId::C5 => ("C5", "NAMED CROSS-REFERENCE"),
         }
     }
 
     /// Human-readable rule name.
     pub fn title(self) -> &'static str {
-        match self {
-            RuleId::R1 => "REPLICATED DIVERGENT CLAIM",
-            RuleId::C1 => "SELF-BREACH",
-            RuleId::C2 => "RESTATEMENT MISMATCH",
-            RuleId::C3 => "ARITHMETIC",
-            RuleId::C4 => "UNJUSTIFIED DIVERGENCE",
-            RuleId::C5 => "NAMED CROSS-REFERENCE",
-        }
+        self.names().1
     }
 }
 

@@ -415,18 +415,25 @@ void unused_function();
     temp
 }
 
+/// A project with a manifest and one file in `src`. Each is a path and a text.
+fn project_with(manifest: (&str, &str), code: (&str, &str)) -> TempDir {
+    let project = TempDir::new().unwrap();
+    std::fs::create_dir_all(project.path().join("src")).unwrap();
+    for (path, text) in [manifest, code] {
+        std::fs::write(project.path().join(path), text).unwrap();
+    }
+    project
+}
+
 fn create_cpp_project_with_dead_code() -> TempDir {
-    use std::fs;
-
-    let temp = TempDir::new().unwrap();
-    let base = temp.path();
-
-    fs::create_dir_all(base.join("src")).unwrap();
-
-    // main.cpp
-    fs::write(
-        base.join("src/main.cpp"),
-        r#"
+    project_with(
+        (
+            "CMakeLists.txt",
+            "cmake_minimum_required(VERSION 3.10)\nproject(Test CXX)\n",
+        ),
+        (
+            "src/main.cpp",
+            r#"
 #include <iostream>
 
 void used_function() {
@@ -442,17 +449,8 @@ int main() {
     return 0;
 }
 "#,
+        ),
     )
-    .unwrap();
-
-    // CMakeLists.txt
-    fs::write(
-        base.join("CMakeLists.txt"),
-        "cmake_minimum_required(VERSION 3.10)\nproject(Test CXX)\n",
-    )
-    .unwrap();
-
-    temp
 }
 
 fn create_python_project_with_dead_code() -> TempDir {
@@ -497,17 +495,14 @@ def unused_function():
 }
 
 fn create_rust_project_with_dead_code() -> TempDir {
-    use std::fs;
-
-    let temp = TempDir::new().unwrap();
-    let base = temp.path();
-
-    fs::create_dir_all(base.join("src")).unwrap();
-
-    // main.rs
-    fs::write(
-        base.join("src/main.rs"),
-        r#"
+    project_with(
+        (
+            "Cargo.toml",
+            "[package]\nname = \"test\"\nversion = \"0.1.0\"\n",
+        ),
+        (
+            "src/main.rs",
+            r#"
 fn used_function() {
     println!("Used");
 }
@@ -520,17 +515,8 @@ fn main() {
     used_function();
 }
 "#,
+        ),
     )
-    .unwrap();
-
-    // Cargo.toml
-    fs::write(
-        base.join("Cargo.toml"),
-        "[package]\nname = \"test\"\nversion = \"0.1.0\"\n",
-    )
-    .unwrap();
-
-    temp
 }
 
 fn create_fortran_project() -> TempDir {

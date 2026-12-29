@@ -1,88 +1,75 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! JavaScript/TypeScript language analysis.
 
-use super::complexity::{find_brace_balanced_end, ComplexityVisitor};
+use super::complexity::{complexity_of_lines, find_brace_balanced_end};
 use super::types::{FunctionInfo, LanguageAnalyzer};
 use crate::services::complexity::ComplexityMetrics;
 
 /// JavaScript/TypeScript analyzer
 pub struct JavaScriptAnalyzer;
 
+/// The class whose body is being read.
+#[derive(Default)]
+struct OpenClass {
+    name: Option<String>,
+    /// The number of open braces in its body.
+    body_depth: i32,
+    depth: i32,
+}
+
+impl OpenClass {
+    /// `declared` is the class that `line` declares.
+    fn read_line(&mut self, line: &str, declared: Option<String>) {
+        if declared.is_some() {
+            self.name = declared;
+            self.body_depth = self.depth + 1;
+        }
+        for brace in line.matches(['{', '}']) {
+            self.depth += if brace == "{" { 1 } else { -1 };
+            if brace == "}" && self.depth < self.body_depth {
+                self.name = None;
+            }
+        }
+    }
+}
+
 impl LanguageAnalyzer for JavaScriptAnalyzer {
     fn extract_functions(&self, content: &str) -> Vec<FunctionInfo> {
         let mut functions = Vec::new();
         let lines: Vec<&str> = content.lines().collect();
 
-        // Track class context for method name qualification
-        let mut current_class: Option<String> = None;
-        let mut class_brace_depth = 0;
-        let mut global_brace_depth = 0;
+        let mut class = OpenClass::default();
         // The last line of the method found last. A line with `(` before it is a call or an `if`.
         let mut method_end = None;
-
         for (line_num, line) in lines.iter().enumerate() {
             let trimmed = line.trim();
+            class.read_line(line, self.extract_class_name(trimmed));
 
-            // Track class declarations
-            if let Some(class_name) = self.extract_class_name(trimmed) {
-                current_class = Some(class_name);
-                class_brace_depth = global_brace_depth + 1;
-            }
-
-            // Track brace depth to know when we exit class
-            for ch in line.chars() {
-                match ch {
-                    '{' => global_brace_depth += 1,
-                    '}' => {
-                        global_brace_depth -= 1;
-                        // Exit class when we close its braces
-                        if current_class.is_some() && global_brace_depth < class_brace_depth {
-                            current_class = None;
-                        }
-                    }
-                    _ => {}
-                }
-            }
-
-            // Detect class methods
             let in_method = method_end.is_some_and(|end| line_num <= end);
-            if let (Some(class_name), false) = (&current_class, in_method) {
-                if let Some(method_name) = self.extract_method_name(trimmed) {
-                    let line_end = self.find_function_end(&lines, line_num);
-                    method_end = Some(line_end);
-                    let qualified_name = format!("{}::{}", class_name, method_name);
-                    functions.push(FunctionInfo {
-                        name: qualified_name,
-                        line_start: line_num,
-                        line_end,
-                    });
-                    continue;
-                }
-            }
-
-            // Detect regular function declarations
-            if self.is_function_declaration(trimmed) {
-                if let Some(name) = self.extract_function_name(trimmed) {
-                    let line_end = self.find_function_end(&lines, line_num);
-                    functions.push(FunctionInfo {
-                        name,
-                        line_start: line_num,
-                        line_end,
-                    });
-                }
-            }
+            let class_name = class.name.as_ref().filter(|_| !in_method);
+            let method = class_name.and_then(|class_name| {
+                let method_name = self.extract_method_name(trimmed)?;
+                Some(format!("{class_name}::{method_name}"))
+            });
+            let is_method = method.is_some();
+            let is_function = !is_method && self.is_function_declaration(trimmed);
+            let function = is_function.then(|| self.extract_function_name(trimmed));
+            let Some(name) = method.or_else(|| function.flatten()) else {
+                continue;
+            };
+            let line_end = self.find_function_end(&lines, line_num);
+            method_end = is_method.then_some(line_end).or(method_end);
+            functions.push(FunctionInfo {
+                name,
+                line_start: line_num,
+                line_end,
+            });
         }
-
         functions
     }
 
     fn estimate_complexity(&self, content: &str, function: &FunctionInfo) -> ComplexityMetrics {
-        let lines: Vec<&str> = content.lines().collect();
-        let function_lines = &lines[function.line_start..=function.line_end];
-
-        let mut visitor = ComplexityVisitor::new();
-        visitor.analyze_lines(function_lines);
-        visitor.into_metrics()
+        complexity_of_lines(content, function)
     }
 }
 

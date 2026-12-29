@@ -26,6 +26,7 @@
 //! `analyze complexity --format table` (P4b asserts `table` is rejected).
 
 use super::on_big_stack;
+use crate::test_support::read_source as read_doc;
 use clap::CommandFactory;
 
 /// Subcommands the skill invokes on purpose to prove they are rejected
@@ -37,13 +38,6 @@ const SKILL_DOCS: &[&str] = &[
     ".claude/skills/dogfood/SKILL.md",
     ".agents/skills/dogfood/SKILL.md",
 ];
-
-fn read_doc(rel: &str) -> String {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(rel);
-    std::fs::read_to_string(&path)
-        .map_err(|e| format!("dogfood skill doc {} must be readable: {e}", path.display()))
-        .expect("dogfood skill doc must be readable")
-}
 
 /// One documented invocation: the subcommand path, and the long/short flags
 /// spelled on it.
@@ -130,40 +124,33 @@ fn pmat_invocations(line: &str) -> Vec<&str> {
 
 /// Split an argument list into leading subcommand words and the flags used.
 fn parse_site(rest: &str) -> Option<Site> {
+    let unquoted = |word: &str| word.trim_matches(['"', '\'']).to_string();
     let mut subcommand = Vec::new();
     let mut flags = Vec::new();
     // Stop treating words as subcommand names once a quoted positional appears
     // (`pmat query "error handling"`) — those are arguments, not commands.
     let mut words_closed = false;
     for raw in rest.split_whitespace() {
-        if raw.starts_with('"') || raw.starts_with('\'') {
-            words_closed = true;
-        }
-        let tok = raw.trim_matches(['"', '\'']);
-        if tok == "-" || tok == "--" || tok.is_empty() {
-            continue;
-        }
-        if tok.starts_with('-') {
-            let name = tok.split('=').next().unwrap_or(tok);
-            let name = name.trim_matches(['"', '\'']);
-            if !flags.iter().any(|f| f == name) {
-                flags.push(name.to_string());
+        words_closed |= raw.starts_with(['"', '\'']);
+        let word = unquoted(raw);
+        if word.starts_with('-') {
+            let name = unquoted(word.split('=').next().unwrap_or(&word));
+            if !matches!(name.as_str(), "-" | "--") && !flags.contains(&name) {
+                flags.push(name);
             }
-        } else if flags.is_empty()
-            && !words_closed
-            // A subcommand starts with a letter: this drops the `2` left behind
-            // by a `2>&1` redirection, and file/path arguments.
-            && tok.starts_with(|c: char| c.is_ascii_lowercase())
-            && tok.chars().all(|c| c.is_ascii_lowercase() || c == '-')
-        {
-            subcommand.push(tok.to_string());
+        } else if flags.is_empty() && !words_closed && is_command_name(&word) {
+            subcommand.push(word);
         }
     }
-    if subcommand.is_empty() && flags.is_empty() {
-        None
-    } else {
-        Some(Site { subcommand, flags })
-    }
+    let is_empty = subcommand.is_empty() && flags.is_empty();
+    (!is_empty).then_some(Site { subcommand, flags })
+}
+
+/// A subcommand starts with a letter: this drops the `2` left behind by a `2>&1`
+/// redirection, and file/path arguments.
+fn is_command_name(word: &str) -> bool {
+    word.starts_with(|c: char| c.is_ascii_lowercase())
+        && word.chars().all(|c| c.is_ascii_lowercase() || c == '-')
 }
 
 /// Walk `path` as far as the clap tree allows, returning how many words were

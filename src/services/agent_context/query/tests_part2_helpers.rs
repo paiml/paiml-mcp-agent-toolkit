@@ -1,42 +1,6 @@
 // Helper functions shared across tests_part2 subfiles.
 // Included via include!() from tests_part2.rs - no use imports allowed.
 
-fn create_test_entry(name: &str, complexity: u32, tdg_score: f32) -> FunctionEntry {
-    FunctionEntry {
-        file_path: "test.rs".to_string(),
-        function_name: name.to_string(),
-        signature: format!("fn {name}()"),
-        doc_comment: Some("Test function".to_string()),
-        source: format!("fn {name}() {{ }}"),
-        start_line: 1,
-        end_line: 1,
-        language: "Rust".to_string(),
-        quality: QualityMetrics {
-            tdg_score,
-            // The ONE score -> grade mapping, on the 0-100 higher-is-better
-            // scale. Was a local `if tdg_score < 2.0 { A } else { B }`, which
-            // pinned the old inverted scale into every fixture.
-            tdg_grade: crate::tdg::Grade::from_score(tdg_score).to_string(),
-            complexity,
-            cognitive_complexity: complexity,
-            big_o: "O(1)".to_string(),
-            satd_count: 0,
-            loc: 10,
-            commit_count: 0,
-            churn_score: 0.0,
-            contract_level: None,
-            contract_equation: None,
-        },
-        checksum: "abc123".to_string(),
-        definition_type: DefinitionType::default(),
-        commit_count: 0,
-        churn_score: 0.0,
-        clone_count: 0,
-        pattern_diversity: 0.0,
-        fault_annotations: Vec::new(), linked_definition: None,
-    }
-}
-
 fn build_test_index() -> AgentContextIndex {
     let functions = vec![
         FunctionEntry {

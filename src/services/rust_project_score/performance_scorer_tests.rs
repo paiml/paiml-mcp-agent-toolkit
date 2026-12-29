@@ -43,27 +43,26 @@ mod tests {
         }
     }
 
-    #[test]
-    fn test_benchmarks_no_bench_section() {
+    fn check_benchmarks_no_bench_section(content: &str, expected_result: f64) {
         let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"\nversion = \"0.1.0\"\n",
-        )
-        .unwrap();
+        fs::write(temp_dir.path().join("Cargo.toml"), content).unwrap();
 
         let scorer = PerformanceScorer::new();
         let result = scorer.score_benchmarks(temp_dir.path(), None).unwrap();
 
+        assert_eq!(result, expected_result);
+    }
+
+    #[test]
+    fn test_benchmarks_no_bench_section() {
         // No [[bench]] = 0 points
-        assert_eq!(result, 0.0);
+        check_benchmarks_no_bench_section("[package]\nname = \"test\"\nversion = \"0.1.0\"\n", 0.0);
     }
 
     #[test]
     fn test_benchmarks_with_bench_section() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
+        // Has [[bench]] = full points
+        check_benchmarks_no_bench_section(
             r#"
 [package]
 name = "test"
@@ -73,14 +72,8 @@ version = "0.1.0"
 name = "my_benchmark"
 harness = true
 "#,
-        )
-        .unwrap();
-
-        let scorer = PerformanceScorer::new();
-        let result = scorer.score_benchmarks(temp_dir.path(), None).unwrap();
-
-        // Has [[bench]] = full points
-        assert_eq!(result, 5.0);
+            5.0,
+        );
     }
 
     #[test]
@@ -119,8 +112,7 @@ harness = true
         assert_eq!(result, 0.0);
     }
 
-    #[test]
-    fn test_benchmark_ci_no_bench_workflow() {
+    fn check_benchmark_ci(file: &str, content: &str, expected_result: f64) {
         let temp_dir = TempDir::new().unwrap();
         fs::write(
             temp_dir.path().join("Cargo.toml"),
@@ -128,106 +120,70 @@ harness = true
         )
         .unwrap();
         fs::create_dir_all(temp_dir.path().join(".github/workflows")).unwrap();
-        fs::write(
-            temp_dir.path().join(".github/workflows/ci.yml"),
-            "name: CI\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n",
-        )
-        .unwrap();
+        fs::write(temp_dir.path().join(file), content).unwrap();
 
         let scorer = PerformanceScorer::new();
         let result = scorer.score_benchmark_ci(temp_dir.path()).unwrap();
 
+        assert_eq!(result, expected_result);
+    }
+
+    #[test]
+    fn test_benchmark_ci_no_bench_workflow() {
         // No benchmark workflow = 0 points
-        assert_eq!(result, 0.0);
+        check_benchmark_ci(
+            ".github/workflows/ci.yml",
+            "name: CI\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n",
+            0.0,
+        );
     }
 
     #[test]
     fn test_benchmark_ci_with_cargo_bench() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"\n",
-        )
-        .unwrap();
-        fs::create_dir_all(temp_dir.path().join(".github/workflows")).unwrap();
-        fs::write(
-            temp_dir.path().join(".github/workflows/benchmark.yml"),
-            "name: Benchmark\non: push\njobs:\n  bench:\n    runs-on: ubuntu-latest\n    steps:\n      - run: cargo bench\n",
-        )
-        .unwrap();
-
-        let scorer = PerformanceScorer::new();
-        let result = scorer.score_benchmark_ci(temp_dir.path()).unwrap();
-
         // Has cargo bench = 3 points
-        assert_eq!(result, 3.0);
+        check_benchmark_ci(".github/workflows/benchmark.yml", "name: Benchmark\non: push\njobs:\n  bench:\n    runs-on: ubuntu-latest\n    steps:\n      - run: cargo bench\n", 3.0);
     }
 
     #[test]
     fn test_benchmark_ci_with_benchmark_keyword() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"\n",
-        )
-        .unwrap();
-        fs::create_dir_all(temp_dir.path().join(".github/workflows")).unwrap();
-        fs::write(
-            temp_dir.path().join(".github/workflows/perf.yml"),
-            "name: Performance\non: push\njobs:\n  benchmark:\n    runs-on: ubuntu-latest\n",
-        )
-        .unwrap();
-
-        let scorer = PerformanceScorer::new();
-        let result = scorer.score_benchmark_ci(temp_dir.path()).unwrap();
-
         // Has benchmark keyword = 3 points
-        assert_eq!(result, 3.0);
+        check_benchmark_ci(
+            ".github/workflows/perf.yml",
+            "name: Performance\non: push\njobs:\n  benchmark:\n    runs-on: ubuntu-latest\n",
+            3.0,
+        );
     }
 
     #[test]
     fn test_benchmark_ci_yaml_extension() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"\n",
-        )
-        .unwrap();
-        fs::create_dir_all(temp_dir.path().join(".github/workflows")).unwrap();
-        fs::write(
-            temp_dir.path().join(".github/workflows/bench.yaml"),
-            "name: Bench\non: push\njobs:\n  bench:\n    steps:\n      - run: cargo bench\n",
-        )
-        .unwrap();
-
-        let scorer = PerformanceScorer::new();
-        let result = scorer.score_benchmark_ci(temp_dir.path()).unwrap();
-
         // .yaml extension also works
-        assert_eq!(result, 3.0);
+        check_benchmark_ci(
+            ".github/workflows/bench.yaml",
+            "name: Bench\non: push\njobs:\n  bench:\n    steps:\n      - run: cargo bench\n",
+            3.0,
+        );
     }
 
-    #[test]
-    fn test_custom_harness_none() {
+    fn check_custom_harness(content: &str, expected_result: f64) {
         let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"\n",
-        )
-        .unwrap();
+        fs::write(temp_dir.path().join("Cargo.toml"), content).unwrap();
 
         let scorer = PerformanceScorer::new();
         let result = scorer.score_custom_harness(temp_dir.path(), None).unwrap();
 
+        assert_eq!(result, expected_result);
+    }
+
+    #[test]
+    fn test_custom_harness_none() {
         // No [[bench]] = 0 points
-        assert_eq!(result, 0.0);
+        check_custom_harness("[package]\nname = \"test\"\n", 0.0);
     }
 
     #[test]
     fn test_custom_harness_without_false() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
+        // [[bench]] without harness = false = 0 points
+        check_custom_harness(
             r#"
 [package]
 name = "test"
@@ -235,21 +191,14 @@ name = "test"
 [[bench]]
 name = "my_bench"
 "#,
-        )
-        .unwrap();
-
-        let scorer = PerformanceScorer::new();
-        let result = scorer.score_custom_harness(temp_dir.path(), None).unwrap();
-
-        // [[bench]] without harness = false = 0 points
-        assert_eq!(result, 0.0);
+            0.0,
+        );
     }
 
     #[test]
     fn test_custom_harness_with_false() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
+        // Has harness = false = 2 points
+        check_custom_harness(
             r#"
 [package]
 name = "test"
@@ -258,14 +207,8 @@ name = "test"
 name = "my_bench"
 harness = false
 "#,
-        )
-        .unwrap();
-
-        let scorer = PerformanceScorer::new();
-        let result = scorer.score_custom_harness(temp_dir.path(), None).unwrap();
-
-        // Has harness = false = 2 points
-        assert_eq!(result, 2.0);
+            2.0,
+        );
     }
 
     #[test]
@@ -438,31 +381,18 @@ harness = false
 
     #[test]
     fn test_benchmark_ci_bench_baseline() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"\n",
-        )
-        .unwrap();
-        fs::create_dir_all(temp_dir.path().join(".github/workflows")).unwrap();
-        fs::write(
-            temp_dir.path().join(".github/workflows/perf.yml"),
-            "name: Performance\nsteps:\n  - uses: bench-baseline/action\n",
-        )
-        .unwrap();
-
-        let scorer = PerformanceScorer::new();
-        let result = scorer.score_benchmark_ci(temp_dir.path()).unwrap();
-
         // Has bench-baseline = 3 points
-        assert_eq!(result, 3.0);
+        check_benchmark_ci(
+            ".github/workflows/perf.yml",
+            "name: Performance\nsteps:\n  - uses: bench-baseline/action\n",
+            3.0,
+        );
     }
 
     #[test]
     fn test_multiple_bench_sections() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
+        // Multiple [[bench]] still = 5 points (presence check)
+        check_benchmarks_no_bench_section(
             r#"
 [package]
 name = "test"
@@ -475,13 +405,7 @@ harness = false
 name = "bench2"
 harness = false
 "#,
-        )
-        .unwrap();
-
-        let scorer = PerformanceScorer::new();
-        let result = scorer.score_benchmarks(temp_dir.path(), None).unwrap();
-
-        // Multiple [[bench]] still = 5 points (presence check)
-        assert_eq!(result, 5.0);
+            5.0,
+        );
     }
 }

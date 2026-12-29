@@ -162,23 +162,24 @@ async fn a_clean_parse_is_not_reported_as_a_fallback() {
     }
 }
 
-/// COUNTER-TEST 2. `include!()` fragments are Rust that pmat HAS an AST
-/// analyzer for and deliberately does not apply. They are the single largest
-/// non-AST bucket in this repo (470 of 830 `.rs` files under
-/// `src/cli/handlers`), so folding them into `heuristic_fallback` would invent
-/// hundreds of failures, and folding them into `heuristic` would claim Rust has
-/// no AST analyzer. Neither is true and both are worse than the silence they
-/// would replace.
+/// COUNTER-TEST 2. An `include!()` fragment that is not a whole file is not a
+/// failed parse. One that holds whole items is parsed: counting its words found
+/// functions in the text of its strings.
 #[tokio::test]
 #[serial]
-async fn a_deliberately_skipped_include_fragment_is_not_a_failed_parse() {
+async fn an_include_fragment_is_parsed_if_it_can_be() {
     let dir = tempfile::TempDir::new().expect("temp dir");
     std::fs::create_dir_all(dir.path().join("src")).expect("src");
     std::fs::write(
         dir.path().join("src/thing_tests.rs"),
-        "pub fn g(x:i32)->i32{ if x>0 {x} else {-x} }\n",
+        "pub fn g(x:i32)->i32{ if x>0 {x} else {-x} }\n}\n",
     )
     .expect("thing_tests.rs");
+    std::fs::write(
+        dir.path().join("src/other_tests.rs"),
+        "const CODE: &str = r#\"\nfn not_a_function() {}\n\"#;\nfn h() {}\n",
+    )
+    .expect("other_tests.rs");
 
     let doc = json_for(dir.path()).await;
     let prov = &doc["analysis_provenance"];
@@ -189,21 +190,25 @@ async fn a_deliberately_skipped_include_fragment_is_not_a_failed_parse() {
     );
     assert_eq!(
         prov["heuristic_fallback"], 0,
-        "a deliberate skip is not a failed parse: {doc}"
+        "a part of a file is not a failed parse: {doc}"
     );
-    assert_eq!(prov["ast"], 0, "doc: {doc}");
+    assert_eq!(prov["ast"], 1, "doc: {doc}");
 
-    let file = doc["files"]
-        .as_array()
-        .expect("files array")
-        .iter()
-        .find(|f| {
-            f["path"]
-                .as_str()
-                .is_some_and(|p| p.ends_with("thing_tests.rs"))
-        })
-        .expect("the fragment is listed");
-    assert_eq!(file["analysis"], "heuristic_include_fragment", "{file}");
+    let files = doc["files"].as_array().expect("files array");
+    let named = |name: &str| {
+        let has_name =
+            |f: &&serde_json::Value| f["path"].as_str().is_some_and(|p| p.ends_with(name));
+        files.iter().find(has_name).expect(name)
+    };
+    let thing = named("thing_tests.rs");
+    assert_eq!(thing["analysis"], "heuristic_include_fragment", "{thing}");
+    let other = named("other_tests.rs");
+    assert_eq!(other["analysis"], "ast", "{other}");
+    assert_eq!(
+        other["functions"].as_array().expect("functions").len(),
+        1,
+        "{other}"
+    );
 }
 
 /// A run scoped to ONE file must not publish the whole working directory as

@@ -305,22 +305,23 @@ mod r5_pure_helpers_tests {
         assert_eq!(calculate_overall_score(&map), 0.0);
     }
 
+    fn check_calculate_overall_score(passed: u32, total: u32, expected: f64) {
+        let mut map = HashMap::new();
+        map.insert("a".into(), cat(passed, 5));
+        map.insert("b".into(), cat(3, total));
+        assert_eq!(calculate_overall_score(&map), expected);
+    }
+
     #[test]
     fn test_calculate_overall_score_all_passing() {
-        let mut map = HashMap::new();
-        map.insert("a".into(), cat(5, 5));
-        map.insert("b".into(), cat(3, 3));
         // 8/8 = 100%
-        assert_eq!(calculate_overall_score(&map), 100.0);
+        check_calculate_overall_score(5, 3, 100.0);
     }
 
     #[test]
     fn test_calculate_overall_score_partial() {
-        let mut map = HashMap::new();
-        map.insert("a".into(), cat(2, 5));
-        map.insert("b".into(), cat(3, 5));
         // 5/10 = 50%
-        assert_eq!(calculate_overall_score(&map), 50.0);
+        check_calculate_overall_score(2, 5, 50.0);
     }
 
     #[test]
@@ -474,29 +475,37 @@ mod impl_spec_tests {
         assert!(resolved.exists());
     }
 
+    fn check_resolve_spec_path(file: &str, content: &str, target: &str, end: &str) {
+        let tmp = TempDir::new().unwrap();
+        write(&tmp.path().join(file), content);
+        let resolved = resolve_spec_path(target, tmp.path()).unwrap();
+        assert!(resolved.ends_with(end));
+    }
+
     #[test]
     fn test_resolve_spec_path_project_relative_existing() {
-        let tmp = TempDir::new().unwrap();
-        write(&tmp.path().join("subdir/foo.md"), "# spec");
-        let resolved = resolve_spec_path("subdir/foo.md", tmp.path()).unwrap();
-        assert!(resolved.ends_with("subdir/foo.md"));
+        check_resolve_spec_path("subdir/foo.md", "# spec", "subdir/foo.md", "subdir/foo.md");
     }
 
     #[test]
     fn test_resolve_spec_path_specs_dir_exact_match() {
-        let tmp = TempDir::new().unwrap();
-        write(&tmp.path().join("docs/specifications/myspec.md"), "# spec");
-        let resolved = resolve_spec_path("myspec", tmp.path()).unwrap();
-        assert!(resolved.ends_with("myspec.md"));
+        check_resolve_spec_path(
+            "docs/specifications/myspec.md",
+            "# spec",
+            "myspec",
+            "myspec.md",
+        );
     }
 
     #[test]
     fn test_resolve_spec_path_hyphen_normalization() {
-        let tmp = TempDir::new().unwrap();
-        write(&tmp.path().join("docs/specifications/my-spec.md"), "");
         // Underscores in target → hyphens in path.
-        let resolved = resolve_spec_path("my_spec", tmp.path()).unwrap();
-        assert!(resolved.ends_with("my-spec.md"));
+        check_resolve_spec_path(
+            "docs/specifications/my-spec.md",
+            "",
+            "my_spec",
+            "my-spec.md",
+        );
     }
 
     #[test]
@@ -513,18 +522,12 @@ mod impl_spec_tests {
 
     #[test]
     fn test_resolve_spec_path_gh_prefix() {
-        let tmp = TempDir::new().unwrap();
-        write(&tmp.path().join("docs/specifications/gh-42.md"), "");
-        let resolved = resolve_spec_path("GH-42", tmp.path()).unwrap();
-        assert!(resolved.ends_with("gh-42.md"));
+        check_resolve_spec_path("docs/specifications/gh-42.md", "", "GH-42", "gh-42.md");
     }
 
     #[test]
     fn test_resolve_spec_path_hash_prefix() {
-        let tmp = TempDir::new().unwrap();
-        write(&tmp.path().join("docs/specifications/gh-99.md"), "");
-        let resolved = resolve_spec_path("#99", tmp.path()).unwrap();
-        assert!(resolved.ends_with("gh-99.md"));
+        check_resolve_spec_path("docs/specifications/gh-99.md", "", "#99", "gh-99.md");
     }
 
     #[test]

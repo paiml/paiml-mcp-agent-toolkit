@@ -91,11 +91,10 @@ mod coverage_tests {
         );
     }
 
-    #[test]
-    fn test_calculate_confidence_low() {
+    fn check_calculate_confidence(code: &str) {
         let engine = ClippyFixEngine::new();
         let diagnostic = ClippyDiagnostic {
-            code: "clippy::needless_lifetimes".to_string(),
+            code: code.to_string(),
             level: DiagnosticLevel::Warning,
             message: "test".to_string(),
             file: PathBuf::from("test.rs"),
@@ -109,6 +108,11 @@ mod coverage_tests {
             engine.calculate_confidence(&diagnostic),
             ConfidenceLevel::Low
         );
+    }
+
+    #[test]
+    fn test_calculate_confidence_low() {
+        check_calculate_confidence("clippy::needless_lifetimes");
     }
 
     #[test]
@@ -134,23 +138,8 @@ mod coverage_tests {
 
     #[test]
     fn test_calculate_confidence_unknown_without_suggestion() {
-        let engine = ClippyFixEngine::new();
-        let diagnostic = ClippyDiagnostic {
-            code: "unknown::lint".to_string(),
-            level: DiagnosticLevel::Warning,
-            message: "test".to_string(),
-            file: PathBuf::from("test.rs"),
-            line_start: 1,
-            line_end: 1,
-            column_start: 1,
-            column_end: 10,
-            suggestion: None,
-        };
         // Unknown lint without suggestion gets Low confidence
-        assert_eq!(
-            engine.calculate_confidence(&diagnostic),
-            ConfidenceLevel::Low
-        );
+        check_calculate_confidence("unknown::lint");
     }
 
     // ========================================================================

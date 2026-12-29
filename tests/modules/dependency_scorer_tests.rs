@@ -10,20 +10,7 @@
 
 use pmat::services::rust_project_score::{DependencyScorer, Scorer};
 
-// Test fixture: Create temporary test project
-fn create_test_project() -> tempfile::TempDir {
-    let temp = tempfile::tempdir().unwrap();
-    let cargo_toml = temp.path().join("Cargo.toml");
-    std::fs::write(
-        &cargo_toml,
-        r#"
-[package]
-name = "test-project"
-version = "0.1.0"
-edition = "2021"
-
-[dependencies]
-serde = "1.0"
+const MANIFEST: &str = r#"serde = "1.0"
 tokio = { version = "1.0", features = ["full"] }
 
 [dev-dependencies]
@@ -33,24 +20,17 @@ criterion = "0.5"
 default = ["std"]
 std = []
 no_std = []
-"#,
-    )
-    .unwrap();
+"#;
 
-    // Create src directory with lib.rs
-    let src_dir = temp.path().join("src");
-    std::fs::create_dir(&src_dir).unwrap();
-    std::fs::write(
-        src_dir.join("lib.rs"),
-        r#"
+const LIBRARY: &str = r#"
 pub fn add(a: i32, b: i32) -> i32 {
     a + b
 }
-"#,
-    )
-    .unwrap();
+"#;
 
-    temp
+// Test fixture: Create temporary test project
+fn create_test_project() -> tempfile::TempDir {
+    super::rust_projects::library_project(MANIFEST, LIBRARY)
 }
 
 // ============================================================================
@@ -85,11 +65,8 @@ fn test_perfect_score_all_checks_pass() {
 // Test 3: Dependency Count Scoring (5pts)
 // ============================================================================
 
-#[test]
-fn test_dependency_count_minimal() {
+fn check_dependency_count_minimal(limit: f64) {
     let temp = create_test_project();
-
-    // Default fixture has 2 dependencies (serde, tokio)
 
     let scorer = DependencyScorer::new();
     let result = scorer.score(temp.path());
@@ -97,8 +74,14 @@ fn test_dependency_count_minimal() {
     assert!(result.is_ok());
     let score = result.unwrap();
 
+    assert!(score.earned >= limit || score.earned == 0.0);
+}
+
+#[test]
+fn test_dependency_count_minimal() {
+    // Default fixture has 2 dependencies (serde, tokio)
     // Should get full points for minimal dependencies
-    assert!(score.earned >= 5.0 || score.earned == 0.0);
+    check_dependency_count_minimal(5.0);
 }
 
 #[test]
@@ -177,18 +160,9 @@ edition = "2021"
 
 #[test]
 fn test_feature_flags_present() {
-    let temp = create_test_project();
-
     // Default fixture has [features] section
-
-    let scorer = DependencyScorer::new();
-    let result = scorer.score(temp.path());
-
-    assert!(result.is_ok());
-    let score = result.unwrap();
-
     // Should get feature flag points
-    assert!(score.earned >= 4.0 || score.earned == 0.0);
+    check_dependency_count_minimal(4.0);
 }
 
 #[test]
@@ -320,13 +294,25 @@ name = "test-project"
 // Test 7: Optional Dependencies
 // ============================================================================
 
-#[test]
-fn test_optional_dependencies() {
+fn check_optional_dependencies(content: &str) {
     let temp = create_test_project();
 
+    std::fs::write(temp.path().join("Cargo.toml"), content).unwrap();
+
+    let scorer = DependencyScorer::new();
+    let result = scorer.score(temp.path());
+
+    assert!(result.is_ok());
+    let score = result.unwrap();
+
+    assert!(score.earned >= 0.0);
+}
+
+#[test]
+fn test_optional_dependencies() {
     // Create Cargo.toml with optional dependencies
-    std::fs::write(
-        temp.path().join("Cargo.toml"),
+    // Should recognize optional dependencies positively
+    check_optional_dependencies(
         r#"
 [package]
 name = "test-project"
@@ -342,17 +328,7 @@ default = []
 with_serde = ["serde"]
 with_tokio = ["tokio"]
 "#,
-    )
-    .unwrap();
-
-    let scorer = DependencyScorer::new();
-    let result = scorer.score(temp.path());
-
-    assert!(result.is_ok());
-    let score = result.unwrap();
-
-    // Should recognize optional dependencies positively
-    assert!(score.earned >= 0.0);
+    );
 }
 
 // ============================================================================
@@ -361,11 +337,9 @@ with_tokio = ["tokio"]
 
 #[test]
 fn test_dev_dependencies_excluded() {
-    let temp = create_test_project();
-
     // Create Cargo.toml with many dev-dependencies
-    std::fs::write(
-        temp.path().join("Cargo.toml"),
+    // Dev dependencies should not penalize score
+    check_optional_dependencies(
         r#"
 [package]
 name = "test-project"
@@ -380,17 +354,7 @@ criterion = "0.5"
 proptest = "1.0"
 mockall = "0.11"
 "#,
-    )
-    .unwrap();
-
-    let scorer = DependencyScorer::new();
-    let result = scorer.score(temp.path());
-
-    assert!(result.is_ok());
-    let score = result.unwrap();
-
-    // Dev dependencies should not penalize score
-    assert!(score.earned >= 0.0);
+    );
 }
 
 // ============================================================================
@@ -647,11 +611,9 @@ serde = "1.0"
 
 #[test]
 fn test_dependency_with_features() {
-    let temp = create_test_project();
-
     // Create Cargo.toml with dependency features
-    std::fs::write(
-        temp.path().join("Cargo.toml"),
+    // Should parse dependency features correctly
+    check_optional_dependencies(
         r#"
 [package]
 name = "test-project"
@@ -662,17 +624,7 @@ edition = "2021"
 tokio = { version = "1.0", features = ["full", "macros"] }
 serde = { version = "1.0", features = ["derive"] }
 "#,
-    )
-    .unwrap();
-
-    let scorer = DependencyScorer::new();
-    let result = scorer.score(temp.path());
-
-    assert!(result.is_ok());
-    let score = result.unwrap();
-
-    // Should parse dependency features correctly
-    assert!(score.earned >= 0.0);
+    );
 }
 
 // ============================================================================
@@ -681,11 +633,9 @@ serde = { version = "1.0", features = ["derive"] }
 
 #[test]
 fn test_build_dependencies() {
-    let temp = create_test_project();
-
     // Create Cargo.toml with build-dependencies
-    std::fs::write(
-        temp.path().join("Cargo.toml"),
+    // Build dependencies should not heavily penalize score
+    check_optional_dependencies(
         r#"
 [package]
 name = "test-project"
@@ -698,15 +648,5 @@ serde = "1.0"
 [build-dependencies]
 cc = "1.0"
 "#,
-    )
-    .unwrap();
-
-    let scorer = DependencyScorer::new();
-    let result = scorer.score(temp.path());
-
-    assert!(result.is_ok());
-    let score = result.unwrap();
-
-    // Build dependencies should not heavily penalize score
-    assert!(score.earned >= 0.0);
+    );
 }

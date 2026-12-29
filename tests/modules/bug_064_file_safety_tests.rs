@@ -166,36 +166,35 @@ fn test_no_backup_files_created() {
     );
 }
 
-#[test]
-#[ignore = "BUG-064: RED test - will fail until temp file strategy implemented"]
-fn test_mutations_use_temp_files() {
-    // This test verifies that mutations are executed using temp files
+fn check_mutations_use_temp_files(message: &str) {
     //
     // Expected behavior:
-    // 1. Create temp file in /tmp with mutated source
-    // 2. Run tests against temp file
-    // 3. Collect results
-    // 4. Clean up temp file
-    // 5. Original file never touched
 
     let (temp_file, original_content) =
         create_test_source_file().expect("Failed to create test file");
     let original_path = temp_file.path().to_path_buf();
 
+    let final_content = fs::read_to_string(&original_path).expect("Failed to read final content");
+    assert_eq!(final_content, original_content, "{message}");
+}
+
+#[test]
+#[ignore = "BUG-064: RED test - will fail until temp file strategy implemented"]
+fn test_mutations_use_temp_files() {
+    // This test verifies that mutations are executed using temp files
+    // 1. Create temp file in /tmp with mutated source
+    // 2. Run tests against temp file
+    // 3. Collect results
+    // 4. Clean up temp file
+    // 5. Original file never touched
     // TODO: Implement mutation with temp file tracking
     // let (mutant, temp_file_path) = create_mutant_with_tracking(&original_path);
     // let _result = execute_mutant_safely(&mutant).await;
-
     // For now, verify original file unchanged
-    let final_content = fs::read_to_string(&original_path).expect("Failed to read final content");
-    assert_eq!(
-        final_content, original_content,
-        "Original file must remain unchanged"
-    );
-
     // TODO: When implemented, verify temp file was created in /tmp
     // assert!(temp_file_path.starts_with(std::env::temp_dir()));
     // assert!(!temp_file_path.exists(), "Temp file should be cleaned up");
+    check_mutations_use_temp_files("Original file must remain unchanged");
 }
 
 #[test]
@@ -245,29 +244,17 @@ fn test_timeout_does_not_corrupt_file() {
 #[ignore = "BUG-064: RED test - documents panic safety requirement"]
 fn test_panic_does_not_corrupt_file() {
     // This test verifies that panics during mutation don't corrupt files
-    //
-    // Expected behavior:
     // - Panic during mutation processing
     // - Original file unchanged (because never written to)
     // - Temp file cleaned up by RAII (WorkerTempFile Drop)
     // - No backup files left behind
-
-    let (temp_file, original_content) =
-        create_test_source_file().expect("Failed to create test file");
-    let original_path = temp_file.path().to_path_buf();
-
     // TODO: Test panic safety
     // This would require:
     // 1. Inject a panic during mutation execution
     // 2. Use std::panic::catch_unwind
     // 3. Verify file safety after panic
-
     // For now, document expected behavior
-    let final_content = fs::read_to_string(&original_path).expect("Failed to read final content");
-    assert_eq!(
-        final_content, original_content,
-        "Panic must not corrupt original file"
-    );
+    check_mutations_use_temp_files("Panic must not corrupt original file");
 }
 
 // =============================================================================

@@ -118,23 +118,28 @@ fn tokenize_query_for_fts5_or(query: &str) -> String {
     fts5_terms(query).join(" OR ")
 }
 
+/// The functions that `sql` finds for `func_idx`; the database counts from one.
+fn query_neighbours(conn: &Connection, sql: &str, func_idx: usize) -> Result<Vec<usize>, String> {
+    let mut stmt = conn
+        .prepare_cached(sql)
+        .map_err(|e| format!("failed to prepare the query: {e}"))?;
+    let rows = stmt
+        .query_map(params![(func_idx + 1) as i64], |row| {
+            let id: i64 = row.get(0)?;
+            Ok((id - 1) as usize)
+        })
+        .map_err(|e| format!("failed to query: {e}"))?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("bad row: {e}"))
+}
+
 /// Query call graph for a single function from SQLite (on-demand).
 ///
 /// Returns 0-based callee indices for `get_calls()`.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub(crate) fn query_callees(conn: &Connection, func_idx: usize) -> Result<Vec<usize>, String> {
-    let caller_id = (func_idx + 1) as i64;
-    let mut stmt = conn
-        .prepare_cached("SELECT callee_id FROM call_graph WHERE caller_id = ?1")
-        .map_err(|e| format!("Failed to prepare callees query: {e}"))?;
-    let rows = stmt
-        .query_map(params![caller_id], |row| {
-            let id: i64 = row.get(0)?;
-            Ok((id - 1) as usize)
-        })
-        .map_err(|e| format!("Failed to query callees: {e}"))?;
-    rows.collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("Bad callee row: {e}"))
+    let sql = "SELECT callee_id FROM call_graph WHERE caller_id = ?1";
+    query_neighbours(conn, sql, func_idx).map_err(|e| format!("callees: {e}"))
 }
 
 /// Query call graph for a single function from SQLite (on-demand).
@@ -142,16 +147,6 @@ pub(crate) fn query_callees(conn: &Connection, func_idx: usize) -> Result<Vec<us
 /// Returns 0-based caller indices for `get_called_by()`.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub(crate) fn query_callers(conn: &Connection, func_idx: usize) -> Result<Vec<usize>, String> {
-    let callee_id = (func_idx + 1) as i64;
-    let mut stmt = conn
-        .prepare_cached("SELECT caller_id FROM call_graph WHERE callee_id = ?1")
-        .map_err(|e| format!("Failed to prepare callers query: {e}"))?;
-    let rows = stmt
-        .query_map(params![callee_id], |row| {
-            let id: i64 = row.get(0)?;
-            Ok((id - 1) as usize)
-        })
-        .map_err(|e| format!("Failed to query callers: {e}"))?;
-    rows.collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("Bad caller row: {e}"))
+    let sql = "SELECT caller_id FROM call_graph WHERE callee_id = ?1";
+    query_neighbours(conn, sql, func_idx).map_err(|e| format!("callers: {e}"))
 }

@@ -13,6 +13,7 @@
 // - check_sovereign: Sovereign stack patterns and PAIML deps
 // - check_review_audit: Review and audit handlers (COMPLY-045)
 
+mod active_contracts;
 pub(crate) mod check;
 pub(crate) mod check_best_practices;
 pub(crate) mod check_binding_scope;
@@ -40,6 +41,7 @@ pub(crate) mod check_tdg_grade;
 pub(crate) mod check_wasm_baked;
 pub(crate) mod check_work_ladder;
 pub(crate) mod types;
+mod yaml_lines;
 
 // Re-export items needed by the parent comply_handlers module scope
 // (for migrate_handlers.rs and command_dispatch.rs which are include!()'d there)

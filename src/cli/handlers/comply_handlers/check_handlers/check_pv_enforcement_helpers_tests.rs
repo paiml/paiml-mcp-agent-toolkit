@@ -260,14 +260,15 @@ mod pv_enforcement_helpers_tests {
         assert!(!detect_buildrs_enforcement(tmp.path()));
     }
 
+    fn check_detect_buildrs_enforcement(file: &str, content: &str) {
+        let tmp = TempDir::new().unwrap();
+        write(&tmp.path().join(file), content);
+        assert!(detect_buildrs_enforcement(tmp.path()));
+    }
+
     #[test]
     fn test_detect_buildrs_enforcement_root_buildrs_with_keyword() {
-        let tmp = TempDir::new().unwrap();
-        write(
-            &tmp.path().join("build.rs"),
-            "fn main() { let _ = \"contract\"; }",
-        );
-        assert!(detect_buildrs_enforcement(tmp.path()));
+        check_detect_buildrs_enforcement("build.rs", "fn main() { let _ = \"contract\"; }");
     }
 
     #[test]
@@ -279,22 +280,18 @@ mod pv_enforcement_helpers_tests {
 
     #[test]
     fn test_detect_buildrs_enforcement_member_crate_with_binding_keyword() {
-        let tmp = TempDir::new().unwrap();
-        write(
-            &tmp.path().join("crates/foo/build.rs"),
+        check_detect_buildrs_enforcement(
+            "crates/foo/build.rs",
             "fn main() { let _ = \"binding\"; }",
         );
-        assert!(detect_buildrs_enforcement(tmp.path()));
     }
 
     #[test]
     fn test_detect_buildrs_enforcement_member_crate_with_all_implemented() {
-        let tmp = TempDir::new().unwrap();
-        write(
-            &tmp.path().join("crates/bar/build.rs"),
+        check_detect_buildrs_enforcement(
+            "crates/bar/build.rs",
             "fn main() { let _ = \"AllImplemented\"; }",
         );
-        assert!(detect_buildrs_enforcement(tmp.path()));
     }
 
     // --- count_contract_test_refs ---
@@ -392,20 +389,21 @@ mod pv_enforcement_helpers_tests {
         assert!(collect_known_fn_names(tmp.path()).is_none());
     }
 
+    fn check_collect_known_fn_names_picks_up(file: &str, content: &str, part: &str) {
+        let tmp = TempDir::new().unwrap();
+        write(&tmp.path().join(file), content);
+        let known = collect_known_fn_names(tmp.path()).expect("Some");
+        assert!(known.contains(part));
+    }
+
     #[test]
     fn test_collect_known_fn_names_picks_up_src_dir() {
-        let tmp = TempDir::new().unwrap();
-        write(&tmp.path().join("src/lib.rs"), "pub fn alpha() {}\n");
-        let known = collect_known_fn_names(tmp.path()).expect("Some");
-        assert!(known.contains("alpha"));
+        check_collect_known_fn_names_picks_up("src/lib.rs", "pub fn alpha() {}\n", "alpha");
     }
 
     #[test]
     fn test_collect_known_fn_names_picks_up_workspace_crates() {
-        let tmp = TempDir::new().unwrap();
-        write(&tmp.path().join("crates/foo/src/main.rs"), "fn beta() {}\n");
-        let known = collect_known_fn_names(tmp.path()).expect("Some");
-        assert!(known.contains("beta"));
+        check_collect_known_fn_names_picks_up("crates/foo/src/main.rs", "fn beta() {}\n", "beta");
     }
 
     // --- resolve_binding_files ---

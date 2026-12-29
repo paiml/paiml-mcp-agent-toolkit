@@ -6,6 +6,8 @@
 #[cfg(test)]
 mod tests_harness {
     use super::*;
+    use crate::test_support::write_file as cb1639_write_yaml;
+    use crate::test_support::write_file as cb1639_write_harness;
     use tempfile::tempdir;
 
     // ── CB-1637 L2+ public function coverage tests ──────────────────────
@@ -287,24 +289,6 @@ mod tests_harness {
         std::fs::write(dir.join("contract.json"), body.to_string()).unwrap();
     }
 
-    /// Write a YAML at `root/<rel>` with the given contents.
-    fn cb1639_write_yaml(root: &Path, rel: &str, contents: &str) {
-        let p = root.join(rel);
-        if let Some(parent) = p.parent() {
-            std::fs::create_dir_all(parent).unwrap();
-        }
-        std::fs::write(p, contents).unwrap();
-    }
-
-    /// Write a harness file at `root/<rel>` with the given body.
-    fn cb1639_write_harness(root: &Path, rel: &str, body: &str) {
-        let p = root.join(rel);
-        if let Some(parent) = p.parent() {
-            std::fs::create_dir_all(parent).unwrap();
-        }
-        std::fs::write(p, body).unwrap();
-    }
-
     #[test]
     fn cb1639_skips_when_no_pmat_work_dir() {
         let tmp = tempdir().unwrap();
@@ -472,14 +456,14 @@ mod tests_harness {
     #[test]
     fn cb1639_parses_yaml_string_form_harnesses() {
         let yaml = "kani_harnesses:\n  - verify_foo\n  - verify_bar\n";
-        let names = yaml_kani_harness_names(yaml);
+        let names = yaml_lines::kani_harness_names(yaml).unwrap_or_default();
         assert_eq!(names, vec!["verify_foo", "verify_bar"]);
     }
 
     #[test]
     fn cb1639_parses_yaml_object_form_harnesses() {
         let yaml = "kani_harnesses:\n  - name: verify_foo\n    sha: abc\n  - name: verify_bar\n";
-        let names = yaml_kani_harness_names(yaml);
+        let names = yaml_lines::kani_harness_names(yaml).unwrap_or_default();
         assert_eq!(names, vec!["verify_foo", "verify_bar"]);
     }
 
@@ -487,7 +471,7 @@ mod tests_harness {
     fn cb1639_yaml_parser_ignores_other_sections() {
         let yaml =
             "equations:\n  rope:\n    - verify_not_a_harness\nkani_harnesses:\n  - real_one\n";
-        let names = yaml_kani_harness_names(yaml);
+        let names = yaml_lines::kani_harness_names(yaml).unwrap_or_default();
         assert_eq!(names, vec!["real_one"]);
     }
 

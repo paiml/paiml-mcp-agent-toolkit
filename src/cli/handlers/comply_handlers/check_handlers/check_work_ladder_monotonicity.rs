@@ -102,40 +102,24 @@ pub(crate) fn check_ladder_monotonicity(project_path: &Path) -> ComplianceCheck 
 /// — given the `checkpoint-<uuid>.json` shape — does not encode time. The
 /// caller sorts further by the `timestamp` field when loading.
 fn collect_ticket_checkpoints(work_dir: &Path) -> Vec<(String, Vec<std::path::PathBuf>)> {
-    let Ok(entries) = std::fs::read_dir(work_dir) else {
-        return Vec::new();
-    };
-    let mut out: Vec<(String, Vec<std::path::PathBuf>)> = Vec::new();
-    for e in entries.flatten() {
-        if !e.path().is_dir() {
-            continue;
-        }
-        let Some(id) = e.file_name().to_str().map(String::from) else {
-            continue;
-        };
-        if id.starts_with('.') || id == "ledger" {
-            continue;
-        }
-        let cp_dir = e.path().join("checkpoints");
-        if !cp_dir.exists() {
-            continue;
-        }
-        let Ok(files) = std::fs::read_dir(&cp_dir) else {
-            continue;
-        };
-        let mut cp_files: Vec<std::path::PathBuf> = files
-            .flatten()
-            .filter(|f| f.path().extension().and_then(|s| s.to_str()) == Some("json"))
-            .map(|f| f.path())
+    let json_files = |dir: &Path| {
+        let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+        let mut files: Vec<_> = entries
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|e| e == "json"))
             .collect();
-        if cp_files.is_empty() {
-            continue;
-        }
-        cp_files.sort();
-        out.push((id, cp_files));
-    }
-    out.sort_by(|a, b| a.0.cmp(&b.0));
-    out
+        files.sort();
+        files
+    };
+    let entries = std::fs::read_dir(work_dir).into_iter().flatten().flatten();
+    let mut tickets: Vec<_> = entries
+        .filter_map(|entry| Some((entry.file_name().into_string().ok()?, entry.path())))
+        .filter(|(id, _)| !id.starts_with('.') && id != "ledger")
+        .map(|(id, path)| (id, json_files(&path.join("checkpoints"))))
+        .filter(|(_, files)| !files.is_empty())
+        .collect();
+    tickets.sort_by(|a, b| a.0.cmp(&b.0));
+    tickets
 }
 
 /// Load each checkpoint, keep only those carrying `verification_level`,

@@ -86,33 +86,28 @@ mod tests {
         assert_eq!(Grade::from_score(89.99), Grade::AMinus);
     }
 
-    #[test]
-    fn test_category_scores_total() {
+    fn check_category_scores_total(text: f64, text_2: f64, text_3: f64, expected_total: f64) {
         let scores = CategoryScores {
-            documentation: CategoryScore::new(18.0, 20.0, vec![], vec![]),
-            precommit_hooks: CategoryScore::new(18.0, 20.0, vec![], vec![]),
-            repository_hygiene: CategoryScore::new(8.0, 10.0, vec![], vec![]),
-            build_test_automation: CategoryScore::new(22.0, 25.0, vec![], vec![]),
-            continuous_integration: CategoryScore::new(18.0, 20.0, vec![], vec![]),
+            documentation: CategoryScore::new(text, 20.0, vec![], vec![]),
+            precommit_hooks: CategoryScore::new(text, 20.0, vec![], vec![]),
+            repository_hygiene: CategoryScore::new(text_2, 10.0, vec![], vec![]),
+            build_test_automation: CategoryScore::new(text_3, 25.0, vec![], vec![]),
+            continuous_integration: CategoryScore::new(text, 20.0, vec![], vec![]),
             pmat_compliance: CategoryScore::new(5.0, 5.0, vec![], vec![]),
         };
 
+        assert_eq!(scores.total(), expected_total);
+    }
+
+    #[test]
+    fn test_category_scores_total() {
         // 18 + 18 + 8 + 22 + 18 + 5 = 89
-        assert_eq!(scores.total(), 89.0);
+        check_category_scores_total(18.0, 8.0, 22.0, 89.0);
     }
 
     #[test]
     fn test_category_scores_max_total() {
-        let scores = CategoryScores {
-            documentation: CategoryScore::new(20.0, 20.0, vec![], vec![]),
-            precommit_hooks: CategoryScore::new(20.0, 20.0, vec![], vec![]),
-            repository_hygiene: CategoryScore::new(10.0, 10.0, vec![], vec![]),
-            build_test_automation: CategoryScore::new(25.0, 25.0, vec![], vec![]),
-            continuous_integration: CategoryScore::new(20.0, 20.0, vec![], vec![]),
-            pmat_compliance: CategoryScore::new(5.0, 5.0, vec![], vec![]),
-        };
-
-        assert_eq!(scores.total(), 100.0);
+        check_category_scores_total(20.0, 10.0, 25.0, 100.0);
     }
 
     #[test]

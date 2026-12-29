@@ -72,28 +72,25 @@
         assert!(!metadata.description.is_empty());
     }
 
-    #[tokio::test]
-    async fn test_get_template_metadata_valid_readme() {
+    async fn check_get_template_metadata_valid(text: &str, message: &str, part: &str) {
         let server = create_test_server();
         let result = server
-            .get_template_metadata("template://readme/rust/cli")
+            .get_template_metadata(text)
             .await;
 
-        assert!(result.is_ok(), "Should fetch rust readme metadata");
+        assert!(result.is_ok(), "{message}");
         let metadata = result.unwrap();
-        assert!(metadata.uri.contains("readme/rust/cli"));
+        assert!(metadata.uri.contains(part));
+    }
+
+    #[tokio::test]
+    async fn test_get_template_metadata_valid_readme() {
+        check_get_template_metadata_valid("template://readme/rust/cli", "Should fetch rust readme metadata", "readme/rust/cli").await;
     }
 
     #[tokio::test]
     async fn test_get_template_metadata_valid_gitignore() {
-        let server = create_test_server();
-        let result = server
-            .get_template_metadata("template://gitignore/rust/cli")
-            .await;
-
-        assert!(result.is_ok(), "Should fetch rust gitignore metadata");
-        let metadata = result.unwrap();
-        assert!(metadata.uri.contains("gitignore/rust/cli"));
+        check_get_template_metadata_valid("template://gitignore/rust/cli", "Should fetch rust gitignore metadata", "gitignore/rust/cli").await;
     }
 
     #[tokio::test]
@@ -116,24 +113,23 @@
         assert!(result.is_ok(), "Should fetch deno makefile metadata");
     }
 
+    async fn check_get_template_metadata_invalid_uri(text: &str, message: &str, part: &str) {
+        let server = create_test_server();
+        let result = server.get_template_metadata(text).await;
+
+        assert!(result.is_err(), "{message}");
+        let err = result.err().unwrap();
+        assert!(err.to_string().contains(part));
+    }
+
     #[tokio::test]
     async fn test_get_template_metadata_invalid_uri_no_prefix() {
-        let server = create_test_server();
-        let result = server.get_template_metadata("makefile/rust/cli").await;
-
-        assert!(result.is_err(), "Should fail without template:// prefix");
-        let err = result.err().unwrap();
-        assert!(err.to_string().contains("Invalid URI"));
+        check_get_template_metadata_invalid_uri("makefile/rust/cli", "Should fail without template:// prefix", "Invalid URI").await;
     }
 
     #[tokio::test]
     async fn test_get_template_metadata_invalid_uri_wrong_format() {
-        let server = create_test_server();
-        let result = server.get_template_metadata("template://only/two").await;
-
-        assert!(result.is_err(), "Should fail with only 2 parts");
-        let err = result.err().unwrap();
-        assert!(err.to_string().contains("Invalid URI format"));
+        check_get_template_metadata_invalid_uri("template://only/two", "Should fail with only 2 parts", "Invalid URI format").await;
     }
 
     #[tokio::test]
@@ -193,28 +189,25 @@
         );
     }
 
-    #[tokio::test]
-    async fn test_get_template_content_valid_readme() {
+    async fn check_get_template_content_valid(text: &str, message: &str) {
         let server = create_test_server();
         let result = server
-            .get_template_content("template://readme/rust/cli")
+            .get_template_content(text)
             .await;
 
-        assert!(result.is_ok(), "Should fetch rust readme content");
+        assert!(result.is_ok(), "{message}");
         let content = result.unwrap();
         assert!(!content.is_empty());
     }
 
     #[tokio::test]
-    async fn test_get_template_content_valid_gitignore() {
-        let server = create_test_server();
-        let result = server
-            .get_template_content("template://gitignore/rust/cli")
-            .await;
+    async fn test_get_template_content_valid_readme() {
+        check_get_template_content_valid("template://readme/rust/cli", "Should fetch rust readme content").await;
+    }
 
-        assert!(result.is_ok(), "Should fetch rust gitignore content");
-        let content = result.unwrap();
-        assert!(!content.is_empty());
+    #[tokio::test]
+    async fn test_get_template_content_valid_gitignore() {
+        check_get_template_content_valid("template://gitignore/rust/cli", "Should fetch rust gitignore content").await;
     }
 
     #[tokio::test]
@@ -277,113 +270,52 @@
         assert!(templates.len() >= 9, "Should have at least 9 templates");
     }
 
-    #[tokio::test]
-    async fn test_list_templates_makefile_prefix() {
+    async fn check_list_templates_prefix(text: &str, message: &str) {
         let server = create_test_server();
-        let result = server.list_templates("makefile").await;
+        let result = server.list_templates(text).await;
 
         assert!(result.is_ok());
         let templates = result.unwrap();
         assert!(!templates.is_empty());
 
-        // All returned templates should contain "makefile" in URI
         for template in &templates {
             assert!(
-                template.uri.contains("makefile"),
-                "All templates should match prefix: {}",
+                template.uri.contains(text),
+                "All templates should match {message}: {}",
                 template.uri
             );
         }
+    }
+
+    #[tokio::test]
+    async fn test_list_templates_makefile_prefix() {
+        // All returned templates should contain "makefile" in URI
+        check_list_templates_prefix("makefile", "prefix").await;
     }
 
     #[tokio::test]
     async fn test_list_templates_readme_prefix() {
-        let server = create_test_server();
-        let result = server.list_templates("readme").await;
-
-        assert!(result.is_ok());
-        let templates = result.unwrap();
-        assert!(!templates.is_empty());
-
-        for template in &templates {
-            assert!(
-                template.uri.contains("readme"),
-                "All templates should match readme prefix: {}",
-                template.uri
-            );
-        }
+        check_list_templates_prefix("readme", "readme prefix").await;
     }
 
     #[tokio::test]
     async fn test_list_templates_gitignore_prefix() {
-        let server = create_test_server();
-        let result = server.list_templates("gitignore").await;
-
-        assert!(result.is_ok());
-        let templates = result.unwrap();
-        assert!(!templates.is_empty());
-
-        for template in &templates {
-            assert!(
-                template.uri.contains("gitignore"),
-                "All templates should match gitignore prefix: {}",
-                template.uri
-            );
-        }
+        check_list_templates_prefix("gitignore", "gitignore prefix").await;
     }
 
     #[tokio::test]
     async fn test_list_templates_rust_prefix() {
-        let server = create_test_server();
-        let result = server.list_templates("rust").await;
-
-        assert!(result.is_ok());
-        let templates = result.unwrap();
-        assert!(!templates.is_empty());
-
-        for template in &templates {
-            assert!(
-                template.uri.contains("rust"),
-                "All templates should match rust prefix: {}",
-                template.uri
-            );
-        }
+        check_list_templates_prefix("rust", "rust prefix").await;
     }
 
     #[tokio::test]
     async fn test_list_templates_python_uv_prefix() {
-        let server = create_test_server();
-        let result = server.list_templates("python-uv").await;
-
-        assert!(result.is_ok());
-        let templates = result.unwrap();
-        assert!(!templates.is_empty());
-
-        for template in &templates {
-            assert!(
-                template.uri.contains("python-uv"),
-                "All templates should match python-uv prefix: {}",
-                template.uri
-            );
-        }
+        check_list_templates_prefix("python-uv", "python-uv prefix").await;
     }
 
     #[tokio::test]
     async fn test_list_templates_deno_prefix() {
-        let server = create_test_server();
-        let result = server.list_templates("deno").await;
-
-        assert!(result.is_ok());
-        let templates = result.unwrap();
-        assert!(!templates.is_empty());
-
-        for template in &templates {
-            assert!(
-                template.uri.contains("deno"),
-                "All templates should match deno prefix: {}",
-                template.uri
-            );
-        }
+        check_list_templates_prefix("deno", "deno prefix").await;
     }
 
     #[tokio::test]

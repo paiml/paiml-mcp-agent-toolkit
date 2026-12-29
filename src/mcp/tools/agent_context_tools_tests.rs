@@ -148,13 +148,7 @@ mod argument_validation_tests {
     /// A tiny indexable tree, so the ACCEPT half of each test exercises the
     /// whole `execute` path rather than stopping at validation.
     fn indexable_dir() -> tempfile::TempDir {
-        let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::write(
-            dir.path().join("lib.rs"),
-            "/// Handles an error.\npub fn handle_error(x: i32) -> i32 {\n    if x > 0 { 1 } else { 0 }\n}\n",
-        )
-        .expect("write fixture");
-        dir
+        crate::test_support::folder_with("lib.rs", "/// Handles an error.\npub fn handle_error(x: i32) -> i32 {\n    if x > 0 { 1 } else { 0 }\n}\n")
     }
 
     fn query_tool(dir: &tempfile::TempDir) -> QueryCodeTool {

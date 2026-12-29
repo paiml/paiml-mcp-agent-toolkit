@@ -12,35 +12,7 @@ use pmat::services::rust_project_score::{DocumentationScorer, Scorer};
 
 // Test fixture: Create temporary test project
 fn create_test_project() -> tempfile::TempDir {
-    let temp = tempfile::tempdir().unwrap();
-    let cargo_toml = temp.path().join("Cargo.toml");
-    std::fs::write(
-        &cargo_toml,
-        r#"
-[package]
-name = "test-project"
-version = "0.1.0"
-edition = "2021"
-
-[dependencies]
-"#,
-    )
-    .unwrap();
-
-    // Create src directory with main.rs
-    let src_dir = temp.path().join("src");
-    std::fs::create_dir(&src_dir).unwrap();
-    std::fs::write(
-        src_dir.join("main.rs"),
-        r#"
-fn main() {
-    println!("Hello, world!");
-}
-"#,
-    )
-    .unwrap();
-
-    temp
+    super::rust_projects::hello_world_project("")
 }
 
 // ============================================================================
@@ -125,14 +97,26 @@ pub fn subtract(a: i32, b: i32) -> i32 {
     assert!(score.earned >= 7.0 || score.earned == 0.0);
 }
 
-#[test]
-fn test_rustdoc_coverage_poorly_documented() {
+fn check_rustdoc(content: &str) {
     let temp = create_test_project();
 
-    // Create lib.rs WITHOUT documentation
     let src_lib = temp.path().join("src").join("lib.rs");
-    std::fs::write(
-        &src_lib,
+    std::fs::write(&src_lib, content).unwrap();
+
+    let scorer = DocumentationScorer::new();
+    let result = scorer.score(temp.path());
+
+    assert!(result.is_ok());
+    let score = result.unwrap();
+
+    assert!(score.earned < 15.0);
+}
+
+#[test]
+fn test_rustdoc_coverage_poorly_documented() {
+    // Create lib.rs WITHOUT documentation
+    // Should lose rustdoc coverage points
+    check_rustdoc(
         r#"
 pub fn add(a: i32, b: i32) -> i32 {
     a + b
@@ -142,8 +126,17 @@ pub fn subtract(a: i32, b: i32) -> i32 {
     a - b
 }
 "#,
-    )
-    .unwrap();
+    );
+}
+
+// ============================================================================
+// Test 4: README Quality Scoring (5pts)
+// ============================================================================
+
+fn check_readme_quality_comprehensive(file: &str, content: &str, limit: f64) {
+    let temp = create_test_project();
+
+    std::fs::write(temp.path().join(file), content).unwrap();
 
     let scorer = DocumentationScorer::new();
     let result = scorer.score(temp.path());
@@ -151,21 +144,15 @@ pub fn subtract(a: i32, b: i32) -> i32 {
     assert!(result.is_ok());
     let score = result.unwrap();
 
-    // Should lose rustdoc coverage points
-    assert!(score.earned < 15.0);
+    assert!(score.earned >= limit || score.earned == 0.0);
 }
-
-// ============================================================================
-// Test 4: README Quality Scoring (5pts)
-// ============================================================================
 
 #[test]
 fn test_readme_quality_comprehensive() {
-    let temp = create_test_project();
-
     // Create comprehensive README
-    std::fs::write(
-        temp.path().join("README.md"),
+    // Should get high README quality points
+    check_readme_quality_comprehensive(
+        "README.md",
         r#"
 # Test Project
 
@@ -195,17 +182,8 @@ let result = add(2, 3);
 
 MIT License
 "#,
-    )
-    .unwrap();
-
-    let scorer = DocumentationScorer::new();
-    let result = scorer.score(temp.path());
-
-    assert!(result.is_ok());
-    let score = result.unwrap();
-
-    // Should get high README quality points
-    assert!(score.earned >= 5.0 || score.earned == 0.0);
+        5.0,
+    );
 }
 
 #[test]
@@ -233,11 +211,8 @@ A test project.
     assert!(score.earned < 15.0);
 }
 
-#[test]
-fn test_readme_absent() {
+fn check_absent(limit: f64) {
     let temp = create_test_project();
-
-    // No README created
 
     let scorer = DocumentationScorer::new();
     let result = scorer.score(temp.path());
@@ -245,8 +220,14 @@ fn test_readme_absent() {
     assert!(result.is_ok());
     let score = result.unwrap();
 
+    assert!(score.earned <= limit);
+}
+
+#[test]
+fn test_readme_absent() {
+    // No README created
     // Should lose README points
-    assert!(score.earned <= 10.0);
+    check_absent(10.0);
 }
 
 // ============================================================================
@@ -255,11 +236,10 @@ fn test_readme_absent() {
 
 #[test]
 fn test_changelog_present() {
-    let temp = create_test_project();
-
     // Create CHANGELOG.md
-    std::fs::write(
-        temp.path().join("CHANGELOG.md"),
+    // Should get changelog points
+    check_readme_quality_comprehensive(
+        "CHANGELOG.md",
         r#"
 # Changelog
 
@@ -270,33 +250,15 @@ fn test_changelog_present() {
 - Feature 1
 - Feature 2
 "#,
-    )
-    .unwrap();
-
-    let scorer = DocumentationScorer::new();
-    let result = scorer.score(temp.path());
-
-    assert!(result.is_ok());
-    let score = result.unwrap();
-
-    // Should get changelog points
-    assert!(score.earned >= 3.0 || score.earned == 0.0);
+        3.0,
+    );
 }
 
 #[test]
 fn test_changelog_absent() {
-    let temp = create_test_project();
-
     // No CHANGELOG created
-
-    let scorer = DocumentationScorer::new();
-    let result = scorer.score(temp.path());
-
-    assert!(result.is_ok());
-    let score = result.unwrap();
-
     // Should lose changelog points
-    assert!(score.earned <= 12.0);
+    check_absent(12.0);
 }
 
 // ============================================================================
@@ -305,12 +267,9 @@ fn test_changelog_absent() {
 
 #[test]
 fn test_rustdoc_missing_items() {
-    let temp = create_test_project();
-
     // Create lib.rs with some documented and some undocumented items
-    let src_lib = temp.path().join("src").join("lib.rs");
-    std::fs::write(
-        &src_lib,
+    // Should get partial rustdoc points
+    check_rustdoc(
         r#"
 /// Documented function
 pub fn documented() -> i32 {
@@ -321,17 +280,7 @@ pub fn undocumented() -> i32 {
     99
 }
 "#,
-    )
-    .unwrap();
-
-    let scorer = DocumentationScorer::new();
-    let result = scorer.score(temp.path());
-
-    assert!(result.is_ok());
-    let score = result.unwrap();
-
-    // Should get partial rustdoc points
-    assert!(score.earned < 15.0);
+    );
 }
 
 // ============================================================================
@@ -340,11 +289,10 @@ pub fn undocumented() -> i32 {
 
 #[test]
 fn test_readme_section_detection() {
-    let temp = create_test_project();
-
     // Create README with multiple sections
-    std::fs::write(
-        temp.path().join("README.md"),
+    // Should get full README points for comprehensive sections
+    check_readme_quality_comprehensive(
+        "README.md",
         r#"
 # Test Project
 
@@ -363,17 +311,8 @@ Contribution guidelines here.
 ## License
 License information here.
 "#,
-    )
-    .unwrap();
-
-    let scorer = DocumentationScorer::new();
-    let result = scorer.score(temp.path());
-
-    assert!(result.is_ok());
-    let score = result.unwrap();
-
-    // Should get full README points for comprehensive sections
-    assert!(score.earned >= 5.0 || score.earned == 0.0);
+        5.0,
+    );
 }
 
 // ============================================================================
@@ -382,11 +321,10 @@ License information here.
 
 #[test]
 fn test_changelog_version_detection() {
-    let temp = create_test_project();
-
     // Create CHANGELOG with multiple versions
-    std::fs::write(
-        temp.path().join("CHANGELOG.md"),
+    // Should get full changelog points for version history
+    check_readme_quality_comprehensive(
+        "CHANGELOG.md",
         r#"
 # Changelog
 
@@ -398,17 +336,8 @@ fn test_changelog_version_detection() {
 ### Added
 - Initial release
 "#,
-    )
-    .unwrap();
-
-    let scorer = DocumentationScorer::new();
-    let result = scorer.score(temp.path());
-
-    assert!(result.is_ok());
-    let score = result.unwrap();
-
-    // Should get full changelog points for version history
-    assert!(score.earned >= 3.0 || score.earned == 0.0);
+        3.0,
+    );
 }
 
 // ============================================================================

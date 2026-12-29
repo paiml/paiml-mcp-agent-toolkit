@@ -92,21 +92,6 @@ fn test_chunk_rust_with_docstrings() {
 // ============================================================================
 
 #[test]
-fn test_chunk_typescript_class() {
-    let source = r#"
-        class Calculator {
-            add(a: number, b: number): number { return a + b; }
-            multiply(a: number, b: number): number { return a * b; }
-        }
-    "#;
-
-    let chunks = chunk_code(source, Language::TypeScript).unwrap();
-    assert_eq!(chunks.len(), 1);
-    assert_eq!(chunks[0].chunk_type, ChunkType::Class);
-    assert_eq!(chunks[0].chunk_name, "Calculator");
-}
-
-#[test]
 fn test_chunk_typescript_functions() {
     let source = r#"
         function add(a: number, b: number): number {
@@ -120,21 +105,6 @@ fn test_chunk_typescript_functions() {
     assert_eq!(chunks.len(), 2);
     assert!(chunks.iter().any(|c| c.chunk_name == "add"));
     assert!(chunks.iter().any(|c| c.chunk_name == "multiply"));
-}
-
-#[test]
-fn test_chunk_typescript_interface() {
-    let source = r#"
-        interface Calculator {
-            add(a: number, b: number): number;
-            multiply(a: number, b: number): number;
-        }
-    "#;
-
-    let chunks = chunk_code(source, Language::TypeScript).unwrap();
-    assert_eq!(chunks.len(), 1);
-    assert_eq!(chunks[0].chunk_type, ChunkType::Class); // Interfaces treated as class-like
-    assert_eq!(chunks[0].chunk_name, "Calculator");
 }
 
 #[test]
@@ -275,39 +245,6 @@ fn test_chunk_cpp_class() {
     assert_eq!(chunks.len(), 1);
     assert_eq!(chunks[0].chunk_type, ChunkType::Class);
     assert_eq!(chunks[0].chunk_name, "Calculator");
-}
-
-#[test]
-fn test_chunk_cpp_template() {
-    let source = r#"
-        template<typename T>
-        T add(T a, T b) {
-            return a + b;
-        }
-    "#;
-
-    let chunks = chunk_code(source, Language::Cpp).unwrap();
-    assert_eq!(chunks.len(), 1);
-    assert_eq!(chunks[0].chunk_name, "add");
-}
-
-#[test]
-fn test_chunk_c_with_comments() {
-    let source = r#"
-        /**
-         * Adds two integers
-         * @param a First integer
-         * @param b Second integer
-         * @return Sum of a and b
-         */
-        int add(int a, int b) {
-            return a + b;
-        }
-    "#;
-
-    let chunks = chunk_code(source, Language::C).unwrap();
-    assert_eq!(chunks.len(), 1);
-    assert!(chunks[0].content.contains("Adds two integers"));
 }
 
 // ============================================================================

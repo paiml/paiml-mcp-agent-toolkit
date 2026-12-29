@@ -27,26 +27,7 @@ impl TypeScriptAstVisitor {
     #[cfg(feature = "typescript-ast")]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn analyze_typescript_source(&self, source: &str) -> Result<Vec<AstItem>> {
-        // Create temporary file with .ts extension (builder pattern)
-        let temp_file = tempfile::Builder::new()
-            .suffix(".ts")
-            .tempfile()
-            .map_err(|e| anyhow::anyhow!("Failed to create temp file: {}", e))?;
-
-        // Write source code to ephemeral file
-        std::fs::write(temp_file.path(), source.as_bytes())
-            .map_err(|e| anyhow::anyhow!("Failed to write source to temp file: {}", e))?;
-
-        // Use existing file-based parser
-        let runtime = tokio::runtime::Runtime::new()
-            .map_err(|e| anyhow::anyhow!("Failed to create runtime: {}", e))?;
-
-        runtime.block_on(async {
-            let context = analyze_typescript_file(temp_file.path())
-                .await
-                .map_err(|e| anyhow::anyhow!("TypeScript parsing failed: {}", e))?;
-            Ok(context.items)
-        })
+        items_of_source(source, ".ts", "TypeScript")
     }
 
     /// Analyze TypeScript source code (feature not enabled)
@@ -56,6 +37,31 @@ impl TypeScriptAstVisitor {
         // Return empty result when TypeScript AST feature is not enabled
         Ok(Vec::new())
     }
+}
+
+/// The items of TypeScript or JavaScript source, read through a temporary file.
+#[cfg(feature = "typescript-ast")]
+pub(super) fn items_of_source(source: &str, suffix: &str, language: &str) -> Result<Vec<AstItem>> {
+    // Create temporary file with the extension that names the dialect
+    let temp_file = tempfile::Builder::new()
+        .suffix(suffix)
+        .tempfile()
+        .map_err(|e| anyhow::anyhow!("Failed to create temp file: {}", e))?;
+
+    // Write source code to ephemeral file
+    std::fs::write(temp_file.path(), source.as_bytes())
+        .map_err(|e| anyhow::anyhow!("Failed to write source to temp file: {}", e))?;
+
+    // Use existing file-based parser
+    let runtime = tokio::runtime::Runtime::new()
+        .map_err(|e| anyhow::anyhow!("Failed to create runtime: {}", e))?;
+
+    runtime.block_on(async {
+        let context = analyze_typescript_file(temp_file.path())
+            .await
+            .map_err(|e| anyhow::anyhow!("{language} parsing failed: {e}"))?;
+        Ok(context.items)
+    })
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]

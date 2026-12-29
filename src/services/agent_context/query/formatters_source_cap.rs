@@ -327,65 +327,40 @@ mod source_cap_tests {
         assert!(!out.contains("more lines (src/test.rs"), "got:\n{out}");
     }
 
+    /// The marker counts the `more` hidden lines and names no range of the file.
+    fn check_no_range(body: String, lines: usize, (start, end): (usize, usize), more: usize) {
+        assert_eq!(body.lines().count(), lines);
+        let mut r = result_with_source(Some(body));
+        r.start_line = start;
+        r.end_line = end;
+        let out = format_text_with_code_capped(&[r], None, 60);
+        let marker = format!(
+            "... {more} more lines; use pmat query --max-lines-per-result 0 for the full body"
+        );
+        assert!(out.contains(&marker), "got:\n{out}");
+        assert!(!out.contains("more lines (src/test.rs"), "got:\n{out}");
+    }
+
     /// Doc lines and an attribute before the `fn` are part of `source` too: no range.
     #[test]
     fn marker_gives_no_range_when_source_starts_with_an_attribute() {
-        let mut body = String::from("/// a\n/// b\n#[inline]\npub fn long_fn() {\n");
-        for i in 5..=65 {
-            body.push_str(&format!("    let v{i} = {i};\n"));
-        }
-        body.push_str("}\n");
-        assert_eq!(body.lines().count(), 66);
-        let mut r = result_with_source(Some(body));
-        r.start_line = 4;
-        r.end_line = 66;
-        let out = format_text_with_code_capped(&[r], None, 60);
-        assert!(
-            out.contains("... 6 more lines; use pmat query --max-lines-per-result 0 for the full body"),
-            "got:\n{out}"
-        );
-        assert!(!out.contains("more lines (src/test.rs"), "got:\n{out}");
+        let lines: String = (5..=65).map(|i| format!("    let v{i} = {i};\n")).collect();
+        check_no_range(format!("{}{lines}{}", "/// a\n/// b\n#[inline]\npub fn long_fn() {\n", "}\n"), 66, (4, 66), 6);
     }
 
     /// A plain `//` comment is not a doc comment, but it is still not code: the
     /// first row (file line 1) is not `start_line` (2), so the marker gives no range.
     #[test]
     fn marker_gives_no_range_when_source_starts_with_a_double_slash_comment() {
-        let mut body = String::from("// Foo does a thing.\nint foo(void) {\n");
-        for i in 3..=69 {
-            body.push_str(&format!("    let v{i} = {i};\n"));
-        }
-        body.push_str("}\n");
-        assert_eq!(body.lines().count(), 70);
-        let mut r = result_with_source(Some(body));
-        r.start_line = 2;
-        r.end_line = 71;
-        let out = format_text_with_code_capped(&[r], None, 60);
-        assert!(
-            out.contains("... 10 more lines; use pmat query --max-lines-per-result 0 for the full body"),
-            "got:\n{out}"
-        );
-        assert!(!out.contains("more lines (src/test.rs"), "got:\n{out}");
+        let lines: String = (3..=69).map(|i| format!("    let v{i} = {i};\n")).collect();
+        check_no_range(format!("{}{lines}{}", "// Foo does a thing.\nint foo(void) {\n", "}\n"), 70, (2, 71), 10);
     }
 
     /// A plain `--` comment (Lua, Haskell, SQL) is not code either: no range.
     #[test]
     fn marker_gives_no_range_when_source_starts_with_a_double_dash_comment() {
-        let mut body = String::from("-- Foo does a thing.\nlocal function foo()\n");
-        for i in 3..=69 {
-            body.push_str(&format!("    local v{i} = {i}\n"));
-        }
-        body.push_str("end\n");
-        assert_eq!(body.lines().count(), 70);
-        let mut r = result_with_source(Some(body));
-        r.start_line = 2;
-        r.end_line = 71;
-        let out = format_text_with_code_capped(&[r], None, 60);
-        assert!(
-            out.contains("... 10 more lines; use pmat query --max-lines-per-result 0 for the full body"),
-            "got:\n{out}"
-        );
-        assert!(!out.contains("more lines (src/test.rs"), "got:\n{out}");
+        let lines: String = (3..=69).map(|i| format!("    local v{i} = {i}\n")).collect();
+        check_no_range(format!("{}{lines}{}", "-- Foo does a thing.\nlocal function foo()\n", "end\n"), 70, (2, 71), 10);
     }
 
     /// A source that starts at the `fn` line keeps the range: row 1 is `start_line`.

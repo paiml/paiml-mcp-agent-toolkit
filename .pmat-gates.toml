@@ -161,7 +161,8 @@ exclude = [
 # 2026-12-28, LOWERED 1212 -> 1209 (GH-2778). The text patterns for C, C++ and Lua are gone, and CB-304 asks the analyzer; measured on the branch; banked with zero slack.
 # 2026-12-28, LOWERED 1209 -> 1208 (GH-2779). `analyze duplicates` compares whole functions; measured on the branch; banked with zero slack.
 # 2026-12-29, LOWERED 1208 -> 1192 (GH-2779). The two old duplicate engines are gone; measured on the branch; banked with zero slack.
-baseline = 1192
+# 2026-12-29, LOWERED 1192 -> 1095 (GH-2779). pmat's own copies are merged, and the long functions beside them are split; measured on the branch; banked with zero slack.
+baseline = 1095
 
 [entropy]
 # Entropy analysis configuration (#227)

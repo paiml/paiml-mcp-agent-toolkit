@@ -414,14 +414,23 @@ mod tests {
         assert_eq!(func.metrics.lines, 50);
     }
 
-    #[test]
-    fn test_complexity_metrics_new() {
-        let metrics = ComplexityMetrics::new(10, 15, 3, 25);
+    fn check_complexity_metrics(cyclomatic: u16, cognitive: u16) {
+        let metrics = ComplexityMetrics::new(cyclomatic, cognitive, 3, 25);
 
-        assert_eq!(metrics.cyclomatic, 10);
-        assert_eq!(metrics.cognitive, 15);
+        assert_eq!(metrics.cyclomatic, cyclomatic);
+        assert_eq!(metrics.cognitive, cognitive);
         assert_eq!(metrics.nesting_max, 3);
         assert_eq!(metrics.lines, 25);
+    }
+
+    #[test]
+    fn test_complexity_metrics_new() {
+        check_complexity_metrics(10, 15);
+    }
+
+    #[test]
+    fn test_complexity_metrics_creation() {
+        check_complexity_metrics(5, 7);
     }
 
     #[test]
@@ -777,7 +786,6 @@ mod tests {
 #[cfg(test)]
 mod diff_scope_entry_point {
     use crate::cli::handlers::complexity_handlers::handle_analyze_complexity_diff_scoped;
-    use std::path::Path;
 
     /// `debted` is cyclomatic 7 and already committed; `innocent` is 1.
     const HEAD_VERSION: &str = "\
@@ -858,19 +866,7 @@ fn innocent(x: i32) -> i32 {
 }
 ";
 
-    fn git(dir: &Path, args: &[&str]) {
-        let out = std::process::Command::new("git")
-            .current_dir(dir)
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .args(args)
-            .output()
-            .expect("git must be on PATH");
-        assert!(
-            out.status.success(),
-            "git {args:?} failed: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-    }
+    use crate::test_support::git;
 
     /// `--template=` keeps a developer's global hook template out of the
     /// fixture and the identity is pinned, so the commit does not depend on

@@ -14,6 +14,7 @@
 //! - `CB-2157`: Every Tarantula Check Has an Executed Red/Green + Empty-Input Falsifier
 
 use super::types::{skip_check, CheckStatus, ComplianceCheck, Severity};
+use crate::services::hex::sha256_hex;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
@@ -54,14 +55,6 @@ fn fail_check(name: &str, msg: String) -> ComplianceCheck {
         message: msg,
         severity: Severity::Error,
     }
-}
-
-fn sha256_hex(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
 }
 
 /// `CB-2150`: Verify offline generated-file manifest (`.pmat/generated-files.toml`).

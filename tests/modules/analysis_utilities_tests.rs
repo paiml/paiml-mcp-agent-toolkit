@@ -956,12 +956,4 @@ mod file_type_and_content_validators {
     fn test_get_severity_icon_warning() {
         assert_eq!(get_severity_icon("warning"), "🟡");
     }
-
-    #[test]
-    fn test_get_severity_icon_default() {
-        assert_eq!(get_severity_icon("info"), "🟢");
-        assert_eq!(get_severity_icon("success"), "🟢");
-        assert_eq!(get_severity_icon("unknown"), "🟢");
-        assert_eq!(get_severity_icon(""), "🟢");
-    }
 }

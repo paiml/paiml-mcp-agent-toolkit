@@ -108,9 +108,7 @@ fn build_indices_impl(functions: &[FunctionEntry], include_corpus: bool) -> Buil
     result
 }
 
-/// Compute SHA256 hash of file content
+
 pub(super) fn compute_file_sha256(content: &str) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(content.as_bytes());
-    hasher.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>()
+    crate::services::hex::sha256_hex(content.as_bytes())
 }

@@ -1,7 +1,5 @@
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::fs;
-use std::path::Path;
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 struct DocumentedCommand {
@@ -13,34 +11,8 @@ struct DocumentedCommand {
 }
 
 /// The documentation this suite grades, or `None` when it was never shipped.
-///
-/// `None` has exactly ONE cause: the published crate excludes `/rust-docs/`
-/// (Cargo.toml:26) while shipping `tests/`, so a consumer running `cargo test` on
-/// the crates.io tarball has the tests but not the document. That is not drift and
-/// not something this suite can measure, so it says so and stops.
-///
-/// Everything else PANICS. If `rust-docs/` is present — which it is in every source
-/// checkout and every CI job — then a missing or renamed `cli-reference.md` is drift, and
-/// #1228 is the record of what happens when that reads as "ok": five green tests,
-/// 0.00s, asserting nothing, while the document they guard drifted 60 commands.
 fn cli_reference() -> Option<String> {
-    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    if !repo_root.join("rust-docs").is_dir() {
-        eprintln!(
-            "NOT-SHIPPED: rust-docs/ is absent, so this is the packaged crate rather \
-             than a source checkout; cli-reference.md was never included. Nothing to compare."
-        );
-        return None;
-    }
-    let doc_path = repo_root.join("rust-docs/cli-reference.md");
-    Some(fs::read_to_string(&doc_path).unwrap_or_else(|e| {
-        panic!(
-            "cli-reference.md not found at {} ({e}), but rust-docs/ exists — so this is a \
-             source checkout and the document has been moved, renamed or deleted. \
-             That is drift; it must fail rather than skip (#1228).",
-            doc_path.display()
-        )
-    }))
+    super::rust_projects::unshipped_document("rust-docs", "cli-reference.md")
 }
 
 /// Parse `rust-docs/cli-reference.md` into the commands it documents.

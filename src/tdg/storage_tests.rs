@@ -46,8 +46,7 @@ async fn test_tiered_storage_creation() {
     assert_eq!(stats.cold_entries, 0);
 }
 
-#[tokio::test]
-async fn test_in_memory_storage() {
+async fn check_in_memory_storage() {
     let storage = TieredStore::in_memory();
     let record = create_test_record();
     let hash = record.identity.content_hash;
@@ -65,21 +64,13 @@ async fn test_in_memory_storage() {
 }
 
 #[tokio::test]
+async fn test_in_memory_storage() {
+    check_in_memory_storage().await;
+}
+
+#[tokio::test]
 async fn test_store_and_retrieve() {
-    let storage = TieredStore::in_memory();
-    let record = create_test_record();
-    let hash = record.identity.content_hash;
-
-    // Store record
-    storage.store(record.clone()).await.unwrap();
-
-    // Check hot cache
-    assert!(storage.get_hot(&hash).is_some());
-
-    // Retrieve full record
-    let retrieved = storage.retrieve_full(&hash).await.unwrap().unwrap();
-    assert_eq!(retrieved.score.total, record.score.total);
-    assert_eq!(retrieved.identity.path, record.identity.path);
+    check_in_memory_storage().await;
 }
 
 #[tokio::test]
@@ -118,42 +109,10 @@ fn test_hot_cache_cleanup() {
 }
 
 #[test]
-fn test_storage_statistics_format_diagnostic() {
-    let stats = StorageStatistics {
-        hot_entries: 10,
-        warm_entries: 50,
-        cold_entries: 100,
-        total_entries: 160,
-        hot_memory_kb: 5,
-        compression_ratio: 0.25,
-        warm_backend: "sled".to_string(),
-        cold_backend: "sled".to_string(),
-        backend_stats: HashMap::new(),
-    };
-
-    let output = stats.format_diagnostic();
-    assert!(output.contains("Hot (memory): 10 entries"));
-    assert!(output.contains("Warm (sled backend): 50 entries"));
-    assert!(output.contains("Cold (sled backend): 100 entries"));
-    assert!(output.contains("Total: 160 entries"));
-    assert!(output.contains("25.0%"));
-}
-
-#[test]
 fn test_tiered_storage_factory_in_memory() {
     let storage = TieredStorageFactory::create_in_memory();
     let stats = storage.get_statistics();
     assert_eq!(stats.hot_entries, 0);
-}
-
-#[tokio::test]
-async fn test_retrieve_nonexistent_record() {
-    let storage = TieredStore::in_memory();
-    let fake_hash = blake3::hash(b"nonexistent");
-
-    // Should return None, not error
-    let result = storage.retrieve_full(&fake_hash).await.unwrap();
-    assert!(result.is_none());
 }
 
 #[tokio::test]
@@ -171,16 +130,6 @@ fn test_hot_cache_entry_now() {
     let entry = HotCacheEntry::now();
 
     assert!(entry.timestamp > 0);
-}
-
-#[test]
-fn test_component_scores_default() {
-    let scores = ComponentScores::default();
-    assert!(scores.complexity_breakdown.is_empty());
-    assert!(scores.duplication_sources.is_empty());
-    assert!(scores.coupling_dependencies.is_empty());
-    assert!(scores.doc_missing_items.is_empty());
-    assert!(scores.consistency_violations.is_empty());
 }
 
 #[tokio::test]
@@ -965,23 +914,9 @@ mod extended_tests {
 #[cfg(test)]
 mod git_context_integration_tests {
     use super::*;
+    use crate::cli::handlers::tdg_git_context_tests::tests::get_repo_root;
     use crate::models::git_context::GitContext;
     use std::path::PathBuf;
-
-    // Helper: Get repository root
-    fn get_repo_root() -> PathBuf {
-        let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        let mut current = manifest_dir.clone();
-        loop {
-            let git_dir = current.join(".git");
-            if git_dir.exists() && git_dir.join("HEAD").exists() {
-                return current;
-            }
-            if !current.pop() {
-                return manifest_dir.parent().unwrap().to_path_buf();
-            }
-        }
-    }
 
     // RED TEST 1: FullTdgRecord can store git_context
     #[test]

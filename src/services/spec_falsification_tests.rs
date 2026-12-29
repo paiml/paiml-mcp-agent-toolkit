@@ -141,17 +141,16 @@ This line SHOULD be extracted.
         assert_eq!(claims[0].priority, ClaimPriority::P0Critical);
     }
 
-    #[test]
-    fn path_reference_validation_existing_file() {
+    fn check_path_reference_validation_file(id: &str, original_text: &str, text: &str, expected_contradiction_score: f64, message: &str) {
         let engine = FalsificationEngine::new(Path::new(env!("CARGO_MANIFEST_DIR")));
         let claim = SpecClaim {
-            id: "test-001".to_string(),
-            original_text: "Config at src/lib.rs".to_string(),
+            id: id.to_string(),
+            original_text: original_text.to_string(),
             source_line: 1,
             category: SpecClaimCategory::PathReference,
             priority: ClaimPriority::P3Default,
             is_absolute: false,
-            path_refs: vec!["src/lib.rs".to_string()],
+            path_refs: vec![text.to_string()],
             entity_refs: vec![],
             numeric_value: None,
             numeric_comparator: None,
@@ -159,32 +158,19 @@ This line SHOULD be extracted.
         let evidence = engine.check_path_references(&claim);
         assert!(!evidence.is_empty());
         assert_eq!(
-            evidence[0].contradiction_score, 0.0,
-            "src/lib.rs should exist"
+            evidence[0].contradiction_score, expected_contradiction_score,
+            "{message}"
         );
     }
 
     #[test]
+    fn path_reference_validation_existing_file() {
+        check_path_reference_validation_file("test-001", "Config at src/lib.rs", "src/lib.rs", 0.0, "src/lib.rs should exist");
+    }
+
+    #[test]
     fn path_reference_validation_missing_file() {
-        let engine = FalsificationEngine::new(Path::new(env!("CARGO_MANIFEST_DIR")));
-        let claim = SpecClaim {
-            id: "test-002".to_string(),
-            original_text: "Config at src/nonexistent_file_xyz.rs".to_string(),
-            source_line: 1,
-            category: SpecClaimCategory::PathReference,
-            priority: ClaimPriority::P3Default,
-            is_absolute: false,
-            path_refs: vec!["src/nonexistent_file_xyz.rs".to_string()],
-            entity_refs: vec![],
-            numeric_value: None,
-            numeric_comparator: None,
-        };
-        let evidence = engine.check_path_references(&claim);
-        assert!(!evidence.is_empty());
-        assert_eq!(
-            evidence[0].contradiction_score, 1.0,
-            "Nonexistent file should be falsified"
-        );
+        check_path_reference_validation_file("test-002", "Config at src/nonexistent_file_xyz.rs", "src/nonexistent_file_xyz.rs", 1.0, "Nonexistent file should be falsified");
     }
 
     #[test]

@@ -174,9 +174,8 @@ impl<'a, 't> Reader<'a, 't> {
     }
 
     fn open_field(&mut self, node: Node<'t>, field: &str, place: Place) {
-        if let Some(child) = node.child_by_field_name(field) {
-            self.open.push((child, place));
-        }
+        let child = node.child_by_field_name(field);
+        self.open.extend(child.map(|child| (child, place)));
     }
 
     fn open_children(&mut self, node: Node<'t>, place: Place) {

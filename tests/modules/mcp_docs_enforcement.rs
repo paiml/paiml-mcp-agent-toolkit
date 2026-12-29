@@ -182,6 +182,24 @@ fn red_test_validate_roadmap_params_documented() {
     );
 }
 
+fn check_red_params_documented(
+    [name, text, message, why, part, part_2, part_3, message_3]: [&str; 8],
+) {
+    let tool = get_mcp_tool_definition(name);
+    let schema = tool.input_schema;
+
+    let quick_desc = schema["properties"][text]["description"]
+        .as_str()
+        .expect(message);
+
+    assert!(quick_desc.len() > 15, "{why}");
+
+    assert!(
+        quick_desc.contains(part) || quick_desc.contains(part_2) || quick_desc.contains(part_3),
+        "{message_3}"
+    );
+}
+
 /// RED: health_check parameters must be well-documented
 ///
 /// From PMAT-6020, health_check has many parameters:
@@ -191,26 +209,18 @@ fn red_test_validate_roadmap_params_documented() {
 #[test]
 #[ignore = "requires MCP server setup"]
 fn red_test_health_check_params_documented() {
-    let tool = get_mcp_tool_definition("health_check");
-    let schema = tool.input_schema;
-
     // Check 'quick' parameter
-    let quick_desc = schema["properties"]["quick"]["description"]
-        .as_str()
-        .expect("Missing description for 'quick'");
-
-    assert!(
-        quick_desc.len() > 15,
-        "Parameter 'quick' description too short"
-    );
-
     // Should explain what 'quick' means
-    assert!(
-        quick_desc.contains("fast")
-            || quick_desc.contains("build only")
-            || quick_desc.contains("subset"),
-        "Parameter 'quick' should explain what it does"
-    );
+    check_red_params_documented([
+        "health_check",
+        "quick",
+        "Missing description for 'quick'",
+        "Parameter 'quick' description too short",
+        "fast",
+        "build only",
+        "subset",
+        "Parameter 'quick' should explain what it does",
+    ]);
 }
 
 /// RED: generate_tickets parameters must be well-documented
@@ -222,26 +232,18 @@ fn red_test_health_check_params_documented() {
 #[test]
 #[ignore = "requires MCP server setup"]
 fn red_test_generate_tickets_params_documented() {
-    let tool = get_mcp_tool_definition("generate_tickets");
-    let schema = tool.input_schema;
-
     // Check 'dry_run' parameter
-    let dry_run_desc = schema["properties"]["dry_run"]["description"]
-        .as_str()
-        .expect("Missing description for 'dry_run'");
-
-    assert!(
-        dry_run_desc.len() > 15,
-        "Parameter 'dry_run' description too short"
-    );
-
     // Should explain what dry_run does
-    assert!(
-        dry_run_desc.contains("preview")
-            || dry_run_desc.contains("without creating")
-            || dry_run_desc.contains("simulation"),
-        "Parameter 'dry_run' should explain what it does"
-    );
+    check_red_params_documented([
+        "generate_tickets",
+        "dry_run",
+        "Missing description for 'dry_run'",
+        "Parameter 'dry_run' description too short",
+        "preview",
+        "without creating",
+        "simulation",
+        "Parameter 'dry_run' should explain what it does",
+    ]);
 }
 
 // ============================================================================

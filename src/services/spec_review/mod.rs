@@ -193,11 +193,7 @@ pub fn artifact_path(spec_path: &str) -> String {
 
 /// The hex sha256 of `text`: what `spec_sha256` records.
 pub fn sha256_hex(text: &str) -> String {
-    use sha2::{Digest, Sha256};
-    Sha256::digest(text.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    crate::services::hex::sha256_hex(text.as_bytes())
 }
 
 /// The five base roles, then `vendor:<name>` for each front-matter vendor.

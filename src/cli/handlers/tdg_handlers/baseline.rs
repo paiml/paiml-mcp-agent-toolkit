@@ -591,32 +591,29 @@ mod baseline_tests {
         assert!(out.is_empty());
     }
 
+    fn check_find_baseline_files_matches(file: &str, message: &str) {
+        let tmp = tempfile::tempdir().unwrap();
+        let baseline = TdgBaseline::new(None);
+        let out_path = tmp.path().join(file);
+        baseline.save(&out_path).unwrap();
+
+        let found = find_baseline_files(tmp.path());
+        assert_eq!(found.len(), 1, "{message}");
+        assert_eq!(found[0].0, out_path);
+    }
+
     /// find_baseline_files picks up a real baseline file written with the
     /// canonical `-baseline.json` suffix at the project root.
     #[test]
     fn test_find_baseline_files_matches_suffix() {
-        let tmp = tempfile::tempdir().unwrap();
-        let baseline = TdgBaseline::new(None);
-        let out_path = tmp.path().join("my-baseline.json");
-        baseline.save(&out_path).unwrap();
-
-        let found = find_baseline_files(tmp.path());
-        assert_eq!(found.len(), 1, "must find the -baseline.json file");
-        assert_eq!(found[0].0, out_path);
+        check_find_baseline_files_matches("my-baseline.json", "must find the -baseline.json file");
     }
 
     /// find_baseline_files picks up the canonical `.pmat-baseline.json` dotfile
     /// name (second name arm of the `||` match).
     #[test]
     fn test_find_baseline_files_matches_pmat_dotfile_name() {
-        let tmp = tempfile::tempdir().unwrap();
-        let baseline = TdgBaseline::new(None);
-        let out_path = tmp.path().join(".pmat-baseline.json");
-        baseline.save(&out_path).unwrap();
-
-        let found = find_baseline_files(tmp.path());
-        assert_eq!(found.len(), 1, "must find .pmat-baseline.json");
-        assert_eq!(found[0].0, out_path);
+        check_find_baseline_files_matches(".pmat-baseline.json", "must find .pmat-baseline.json");
     }
 
     /// find_baseline_files ignores files that don't match either naming rule.

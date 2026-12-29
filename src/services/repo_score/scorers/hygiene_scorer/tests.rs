@@ -1,27 +1,9 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 
+use super::coverage_tests_integration::create_temp_repo;
 use super::*;
 use std::fs;
 use std::path::Path;
-use tempfile::TempDir;
-
-fn git(repo: &Path, args: &[&str]) {
-    let output = std::process::Command::new("git")
-        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
-        .args(args)
-        .current_dir(repo)
-        .output()
-        .expect("git runs");
-    assert!(output.status.success(), "{args:?}: {output:?}");
-}
-
-/// A repository with one empty commit, because the check of the history needs a history.
-fn create_temp_repo() -> TempDir {
-    let temp_dir = TempDir::new().expect("tempdir");
-    git(temp_dir.path(), &["init"]);
-    git(temp_dir.path(), &["commit", "--allow-empty", "-m", "first"]);
-    temp_dir
-}
 
 fn create_file(repo_path: &Path, relative_path: &str) {
     let file_path = repo_path.join(relative_path);
@@ -99,8 +81,7 @@ async fn test_hygiene_scorer_with_team_files() {
         .any(|f| f.message.contains("Team-specific file")));
 }
 
-#[tokio::test]
-async fn test_hygiene_cruft_subcategory() {
+async fn check_hygiene_subcategory(expected_id: &str, expected_name: &str) {
     let temp_dir = create_temp_repo();
     let repo_path = temp_dir.path();
 
@@ -111,28 +92,24 @@ async fn test_hygiene_cruft_subcategory() {
 
     let result = scorer.score(repo_path, &config).await.unwrap();
 
-    let c1 = result.subcategories.iter().find(|s| s.id == "C1").unwrap();
-    assert_eq!(c1.name, "No Cruft Files");
+    let c1 = result
+        .subcategories
+        .iter()
+        .find(|s| s.id == expected_id)
+        .unwrap();
+    assert_eq!(c1.name, expected_name);
     assert_eq!(c1.score, 5.0);
     assert_eq!(c1.max_score, 5.0);
 }
 
 #[tokio::test]
+async fn test_hygiene_cruft_subcategory() {
+    check_hygiene_subcategory("C1", "No Cruft Files").await;
+}
+
+#[tokio::test]
 async fn test_hygiene_team_files_subcategory() {
-    let temp_dir = create_temp_repo();
-    let repo_path = temp_dir.path();
-
-    create_file(repo_path, "src/main.rs");
-
-    let scorer = HygieneScorer::new();
-    let config = ScorerConfig::default();
-
-    let result = scorer.score(repo_path, &config).await.unwrap();
-
-    let c2 = result.subcategories.iter().find(|s| s.id == "C2").unwrap();
-    assert_eq!(c2.name, "No Team-Specific Files");
-    assert_eq!(c2.score, 5.0);
-    assert_eq!(c2.max_score, 5.0);
+    check_hygiene_subcategory("C2", "No Team-Specific Files").await;
 }
 
 #[tokio::test]

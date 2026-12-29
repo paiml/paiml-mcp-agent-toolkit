@@ -77,8 +77,7 @@
 
     // is_machine_applicable Tests
 
-    #[test]
-    fn test_is_machine_applicable_true() {
+    fn check_is_machine_applicable(expected_suggestion_applicability: &str) {
         let span = DiagnosticSpan {
             file_name: "test.rs".to_string(),
             line_start: 1,
@@ -87,26 +86,20 @@
             column_end: 10,
             is_primary: true,
             suggested_replacement: Some("fix".to_string()),
-            suggestion_applicability: Some("machine-applicable".to_string()),
+            suggestion_applicability: Some(expected_suggestion_applicability.to_string()),
         };
 
         assert!(is_machine_applicable(&span));
     }
 
     #[test]
-    fn test_is_machine_applicable_maybe_incorrect() {
-        let span = DiagnosticSpan {
-            file_name: "test.rs".to_string(),
-            line_start: 1,
-            line_end: 1,
-            column_start: 1,
-            column_end: 10,
-            is_primary: true,
-            suggested_replacement: Some("fix".to_string()),
-            suggestion_applicability: Some("maybe-incorrect".to_string()),
-        };
+    fn test_is_machine_applicable_true() {
+        check_is_machine_applicable("machine-applicable");
+    }
 
-        assert!(is_machine_applicable(&span));
+    #[test]
+    fn test_is_machine_applicable_maybe_incorrect() {
+        check_is_machine_applicable("maybe-incorrect");
     }
 
     #[test]

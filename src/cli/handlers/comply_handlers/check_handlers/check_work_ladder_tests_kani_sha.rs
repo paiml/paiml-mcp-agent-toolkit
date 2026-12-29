@@ -11,10 +11,8 @@ mod tests_work_ladder_kani_sha {
 
     // ─── CB-1615: Kani harness SHA drift ─────────────────────────────────────
 
-    fn write_harness_snapshot(project: &Path, id: &str, body: &str) {
-        let dir = project.join(".pmat-work").join(id);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("kani-harness-shas.json"), body).unwrap();
+    fn write_harness_snapshot(project: &Path, ticket: &str, text: &str) {
+        crate::test_support::write_work_file(project, ticket, "kani-harness-shas.json", text);
     }
 
     fn make_l4_bound_contract(id: &str, yaml_relpath: &str) -> WorkContract {
@@ -37,22 +35,22 @@ mod tests_work_ladder_kani_sha {
         assert!(r.message.contains("No `.pmat-work/*/contract.json`"));
     }
 
-    #[test]
-    fn kani_sha_skips_with_no_l4_tickets() {
+    fn check_kani_sha_skips_with_no(level: &str, part: &str) {
         let tmp = tempdir().unwrap();
-        make_contract("T-1", "L3").save(tmp.path()).unwrap();
+        make_contract("T-1", level).save(tmp.path()).unwrap();
         let r = check_ladder_kani_harness_sha(tmp.path());
         assert_eq!(r.status, CheckStatus::Skip);
-        assert!(r.message.contains("No L4+ ticket"));
+        assert!(r.message.contains(part));
+    }
+
+    #[test]
+    fn kani_sha_skips_with_no_l4_tickets() {
+        check_kani_sha_skips_with_no("L3", "No L4+ ticket");
     }
 
     #[test]
     fn kani_sha_skips_with_no_bindings() {
-        let tmp = tempdir().unwrap();
-        make_contract("T-1", "L4").save(tmp.path()).unwrap();
-        let r = check_ladder_kani_harness_sha(tmp.path());
-        assert_eq!(r.status, CheckStatus::Skip);
-        assert!(r.message.contains("implements"));
+        check_kani_sha_skips_with_no("L4", "implements");
     }
 
     #[test]
@@ -125,49 +123,37 @@ mod tests_work_ladder_kani_sha {
         assert_eq!(r.status, CheckStatus::Pass, "{}", r.message);
     }
 
-    #[test]
-    fn kani_sha_fails_on_drift() {
+    fn check_kani_sha_fails(body: &str, body_2: &str, parts: [&str; 2]) {
         let tmp = tempdir().unwrap();
-        write_yaml(
-            tmp.path(),
-            "proto",
-            "equations:\n  eq: {}\nkani_harnesses:\n  - name: h1\n    sha: zzzzzzzz\n",
-        );
+        write_yaml(tmp.path(), "proto", body);
         make_l4_bound_contract("T-1", "contracts/proto.yaml")
             .save(tmp.path())
             .unwrap();
-        write_harness_snapshot(
-            tmp.path(),
-            "T-1",
-            r#"{"harnesses": [{"name": "h1", "sha": "aaaaaaaa"}]}"#,
-        );
+        write_harness_snapshot(tmp.path(), "T-1", body_2);
         let r = check_ladder_kani_harness_sha(tmp.path());
         assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("h1"));
-        assert!(r.message.contains("drifted"));
+        for part in parts {
+            assert!(r.message.contains(part));
+        }
+    }
+
+    #[test]
+    fn kani_sha_fails_on_drift() {
+        check_kani_sha_fails(
+            "equations:\n  eq: {}\nkani_harnesses:\n  - name: h1\n    sha: zzzzzzzz\n",
+            r#"{"harnesses": [{"name": "h1", "sha": "aaaaaaaa"}]}"#,
+            ["h1", "drifted"],
+        );
     }
 
     #[test]
     fn kani_sha_fails_when_harness_removed_from_yaml() {
-        let tmp = tempdir().unwrap();
-        write_yaml(
-            tmp.path(),
-            "proto",
-            // h1 present, h2 removed
+        // h1 present, h2 removed
+        check_kani_sha_fails(
             "equations:\n  eq: {}\nkani_harnesses:\n  - name: h1\n    sha: aaaa\n",
-        );
-        make_l4_bound_contract("T-1", "contracts/proto.yaml")
-            .save(tmp.path())
-            .unwrap();
-        write_harness_snapshot(
-            tmp.path(),
-            "T-1",
             r#"{"harnesses": [{"name": "h1", "sha": "aaaa"}, {"name": "h2", "sha": "bbbb"}]}"#,
+            ["h2", "removed post-bind"],
         );
-        let r = check_ladder_kani_harness_sha(tmp.path());
-        assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("h2"));
-        assert!(r.message.contains("removed post-bind"));
     }
 
     #[test]

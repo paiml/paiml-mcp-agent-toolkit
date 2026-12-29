@@ -165,20 +165,21 @@ fn work_add_triaged_refuses_the_ticket_as_its_own_epic() {
     assert!(msg.contains("its own epic"), "{msg}");
 }
 
+fn check_work_add_triaged_refuses_epic(open: bool, text: &str, part: &str) {
+    let mut gh = FakeGithub::new();
+    gh.issues.insert(EPIC, facts(9_010, open, &[text]));
+    let msg = refusal(&full(), None, Some(CHILD), &gh);
+    assert!(msg.contains(part), "{msg}");
+}
+
 #[test]
 fn work_add_triaged_refuses_a_closed_epic() {
-    let mut gh = FakeGithub::new();
-    gh.issues.insert(EPIC, facts(9_010, false, &["epic"]));
-    let msg = refusal(&full(), None, Some(CHILD), &gh);
-    assert!(msg.contains("is closed"), "{msg}");
+    check_work_add_triaged_refuses_epic(false, "epic", "is closed");
 }
 
 #[test]
 fn work_add_triaged_refuses_an_unlabelled_epic() {
-    let mut gh = FakeGithub::new();
-    gh.issues.insert(EPIC, facts(9_010, true, &["kind:code"]));
-    let msg = refusal(&full(), None, Some(CHILD), &gh);
-    assert!(msg.contains("not labelled `epic`"), "{msg}");
+    check_work_add_triaged_refuses_epic(true, "kind:code", "not labelled `epic`");
 }
 
 #[test]

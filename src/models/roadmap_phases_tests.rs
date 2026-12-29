@@ -75,9 +75,17 @@ phases:
         assert!(err.contains("name:"), "got: {err}");
     }
 
+    fn check_phases(yaml: &str, parts: [&str; 2]) {
+        let err = parse_item(yaml).unwrap_err().to_string();
+        for part in parts {
+            assert!(err.contains(part), "got: {err}");
+        }
+    }
+
     #[test]
     fn test_phases_string_error_reports_index() {
-        let yaml = "\
+        check_phases(
+            "\
 id: T-1
 title: t
 status: planned
@@ -85,24 +93,23 @@ phases:
   - name: ok
     status: planned
   - bad-string
-";
-        let err = parse_item(yaml).unwrap_err().to_string();
-        assert!(err.contains("phases[1]"), "got: {err}");
-        assert!(err.contains("bad-string"), "got: {err}");
+",
+            ["phases[1]", "bad-string"],
+        );
     }
 
     #[test]
     fn test_phases_non_mapping_non_string_rejected() {
-        let yaml = "\
+        check_phases(
+            "\
 id: T-1
 title: t
 status: planned
 phases:
   - 42
-";
-        let err = parse_item(yaml).unwrap_err().to_string();
-        assert!(err.contains("phases[0]"), "got: {err}");
-        assert!(err.contains("expected a Phase struct"), "got: {err}");
+",
+            ["phases[0]", "expected a Phase struct"],
+        );
     }
 
     #[test]

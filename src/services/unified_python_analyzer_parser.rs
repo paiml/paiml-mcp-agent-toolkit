@@ -24,23 +24,6 @@ impl UnifiedPythonAnalyzer {
     /// Check if tree-sitter parse tree has syntax errors
     #[cfg(feature = "python-ast")]
     fn has_syntax_errors(tree: &Tree) -> bool {
-        let root = tree.root_node();
-        Self::node_has_error(&root)
-    }
-
-    /// Recursively check node for errors
-    #[cfg(feature = "python-ast")]
-    fn node_has_error(node: &tree_sitter::Node) -> bool {
-        if node.kind() == "ERROR" || node.is_error() || node.is_missing() {
-            return true;
-        }
-
-        for child in node.children(&mut node.walk()) {
-            if Self::node_has_error(&child) {
-                return true;
-            }
-        }
-
-        false
+        tree.root_node().has_error()
     }
 }

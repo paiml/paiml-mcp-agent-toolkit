@@ -290,8 +290,7 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn test_handle_analyze_deep_context_json_format() {
+    async fn check_handle_analyze_deep_context(period_days: u32, verbose: bool, top_files: usize) {
         let temp_dir = create_test_project();
 
         let result = handle_analyze_deep_context(
@@ -301,19 +300,24 @@ mod tests {
             false,
             vec![],
             vec![],
-            30,
+            period_days,
             None,
             None,
             vec![],
             vec![],
             None,
             false,
-            false,
-            10,
+            verbose,
+            top_files,
         )
         .await;
 
         assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_handle_analyze_deep_context_json_format() {
+        check_handle_analyze_deep_context(30, false, 10).await;
     }
 
     #[tokio::test]
@@ -522,28 +526,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_handle_analyze_deep_context_verbose_mode() {
-        let temp_dir = create_test_project();
-
-        let result = handle_analyze_deep_context(
-            temp_dir.path().to_path_buf(),
-            None,
-            DeepContextOutputFormat::Json,
-            false,
-            vec![],
-            vec![],
-            30,
-            None,
-            None,
-            vec![],
-            vec![],
-            None,
-            false,
-            true, // verbose
-            10,
-        )
-        .await;
-
-        assert!(result.is_ok());
+        // verbose
+        check_handle_analyze_deep_context(30, true, 10).await;
     }
 
     #[tokio::test]
@@ -668,53 +652,13 @@ mod tests {
 
     #[tokio::test]
     async fn test_handle_analyze_deep_context_with_period_days() {
-        let temp_dir = create_test_project();
-
-        let result = handle_analyze_deep_context(
-            temp_dir.path().to_path_buf(),
-            None,
-            DeepContextOutputFormat::Json,
-            false,
-            vec![],
-            vec![],
-            90, // 90 day period
-            None,
-            None,
-            vec![],
-            vec![],
-            None,
-            false,
-            false,
-            10,
-        )
-        .await;
-
-        assert!(result.is_ok());
+        // 90 day period
+        check_handle_analyze_deep_context(90, false, 10).await;
     }
 
     #[tokio::test]
     async fn test_handle_analyze_deep_context_with_top_files() {
-        let temp_dir = create_test_project();
-
-        let result = handle_analyze_deep_context(
-            temp_dir.path().to_path_buf(),
-            None,
-            DeepContextOutputFormat::Json,
-            false,
-            vec![],
-            vec![],
-            30,
-            None,
-            None,
-            vec![],
-            vec![],
-            None,
-            false,
-            false,
-            20, // top 20 files
-        )
-        .await;
-
-        assert!(result.is_ok());
+        // top 20 files
+        check_handle_analyze_deep_context(30, false, 20).await;
     }
 }

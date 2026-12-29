@@ -2,14 +2,6 @@
 // Checks for interactive components, web demos, ASCII art, badges
 // Based on Treude et al. (2011) - badges have diminishing returns
 
-fn check_patterns(content: &str, patterns: &[&str]) -> bool {
-    patterns.iter().any(|pattern| {
-        regex::Regex::new(pattern)
-            .map(|re| re.is_match(content))
-            .unwrap_or(false)
-    })
-}
-
 fn score_badges(content: &str) -> (f64, Finding) {
     let badge_count = content.matches("![").count();
     let badge_score = (badge_count.min(2) as f64) * 0.25;
@@ -86,7 +78,7 @@ impl DemoScorer {
 
         let readme_path = repo_path.join("README.md");
         if let Ok(content) = tokio::fs::read_to_string(&readme_path).await {
-            if check_patterns(&content, DEMO_MEDIA_PATTERNS) {
+            if check_readme_patterns(&content, DEMO_MEDIA_PATTERNS) {
                 score += 1.0;
                 findings.push(Finding {
                     severity: Severity::Success,
@@ -97,7 +89,7 @@ impl DemoScorer {
                 });
             }
 
-            if check_patterns(&content, PLAYGROUND_PATTERNS) {
+            if check_readme_patterns(&content, PLAYGROUND_PATTERNS) {
                 score += 0.75;
                 findings.push(Finding {
                     severity: Severity::Success,
@@ -114,7 +106,7 @@ impl DemoScorer {
                 findings.push(badge_finding);
             }
 
-            if check_patterns(&content, ASCII_ART_PATTERNS) {
+            if check_readme_patterns(&content, ASCII_ART_PATTERNS) {
                 score += 0.25;
                 findings.push(Finding {
                     severity: Severity::Success,

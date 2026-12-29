@@ -628,20 +628,27 @@ mod unit_tests {
             assert!(parsed["score"]["breakdown"].is_null());
         }
 
+        fn check_markdown(include_components: bool, parts: [&str; 2]) {
+            let score = make_test_score(75.0, Grade::B);
+            let result =
+                format_tdg_score(score, None, TdgOutputFormat::Markdown, include_components)
+                    .unwrap();
+            for part in parts {
+                assert!(result.contains(part));
+            }
+        }
+
         #[test]
         fn test_markdown_output() {
-            let score = make_test_score(75.0, Grade::B);
-            let result = format_tdg_score(score, None, TdgOutputFormat::Markdown, false).unwrap();
-            assert!(result.contains("# TDG Score Report"));
-            assert!(result.contains("**Overall Score**"));
+            check_markdown(false, ["# TDG Score Report", "**Overall Score**"]);
         }
 
         #[test]
         fn test_markdown_with_components() {
-            let score = make_test_score(75.0, Grade::B);
-            let result = format_tdg_score(score, None, TdgOutputFormat::Markdown, true).unwrap();
-            assert!(result.contains("## Component Breakdown"));
-            assert!(result.contains("| Component | Score | Max |"));
+            check_markdown(
+                true,
+                ["## Component Breakdown", "| Component | Score | Max |"],
+            );
         }
 
         /// Issue #669 regression. This test used to be

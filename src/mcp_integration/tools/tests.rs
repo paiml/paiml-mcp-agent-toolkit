@@ -10,7 +10,7 @@ mod tests {
     };
     use crate::mcp_integration::McpTool;
     use actix::Actor;
-    use serde_json::json;
+    use serde_json::{json, Value};
 
     #[actix::test]
     async fn test_analyze_tool_metadata() {
@@ -104,44 +104,53 @@ mod tests {
         assert!(schema["properties"]["workflow"].is_object());
     }
 
+    /// The tool refuses `params` and names what is missing.
+    async fn check_missing(tool: &impl McpTool, params: Value, missing: &str) {
+        let refused = tool
+            .execute(params)
+            .await
+            .expect_err("a parameter is missing");
+        assert!(refused.message.contains(missing));
+    }
+
     #[actix::test]
     async fn test_analyze_tool_missing_code() {
-        let tool = AnalyzeTool::new(AnalyzerActor::default().start());
-
-        let result = tool.execute(json!({ "language": "rust" })).await;
-        assert!(result.is_err());
-        let err = result.unwrap_err();
-        assert!(err.message.contains("code"));
+        check_missing(
+            &AnalyzeTool::new(AnalyzerActor::default().start()),
+            json!({ "language": "rust" }),
+            "code",
+        )
+        .await;
     }
 
     #[actix::test]
     async fn test_analyze_tool_missing_language() {
-        let tool = AnalyzeTool::new(AnalyzerActor::default().start());
-
-        let result = tool.execute(json!({ "code": "async fn main() {}" })).await;
-        assert!(result.is_err());
-        let err = result.unwrap_err();
-        assert!(err.message.contains("language"));
+        check_missing(
+            &AnalyzeTool::new(AnalyzerActor::default().start()),
+            json!({ "code": "async fn main() {}" }),
+            "language",
+        )
+        .await;
     }
 
     #[actix::test]
     async fn test_transform_tool_missing_code() {
-        let tool = TransformTool::new(TransformerActor::default().start());
-
-        let result = tool.execute(json!({ "transform": "refactor" })).await;
-        assert!(result.is_err());
-        let err = result.unwrap_err();
-        assert!(err.message.contains("code"));
+        check_missing(
+            &TransformTool::new(TransformerActor::default().start()),
+            json!({ "transform": "refactor" }),
+            "code",
+        )
+        .await;
     }
 
     #[actix::test]
     async fn test_transform_tool_missing_transform() {
-        let tool = TransformTool::new(TransformerActor::default().start());
-
-        let result = tool.execute(json!({ "code": "async fn main() {}" })).await;
-        assert!(result.is_err());
-        let err = result.unwrap_err();
-        assert!(err.message.contains("transform"));
+        check_missing(
+            &TransformTool::new(TransformerActor::default().start()),
+            json!({ "code": "async fn main() {}" }),
+            "transform",
+        )
+        .await;
     }
 
     #[actix::test]

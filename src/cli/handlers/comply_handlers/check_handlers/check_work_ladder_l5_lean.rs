@@ -20,94 +20,36 @@
 ///     malformed                                  → Fail
 pub(crate) fn check_ladder_l5_lean(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1616: L5 Lean Proof Zero-Sorry";
-    let contracts = load_active_contracts(project_path);
+    let mut contracts = load_active_contracts(project_path);
     if contracts.is_empty() {
         return skip_no_contracts(name);
     }
-
-    let l5: Vec<&WorkContract> = contracts.iter().filter(|c| is_l5(c)).collect();
-    if l5.is_empty() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No L5 ticket present".into(),
-            severity: Severity::Info,
-        };
+    contracts.retain(is_l5);
+    if contracts.is_empty() {
+        return ComplianceCheck::skip(name, "No L5 ticket present");
     }
 
-    let mut any_report = false;
-    let mut checked = 0usize;
-    let mut failing: Vec<String> = Vec::new();
-
-    for c in &l5 {
-        let report = project_path
-            .join(".pmat-work")
-            .join(&c.work_item_id)
-            .join("lean-proof.json");
-        if !report.exists() {
-            continue;
-        }
-        any_report = true;
-        checked += 1;
-
-        let Ok(contents) = std::fs::read_to_string(&report) else {
-            failing.push(format!("  {} (unreadable lean-proof.json)", c.work_item_id));
-            continue;
-        };
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(&contents) else {
-            failing.push(format!("  {} (malformed lean-proof.json)", c.work_item_id));
-            continue;
-        };
-        match v.get("sorry_count").and_then(|s| s.as_i64()) {
-            Some(0) => {}
-            Some(n) if n > 0 => {
-                failing.push(format!("  {} sorry_count={}", c.work_item_id, n));
-            }
-            Some(n) => {
-                failing.push(format!(
-                    "  {} sorry_count={} (must be non-negative)",
-                    c.work_item_id, n
-                ));
-            }
-            None => failing.push(format!(
-                "  {} (lean-proof.json missing `sorry_count` integer)",
-                c.work_item_id
-            )),
-        }
-    }
-
+    let problem_of = |report: &serde_json::Value| match report["sorry_count"].as_i64() {
+        Some(0) => None,
+        Some(n) if n > 0 => Some(format!("sorry_count={n}")),
+        Some(n) => Some(format!("sorry_count={n} (must be non-negative)")),
+        None => Some("(lean-proof.json missing `sorry_count` integer)".to_string()),
+    };
+    let (checked, failing) =
+        judged_reports(project_path, &contracts, "lean-proof.json", problem_of);
     if !failing.is_empty() {
-        let mut msg = format!("{} L5 ticket(s) failed Lean evidence:\n", failing.len());
-        for line in &failing {
-            msg.push_str(line);
-            msg.push('\n');
-        }
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Fail,
-            message: msg,
-            severity: Severity::Error,
-        };
+        let what = "L5 ticket(s) failed Lean evidence";
+        return ComplianceCheck::fail(name, listed(&failing, what));
     }
-
-    if !any_report {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: format!(
-                "No L5 ticket has a `lean-proof.json` yet ({} eligible)",
-                l5.len()
-            ),
-            severity: Severity::Info,
-        };
+    if checked == 0 {
+        let eligible = contracts.len();
+        let message = format!("No L5 ticket has a `lean-proof.json` yet ({eligible} eligible)");
+        return ComplianceCheck::skip(name, message);
     }
-
-    ComplianceCheck {
-        name: name.into(),
-        status: CheckStatus::Pass,
-        message: format!("{} L5 Lean proof(s) discharge with zero sorry", checked),
-        severity: Severity::Info,
-    }
+    ComplianceCheck::pass(
+        name,
+        format!("{checked} L5 Lean proof(s) discharge with zero sorry"),
+    )
 }
 
 /// L5 is a single point on the ladder — exact match, not `>= L5`.

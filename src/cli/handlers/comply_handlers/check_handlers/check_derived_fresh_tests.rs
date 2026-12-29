@@ -68,13 +68,17 @@ mod derived_fresh_tests {
         assert_eq!(check.status, CheckStatus::Pass, "{}", check.message);
     }
 
-    #[test]
-    fn regenerated_but_not_committed_still_fails() {
-        let dir = repo("a\n", "old\n", CAT);
-        std::fs::write(dir.path().join("out.txt"), "a\n").expect("regen");
+    fn check_regenerated_but_not_committed_still_fails(src: &str, out: &str, file: &str, content: &str, message: &str, part: &str) {
+        let dir = repo(src, out, CAT);
+        std::fs::write(dir.path().join(file), content).expect(message);
         let check = check_derived_fresh(dir.path(), &selected());
         assert_eq!(check.status, CheckStatus::Fail, "{}", check.message);
-        assert!(check.message.contains("not committed"), "{}", check.message);
+        assert!(check.message.contains(part), "{}", check.message);
+    }
+
+    #[test]
+    fn regenerated_but_not_committed_still_fails() {
+        check_regenerated_but_not_committed_still_fails("a\n", "old\n", "out.txt", "a\n", "regen", "not committed");
     }
 
     /// The generator touches a sentinel outside the repository and the export,
@@ -159,25 +163,25 @@ mod derived_fresh_tests {
         assert!(check.message.contains("rewrote"), "{}", check.message);
     }
 
+    fn check_an_uncommitted(file: &str, content: &str, message: &str) {
+        let dir = repo("a\nb\n", "a\nb\n", CAT);
+        std::fs::write(dir.path().join(file), content).expect(message);
+        let check = check_derived_fresh(dir.path(), &selected());
+        assert_eq!(check.status, CheckStatus::Pass, "{}", check.message);
+    }
+
     /// REFUTE 1 (GH-1641, 21:25Z): the verdict is about HEAD. An uncommitted edit
     /// to the generator's input must not make a consistent HEAD report stale.
     #[test]
     fn an_uncommitted_input_edit_does_not_fail_a_consistent_head() {
-        let dir = repo("a\nb\n", "a\nb\n", CAT);
-        std::fs::write(dir.path().join("src.txt"), "a\nc\n").expect("edit");
-        let check = check_derived_fresh(dir.path(), &selected());
-        assert_eq!(check.status, CheckStatus::Pass, "{}", check.message);
+        check_an_uncommitted("src.txt", "a\nc\n", "edit");
     }
 
     /// REFUTE 1: a stale HEAD must not pass just because the uncommitted input
     /// now regenerates to the stale HEAD bytes.
     #[test]
     fn a_stale_head_is_not_hidden_by_a_matching_uncommitted_input() {
-        let dir = repo("a\nb\n", "a\nc\n", CAT);
-        std::fs::write(dir.path().join("src.txt"), "a\nc\n").expect("edit");
-        let check = check_derived_fresh(dir.path(), &selected());
-        assert_eq!(check.status, CheckStatus::Fail, "{}", check.message);
-        assert!(check.message.contains("stale"), "{}", check.message);
+        check_regenerated_but_not_committed_still_fails("a\nb\n", "a\nc\n", "src.txt", "a\nc\n", "edit", "stale");
     }
 
     /// The declaration is judged at HEAD too: deleting or breaking the working
@@ -198,10 +202,7 @@ mod derived_fresh_tests {
     /// verdict is the committed bytes, not a filtered checkout.
     #[test]
     fn an_uncommitted_attribute_does_not_make_a_consistent_head_stale() {
-        let dir = repo("a\nb\n", "a\nb\n", CAT);
-        std::fs::write(dir.path().join(".gitattributes"), "*.txt text eol=crlf\n").expect("attr");
-        let check = check_derived_fresh(dir.path(), &selected());
-        assert_eq!(check.status, CheckStatus::Pass, "{}", check.message);
+        check_an_uncommitted(".gitattributes", "*.txt text eol=crlf\n", "attr");
     }
 
     /// A project below the repository root: its paths are relative to itself,
@@ -252,12 +253,7 @@ mod derived_fresh_tests {
     }
 
     #[cfg(unix)]
-    #[test]
-    fn a_root_generator_sees_a_pwd_with_no_trailing_slash() {
-        let decl = r#"[[artifact]]
-path = "out.txt"
-generate = ['sh', '-c', 'case "$PWD" in */) exit 1;; *) printf ok;; esac']
-"#;
+    fn check_a_root_generator_sees_a_pwd_with_no_trailing_slash(decl: &str) {
         let dir = repo("ok", "ok", decl);
         let check = check_derived_fresh(dir.path(), &selected());
         assert_eq!(check.status, CheckStatus::Pass, "{}", check.message);
@@ -265,12 +261,19 @@ generate = ['sh', '-c', 'case "$PWD" in */) exit 1;; *) printf ok;; esac']
 
     #[cfg(unix)]
     #[test]
-    fn a_subproject_whose_name_ends_in_a_newline_keeps_its_prefix() {
+    fn a_root_generator_sees_a_pwd_with_no_trailing_slash() {
+        check_a_root_generator_sees_a_pwd_with_no_trailing_slash(r#"[[artifact]]
+path = "out.txt"
+generate = ['sh', '-c', 'case "$PWD" in */) exit 1;; *) printf ok;; esac']
+"#);
+    }
+
+    #[cfg(unix)]
+    fn check_a_subproject(file: &str, content: &str, decl: &str) {
         let dir = tempfile::tempdir().expect("tempdir");
-        let sub = dir.path().join("sub\n");
+        let sub = dir.path().join(file);
         std::fs::create_dir(&sub).expect("sub");
-        std::fs::write(sub.join("out.txt"), "ok").expect("out");
-        let decl = "[[artifact]]\npath = \"out.txt\"\ngenerate = ['sh', '-c', 'printf ok']\n";
+        std::fs::write(sub.join("out.txt"), content).expect("out");
         std::fs::write(sub.join(DERIVED_FILE), decl).expect("decl");
         git(dir.path(), &["init", "-q"]);
         git(dir.path(), &["add", "-A"]);
@@ -281,21 +284,17 @@ generate = ['sh', '-c', 'case "$PWD" in */) exit 1;; *) printf ok;; esac']
 
     #[cfg(unix)]
     #[test]
+    fn a_subproject_whose_name_ends_in_a_newline_keeps_its_prefix() {
+        check_a_subproject("sub\n", "ok", "[[artifact]]\npath = \"out.txt\"\ngenerate = ['sh', '-c', 'printf ok']\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn a_subproject_generator_sees_a_pwd_with_no_trailing_slash() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let sub = dir.path().join("sub");
-        std::fs::create_dir(&sub).expect("sub");
-        std::fs::write(sub.join("out.txt"), "sub\n").expect("out");
-        let decl = r#"[[artifact]]
+        check_a_subproject("sub", "sub\n", r#"[[artifact]]
 path = "out.txt"
 generate = ['sh', '-c', 'printf "%s\n" "${PWD##*/}"']
-"#;
-        std::fs::write(sub.join(DERIVED_FILE), decl).expect("decl");
-        git(dir.path(), &["init", "-q"]);
-        git(dir.path(), &["add", "-A"]);
-        git(dir.path(), &["commit", "-qm", "base"]);
-        let check = check_derived_fresh(&sub, &selected());
-        assert_eq!(check.status, CheckStatus::Pass, "{}", check.message);
+"#);
     }
 
     #[test]
@@ -332,13 +331,10 @@ generate = ['sh', '-c', 'printf "%s\n" "${PWD##*/}"']
     #[cfg(unix)]
     #[test]
     fn the_generator_temp_vars_are_strictly_below_the_git_ceiling() {
-        let decl = r#"[[artifact]]
+        check_a_root_generator_sees_a_pwd_with_no_trailing_slash(r#"[[artifact]]
 path = "out.txt"
 generate = ['sh', '-c', 'case "$TMP:$TEMP" in "$GIT_CEILING_DIRECTORIES"/*:"$GIT_CEILING_DIRECTORIES"/*) printf ok;; *) exit 1;; esac']
-"#;
-        let dir = repo("ok", "ok", decl);
-        let check = check_derived_fresh(dir.path(), &selected());
-        assert_eq!(check.status, CheckStatus::Pass, "{}", check.message);
+"#);
     }
 
     /// The generator's TMPDIR is strictly below the git ceiling (a sub-path of
@@ -347,13 +343,10 @@ generate = ['sh', '-c', 'case "$TMP:$TEMP" in "$GIT_CEILING_DIRECTORIES"/*:"$GIT
     #[cfg(unix)]
     #[test]
     fn the_generator_tmpdir_is_strictly_below_the_git_ceiling() {
-        let decl = r#"[[artifact]]
+        check_a_root_generator_sees_a_pwd_with_no_trailing_slash(r#"[[artifact]]
 path = "out.txt"
 generate = ['sh', '-c', 'test -n "$GIT_CEILING_DIRECTORIES" && case "$TMPDIR" in "$GIT_CEILING_DIRECTORIES"/*) printf ok;; *) exit 1;; esac']
-"#;
-        let dir = repo("ok", "ok", decl);
-        let check = check_derived_fresh(dir.path(), &selected());
-        assert_eq!(check.status, CheckStatus::Pass, "{}", check.message);
+"#);
     }
 
     /// A non-UTF-8 path elsewhere in HEAD is not the artifact's problem.

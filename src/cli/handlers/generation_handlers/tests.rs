@@ -107,20 +107,21 @@ fn test_resolve_scaffold_templates_preserves_order() {
 // get_default_scaffold_templates Tests
 // ============================================================================
 
-#[test]
-fn test_get_default_scaffold_templates_rust() {
-    let result = get_default_scaffold_templates("rust");
+fn check_get_default_scaffold_templates(toolchain: &str) {
+    let result = get_default_scaffold_templates(toolchain);
     assert!(result.contains(&"makefile".to_string()));
     assert!(result.contains(&"readme".to_string()));
     assert!(result.contains(&"gitignore".to_string()));
 }
 
 #[test]
+fn test_get_default_scaffold_templates_rust() {
+    check_get_default_scaffold_templates("rust");
+}
+
+#[test]
 fn test_get_default_scaffold_templates_deno() {
-    let result = get_default_scaffold_templates("deno");
-    assert!(result.contains(&"makefile".to_string()));
-    assert!(result.contains(&"readme".to_string()));
-    assert!(result.contains(&"gitignore".to_string()));
+    check_get_default_scaffold_templates("deno");
 }
 
 #[test]
@@ -189,40 +190,40 @@ fn test_add_quality_level_standard() {
     assert_eq!(context.quality_level, QualityLevel::Standard);
 }
 
-#[test]
-fn test_add_quality_level_strict() {
+fn check_add_quality_level_strict(quality: &str) {
     use crate::scaffold::agent::{AgentContextBuilder, QualityLevel};
     let builder = AgentContextBuilder::new("test", "mcp-server");
-    let result_builder = add_quality_level_to_builder(builder, "strict");
+    let result_builder = add_quality_level_to_builder(builder, quality);
     let context = result_builder.build().unwrap();
     assert_eq!(context.quality_level, QualityLevel::Strict);
+}
+
+#[test]
+fn test_add_quality_level_strict() {
+    check_add_quality_level_strict("strict");
+}
+
+fn check_add_quality_level(quality: &str) {
+    use crate::scaffold::agent::{AgentContextBuilder, QualityLevel};
+    let builder = AgentContextBuilder::new("test", "mcp-server");
+    let result_builder = add_quality_level_to_builder(builder, quality);
+    let context = result_builder.build().unwrap();
+    assert_eq!(context.quality_level, QualityLevel::Extreme);
 }
 
 #[test]
 fn test_add_quality_level_extreme() {
-    use crate::scaffold::agent::{AgentContextBuilder, QualityLevel};
-    let builder = AgentContextBuilder::new("test", "mcp-server");
-    let result_builder = add_quality_level_to_builder(builder, "extreme");
-    let context = result_builder.build().unwrap();
-    assert_eq!(context.quality_level, QualityLevel::Extreme);
+    check_add_quality_level("extreme");
 }
 
 #[test]
 fn test_add_quality_level_case_insensitive() {
-    use crate::scaffold::agent::{AgentContextBuilder, QualityLevel};
-    let builder = AgentContextBuilder::new("test", "mcp-server");
-    let result_builder = add_quality_level_to_builder(builder, "EXTREME");
-    let context = result_builder.build().unwrap();
-    assert_eq!(context.quality_level, QualityLevel::Extreme);
+    check_add_quality_level("EXTREME");
 }
 
 #[test]
 fn test_add_quality_level_unknown_defaults_to_strict() {
-    use crate::scaffold::agent::{AgentContextBuilder, QualityLevel};
-    let builder = AgentContextBuilder::new("test", "mcp-server");
-    let result_builder = add_quality_level_to_builder(builder, "unknown");
-    let context = result_builder.build().unwrap();
-    assert_eq!(context.quality_level, QualityLevel::Strict);
+    check_add_quality_level_strict("unknown");
 }
 
 // ============================================================================

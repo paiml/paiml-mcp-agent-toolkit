@@ -163,31 +163,27 @@ mod tests {
         assert_eq!(result.project_name, "test");
     }
 
-    #[test]
-    fn test_generate_todos_medium_granularity() {
+    fn check_generate_todos(text: &str, text_2: &str) {
         let service = PdmtService::new();
-        let requirements = vec!["add logging".to_string()];
+        let requirements = vec![text.to_string()];
         let config = PdmtQualityConfig::default();
 
         let result = service
-            .generate_todos(requirements, None, "medium", config)
+            .generate_todos(requirements, None, text_2, config)
             .unwrap();
 
         assert!(!result.todos.is_empty());
     }
 
     #[test]
+    fn test_generate_todos_medium_granularity() {
+        check_generate_todos("add logging", "medium");
+    }
+
+    #[test]
     fn test_generate_todos_high_granularity() {
-        let service = PdmtService::new();
-        let requirements = vec!["create API endpoint".to_string()];
-        let config = PdmtQualityConfig::default();
-
-        let result = service
-            .generate_todos(requirements, None, "high", config)
-            .unwrap();
-
         // High granularity should create more todos
-        assert!(!result.todos.is_empty());
+        check_generate_todos("create API endpoint", "high");
     }
 
     #[test]
@@ -205,28 +201,12 @@ mod tests {
 
     #[test]
     fn test_generate_todos_fix_type() {
-        let service = PdmtService::new();
-        let requirements = vec!["fix authentication bug".to_string()];
-        let config = PdmtQualityConfig::default();
-
-        let result = service
-            .generate_todos(requirements, None, "medium", config)
-            .unwrap();
-
-        assert!(!result.todos.is_empty());
+        check_generate_todos("fix authentication bug", "medium");
     }
 
     #[test]
     fn test_generate_todos_refactor_type() {
-        let service = PdmtService::new();
-        let requirements = vec!["refactor database layer".to_string()];
-        let config = PdmtQualityConfig::default();
-
-        let result = service
-            .generate_todos(requirements, None, "medium", config)
-            .unwrap();
-
-        assert!(!result.todos.is_empty());
+        check_generate_todos("refactor database layer", "medium");
     }
 
     #[test]

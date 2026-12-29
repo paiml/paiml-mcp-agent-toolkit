@@ -59,15 +59,26 @@ fn test_file_cache_get_nonexistent() {
     assert!(cache.get(&PathBuf::from("/nonexistent")).is_none());
 }
 
-#[test]
-fn test_file_cache_stats() {
+fn check_cache_stats(text: &str, text_2: &str, text_3: &str, text_4: &str, expected_bytes: usize) {
     let mut cache = FileCache::new();
-    cache.insert(PathBuf::from("/a.rs"), "hello".to_string());
-    cache.insert(PathBuf::from("/b.rs"), "world!".to_string());
+    cache.insert(PathBuf::from(text), text_2.to_string());
+    cache.insert(PathBuf::from(text_3), text_4.to_string());
 
     let (files, bytes) = cache.stats();
     assert_eq!(files, 2);
-    assert_eq!(bytes, 11); // "hello" (5) + "world!" (6)
+    assert_eq!(bytes, expected_bytes);
+}
+
+#[test]
+fn test_file_cache_stats() {
+    // "hello" (5) + "world!" (6)
+    check_cache_stats("/a.rs", "hello", "/b.rs", "world!", 11);
+}
+
+#[test]
+fn test_scorer_cache_stats() {
+    // "content1" + "content2"
+    check_cache_stats("/test/file1.rs", "content1", "/test/file2.rs", "content2", 16);
 }
 
 #[test]
@@ -99,22 +110,22 @@ fn test_file_cache_populate_empty_dir() {
     assert_eq!(files, 0);
 }
 
-#[test]
-fn test_file_cache_populate_with_cargo_toml() {
+fn check_file_cache_populate_with(file: &str, content: &str) {
     let temp = TempDir::new().unwrap();
-    std::fs::write(temp.path().join("Cargo.toml"), "[package]").unwrap();
+    std::fs::write(temp.path().join(file), content).unwrap();
 
     let cache = FileCache::populate(temp.path()).unwrap();
-    assert!(cache.get(&temp.path().join("Cargo.toml")).is_some());
+    assert!(cache.get(&temp.path().join(file)).is_some());
+}
+
+#[test]
+fn test_file_cache_populate_with_cargo_toml() {
+    check_file_cache_populate_with("Cargo.toml", "[package]");
 }
 
 #[test]
 fn test_file_cache_populate_with_readme() {
-    let temp = TempDir::new().unwrap();
-    std::fs::write(temp.path().join("README.md"), "# Project").unwrap();
-
-    let cache = FileCache::populate(temp.path()).unwrap();
-    assert!(cache.get(&temp.path().join("README.md")).is_some());
+    check_file_cache_populate_with("README.md", "# Project");
 }
 
 #[test]

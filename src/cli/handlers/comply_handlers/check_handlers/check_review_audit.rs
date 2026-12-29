@@ -384,6 +384,7 @@ fn format_audit_markdown(artifact: &AuditArtifact) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::git;
 
     #[test]
     fn machine_formats_get_stdout_to_themselves() {
@@ -528,21 +529,6 @@ mod tests {
     }
 
     // ── check_git_clean ─────────────────────────────────────────────────────
-
-    fn git(root: &Path, args: &[&str]) {
-        let mut git = crate::services::git_snapshot::git_command(root);
-        // The developer may sign every commit, or have hooks for every repository.
-        for setting in [
-            "user.name=t",
-            "user.email=t@example.com",
-            "commit.gpgsign=false",
-            "core.hooksPath=.git/hooks",
-        ] {
-            git.args(["-c", setting]);
-        }
-        let done = git.args(args).output();
-        assert!(done.expect("git runs").status.success(), "git {args:?}");
-    }
 
     /// A directory without a repository was "clean", at the commit "".
     #[test]

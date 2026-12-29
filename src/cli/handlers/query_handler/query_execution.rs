@@ -726,14 +726,18 @@ mod fail_on_empty_special_mode_tests {
         assert!(none.to_string().contains("no matches for"), "got {none}");
     }
 
+    fn check_with_no_results_fails_under_fail_on_empty(value: bool, value_2: bool, why: &str, message: &str) {
+        let dir = project(NO_FUNCTIONS);
+        let err = run(dir.path(), value, value_2, true, None)
+            .expect_err(why);
+        assert!(err.to_string().contains("no matches for"), "got {err}");
+        run(dir.path(), value, value_2, false, None).expect(message);
+    }
+
     /// #2225: `--coverage-gaps --fail-on-empty` exits 1 when nothing has a gap.
     #[test]
     fn coverage_gaps_with_no_results_fails_under_fail_on_empty() {
-        let dir = project(NO_FUNCTIONS);
-        let err = run(dir.path(), true, false, true, None)
-            .expect_err("zero coverage gaps with --fail-on-empty must be an error");
-        assert!(err.to_string().contains("no matches for"), "got {err}");
-        run(dir.path(), true, false, false, None).expect("without the flag, zero gaps exit 0");
+        check_with_no_results_fails_under_fail_on_empty(true, false, "zero coverage gaps with --fail-on-empty must be an error", "without the flag, zero gaps exit 0");
     }
 
     /// #2225: `--coverage-gaps --fail-on-empty` exits 0 when a gap is listed.
@@ -761,11 +765,7 @@ mod fail_on_empty_special_mode_tests {
     /// #2225: `--extract-candidates --fail-on-empty` exits 1 when no group exists.
     #[test]
     fn extract_candidates_with_no_results_fails_under_fail_on_empty() {
-        let dir = project(NO_FUNCTIONS);
-        let err = run(dir.path(), false, true, true, None)
-            .expect_err("zero extraction groups with --fail-on-empty must be an error");
-        assert!(err.to_string().contains("no matches for"), "got {err}");
-        run(dir.path(), false, true, false, None).expect("without the flag, zero groups exit 0");
+        check_with_no_results_fails_under_fail_on_empty(false, true, "zero extraction groups with --fail-on-empty must be an error", "without the flag, zero groups exit 0");
     }
 
     /// #2225: `--extract-candidates --fail-on-empty` exits 0 when a group exists.

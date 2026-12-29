@@ -29,8 +29,10 @@
 //! without a `mod` is never compiled (`docs/status/orphan-files-ledger.md`)
 //! and its silence would read as a pass.
 
-use crate::cli::commands::WorkPriority;
 use crate::models::roadmap::{Roadmap, RoadmapItem};
+use crate::test_support::add_ticket as add;
+use crate::test_support::roadmap_path;
+use crate::test_support::write_roadmap;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -57,23 +59,12 @@ fn ten_row_roadmap() -> String {
     text
 }
 
-fn roadmap_path(checkout: &Path) -> PathBuf {
-    checkout.join("docs/roadmaps/roadmap.yaml")
-}
-
 fn sibling_lock_path(checkout: &Path) -> PathBuf {
     checkout.join("docs/roadmaps/roadmap.yaml.lock")
 }
 
 fn roadmap_text(checkout: &Path) -> String {
     std::fs::read_to_string(roadmap_path(checkout)).expect("roadmap.yaml must be readable")
-}
-
-fn write_roadmap(checkout: &Path, body: &str) {
-    let path = roadmap_path(checkout);
-    std::fs::create_dir_all(path.parent().expect("roadmap.yaml has a parent"))
-        .expect("docs/roadmaps must be creatable");
-    std::fs::write(&path, body).expect("roadmap.yaml must be writable");
 }
 
 /// `git -C <dir> [-c identity] <args>`, asserted to succeed, stdout trimmed.
@@ -135,23 +126,6 @@ fn common_dir_lock(checkout: &Path) -> PathBuf {
 }
 
 // ── the command under test ──────────────────────────────────────────────────
-
-async fn add(checkout: &Path, title: &str) -> anyhow::Result<()> {
-    crate::cli::handlers::work_handlers::add_ticket_row(
-        title.to_string(),
-        None,
-        WorkPriority::Medium,
-        None,
-        Some(checkout.to_path_buf()),
-        false,
-        None,
-        None,
-        None,
-        true, // --sequential-id: these tests exist to pin the allocator itself
-        None, // no epic: these tests pin the row writer, not the FLOW-03 gate
-    )
-    .await
-}
 
 fn parse_roadmap(text: &str) -> Roadmap {
     let parsed = crate::yaml::from_str::<Roadmap>(text);

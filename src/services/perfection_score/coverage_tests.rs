@@ -78,108 +78,76 @@ mod coverage_tests {
         assert_eq!(score.details, Some("Some details".to_string()));
     }
 
+    fn check_category_score_grade(text: f64, expected_grade: &str, text_2: f64) {
+        let score = CategoryScore::new("Test", text, 10);
+        assert_eq!(score.grade, expected_grade);
+        let score = CategoryScore::new("Test", text_2, 10);
+        assert_eq!(score.grade, expected_grade);
+    }
+
     #[test]
     fn test_category_score_grade_a_plus() {
-        let score = CategoryScore::new("Test", 97.0, 10);
-        assert_eq!(score.grade, "A+");
-        let score = CategoryScore::new("Test", 100.0, 10);
-        assert_eq!(score.grade, "A+");
+        check_category_score_grade(97.0, "A+", 100.0);
     }
 
     #[test]
     fn test_category_score_grade_a() {
-        let score = CategoryScore::new("Test", 93.0, 10);
-        assert_eq!(score.grade, "A");
-        let score = CategoryScore::new("Test", 96.0, 10);
-        assert_eq!(score.grade, "A");
+        check_category_score_grade(93.0, "A", 96.0);
     }
 
     #[test]
     fn test_category_score_grade_a_minus() {
-        let score = CategoryScore::new("Test", 90.0, 10);
-        assert_eq!(score.grade, "A-");
-        let score = CategoryScore::new("Test", 92.0, 10);
-        assert_eq!(score.grade, "A-");
+        check_category_score_grade(90.0, "A-", 92.0);
     }
 
     #[test]
     fn test_category_score_grade_b_plus() {
-        let score = CategoryScore::new("Test", 87.0, 10);
-        assert_eq!(score.grade, "B+");
-        let score = CategoryScore::new("Test", 89.0, 10);
-        assert_eq!(score.grade, "B+");
+        check_category_score_grade(87.0, "B+", 89.0);
     }
 
     #[test]
     fn test_category_score_grade_b() {
-        let score = CategoryScore::new("Test", 83.0, 10);
-        assert_eq!(score.grade, "B");
-        let score = CategoryScore::new("Test", 86.0, 10);
-        assert_eq!(score.grade, "B");
+        check_category_score_grade(83.0, "B", 86.0);
     }
 
     #[test]
     fn test_category_score_grade_b_minus() {
-        let score = CategoryScore::new("Test", 80.0, 10);
-        assert_eq!(score.grade, "B-");
-        let score = CategoryScore::new("Test", 82.0, 10);
-        assert_eq!(score.grade, "B-");
+        check_category_score_grade(80.0, "B-", 82.0);
     }
 
     #[test]
     fn test_category_score_grade_c_plus() {
-        let score = CategoryScore::new("Test", 77.0, 10);
-        assert_eq!(score.grade, "C+");
-        let score = CategoryScore::new("Test", 79.0, 10);
-        assert_eq!(score.grade, "C+");
+        check_category_score_grade(77.0, "C+", 79.0);
     }
 
     #[test]
     fn test_category_score_grade_c() {
-        let score = CategoryScore::new("Test", 73.0, 10);
-        assert_eq!(score.grade, "C");
-        let score = CategoryScore::new("Test", 76.0, 10);
-        assert_eq!(score.grade, "C");
+        check_category_score_grade(73.0, "C", 76.0);
     }
 
     #[test]
     fn test_category_score_grade_c_minus() {
-        let score = CategoryScore::new("Test", 70.0, 10);
-        assert_eq!(score.grade, "C-");
-        let score = CategoryScore::new("Test", 72.0, 10);
-        assert_eq!(score.grade, "C-");
+        check_category_score_grade(70.0, "C-", 72.0);
     }
 
     #[test]
     fn test_category_score_grade_d_plus() {
-        let score = CategoryScore::new("Test", 67.0, 10);
-        assert_eq!(score.grade, "D+");
-        let score = CategoryScore::new("Test", 69.0, 10);
-        assert_eq!(score.grade, "D+");
+        check_category_score_grade(67.0, "D+", 69.0);
     }
 
     #[test]
     fn test_category_score_grade_d() {
-        let score = CategoryScore::new("Test", 63.0, 10);
-        assert_eq!(score.grade, "D");
-        let score = CategoryScore::new("Test", 66.0, 10);
-        assert_eq!(score.grade, "D");
+        check_category_score_grade(63.0, "D", 66.0);
     }
 
     #[test]
     fn test_category_score_grade_d_minus() {
-        let score = CategoryScore::new("Test", 60.0, 10);
-        assert_eq!(score.grade, "D-");
-        let score = CategoryScore::new("Test", 62.0, 10);
-        assert_eq!(score.grade, "D-");
+        check_category_score_grade(60.0, "D-", 62.0);
     }
 
     #[test]
     fn test_category_score_grade_f() {
-        let score = CategoryScore::new("Test", 59.0, 10);
-        assert_eq!(score.grade, "F");
-        let score = CategoryScore::new("Test", 0.0, 10);
-        assert_eq!(score.grade, "F");
+        check_category_score_grade(59.0, "F", 0.0);
     }
 
     #[test]
@@ -239,37 +207,28 @@ mod coverage_tests {
         assert_eq!(result.target_gap.unwrap(), 100.0 - 32.0);
     }
 
+    fn check_perfection_score_result_recommendations(text: f64, part: &str) {
+        let categories = vec![CategoryScore::new("TDG", text, 40)];
+        let result = PerfectionScoreResult::new(categories);
+        assert!(result.recommendations.iter().any(|r| r.contains(part)));
+    }
+
     #[test]
     fn test_perfection_score_result_recommendations_critical() {
-        let categories = vec![
-            CategoryScore::new("TDG", 50.0, 40), // 50% - critical
-        ];
-        let result = PerfectionScoreResult::new(categories);
-        assert!(result
-            .recommendations
-            .iter()
-            .any(|r| r.contains("critical")));
+        // 50% - critical
+        check_perfection_score_result_recommendations(50.0, "critical");
     }
 
     #[test]
     fn test_perfection_score_result_recommendations_needs_attention() {
-        let categories = vec![
-            CategoryScore::new("TDG", 70.0, 40), // 70% - needs attention
-        ];
-        let result = PerfectionScoreResult::new(categories);
-        assert!(result
-            .recommendations
-            .iter()
-            .any(|r| r.contains("needs attention")));
+        // 70% - needs attention
+        check_perfection_score_result_recommendations(70.0, "needs attention");
     }
 
     #[test]
     fn test_perfection_score_result_recommendations_healthy() {
-        let categories = vec![
-            CategoryScore::new("TDG", 90.0, 40), // 90% - healthy
-        ];
-        let result = PerfectionScoreResult::new(categories);
-        assert!(result.recommendations.iter().any(|r| r.contains("healthy")));
+        // 90% - healthy
+        check_perfection_score_result_recommendations(90.0, "healthy");
     }
 
     #[test]

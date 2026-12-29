@@ -15,32 +15,32 @@ fn test_thresholds_default() {
     assert!((thresholds.min_test_coverage - 0.8).abs() < f64::EPSILON);
 }
 
+fn check_thresholds(
+    max_complexity: u32,
+    max_functions: usize,
+    max_lines: usize,
+    min_test_coverage: f64,
+) {
+    let thresholds = Thresholds {
+        max_complexity,
+        max_functions,
+        max_lines,
+        min_test_coverage,
+    };
+    assert_eq!(thresholds.max_complexity, max_complexity);
+    assert_eq!(thresholds.max_functions, max_functions);
+    assert_eq!(thresholds.max_lines, max_lines);
+    assert!((thresholds.min_test_coverage - min_test_coverage).abs() < f64::EPSILON);
+}
+
 #[test]
 fn test_thresholds_custom() {
-    let thresholds = Thresholds {
-        max_complexity: 20,
-        max_functions: 100,
-        max_lines: 1000,
-        min_test_coverage: 0.9,
-    };
-    assert_eq!(thresholds.max_complexity, 20);
-    assert_eq!(thresholds.max_functions, 100);
-    assert_eq!(thresholds.max_lines, 1000);
-    assert!((thresholds.min_test_coverage - 0.9).abs() < f64::EPSILON);
+    check_thresholds(20, 100, 1000, 0.9);
 }
 
 #[test]
 fn test_thresholds_zero_values() {
-    let thresholds = Thresholds {
-        max_complexity: 0,
-        max_functions: 0,
-        max_lines: 0,
-        min_test_coverage: 0.0,
-    };
-    assert_eq!(thresholds.max_complexity, 0);
-    assert_eq!(thresholds.max_functions, 0);
-    assert_eq!(thresholds.max_lines, 0);
-    assert!((thresholds.min_test_coverage - 0.0).abs() < f64::EPSILON);
+    check_thresholds(0, 0, 0, 0.0);
 }
 
 #[test]

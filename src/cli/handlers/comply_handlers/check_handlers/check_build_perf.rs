@@ -674,15 +674,8 @@ fn pass_check(name: &str, msg: &str) -> ComplianceCheck {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::write_file;
     use tempfile::TempDir;
-
-    fn write_file(root: &Path, rel: &str, content: &str) {
-        let p = root.join(rel);
-        if let Some(parent) = p.parent() {
-            fs::create_dir_all(parent).expect("create parent dirs");
-        }
-        fs::write(p, content).expect("write fixture file");
-    }
 
     #[test]
     fn cb2134_warns_on_virtual_workspace_without_default_members_and_passes_with_it() {

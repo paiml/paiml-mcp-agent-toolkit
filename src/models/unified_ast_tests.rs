@@ -51,12 +51,21 @@ fn test_span_equality() {
 
 // === Location tests ===
 
+fn check_location_new(start: u32, end: u32) {
+    let loc = Location::new(PathBuf::from("test.rs"), start, end);
+    assert_eq!(loc.file_path, PathBuf::from("test.rs"));
+    assert_eq!(loc.span.start.0, start);
+    assert_eq!(loc.span.end.0, end);
+}
+
 #[test]
 fn test_location_new() {
-    let loc = Location::new(PathBuf::from("test.rs"), 0, 100);
-    assert_eq!(loc.file_path, PathBuf::from("test.rs"));
-    assert_eq!(loc.span.start.0, 0);
-    assert_eq!(loc.span.end.0, 100);
+    check_location_new(0, 100);
+}
+
+#[test]
+fn test_location_new_other_values() {
+    check_location_new(100, 200);
 }
 
 #[test]

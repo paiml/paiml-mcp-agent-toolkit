@@ -143,15 +143,26 @@
 
     // Test: execute_memory_command variants
 
-    #[tokio::test]
-    async fn test_memory_stats_detailed() {
+    async fn check_memory_stats_detailed(detailed: bool, format: &str) {
         use crate::cli::handlers::memory::MemoryCommand;
         let result = CommandDispatcher::execute_memory_command(MemoryCommand::Stats {
-            detailed: true,
-            format: "json".to_string(),
+            detailed,
+            format: format.to_string(),
         })
         .await;
         assert!(result.is_ok(), "{:?}", result.err());
+    }
+
+    #[tokio::test]
+    async fn test_memory_stats_detailed() {
+        check_memory_stats_detailed(true, "json").await;
+    }
+
+    #[tokio::test]
+    async fn test_execute_memory_command_routing() {
+        // Test stats command routing
+        // Should execute without panicking (may fail due to missing state)
+        check_memory_stats_detailed(false, "table").await;
     }
 
     #[tokio::test]
@@ -167,16 +178,27 @@
 
     // Test: execute_cache_command variants
 
-    #[tokio::test]
-    async fn test_cache_stats_with_history() {
+    async fn check_cache_stats_with_history(detailed: bool, format: &str) {
         use crate::cli::handlers::cache::CacheCommand;
         let result = CommandDispatcher::execute_cache_command(CacheCommand::Stats {
-            detailed: true,
-            format: "json".to_string(),
-            history: true,
+            detailed,
+            format: format.to_string(),
+            history: detailed,
         })
         .await;
         assert!(result.is_ok(), "{:?}", result.err());
+    }
+
+    #[tokio::test]
+    async fn test_cache_stats_with_history() {
+        check_cache_stats_with_history(true, "json").await;
+    }
+
+    #[tokio::test]
+    async fn test_execute_cache_command_routing() {
+        // Test stats command routing
+        // Should execute without panicking
+        check_cache_stats_with_history(false, "table").await;
     }
 
     // Test: execute_scaffold_agent_command directly

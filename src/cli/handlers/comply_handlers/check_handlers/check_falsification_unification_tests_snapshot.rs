@@ -65,87 +65,70 @@ mod tests_snapshot {
         assert!(r.message.contains("No ProvableContract entry"));
     }
 
-    #[test]
-    fn expected_drift_skips_when_no_yaml_declares_expected() {
+    fn check_expected_drift_skips(body: &str, expected_canonical: &str, part: &str) {
         let tmp = tempdir().unwrap();
-        write_yaml_at(
-            tmp.path(),
-            "contracts/k.yaml",
-            "falsification_tests:\n  - id: t1\n",
-        );
+        write_yaml_at(tmp.path(), "contracts/k.yaml", body);
         write_contract_with_expected_snapshot(
             tmp.path(),
             "T1",
             "contracts/k.yaml",
             "rope",
             "t1",
-            "true",
+            expected_canonical,
         );
         let r = check_expected_snapshot_drift(tmp.path());
         assert_eq!(r.status, CheckStatus::Skip);
-        assert!(r.message.contains("No bound YAML declares scalar"));
+        assert!(r.message.contains(part));
+    }
+
+    #[test]
+    fn expected_drift_skips_when_no_yaml_declares_expected() {
+        check_expected_drift_skips(
+            "falsification_tests:\n  - id: t1\n",
+            "true",
+            "No bound YAML declares scalar",
+        );
+    }
+
+    fn check_expected_drift_passes_on_matching(body: &str, expected_canonical: &str) {
+        let tmp = tempdir().unwrap();
+        write_yaml_at(tmp.path(), "contracts/k.yaml", body);
+        write_contract_with_expected_snapshot(
+            tmp.path(),
+            "T1",
+            "contracts/k.yaml",
+            "rope",
+            "t1",
+            expected_canonical,
+        );
+        let r = check_expected_snapshot_drift(tmp.path());
+        assert_eq!(r.status, CheckStatus::Pass, "{}", r.message);
     }
 
     #[test]
     fn expected_drift_passes_on_matching_bool() {
-        let tmp = tempdir().unwrap();
-        write_yaml_at(
-            tmp.path(),
-            "contracts/k.yaml",
+        check_expected_drift_passes_on_matching(
             "falsification_tests:\n  - id: t1\n    expected: true\n",
-        );
-        write_contract_with_expected_snapshot(
-            tmp.path(),
-            "T1",
-            "contracts/k.yaml",
-            "rope",
-            "t1",
             "true",
         );
-        let r = check_expected_snapshot_drift(tmp.path());
-        assert_eq!(r.status, CheckStatus::Pass, "{}", r.message);
     }
 
     #[test]
     fn expected_drift_passes_on_matching_number() {
-        let tmp = tempdir().unwrap();
-        write_yaml_at(
-            tmp.path(),
-            "contracts/k.yaml",
+        check_expected_drift_passes_on_matching(
             "falsification_tests:\n  - id: t1\n    expected: 42\n",
-        );
-        write_contract_with_expected_snapshot(
-            tmp.path(),
-            "T1",
-            "contracts/k.yaml",
-            "rope",
-            "t1",
             "42",
         );
-        let r = check_expected_snapshot_drift(tmp.path());
-        assert_eq!(r.status, CheckStatus::Pass, "{}", r.message);
     }
 
     #[test]
     fn expected_drift_passes_on_matching_quoted_string() {
         // YAML `expected: "abc"` and snapshot `"\"abc\""` should both
         // canonicalize to JSON `"abc"`.
-        let tmp = tempdir().unwrap();
-        write_yaml_at(
-            tmp.path(),
-            "contracts/k.yaml",
+        check_expected_drift_passes_on_matching(
             "falsification_tests:\n  - id: t1\n    expected: \"abc\"\n",
-        );
-        write_contract_with_expected_snapshot(
-            tmp.path(),
-            "T1",
-            "contracts/k.yaml",
-            "rope",
-            "t1",
             "\"abc\"",
         );
-        let r = check_expected_snapshot_drift(tmp.path());
-        assert_eq!(r.status, CheckStatus::Pass, "{}", r.message);
     }
 
     #[test]
@@ -194,23 +177,11 @@ mod tests_snapshot {
     fn expected_drift_skips_complex_inline_mapping() {
         // Inline mapping (`expected: {a: 1}`) bails out of scalar extraction
         // → per-entry skip → overall Skip because nothing was compared.
-        let tmp = tempdir().unwrap();
-        write_yaml_at(
-            tmp.path(),
-            "contracts/k.yaml",
+        check_expected_drift_skips(
             "falsification_tests:\n  - id: t1\n    expected: {a: 1}\n",
-        );
-        write_contract_with_expected_snapshot(
-            tmp.path(),
-            "T1",
-            "contracts/k.yaml",
-            "rope",
-            "t1",
             "{\"a\": 1}",
+            "scalar",
         );
-        let r = check_expected_snapshot_drift(tmp.path());
-        assert_eq!(r.status, CheckStatus::Skip);
-        assert!(r.message.contains("scalar"));
     }
 
     #[test]

@@ -5,22 +5,8 @@
 #[cfg(test)]
 mod coverage_tests {
     use super::*;
+    use crate::mcp_pmcp::analyze_handlers::coverage_tests::fixture_dir;
 
-    /// A real directory with one analysable source file.
-    ///
-    /// These tests used to pass `"/nonexistent/path"` and assert `is_ok()`,
-    /// which meant they exercised none of the options they are named for — the
-    /// tools walked an absent tree, found nothing, and reported success. Now
-    /// that missing paths are rejected (GH #639) the fixture has to be real.
-    fn fixture_dir() -> tempfile::TempDir {
-        let dir = tempfile::TempDir::new().expect("tempdir");
-        std::fs::write(
-            dir.path().join("sample.rs"),
-            "fn sample(a: i32) -> i32 {\n    if a > 2 {\n        a * 3\n    } else {\n        a\n    }\n}\n",
-        )
-        .expect("write fixture");
-        dir
-    }
     use serde_json::json;
     use tokio_util::sync::CancellationToken;
 
@@ -44,23 +30,22 @@ mod coverage_tests {
         let _ = tool;
     }
 
-    #[tokio::test]
-    async fn test_git_status_tool_invalid_args() {
+    async fn check_git_status_tool(text: &str, invalid: &str) {
         let tool = GitStatusTool::new();
-        let args = json!({"invalid": "args"});
+        let args = json!({text: invalid});
         let result = tool.handle(args, test_extra()).await;
         assert!(result.is_err());
     }
 
     #[tokio::test]
+    async fn test_git_status_tool_invalid_args() {
+        check_git_status_tool("invalid", "args").await;
+    }
+
+    #[tokio::test]
     async fn test_git_status_tool_nonexistent_path() {
-        let tool = GitStatusTool::new();
-        let args = json!({
-            "path": "/nonexistent/path"
-        });
-        let result = tool.handle(args, test_extra()).await;
         // Nonexistent path is not a git repo
-        assert!(result.is_err());
+        check_git_status_tool("path", "/nonexistent/path").await;
     }
 
     #[tokio::test]
@@ -149,6 +134,21 @@ mod coverage_tests {
         assert!(result.is_ok());
     }
 
+    async fn check_context_generate_tool_format_is_rejected(format: &str, why: &str) {
+        let tool = ContextGenerateTool::new();
+        let fixture = fixture_dir();
+        let fixture_dir_path = fixture.path().display().to_string();
+        let args = json!({
+            "paths": [fixture_dir_path.as_str()],
+            "format": format
+        });
+        let err = tool
+            .handle(args, test_extra())
+            .await
+            .expect_err(why);
+        assert!(err.to_string().contains("Unsupported format"), "{err}");
+    }
+
     /// These two used to assert the STUB: `format: "markdown"` returned the
     /// literal "Context in markdown format (not implemented)" as a string with
     /// isError=false, and the assertion `value["markdown"].is_string()` was
@@ -156,34 +156,12 @@ mod coverage_tests {
     /// rejected instead of faked.
     #[tokio::test]
     async fn test_context_generate_tool_markdown_format_is_rejected() {
-        let tool = ContextGenerateTool::new();
-        let fixture = fixture_dir();
-        let fixture_dir_path = fixture.path().display().to_string();
-        let args = json!({
-            "paths": [fixture_dir_path.as_str()],
-            "format": "markdown"
-        });
-        let err = tool
-            .handle(args, test_extra())
-            .await
-            .expect_err("markdown is not rendered, so it must not report success");
-        assert!(err.to_string().contains("Unsupported format"), "{err}");
+        check_context_generate_tool_format_is_rejected("markdown", "markdown is not rendered, so it must not report success").await;
     }
 
     #[tokio::test]
     async fn test_context_generate_tool_xml_format_is_rejected() {
-        let tool = ContextGenerateTool::new();
-        let fixture = fixture_dir();
-        let fixture_dir_path = fixture.path().display().to_string();
-        let args = json!({
-            "paths": [fixture_dir_path.as_str()],
-            "format": "xml"
-        });
-        let err = tool
-            .handle(args, test_extra())
-            .await
-            .expect_err("xml is not rendered, so it must not report success");
-        assert!(err.to_string().contains("Unsupported format"), "{err}");
+        check_context_generate_tool_format_is_rejected("xml", "xml is not rendered, so it must not report success").await;
     }
 
     #[tokio::test]

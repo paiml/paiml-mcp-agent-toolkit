@@ -164,22 +164,28 @@ mod tests {
         assert!(out.contains("Uncovered (0/50 lines)"));
     }
 
-    #[test]
-    fn test_format_coverage_metrics_md_partial_arm() {
-        let r = result_with_coverage("partial", 50.0, 100);
+    fn check_format_coverage_metrics_md_arm(status: &str, pct: f32, total: u32, parts: [&str; 2]) {
+        let r = result_with_coverage(status, pct, total);
         let mut out = String::new();
         format_coverage_metrics_md(&r, &mut out);
-        assert!(out.contains("Coverage: 50%"));
-        assert!(out.contains("missed lines"));
+        for part in parts {
+            assert!(out.contains(part));
+        }
+    }
+
+    #[test]
+    fn test_format_coverage_metrics_md_partial_arm() {
+        check_format_coverage_metrics_md_arm(
+            "partial",
+            50.0,
+            100,
+            ["Coverage: 50%", "missed lines"],
+        );
     }
 
     #[test]
     fn test_format_coverage_metrics_md_full_arm() {
-        let r = result_with_coverage("full", 100.0, 30);
-        let mut out = String::new();
-        format_coverage_metrics_md(&r, &mut out);
-        assert!(out.contains("Fully covered"));
-        assert!(out.contains("(30 lines)"));
+        check_format_coverage_metrics_md_arm("full", 100.0, 30, ["Fully covered", "(30 lines)"]);
     }
 
     #[test]
@@ -205,21 +211,36 @@ mod tests {
     #[test]
     fn test_format_coverage_diff_md_positive_arm() {
         let mut out = String::new();
-        format_coverage_diff_md(2.5, &mut out);
+        push_coverage_diff(
+            2.5,
+            " | ✅ **+{}% coverage**",
+            " | ❌ **{}% coverage**",
+            &mut out,
+        );
         assert!(out.contains("+2.5% coverage"));
     }
 
     #[test]
     fn test_format_coverage_diff_md_negative_arm() {
         let mut out = String::new();
-        format_coverage_diff_md(-1.0, &mut out);
+        push_coverage_diff(
+            -1.0,
+            " | ✅ **+{}% coverage**",
+            " | ❌ **{}% coverage**",
+            &mut out,
+        );
         assert!(out.contains("-1.0% coverage"));
     }
 
     #[test]
     fn test_format_coverage_diff_md_zero_writes_nothing() {
         let mut out = String::new();
-        format_coverage_diff_md(0.0, &mut out);
+        push_coverage_diff(
+            0.0,
+            " | ✅ **+{}% coverage**",
+            " | ❌ **{}% coverage**",
+            &mut out,
+        );
         assert!(out.is_empty());
     }
 
@@ -375,22 +396,22 @@ mod tests {
         assert!(metrics.is_empty());
     }
 
-    #[test]
-    fn test_push_entropy_metric_low_diversity_emits_repetitive() {
+    fn check_push_entropy_metric(expected_pattern_diversity: f32, part: &str) {
         let mut r = make_result("f", None);
-        r.pattern_diversity = 0.2;
+        r.pattern_diversity = expected_pattern_diversity;
         let mut metrics = vec![];
         push_entropy_metric(&r, &mut metrics);
-        assert!(metrics[0].contains("🔄"));
+        assert!(metrics[0].contains(part));
+    }
+
+    #[test]
+    fn test_push_entropy_metric_low_diversity_emits_repetitive() {
+        check_push_entropy_metric(0.2, "🔄");
     }
 
     #[test]
     fn test_push_entropy_metric_high_diversity_emits_h_marker() {
-        let mut r = make_result("f", None);
-        r.pattern_diversity = 0.9;
-        let mut metrics = vec![];
-        push_entropy_metric(&r, &mut metrics);
-        assert!(metrics[0].contains("H:"));
+        check_push_entropy_metric(0.9, "H:");
     }
 
     #[test]

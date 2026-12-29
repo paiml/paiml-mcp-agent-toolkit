@@ -852,40 +852,42 @@ mod gated_verdict_tests {
         assert_eq!(score.grade, "GATED (comply, file_health)", "{score:?}");
     }
 
+    fn check_a_clean_project_still_gets_a_letter_grade(
+        [value, value_2, value_3, value_4, value_5, value_6, value_7, value_8]: [f64; 8],
+        expected_grade: &str,
+    ) {
+        let score = score_of([
+            Some(value),
+            Some(value_2),
+            Some(value_3),
+            Some(value_4),
+            Some(value_5),
+            Some(value_6),
+            Some(value_7),
+            Some(value_8),
+        ]);
+        assert!(score.gated_by.is_empty(), "{score:?}");
+        assert_eq!(score.grade, expected_grade);
+    }
+
     /// The other direction: no gate means an ordinary grade, so the fix cannot
     /// have turned every report into "GATED".
     #[test]
     fn a_clean_project_still_gets_a_letter_grade() {
-        let score = score_of([
-            Some(95.0),
-            Some(96.0),
-            Some(94.0),
-            Some(93.0),
-            Some(97.0),
-            Some(92.0),
-            Some(98.0),
-            Some(91.0),
-        ]);
-        assert!(score.gated_by.is_empty(), "{score:?}");
-        assert_eq!(score.grade, "A");
+        check_a_clean_project_still_gets_a_letter_grade(
+            [95.0, 96.0, 94.0, 93.0, 97.0, 92.0, 98.0, 91.0],
+            "A",
+        );
     }
 
     /// A genuinely bad — but non-zero — project still grades F. GATED must not
     /// become a way of hiding a low score.
     #[test]
     fn a_low_but_measured_project_still_grades_f() {
-        let score = score_of([
-            Some(10.0),
-            Some(12.0),
-            Some(8.0),
-            Some(15.0),
-            Some(11.0),
-            Some(9.0),
-            Some(14.0),
-            Some(13.0),
-        ]);
-        assert!(score.gated_by.is_empty(), "{score:?}");
-        assert_eq!(score.grade, "F");
+        check_a_clean_project_still_gets_a_letter_grade(
+            [10.0, 12.0, 8.0, 15.0, 11.0, 9.0, 14.0, 13.0],
+            "F",
+        );
     }
 
     /// Everything gated: there is no non-gating dimension to average, so there
@@ -1355,28 +1357,28 @@ mod tests {
         );
     }
 
+    fn check_cross_validate(
+        value: f64,
+        composite: f64,
+        comply_errors: usize,
+        expected_id: &str,
+        message: &str,
+    ) {
+        let mut subs = zero_subs();
+        subs.rps = Some(value);
+        let score = dummy_score(subs, composite, comply_errors);
+        let violations = cross_validate(&score);
+        assert!(violations.iter().any(|v| v.id == expected_id), "{message}");
+    }
+
     #[test]
     fn test_cross_validate_xv007_rps_grade_a_but_low_composite() {
-        let mut subs = zero_subs();
-        subs.rps = Some(92.0);
-        let score = dummy_score(subs, 70.0, 5);
-        let violations = cross_validate(&score);
-        assert!(
-            violations.iter().any(|v| v.id == "XV-007"),
-            "expected XV-007"
-        );
+        check_cross_validate(92.0, 70.0, 5, "XV-007", "expected XV-007");
     }
 
     #[test]
     fn test_cross_validate_xv008_clean_comply_but_low_rps() {
-        let mut subs = zero_subs();
-        subs.rps = Some(40.0);
-        let score = dummy_score(subs, 50.0, 0);
-        let violations = cross_validate(&score);
-        assert!(
-            violations.iter().any(|v| v.id == "XV-008"),
-            "expected XV-008"
-        );
+        check_cross_validate(40.0, 50.0, 0, "XV-008", "expected XV-008");
     }
 
     #[test]

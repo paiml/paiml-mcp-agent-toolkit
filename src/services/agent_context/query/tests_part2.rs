@@ -6,6 +6,7 @@ use super::enrichment::{
     enrich_results_with_entropy, enrich_results_with_faults, enrich_with_churn,
 };
 use super::formatters::{format_markdown, format_text, format_text_with_code};
+use super::tests::create_test_entry;
 use super::types::{CaseSensitivity, QueryOptions, QueryResult, SearchMode};
 use crate::services::agent_context::function_index::DefinitionType;
 use crate::services::agent_context::{AgentContextIndex, FunctionEntry, QualityMetrics};

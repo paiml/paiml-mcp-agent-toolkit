@@ -2,6 +2,7 @@
 //! v4.0 provable contracts: Formal Proof Verification (Lean sorry counting).
 
 use crate::cli::handlers::work_contract::{EvidenceType, FalsificationResult};
+use crate::services::lean_text::{contains_sorry_word, strip_lean_block_comments};
 use anyhow::Result;
 use std::path::Path;
 
@@ -27,62 +28,12 @@ pub(crate) fn count_lean_sorry_in_source(source: &str) -> usize {
             continue;
         }
 
-        if contains_sorry_word_boundary(&cleaned) {
+        if contains_sorry_word(&cleaned) {
             count += 1;
         }
     }
 
     count
-}
-
-/// Strips block comment content from a line, updating nesting depth.
-fn strip_lean_block_comments(line: &str, depth: &mut i32) -> String {
-    let bytes = line.as_bytes();
-    let mut result = String::with_capacity(line.len());
-    let mut i = 0;
-
-    while i < bytes.len() {
-        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'-' {
-            *depth += 1;
-            i += 2;
-            continue;
-        }
-        if i + 1 < bytes.len() && bytes[i] == b'-' && bytes[i + 1] == b'/' && *depth > 0 {
-            *depth -= 1;
-            i += 2;
-            continue;
-        }
-        if *depth == 0 {
-            result.push(bytes[i] as char);
-        }
-        i += 1;
-    }
-
-    result
-}
-
-/// Checks if line contains "sorry" as a standalone word (not part of an identifier).
-fn contains_sorry_word_boundary(line: &str) -> bool {
-    let bytes = line.as_bytes();
-    let sorry = b"sorry";
-    let mut pos = 0;
-    while pos + sorry.len() <= bytes.len() {
-        if let Some(idx) = line[pos..].find("sorry") {
-            let abs_idx = pos + idx;
-            let before_ok = abs_idx == 0
-                || !(bytes[abs_idx - 1].is_ascii_alphanumeric() || bytes[abs_idx - 1] == b'_');
-            let after_ok = abs_idx + sorry.len() >= bytes.len()
-                || !(bytes[abs_idx + sorry.len()].is_ascii_alphanumeric()
-                    || bytes[abs_idx + sorry.len()] == b'_');
-            if before_ok && after_ok {
-                return true;
-            }
-            pos = abs_idx + 1;
-        } else {
-            break;
-        }
-    }
-    false
 }
 
 /// Test formal proof verification: count sorry occurrences in .lean files
@@ -252,27 +203,27 @@ mod formal_checks_tests {
         assert_eq!(depth, 0);
     }
 
-    // ── contains_sorry_word_boundary ──
+    // ── contains_sorry_word ──
 
     #[test]
     fn test_contains_sorry_word_boundary_standalone_true() {
-        assert!(contains_sorry_word_boundary("theorem t := sorry"));
-        assert!(contains_sorry_word_boundary("sorry"));
-        assert!(contains_sorry_word_boundary(" sorry "));
+        assert!(contains_sorry_word("theorem t := sorry"));
+        assert!(contains_sorry_word("sorry"));
+        assert!(contains_sorry_word(" sorry "));
     }
 
     #[test]
     fn test_contains_sorry_word_boundary_in_identifier_false() {
-        assert!(!contains_sorry_word_boundary("sorrysame"));
-        assert!(!contains_sorry_word_boundary("presorry"));
-        assert!(!contains_sorry_word_boundary("sorry_helper"));
-        assert!(!contains_sorry_word_boundary("_sorry"));
+        assert!(!contains_sorry_word("sorrysame"));
+        assert!(!contains_sorry_word("presorry"));
+        assert!(!contains_sorry_word("sorry_helper"));
+        assert!(!contains_sorry_word("_sorry"));
     }
 
     #[test]
     fn test_contains_sorry_word_boundary_no_sorry_false() {
-        assert!(!contains_sorry_word_boundary("def foo := 42"));
-        assert!(!contains_sorry_word_boundary(""));
+        assert!(!contains_sorry_word("def foo := 42"));
+        assert!(!contains_sorry_word(""));
     }
 
     // ── test_formal_proof_verification ──

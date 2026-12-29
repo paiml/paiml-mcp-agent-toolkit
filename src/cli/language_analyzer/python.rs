@@ -456,25 +456,31 @@ def branchy(x):
         assert_eq!(metrics.functions[0].name, "branchy");
     }
 
-    /// A class body is a top-level block too: its methods are their own units.
-    #[test]
-    fn a_class_body_is_not_counted_as_module_level() {
-        let content = "\
-class Thing:
-    def go(self, x):
-        if x:
-            return 1
-        return 0
-";
+    fn check_a_module_level(content: &str, message: &str) {
         let metrics = analyze(content);
         assert!(
             !metrics.functions.iter().any(|f| f.name == MODULE_UNIT),
-            "a file that is one class has no module-level branching, got {:?}",
+            "a {message}, got {:?}",
             metrics
                 .functions
                 .iter()
                 .map(|f| &f.name)
                 .collect::<Vec<_>>()
+        );
+    }
+
+    /// A class body is a top-level block too: its methods are their own units.
+    #[test]
+    fn a_class_body_is_not_counted_as_module_level() {
+        check_a_module_level(
+            "\
+class Thing:
+    def go(self, x):
+        if x:
+            return 1
+        return 0
+",
+            "file that is one class has no module-level branching",
         );
     }
 
@@ -568,7 +574,8 @@ VALUE = 1
     /// drag the `def` below it back into module scope.
     #[test]
     fn a_decorated_def_is_not_module_level() {
-        let content = "\
+        check_a_module_level(
+            "\
 import functools
 
 @functools.cache
@@ -576,16 +583,8 @@ def cached(x):
     if x:
         return 1
     return 0
-";
-        let metrics = analyze(content);
-        assert!(
-            !metrics.functions.iter().any(|f| f.name == MODULE_UNIT),
-            "a decorated def is not module-level code, got {:?}",
-            metrics
-                .functions
-                .iter()
-                .map(|f| &f.name)
-                .collect::<Vec<_>>()
+",
+            "decorated def is not module-level code",
         );
     }
 

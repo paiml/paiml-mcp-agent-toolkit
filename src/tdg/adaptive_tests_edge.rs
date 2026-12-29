@@ -1,19 +1,4 @@
-fn create_sample_edge(
-    duration_ms: u64,
-    cache_hit_ratio: f32,
-    memory_mb: f32,
-    cpu: f32,
-    queue: usize,
-) -> PerformanceSample {
-    PerformanceSample {
-        timestamp: Instant::now(),
-        analysis_duration_ms: duration_ms,
-        cache_hit_ratio,
-        memory_usage_mb: memory_mb,
-        cpu_utilization: cpu,
-        queue_depth: queue,
-    }
-}
+use super::extended_coverage_tests::create_sample_full as create_sample_edge;
 
 // =============================================================================
 // ADAPTIVE THRESHOLD MANAGER ASYNC TESTS

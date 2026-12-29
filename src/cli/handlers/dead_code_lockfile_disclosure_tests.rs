@@ -16,24 +16,10 @@
 //! These tests pin that both the human surface and the machine surfaces say
 //! which one the reader is holding, on EVERY renderer.
 
-use super::{
-    format_dead_code_result, run_dead_code_analysis_with_filters, DeadCodeAnalysisFilters,
-};
+use super::library_disclosure_tests::filters;
+use super::{format_dead_code_result, run_dead_code_analysis_with_filters};
 use crate::cli::DeadCodeOutputFormat;
 use tempfile::TempDir;
-
-fn filters() -> DeadCodeAnalysisFilters {
-    DeadCodeAnalysisFilters {
-        include_unreachable: false,
-        include_tests: false,
-        min_dead_lines: 0,
-        top_files: None,
-        include: Vec::new(),
-        exclude: Vec::new(),
-        max_depth: 10,
-        no_cache: false,
-    }
-}
 
 /// A crate with a dead private function and — deliberately — no lockfile.
 fn crate_without_lockfile() -> TempDir {

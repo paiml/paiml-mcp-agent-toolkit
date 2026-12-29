@@ -2025,6 +2025,17 @@ mod enum_valued_option_tests {
         }
     }
 
+    /// Does `pmat` with these arguments parse? Building the tree needs more than a test stack.
+    fn parses(args: &[&str]) -> bool {
+        let args: Vec<String> = args.iter().map(|s| (*s).to_string()).collect();
+        crate::cli::commands::on_big_stack(move || {
+            let cmd = <super::Commands as clap::Subcommand>::augment_subcommands(
+                clap::Command::new("pmat"),
+            );
+            cmd.try_get_matches_from(args).is_ok()
+        })
+    }
+
     /// The clap tree itself must reject the value — that is the surface the
     /// defect was observed on: `pmat query 'dispatch' --rank-by bogus` exited
     /// 0 with output byte-identical to `--rank-by relevance`.
@@ -2033,16 +2044,6 @@ mod enum_valued_option_tests {
     /// test stack.
     #[test]
     fn clap_rejects_the_bad_values_and_accepts_the_good_ones() {
-        use clap::Subcommand;
-
-        fn parses(args: &[&str]) -> bool {
-            let args: Vec<String> = args.iter().map(|s| (*s).to_string()).collect();
-            crate::cli::commands::on_big_stack(move || {
-                let cmd = super::Commands::augment_subcommands(clap::Command::new("pmat"));
-                cmd.try_get_matches_from(args).is_ok()
-            })
-        }
-
         assert!(
             !parses(&["pmat", "query", "dispatch", "--rank-by", "bogus"]),
             "--rank-by bogus must be rejected, not silently treated as relevance"
@@ -2084,6 +2085,19 @@ mod enum_valued_option_tests {
         assert!(localize("ochiai"));
     }
 
+    fn check_query(text: &str, text_2: &str, message: &str, why: &str) {
+        assert!(
+            !parses(&["pmat", "query", "dispatch", text, text_2]),
+            "{message}"
+        );
+        assert!(
+            !parses(&["pmat", "query", "dispatch", text_2, text]),
+            "{why}"
+        );
+        assert!(parses(&["pmat", "query", "dispatch", text]));
+        assert!(parses(&["pmat", "query", "dispatch", text_2]));
+    }
+
     /// `--case-sensitive` and `-i` used to both parse, and `build_query_options`
     /// let `--case-sensitive` win without a word. Two flags that contradict each
     /// other must be a usage error, not a silent pick.
@@ -2092,26 +2106,12 @@ mod enum_valued_option_tests {
     /// test stack.
     #[test]
     fn query_case_flags_conflict_instead_of_one_silently_winning() {
-        use clap::Subcommand;
-
-        fn parses(args: &[&str]) -> bool {
-            let args: Vec<String> = args.iter().map(|s| (*s).to_string()).collect();
-            crate::cli::commands::on_big_stack(move || {
-                let cmd = super::Commands::augment_subcommands(clap::Command::new("pmat"));
-                cmd.try_get_matches_from(args).is_ok()
-            })
-        }
-
-        assert!(
-            !parses(&["pmat", "query", "dispatch", "--case-sensitive", "-i"]),
-            "--case-sensitive with -i must be rejected, not one silently ignored"
+        check_query(
+            "--case-sensitive",
+            "-i",
+            "--case-sensitive with -i must be rejected, not one silently ignored",
+            "-i with --case-sensitive must be rejected in either order",
         );
-        assert!(
-            !parses(&["pmat", "query", "dispatch", "-i", "--case-sensitive"]),
-            "-i with --case-sensitive must be rejected in either order"
-        );
-        assert!(parses(&["pmat", "query", "dispatch", "--case-sensitive"]));
-        assert!(parses(&["pmat", "query", "dispatch", "-i"]));
     }
 
     /// `--files-with-matches` and `--count` used to both parse, and the output
@@ -2123,43 +2123,12 @@ mod enum_valued_option_tests {
     /// test stack.
     #[test]
     fn query_files_with_matches_conflicts_with_count() {
-        use clap::Subcommand;
-
-        fn parses(args: &[&str]) -> bool {
-            let args: Vec<String> = args.iter().map(|s| (*s).to_string()).collect();
-            crate::cli::commands::on_big_stack(move || {
-                let cmd = super::Commands::augment_subcommands(clap::Command::new("pmat"));
-                cmd.try_get_matches_from(args).is_ok()
-            })
-        }
-
-        assert!(
-            !parses(&[
-                "pmat",
-                "query",
-                "dispatch",
-                "--files-with-matches",
-                "--count"
-            ]),
-            "--files-with-matches with --count must be rejected, not one silently dropped"
+        check_query(
+            "--files-with-matches",
+            "--count",
+            "--files-with-matches with --count must be rejected, not one silently dropped",
+            "--count with --files-with-matches must be rejected in either order",
         );
-        assert!(
-            !parses(&[
-                "pmat",
-                "query",
-                "dispatch",
-                "--count",
-                "--files-with-matches"
-            ]),
-            "--count with --files-with-matches must be rejected in either order"
-        );
-        assert!(parses(&[
-            "pmat",
-            "query",
-            "dispatch",
-            "--files-with-matches"
-        ]));
-        assert!(parses(&["pmat", "query", "dispatch", "--count"]));
     }
 
     /// `--uncovered-only` filters only the rows that `--coverage` enriched, so on
@@ -2169,16 +2138,6 @@ mod enum_valued_option_tests {
     /// test stack.
     #[test]
     fn query_uncovered_only_requires_coverage() {
-        use clap::Subcommand;
-
-        fn parses(args: &[&str]) -> bool {
-            let args: Vec<String> = args.iter().map(|s| (*s).to_string()).collect();
-            crate::cli::commands::on_big_stack(move || {
-                let cmd = super::Commands::augment_subcommands(clap::Command::new("pmat"));
-                cmd.try_get_matches_from(args).is_ok()
-            })
-        }
-
         assert!(
             !parses(&["pmat", "query", "dispatch", "--uncovered-only"]),
             "--uncovered-only without --coverage must be rejected, not ignored"

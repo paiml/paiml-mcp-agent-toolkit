@@ -11,40 +11,32 @@ mod cb614_tests {
     use super::*;
     use tempfile::TempDir;
 
-    #[test]
-    fn test_cb614_detects_full_protection() {
+    fn check_cb614_detects_protection(content: &str, part: &str) {
         let temp = TempDir::new().unwrap();
         fs::write(temp.path().join("a.lua"), "return {}\n").unwrap();
         fs::write(temp.path().join("b.lua"), "return {}\n").unwrap();
-        fs::write(
-            temp.path().join("strict.lua"),
+        fs::write(temp.path().join("strict.lua"), content).unwrap();
+        let violations = detect_cb614_global_protection(temp.path());
+        let info: Vec<_> = violations.iter().filter(|v| v.file == "project").collect();
+        assert!(!info.is_empty());
+        assert!(info[0].description.contains(part));
+    }
+
+    #[test]
+    fn test_cb614_detects_full_protection() {
+        check_cb614_detects_protection(
             r#"local strict = {}
 strict.__newindex = function(t, k, v) error("cannot set: " .. k) end
 strict.__index = function(t, k) error("cannot get undefined: " .. k) end
 setmetatable(_G, strict)
 "#,
-        )
-        .unwrap();
-        let violations = detect_cb614_global_protection(temp.path());
-        let info: Vec<_> = violations.iter().filter(|v| v.file == "project").collect();
-        assert!(!info.is_empty());
-        assert!(info[0].description.contains("full"));
+            "full",
+        );
     }
 
     #[test]
     fn test_cb614_detects_partial_protection() {
-        let temp = TempDir::new().unwrap();
-        fs::write(temp.path().join("a.lua"), "return {}\n").unwrap();
-        fs::write(temp.path().join("b.lua"), "return {}\n").unwrap();
-        fs::write(
-            temp.path().join("strict.lua"),
-            "setmetatable(_G, { __newindex = error })\n",
-        )
-        .unwrap();
-        let violations = detect_cb614_global_protection(temp.path());
-        let project: Vec<_> = violations.iter().filter(|v| v.file == "project").collect();
-        assert!(!project.is_empty());
-        assert!(project[0].description.contains("partial"));
+        check_cb614_detects_protection("setmetatable(_G, { __newindex = error })\n", "partial");
     }
 
     #[test]
@@ -110,44 +102,34 @@ mod cb615_tests {
         assert!(violations[0].description.contains("pcall"));
     }
 
-    #[test]
-    fn test_cb615_allows_resume_with_pcall() {
+    fn check_cb615(file: &str, content: &str) {
         let temp = TempDir::new().unwrap();
-        fs::write(
-            temp.path().join("scheduler.lua"),
-            "local ok, err = pcall(coroutine.resume, co)\n",
-        )
-        .unwrap();
+        fs::write(temp.path().join(file), content).unwrap();
         let violations = detect_cb615_coroutine_checks(temp.path());
         assert!(violations.is_empty());
+    }
+
+    #[test]
+    fn test_cb615_allows_resume_with_pcall() {
+        check_cb615(
+            "scheduler.lua",
+            "local ok, err = pcall(coroutine.resume, co)\n",
+        );
     }
 
     #[test]
     fn test_cb615_allows_resume_with_ok_err_capture() {
-        let temp = TempDir::new().unwrap();
-        fs::write(
-            temp.path().join("worker.lua"),
-            "local ok, err = coroutine.resume(co, arg)\n",
-        )
-        .unwrap();
-        let violations = detect_cb615_coroutine_checks(temp.path());
-        assert!(violations.is_empty());
+        check_cb615("worker.lua", "local ok, err = coroutine.resume(co, arg)\n");
     }
 
     #[test]
     fn test_cb615_skips_test_files() {
-        let temp = TempDir::new().unwrap();
-        fs::write(temp.path().join("test_coro.lua"), "coroutine.resume(co)\n").unwrap();
-        let violations = detect_cb615_coroutine_checks(temp.path());
-        assert!(violations.is_empty());
+        check_cb615("test_coro.lua", "coroutine.resume(co)\n");
     }
 
     #[test]
     fn test_cb615_no_coroutines() {
-        let temp = TempDir::new().unwrap();
-        fs::write(temp.path().join("app.lua"), "return {}\n").unwrap();
-        let violations = detect_cb615_coroutine_checks(temp.path());
-        assert!(violations.is_empty());
+        check_cb615("app.lua", "return {}\n");
     }
 }
 
@@ -369,29 +351,32 @@ mod cb619_tests {
     use super::*;
     use tempfile::TempDir;
 
+    fn check_cb619_detects(file: &str, content: &str, part: &str) {
+        let temp = TempDir::new().unwrap();
+        fs::write(temp.path().join(file), content).unwrap();
+        let violations = detect_cb619_oop_patterns(temp.path());
+        assert_eq!(violations.len(), 1);
+        assert!(violations[0].description.contains(part));
+    }
+
     #[test]
     fn test_cb619_detects_separate_metatable() {
-        let temp = TempDir::new().unwrap();
-        fs::write(
-            temp.path().join("class.lua"),
+        check_cb619_detects(
+            "class.lua",
             r#"local M = {}
 local mt = { __index = M }
 function M.new(opts)
     return setmetatable({}, mt)
 end
 "#,
-        )
-        .unwrap();
-        let violations = detect_cb619_oop_patterns(temp.path());
-        assert_eq!(violations.len(), 1);
-        assert!(violations[0].description.contains("separate-metatable"));
+            "separate-metatable",
+        );
     }
 
     #[test]
     fn test_cb619_detects_prototypal_inheritance() {
-        let temp = TempDir::new().unwrap();
-        fs::write(
-            temp.path().join("base.lua"),
+        check_cb619_detects(
+            "base.lua",
             r#"local Base = {}
 function Base:extend(o)
     o = o or {}
@@ -400,26 +385,19 @@ function Base:extend(o)
     return o
 end
 "#,
-        )
-        .unwrap();
-        let violations = detect_cb619_oop_patterns(temp.path());
-        assert_eq!(violations.len(), 1);
-        assert!(violations[0].description.contains("prototypal"));
+            "prototypal",
+        );
     }
 
     #[test]
     fn test_cb619_detects_call_constructor() {
-        let temp = TempDir::new().unwrap();
-        fs::write(
-            temp.path().join("widget.lua"),
+        check_cb619_detects(
+            "widget.lua",
             r#"local M = {}
 setmetatable(M, { __call = function(_, ...) return M.new(...) end })
 "#,
-        )
-        .unwrap();
-        let violations = detect_cb619_oop_patterns(temp.path());
-        assert_eq!(violations.len(), 1);
-        assert!(violations[0].description.contains("__call"));
+            "__call",
+        );
     }
 
     #[test]

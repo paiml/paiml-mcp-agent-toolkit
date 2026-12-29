@@ -11,30 +11,21 @@ fn extract_contract_metadata_from_context(
     full_content: &str,
     start_line: usize,
 ) -> (Option<String>, Option<String>) {
-    let lines: Vec<&str> = full_content.lines().collect();
-    // Scan 5 lines before the function definition (attributes are above)
-    let scan_start = start_line.saturating_sub(5).max(1);
-    for line_num in scan_start..start_line {
-        if line_num == 0 || line_num > lines.len() {
-            continue;
-        }
-        let trimmed = lines[line_num - 1].trim(); // lines are 0-indexed, start_line is 1-indexed
-        if trimmed.contains("contract(") && trimmed.contains("equation") {
-            // Extract equation name: equation = "name"
-            if let Some(eq_start) = trimmed.find("equation") {
-                let after_eq = &trimmed[eq_start..];
-                if let Some(q1) = after_eq.find('"') {
-                    let after_q1 = &after_eq[q1 + 1..];
-                    if let Some(q2) = after_q1.find('"') {
-                        let equation = after_q1[..q2].to_string();
-                        return (None, Some(equation));
-                    }
-                }
-            }
-            return (None, None);
-        }
-    }
-    (None, None)
+    // Attributes stand above the function: the 5 lines before it. Lines count from 1.
+    let first = start_line.saturating_sub(5).max(1);
+    let above = full_content
+        .lines()
+        .take(start_line.saturating_sub(1))
+        .skip(first - 1);
+    let mut attributes = above.filter(|l| l.contains("contract(") && l.contains("equation"));
+    // equation = "name"
+    let equation = attributes.next().and_then(|attribute| {
+        let at = attribute.find("equation")?;
+        let mut quoted = attribute[at..].split('"').skip(1);
+        let name = quoted.next()?;
+        quoted.next().map(|_| name.to_string())
+    });
+    (None, equation)
 }
 
 /// Check if directory should be ignored
@@ -161,54 +152,6 @@ pub(super) fn extract_quality_metrics(chunk: &CodeChunk, _full_content: &str) ->
 }
 
 /// Count cyclomatic complexity (simplified)
-/// The executable text of one line: `//` tails and `/* … */` regions removed,
-/// and string literals blanked.
-///
-/// `in_block` carries block-comment state between lines, which is why this is a
-/// scan rather than a per-line `starts_with("//")` test. The old scanner tested
-/// only `starts_with("//")`, and only on two of its three trigger groups, so a
-/// `*` continuation line inside a doc block — the normal shape of this
-/// codebase's `/** … */` and the `//!` headers — was scanned as code. Measured
-/// over the 1,904 definitions CB-200 gates, comment lines contributed **534
-/// spurious decision points across 391 functions**.
-///
-/// String literals are blanked because `"http://…"` would otherwise truncate a
-/// real line of code at its `//`, and a literal containing `||` would score as
-/// a branch.
-fn executable_text(line: &str, in_block: &mut bool) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut chars = line.chars().peekable();
-    let mut in_string = false;
-    while let Some(c) = chars.next() {
-        if *in_block {
-            if c == '*' && chars.peek() == Some(&'/') {
-                chars.next();
-                *in_block = false;
-            }
-            continue;
-        }
-        if in_string {
-            // A backslash escapes the next character, including a closing quote.
-            if c == '\\' {
-                chars.next();
-            } else if c == '"' {
-                in_string = false;
-            }
-            continue;
-        }
-        match c {
-            '"' => in_string = true,
-            '/' if chars.peek() == Some(&'/') => break, // rest of line is comment
-            '/' if chars.peek() == Some(&'*') => {
-                chars.next();
-                *in_block = true;
-            }
-            _ => out.push(c),
-        }
-    }
-    out
-}
-
 /// True when `||` appears as boolean-or rather than as a zero-argument
 /// closure's parameter list.
 ///
@@ -252,54 +195,38 @@ fn has_boolean_or(code: &str) -> bool {
 }
 
 pub(super) fn count_complexity(source: &str) -> u32 {
-    let mut complexity = 1u32; // Base complexity
-    let mut in_block_comment = false;
-
-    // Count decision points
-    for line in source.lines() {
-        let code = executable_text(line, &mut in_block_comment);
-        let trimmed = code.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-
-        // Control flow keywords (Rust + C/C++)
-        if trimmed.starts_with("if ")
-            || trimmed.starts_with("if(")
-            || trimmed.starts_with("else if ")
-            || trimmed.starts_with("} else if ")
-            || trimmed.contains(" if ")
-            || trimmed.starts_with("match ")
-            || trimmed.starts_with("switch ")
-            || trimmed.starts_with("switch(")
-            || trimmed.starts_with("while ")
-            || trimmed.starts_with("while(")
-            || trimmed.starts_with("for ")
-            || trimmed.starts_with("for(")
-            || trimmed.starts_with("loop ")
-            || trimmed.starts_with("do {")
-            || trimmed.starts_with("do{")
-            || trimmed.starts_with("catch ")
-            || trimmed.starts_with("catch(")
-            || trimmed.contains("&&")
-            || has_boolean_or(trimmed)
-            || trimmed.contains("? ")
-        {
-            complexity += 1;
-        }
-
+    // Control flow keywords (Rust + C/C++)
+    const STARTS: [&str; 16] = [
+        "if ",
+        "if(",
+        "else if ",
+        "} else if ",
+        "match ",
+        "switch ",
+        "switch(",
+        "while ",
+        "while(",
+        "for ",
+        "for(",
+        "loop ",
+        "do {",
+        "do{",
+        "catch ",
+        "catch(",
+    ];
+    let decisions_in = |code: &str| {
+        let is_decision = STARTS.iter().any(|start| code.starts_with(start))
+            || [" if ", "&&", "? "].iter().any(|part| code.contains(part))
+            || has_boolean_or(code);
         // C++ case labels: "case FOO:"
-        if trimmed.starts_with("case ") && trimmed.contains(':') {
-            complexity += 1;
-        }
-
-        // Match arms (Rust)
-        if trimmed.contains("=>") {
-            complexity += 1;
-        }
-    }
-
-    complexity
+        let is_case = code.starts_with("case ") && code.contains(':');
+        let is_match_arm = code.contains("=>");
+        u32::from(is_decision) + u32::from(is_case) + u32::from(is_match_arm)
+    };
+    let mut in_block_comment = false;
+    let lines = source.lines();
+    let code = lines.map(|line| crate::utils::words::executable_text(line, &mut in_block_comment));
+    1 + code.map(|code| decisions_in(code.trim())).sum::<u32>()
 }
 
 /// C++/CUDA-specific complexity penalties (Phase 4 + Phase 7 of cpp-pmat-query spec).
@@ -309,84 +236,43 @@ pub(super) fn count_complexity(source: &str) -> u32 {
 /// template nesting, SFINAE, and CUDA synchronization primitives.
 #[allow(clippy::cast_possible_truncation)]
 pub(super) fn cpp_complexity_penalty(source: &str) -> u32 {
-    let mut penalty = 0u32;
+    let has = |words: &[&str]| words.iter().any(|word| source.contains(word));
+    let points = |is_met: bool, points: u32| if is_met { points } else { 0 };
 
-    // Preprocessor conditionals: +1 per nesting level
-    let mut ifdef_depth = 0u32;
-    let mut macro_call_count = 0u32;
+    // Lines with macro calls (UPPER_CASE identifiers with parens, common C/C++ convention)
+    let macros = ["GGML_", "TORCH_", "AT_", "CUDA_", "CHECK_"];
+    let has_macro = |line: &&str| macros.iter().any(|name| line.contains(name));
+    let macro_calls = source.lines().filter(has_macro).count();
+    let templates = source.matches("template<").count() + source.matches("template <").count();
 
-    for line in source.lines() {
-        let trimmed = line.trim();
+    preprocessor_nesting(source)
+        + points(macro_calls > 5, 3)
+        // SFINAE / concepts
+        + points(has(&["enable_if", "requires ", "SFINAE"]), 3)
+        // +2 per nested template<>
+        + templates.saturating_sub(1) as u32 * 2
+        + points(has(&["const_cast<", "reinterpret_cast<"]), 2)
+        // CUDA kernel penalties (Phase 7): synchronization, barrier coordination,
+        // warp primitives, and thread divergence in a kernel
+        + points(has(&["__shared__"]), 2)
+        + points(has(&["__syncthreads()"]), 3)
+        + points(has(&["__shfl_", "__ballot_", "__any_sync", "__all_sync"]), 2)
+        + points(has(&["__global__"]) && has(&["if (", "if("]), 2)
+}
 
-        // Preprocessor conditional nesting
-        if trimmed.starts_with("#if")
-            || trimmed.starts_with("#ifdef")
-            || trimmed.starts_with("#ifndef")
-        {
-            ifdef_depth += 1;
-            penalty += ifdef_depth; // +1 per nesting level
-        } else if trimmed.starts_with("#endif") {
-            ifdef_depth = ifdef_depth.saturating_sub(1);
+/// One for each `#if`, and one more for each that is open around it.
+fn preprocessor_nesting(source: &str) -> u32 {
+    let mut depth = 0u32;
+    let mut sum = 0u32;
+    for line in source.lines().map(str::trim) {
+        if line.starts_with("#if") {
+            depth += 1;
+            sum += depth;
+        } else if line.starts_with("#endif") {
+            depth = depth.saturating_sub(1);
         }
-
-        // Count macro calls (UPPER_CASE identifiers with parens, common C/C++ convention)
-        if trimmed.contains("GGML_")
-            || trimmed.contains("TORCH_")
-            || trimmed.contains("AT_")
-            || trimmed.contains("CUDA_")
-            || trimmed.contains("CHECK_")
-        {
-            macro_call_count += 1;
-        }
     }
-
-    // Macro-heavy function: +3 for >5 macro calls
-    if macro_call_count > 5 {
-        penalty += 3;
-    }
-
-    // SFINAE / concepts: +3
-    if source.contains("enable_if") || source.contains("requires ") || source.contains("SFINAE") {
-        penalty += 3;
-    }
-
-    // Template nesting: +2 per nested template<>
-    let template_depth = source.matches("template<").count() + source.matches("template <").count();
-    if template_depth > 1 {
-        penalty += (template_depth as u32 - 1) * 2;
-    }
-
-    // const_cast / reinterpret_cast: +2 each
-    if source.contains("const_cast<") || source.contains("reinterpret_cast<") {
-        penalty += 2;
-    }
-
-    // CUDA kernel penalties (Phase 7)
-    // __shared__ memory: +2 (synchronization complexity)
-    if source.contains("__shared__") {
-        penalty += 2;
-    }
-
-    // __syncthreads(): +3 (barrier coordination)
-    if source.contains("__syncthreads()") {
-        penalty += 3;
-    }
-
-    // Warp primitives: +2
-    if source.contains("__shfl_")
-        || source.contains("__ballot_")
-        || source.contains("__any_sync")
-        || source.contains("__all_sync")
-    {
-        penalty += 2;
-    }
-
-    // Thread divergence in kernel (if inside __global__ function): +2
-    if source.contains("__global__") && (source.contains("if (") || source.contains("if(")) {
-        penalty += 2;
-    }
-
-    penalty
+    sum
 }
 
 /// Count SATD markers in implementation comments only.
@@ -569,73 +455,22 @@ fn classify_doc_line(line: &str) -> DocLineKind<'_> {
 }
 
 pub(super) fn extract_doc_comment(content: &str, start_line: usize) -> Option<String> {
-    if start_line <= 1 {
-        return None;
-    }
+    // The newline that ends the line above the definition
+    let mut newlines = content.match_indices('\n');
+    let (end, _) = newlines.nth(start_line.checked_sub(2)?)?;
 
-    // Find byte offset of start_line by counting newlines (0 alloc)
-    let bytes = content.as_bytes();
-    let mut line_num = 1usize;
-    let mut def_line_start = 0usize;
-    for (i, &b) in bytes.iter().enumerate() {
-        if line_num >= start_line {
-            def_line_start = i;
-            break;
-        }
-        if b == b'\n' {
-            line_num += 1;
-            if line_num >= start_line {
-                def_line_start = i + 1;
-                break;
-            }
-        }
-    }
-    if line_num < start_line {
-        return None;
-    }
-
-    // Scan backward line-by-line from (start_line - 1) without allocating a line-offset Vec
     let mut doc_lines = Vec::new();
-    let mut end = def_line_start; // exclusive end of current line (before its \n)
-                                  // Skip trailing \n before def line
-    if end > 0 && bytes[end.saturating_sub(1)] == b'\n' {
-        end = end.saturating_sub(1);
-    }
-    let mut pos = end;
-    loop {
-        // Find start of this line
-        let line_start = if pos == 0 {
-            0
-        } else {
-            match content[..pos].rfind('\n') {
-                Some(nl) => nl + 1,
-                None => 0,
+    for line in content[..end].lines().rev() {
+        match classify_doc_line(line.trim()) {
+            DocLineKind::DocComment(text) | DocLineKind::BlockCommentBody(text) => {
+                doc_lines.push(text);
             }
-        };
-        let line = content.get(line_start..pos).unwrap_or("").trim();
-        match classify_doc_line(line) {
-            DocLineKind::DocComment(text) => doc_lines.push(text),
-            DocLineKind::BlockCommentBody(text) => doc_lines.push(text),
             DocLineKind::BlockCommentStart | DocLineKind::Other => break,
-            DocLineKind::SkipLine => {
-                if line_start == 0 {
-                    break;
-                }
-                pos = line_start.saturating_sub(1);
-                continue;
-            }
+            DocLineKind::SkipLine => {}
         }
-        if line_start == 0 {
-            break;
-        }
-        pos = line_start.saturating_sub(1);
-    }
-
-    if doc_lines.is_empty() {
-        return None;
     }
     doc_lines.reverse();
-    Some(doc_lines.join(" "))
+    (!doc_lines.is_empty()).then(|| doc_lines.join(" "))
 }
 
 #[cfg(test)]
@@ -662,20 +497,21 @@ mod quality_metrics_tests {
         assert!(is_ignored_dir(&PathBuf::from("venv")));
     }
 
+    fn check_is_ignored_dir(text: &str, text_2: &str, text_3: &str, text_4: &str) {
+        assert!(is_ignored_dir(&PathBuf::from(text)));
+        assert!(is_ignored_dir(&PathBuf::from(text_2)));
+        assert!(is_ignored_dir(&PathBuf::from(text_3)));
+        assert!(is_ignored_dir(&PathBuf::from(text_4)));
+    }
+
     #[test]
     fn test_is_ignored_dir_build_artifacts() {
-        assert!(is_ignored_dir(&PathBuf::from("dist")));
-        assert!(is_ignored_dir(&PathBuf::from("build")));
-        assert!(is_ignored_dir(&PathBuf::from(".next")));
-        assert!(is_ignored_dir(&PathBuf::from(".cache")));
+        check_is_ignored_dir("dist", "build", ".next", ".cache");
     }
 
     #[test]
     fn test_is_ignored_dir_vendor_third_party() {
-        assert!(is_ignored_dir(&PathBuf::from("vendor")));
-        assert!(is_ignored_dir(&PathBuf::from("third_party")));
-        assert!(is_ignored_dir(&PathBuf::from("third-party")));
-        assert!(is_ignored_dir(&PathBuf::from("external")));
+        check_is_ignored_dir("vendor", "third_party", "third-party", "external");
     }
 
     #[test]

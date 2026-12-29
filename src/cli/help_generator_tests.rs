@@ -129,10 +129,10 @@ mod tests {
 
     #[test]
     fn test_levenshtein_basic() {
-        assert_eq!(levenshtein("analyze", "analyze"), 0);
-        assert_eq!(levenshtein("analyze", "analize"), 1);
-        assert_eq!(levenshtein("analyze", ""), 7);
-        assert_eq!(levenshtein("", "test"), 4);
+        assert_eq!(levenshtein_distance("analyze", "analyze"), 0);
+        assert_eq!(levenshtein_distance("analyze", "analize"), 1);
+        assert_eq!(levenshtein_distance("analyze", ""), 7);
+        assert_eq!(levenshtein_distance("", "test"), 4);
     }
 
     #[test]

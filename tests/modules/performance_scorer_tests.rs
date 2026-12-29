@@ -10,36 +10,16 @@
 
 use pmat::services::rust_project_score::{PerformanceScorer, Scorer};
 
-// Test fixture: Create temporary test project
-fn create_test_project() -> tempfile::TempDir {
-    let temp = tempfile::tempdir().unwrap();
-    let cargo_toml = temp.path().join("Cargo.toml");
-    std::fs::write(
-        &cargo_toml,
-        r#"
-[package]
-name = "test-project"
-version = "0.1.0"
-edition = "2021"
-
-[dependencies]
-
+const MANIFEST: &str = r#"
 [dev-dependencies]
 criterion = "0.5"
 
 [[bench]]
 name = "benchmarks"
 harness = false
-"#,
-    )
-    .unwrap();
+"#;
 
-    // Create src directory with lib.rs
-    let src_dir = temp.path().join("src");
-    std::fs::create_dir(&src_dir).unwrap();
-    std::fs::write(
-        src_dir.join("lib.rs"),
-        r#"
+const LIBRARY: &str = r#"
 pub fn fibonacci(n: u32) -> u64 {
     match n {
         0 => 0,
@@ -47,11 +27,11 @@ pub fn fibonacci(n: u32) -> u64 {
         _ => fibonacci(n - 1) + fibonacci(n - 2),
     }
 }
-"#,
-    )
-    .unwrap();
+"#;
 
-    temp
+// Test fixture: Create temporary test project
+fn create_test_project() -> tempfile::TempDir {
+    super::rust_projects::library_project(MANIFEST, LIBRARY)
 }
 
 // ============================================================================

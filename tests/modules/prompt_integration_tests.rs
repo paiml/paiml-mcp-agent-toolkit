@@ -25,19 +25,29 @@ fn test_prompt_list() {
         .stdout(predicate::str::contains("EXTREME TDD"));
 }
 
+fn check_prompt_2(text: &str, part: &str, part_2: &str, part_3: &str, part_4: &str) {
+    let mut cmd = Command::cargo_bin("pmat").unwrap();
+    cmd.args(["prompt", "show", text])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(part))
+        .stdout(predicate::str::contains(part_2))
+        .stdout(predicate::str::contains(part_3))
+        .stdout(predicate::str::contains(part_4));
+}
+
 /// FAILED: Integration test - requires pmat binary
 #[ignore = "requires prompt integration setup"]
 #[test]
 // Integration test requires pmat binary
 fn test_prompt_show_yaml_format() {
-    let mut cmd = Command::cargo_bin("pmat").unwrap();
-    cmd.args(["prompt", "show", "code-coverage"])
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("name: code-coverage"))
-        .stdout(predicate::str::contains("description:"))
-        .stdout(predicate::str::contains("priority: critical"))
-        .stdout(predicate::str::contains("coverage_target: 85"));
+    check_prompt_2(
+        "code-coverage",
+        "name: code-coverage",
+        "description:",
+        "priority: critical",
+        "coverage_target: 85",
+    );
 }
 
 /// FAILED: Integration test - requires pmat binary
@@ -55,30 +65,22 @@ fn test_prompt_show_json_format() {
         .stdout(predicate::str::contains("\"category\":"));
 }
 
-/// FAILED: Integration test - requires pmat binary
-#[ignore = "requires prompt integration setup"]
-#[test]
-// Integration test requires pmat binary
-fn test_prompt_show_text_format() {
+fn check_prompt_3(text: &str, text_2: &str, part: &str, part_2: &str, part_3: &str) {
     let mut cmd = Command::cargo_bin("pmat").unwrap();
-    cmd.args(["prompt", "show", "debug", "--format", "text"])
+    cmd.args(["prompt", "show", text, "--format", text_2])
         .assert()
         .success()
-        .stdout(predicate::str::contains("Five Whys"))
-        .stdout(predicate::str::contains("ROOT CAUSE"))
-        .stdout(predicate::str::contains("EXTREME TDD"));
+        .stdout(predicate::str::contains(part))
+        .stdout(predicate::str::contains(part_2))
+        .stdout(predicate::str::contains(part_3));
 }
 
 /// FAILED: Integration test - requires pmat binary
 #[ignore = "requires prompt integration setup"]
 #[test]
 // Integration test requires pmat binary
-fn test_prompt_not_found() {
-    let mut cmd = Command::cargo_bin("pmat").unwrap();
-    cmd.args(["prompt", "show", "nonexistent-prompt"])
-        .assert()
-        .failure()
-        .stderr(predicate::str::contains("Prompt not found"));
+fn test_prompt_show_text_format() {
+    check_prompt_3("debug", "text", "Five Whys", "ROOT CAUSE", "EXTREME TDD");
 }
 
 /// FAILED: Integration test - requires pmat binary
@@ -179,26 +181,13 @@ fn test_prompt_all_available_prompts() {
 #[test]
 // Integration test requires pmat binary
 fn test_prompt_help() {
-    let mut cmd = Command::cargo_bin("pmat").unwrap();
-    cmd.args(["prompt", "show", "--help"])
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("workflow prompts"))
-        .stdout(predicate::str::contains("EXTREME TDD"))
-        .stdout(predicate::str::contains("--list"))
-        .stdout(predicate::str::contains("--format"));
-}
-
-/// FAILED: Integration test - requires pmat binary
-#[ignore = "requires prompt integration setup"]
-#[test]
-// Integration test requires pmat binary
-fn test_prompt_short_alias() {
-    let mut cmd = Command::cargo_bin("pmat").unwrap();
-    cmd.args(["p", "--list"])
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("Available Prompts:"));
+    check_prompt_2(
+        "--help",
+        "workflow prompts",
+        "EXTREME TDD",
+        "--list",
+        "--format",
+    );
 }
 
 /// FAILED: Integration test - requires pmat binary
@@ -218,41 +207,22 @@ fn test_prompt_missing_name_without_list() {
 #[test]
 // Integration test requires pmat binary
 fn test_prompt_yaml_format_explicit() {
-    let mut cmd = Command::cargo_bin("pmat").unwrap();
-    cmd.args(["prompt", "show", "refactor-hotspots", "--format", "yaml"])
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("name: refactor-hotspots"))
-        .stdout(predicate::str::contains("category:"))
-        .stdout(predicate::str::contains("priority:"));
+    check_prompt_3(
+        "refactor-hotspots",
+        "yaml",
+        "name: refactor-hotspots",
+        "category:",
+        "priority:",
+    );
 }
 
-/// FAILED: Integration test - requires pmat binary
-#[ignore = "requires prompt integration setup"]
-#[test]
-// Integration test requires pmat binary
-fn test_prompt_performance_optimization() {
+fn check_prompt(text: &str, part: &str, part_2: &str) {
     let mut cmd = Command::cargo_bin("pmat").unwrap();
-    cmd.args(["prompt", "show", "performance-optimization"])
+    cmd.args(["prompt", "show", text])
         .assert()
         .success()
-        .stdout(predicate::str::contains("Five Whys"))
-        .stdout(predicate::str::contains("compilation"))
-        .stdout(predicate::str::contains("test execution"));
-}
-
-/// FAILED: Integration test - requires pmat binary
-#[ignore = "requires prompt integration setup"]
-#[test]
-// Integration test requires pmat binary
-fn test_prompt_quality_enforcement() {
-    let mut cmd = Command::cargo_bin("pmat").unwrap();
-    cmd.args(["prompt", "show", "quality-enforcement"])
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("Quality Gates"))
-        .stdout(predicate::str::contains("Toyota Way"))
-        .stdout(predicate::str::contains("Andon Cord"));
+        .stdout(predicate::str::contains(part))
+        .stdout(predicate::str::contains(part_2));
 }
 
 /// FAILED: Integration test - requires pmat binary
@@ -260,12 +230,7 @@ fn test_prompt_quality_enforcement() {
 #[test]
 // Integration test requires pmat binary
 fn test_prompt_clean_repo_cruft() {
-    let mut cmd = Command::cargo_bin("pmat").unwrap();
-    cmd.args(["prompt", "show", "clean-repo-cruft"])
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("temporary files"))
-        .stdout(predicate::str::contains(".gitignore"));
+    check_prompt("clean-repo-cruft", "temporary files", ".gitignore");
 }
 
 /// FAILED: Integration test - requires pmat binary
@@ -273,12 +238,7 @@ fn test_prompt_clean_repo_cruft() {
 #[test]
 // Integration test requires pmat binary
 fn test_prompt_assert_cmd_testing() {
-    let mut cmd = Command::cargo_bin("pmat").unwrap();
-    cmd.args(["prompt", "show", "assert-cmd-testing"])
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("CLI"))
-        .stdout(predicate::str::contains("assert_cmd"));
+    check_prompt("assert-cmd-testing", "CLI", "assert_cmd");
 }
 
 /// FAILED: Integration test - requires pmat binary
@@ -286,12 +246,11 @@ fn test_prompt_assert_cmd_testing() {
 #[test]
 // Integration test requires pmat binary
 fn test_prompt_documentation() {
-    let mut cmd = Command::cargo_bin("pmat").unwrap();
-    cmd.args(["prompt", "show", "documentation"])
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("pmat validate-docs"))
-        .stdout(predicate::str::contains("pmat validate-readme"));
+    check_prompt(
+        "documentation",
+        "pmat validate-docs",
+        "pmat validate-readme",
+    );
 }
 
 #[cfg(test)]

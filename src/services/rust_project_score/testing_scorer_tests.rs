@@ -145,8 +145,7 @@ mod tests {
         assert_eq!(result, 0.0);
     }
 
-    #[test]
-    fn test_doc_tests_no_examples() {
+    fn check_doc_examples(content: &str, expected_result: f64) {
         let temp_dir = TempDir::new().unwrap();
         fs::create_dir_all(temp_dir.path().join("src")).unwrap();
         fs::write(
@@ -156,19 +155,23 @@ mod tests {
         .unwrap();
         fs::write(
             temp_dir.path().join("src/lib.rs"),
-            "/// Documentation without examples\npub fn foo() {}",
+            content,
         )
         .unwrap();
 
         let scorer = TestingScorer::new();
         let result = scorer.score_doc_tests(temp_dir.path(), None).unwrap();
 
-        // No doc tests = 0 points
-        assert_eq!(result, 0.0);
+        assert_eq!(result, expected_result);
     }
 
     #[test]
-    fn test_doc_tests_with_examples() {
+    fn test_doc_tests_no_examples() {
+        // No doc tests = 0 points
+        check_doc_examples("/// Documentation without examples\npub fn foo() {}", 0.0);
+    }
+
+    fn check_doc_tests_with_examples(content: &str) {
         let temp_dir = TempDir::new().unwrap();
         fs::create_dir_all(temp_dir.path().join("src")).unwrap();
         fs::write(
@@ -178,7 +181,20 @@ mod tests {
         .unwrap();
         fs::write(
             temp_dir.path().join("src/lib.rs"),
-            r#"
+            content,
+        )
+        .unwrap();
+
+        let scorer = TestingScorer::new();
+        let result = scorer.score_doc_tests(temp_dir.path(), None).unwrap();
+
+        assert!(result >= 1.0);
+    }
+
+    #[test]
+    fn test_doc_tests_with_examples() {
+        // 2 doc tests = 1 point (need 3+ for 2 pts, 5+ for full)
+        check_doc_tests_with_examples(r#"
 /// Documentation with example
 /// ```
 /// let x = 1;
@@ -190,29 +206,30 @@ pub fn foo() {}
 /// let y = 2;
 /// ```
 pub fn bar() {}
-"#,
-        )
-        .unwrap();
+"#);
+    }
 
-        let scorer = TestingScorer::new();
-        let result = scorer.score_doc_tests(temp_dir.path(), None).unwrap();
+    #[test]
+    fn test_module_doc_comments() {
+        // Should count both //! and /// doc tests
+        check_doc_tests_with_examples(r#"
+//! Module documentation
+//! ```
+//! let module_example = 1;
+//! ```
 
-        // 2 doc tests = 1 point (need 3+ for 2 pts, 5+ for full)
-        assert!(result >= 1.0);
+/// Function doc
+/// ```
+/// let func_example = 2;
+/// ```
+pub fn foo() {}
+"#);
     }
 
     #[test]
     fn test_doc_tests_many_examples() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::create_dir_all(temp_dir.path().join("src")).unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"",
-        )
-        .unwrap();
-        fs::write(
-            temp_dir.path().join("src/lib.rs"),
-            r#"
+        // 5+ doc tests = full points
+        check_doc_examples(r#"
 /// ```
 /// let a = 1;
 /// ```
@@ -233,15 +250,7 @@ pub fn d() {}
 /// let e = 5;
 /// ```
 pub fn e() {}
-"#,
-        )
-        .unwrap();
-
-        let scorer = TestingScorer::new();
-        let result = scorer.score_doc_tests(temp_dir.path(), None).unwrap();
-
-        // 5+ doc tests = full points
-        assert_eq!(result, 3.0);
+"#, 3.0);
     }
 
     #[test]

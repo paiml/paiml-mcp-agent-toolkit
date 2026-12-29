@@ -29,96 +29,49 @@ fn parse_skill_file(path: &Path) -> Result<ClaudeSkill, String> {
         fs::read_to_string(path).map_err(|e| format!("Failed to read skill file: {}", e))?;
 
     // Split YAML frontmatter from prompt content
-    let parts: Vec<&str> = content.split("---").collect();
-    if parts.len() < 3 {
+    let mut parts = content.splitn(3, "---").skip(1);
+    let (Some(yaml), Some(prompt)) = (parts.next(), parts.next()) else {
         return Err("Invalid skill format: missing YAML frontmatter".to_string());
-    }
-
-    let yaml_content = parts[1];
-    let prompt_content = parts[2..].join("---").trim().to_string();
+    };
 
     // Parse YAML fields (simple parsing for now, can use serde_yaml_ng later)
-    let mut name = String::new();
-    let mut description = String::new();
-    let mut allowed_tools = Vec::new();
-
-    for line in yaml_content.lines() {
-        let line = line.trim();
-        if line.starts_with("name:") {
-            name = line.strip_prefix("name:").unwrap().trim().to_string();
-        } else if line.starts_with("allowed-tools:") {
-            let tools_str = line.strip_prefix("allowed-tools:").unwrap().trim();
-            allowed_tools = tools_str.split(',').map(|s| s.trim().to_string()).collect();
-        }
-        // Note: description parsing happens in the multiline fallback code below
-    }
-
-    // Handle multiline description (YAML pipe `|` syntax)
-    if description.is_empty() {
-        let mut in_description = false;
-        let mut desc_lines = Vec::new();
-        for line in yaml_content.lines() {
-            let trimmed = line.trim();
-
-            if trimmed.starts_with("description:") {
-                // Check if description is inline (not pipe syntax)
-                if trimmed.len() > "description:".len() {
-                    let inline = trimmed.strip_prefix("description:").unwrap().trim();
-                    if !inline.is_empty() && inline != "|" {
-                        desc_lines.push(inline.to_string());
-                        in_description = false;
-                        continue;
-                    } else if inline == "|" {
-                        // Pipe syntax - enable multiline mode
-                        in_description = true;
-                        continue;
-                    }
-                }
-                // No inline content, enable multiline mode
-                in_description = true;
-                continue;
-            }
-
-            if in_description {
-                if trimmed.starts_with("allowed-tools:") || trimmed.starts_with("name:") {
-                    break;
-                }
-                // Skip the pipe character if it's on its own line
-                if trimmed == "|" {
-                    continue;
-                }
-                // Add non-empty lines
-                if !trimmed.is_empty() {
-                    // Remove leading dashes for lists
-                    let cleaned = if trimmed.starts_with("- ") {
-                        trimmed.strip_prefix("- ").unwrap()
-                    } else {
-                        trimmed
-                    };
-                    desc_lines.push(cleaned.to_string());
-                }
-            }
-        }
-        description = desc_lines.join(" ");
-    }
-
-    if name.is_empty() {
-        return Err("Missing required field: name".to_string());
-    }
-    if description.is_empty() {
-        return Err("Missing required field: description".to_string());
-    }
-    if allowed_tools.is_empty() || (allowed_tools.len() == 1 && allowed_tools[0].is_empty()) {
-        return Err("Missing required field: allowed-tools".to_string());
-    }
-
+    let field = |key: &str| {
+        let mut values = yaml
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix(key));
+        values.next().unwrap_or_default().trim().to_string()
+    };
+    let required = |value: String, key: &str| match value.is_empty() {
+        true => Err(format!("Missing required field: {key}")),
+        false => Ok(value),
+    };
+    let tools = required(field("allowed-tools:"), "allowed-tools");
     Ok(ClaudeSkill {
-        name,
-        description,
-        allowed_tools,
-        prompt_content,
+        name: required(field("name:"), "name")?,
+        description: required(skill_description(yaml), "description")?,
+        allowed_tools: tools?.split(',').map(|s| s.trim().to_string()).collect(),
+        prompt_content: prompt.trim().to_string(),
         file_path: path.to_path_buf(),
     })
+}
+
+/// The description in one line: written behind its key, or below it after `|`.
+fn skill_description(yaml: &str) -> String {
+    let ends = |line: &&str| line.starts_with("allowed-tools:") || line.starts_with("name:");
+    let lines = yaml.lines().map(str::trim);
+    let mut lines = lines.skip_while(|line| !line.starts_with("description:"));
+    let first = lines.next().unwrap_or_default();
+    let inline = first.trim_start_matches("description:").trim();
+    if !inline.is_empty() && inline != "|" {
+        return inline.to_string();
+    }
+    let below = lines.take_while(|line| !ends(line));
+    let below = below.filter(|line| !line.is_empty() && *line != "|");
+    // Without the dashes of a list
+    let texts: Vec<&str> = below
+        .map(|line| line.strip_prefix("- ").unwrap_or(line))
+        .collect();
+    texts.join(" ")
 }
 
 /// Get the workspace root directory (parent of server/)
@@ -352,51 +305,47 @@ mod red_phase_error_handling_tests {
         fs::remove_file(test_file).ok();
     }
 
+    fn check_parse_skill(file: &str, content: &str, message: &str) {
+        let temp_dir = std::env::temp_dir();
+        let test_file = temp_dir.join(file);
+
+        fs::write(&test_file, content).unwrap();
+
+        let result = parse_skill_file(&test_file);
+        assert!(result.is_err(), "{message}");
+
+        fs::remove_file(test_file).ok();
+    }
+
     /// RED Test: Parser must handle missing required fields
     #[test]
     fn test_parse_skill_missing_name() {
-        let temp_dir = std::env::temp_dir();
-        let test_file = temp_dir.join("missing_name.md");
-
-        let content = r#"---
+        check_parse_skill(
+            "missing_name.md",
+            r#"---
 description: Some description
 allowed-tools: Bash
 ---
 Prompt content
-"#;
-        fs::write(&test_file, content).unwrap();
-
-        let result = parse_skill_file(&test_file);
-        assert!(
-            result.is_err(),
-            "Parser should reject skill missing name field"
+"#,
+            "Parser should reject skill missing name field",
         );
-
-        fs::remove_file(test_file).ok();
     }
 
     /// RED Test: Parser must handle empty allowed-tools
     #[test]
     fn test_parse_skill_empty_tools() {
-        let temp_dir = std::env::temp_dir();
-        let test_file = temp_dir.join("empty_tools.md");
-
-        let content = r#"---
+        check_parse_skill(
+            "empty_tools.md",
+            r#"---
 name: Test Skill
 description: Test description
 allowed-tools:
 ---
 Prompt content
-"#;
-        fs::write(&test_file, content).unwrap();
-
-        let result = parse_skill_file(&test_file);
-        assert!(
-            result.is_err(),
-            "Parser should reject skill with empty allowed-tools"
+"#,
+            "Parser should reject skill with empty allowed-tools",
         );
-
-        fs::remove_file(test_file).ok();
     }
 }
 
@@ -564,12 +513,10 @@ mod phase_2_all_skills_validation_tests {
         );
     }
 
-    /// Phase 2 Test: pmat-tech-debt skill validation
-    #[test]
-    fn test_pmat_tech_debt_skill_valid() {
+    fn check_pmat_skill_valid(file: &str, message: &str, part: &str, part_2: &str, why: &str) {
         let workspace_root = get_workspace_root();
-        let skill_path = workspace_root.join(".claude/skills/pmat-tech-debt/skill.md");
-        let skill = parse_skill_file(&skill_path).expect("Failed to parse pmat-tech-debt skill");
+        let skill_path = workspace_root.join(file);
+        let skill = parse_skill_file(&skill_path).expect(message);
 
         assert!(!skill.name.is_empty());
         assert!(skill.description.len() > 50);
@@ -578,27 +525,32 @@ mod phase_2_all_skills_validation_tests {
 
         let content_lower = skill.prompt_content.to_lowercase();
         assert!(
-            content_lower.contains("satd") || content_lower.contains("technical debt"),
-            "Prompt must reference SATD or technical debt"
+            content_lower.contains(part) || content_lower.contains(part_2),
+            "{why}"
+        );
+    }
+
+    /// Phase 2 Test: pmat-tech-debt skill validation
+    #[test]
+    fn test_pmat_tech_debt_skill_valid() {
+        check_pmat_skill_valid(
+            ".claude/skills/pmat-tech-debt/skill.md",
+            "Failed to parse pmat-tech-debt skill",
+            "satd",
+            "technical debt",
+            "Prompt must reference SATD or technical debt",
         );
     }
 
     /// Phase 2 Test: pmat-multi-lang skill validation
     #[test]
     fn test_pmat_multi_lang_skill_valid() {
-        let workspace_root = get_workspace_root();
-        let skill_path = workspace_root.join(".claude/skills/pmat-multi-lang/skill.md");
-        let skill = parse_skill_file(&skill_path).expect("Failed to parse pmat-multi-lang skill");
-
-        assert!(!skill.name.is_empty());
-        assert!(skill.description.len() > 50);
-        assert!(!skill.allowed_tools.is_empty());
-        assert!(skill.prompt_content.len() > 200);
-
-        let content_lower = skill.prompt_content.to_lowercase();
-        assert!(
-            content_lower.contains("multi-language") || content_lower.contains("polyglot"),
-            "Prompt must reference multi-language or polyglot"
+        check_pmat_skill_valid(
+            ".claude/skills/pmat-multi-lang/skill.md",
+            "Failed to parse pmat-multi-lang skill",
+            "multi-language",
+            "polyglot",
+            "Prompt must reference multi-language or polyglot",
         );
     }
 

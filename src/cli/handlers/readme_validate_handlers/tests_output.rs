@@ -40,8 +40,7 @@ fn create_test_validation_result(
 // print_text_summary tests
 // ============================================================================
 
-#[test]
-fn test_print_text_summary_all_verified() {
+fn check_print_text_summary(verbose: bool) {
     let cmd = ValidateReadmeCmd {
         targets: vec![PathBuf::from("test.md")],
         deep_context: PathBuf::from("dc.md"),
@@ -51,7 +50,7 @@ fn test_print_text_summary_all_verified() {
         fail_on_unverified: false,
         output: OutputFormat::Text,
         failures_only: false,
-        verbose: false,
+        verbose,
     };
 
     let results = vec![(
@@ -63,8 +62,13 @@ fn test_print_text_summary_all_verified() {
         )],
     )];
 
-    // This just tests that it doesn't panic - actual output goes to stdout
     cmd.print_text_summary(&results, 1, 0, 0);
+}
+
+#[test]
+fn test_print_text_summary_all_verified() {
+    // This just tests that it doesn't panic - actual output goes to stdout
+    check_print_text_summary(false);
 }
 
 #[test]
@@ -147,28 +151,7 @@ fn test_print_text_summary_failures_only() {
 
 #[test]
 fn test_print_text_summary_verbose() {
-    let cmd = ValidateReadmeCmd {
-        targets: vec![PathBuf::from("test.md")],
-        deep_context: PathBuf::from("dc.md"),
-        verified_threshold: 0.9,
-        contradiction_threshold: 0.3,
-        fail_on_contradiction: true,
-        fail_on_unverified: false,
-        output: OutputFormat::Text,
-        failures_only: false,
-        verbose: true,
-    };
-
-    let results = vec![(
-        PathBuf::from("test.md"),
-        vec![create_test_validation_result(
-            "PMAT can analyze",
-            ValidationStatus::Verified,
-            0.95,
-        )],
-    )];
-
-    cmd.print_text_summary(&results, 1, 0, 0);
+    check_print_text_summary(true);
 }
 
 #[test]

@@ -27,7 +27,14 @@
 
 use std::fs;
 use std::path::Path;
-use std::process::Command;
+
+#[path = "shared/run_and_filter.rs"]
+mod run_and_filter;
+use run_and_filter::run_and_filter;
+
+#[path = "shared/project_files.rs"]
+mod project_files;
+use project_files::write_min_project_files;
 
 const TICKET: &str = "DERIVE-001";
 
@@ -38,16 +45,20 @@ fn main() {
     let root = tmp.path();
     println!("Synthesizing project tree at {}\n", root.display());
 
-    write_min_project_files(root);
+    write_min_project_files(
+        root,
+        "cb16xx-derive",
+        "pub fn sort(v: &mut [u32]) { v.sort(); }\n",
+    );
 
     // ── Phase 1: no tickets — Skip ───────────────────────────────────────────
     println!("── Phase 1: no tickets (expect Skip) ──");
-    run_and_filter(root, 1645);
+    run_and_filter(root, &[1645]);
 
     // ── Phase 2: ticket exists but no derivable clauses — Skip ───────────────
     println!("\n── Phase 2: contract.json without require/ensure (Skip) ──");
     write_contract(root, TICKET, serde_json::json!({ "work_item_id": TICKET }));
-    run_and_filter(root, 1645);
+    run_and_filter(root, &[1645]);
 
     // ── Phase 3: contract has clauses but no derived YAML — Fail ─────────────
     println!("\n── Phase 3: add require/ensure but no derived YAML (Fail) ──");
@@ -60,7 +71,7 @@ fn main() {
             "ensure":  ["result is sorted ascending", "result preserves length"],
         }),
     );
-    run_and_filter(root, 1645);
+    run_and_filter(root, &[1645]);
 
     // ── Phase 4: write derived YAML that mentions every clause — Pass ────────
     println!("\n── Phase 4: write matching contracts/work/DERIVE-001.yaml (Pass) ──");
@@ -74,7 +85,7 @@ fn main() {
          \x20 - \"result is sorted ascending\"\n\
          \x20 - \"result preserves length\"\n",
     );
-    run_and_filter(root, 1645);
+    run_and_filter(root, &[1645]);
 
     // ── Phase 5: add a new postcondition to contract.json, YAML stale — Fail ─
     println!("\n── Phase 5: contract gains a new postcondition, YAML goes stale (Fail) ──");
@@ -91,30 +102,10 @@ fn main() {
             ],
         }),
     );
-    run_and_filter(root, 1645);
+    run_and_filter(root, &[1645]);
 
     println!("\n=== Derivation Semantics ===");
     print_notes();
-}
-
-fn write_min_project_files(root: &Path) {
-    fs::write(
-        root.join("Cargo.toml"),
-        "[package]\nname = \"cb16xx-derive\"\nversion = \"0.0.1\"\nedition = \"2021\"\n",
-    )
-    .expect("write Cargo.toml");
-    let src = root.join("src");
-    fs::create_dir_all(&src).expect("mkdir src");
-    fs::write(
-        src.join("lib.rs"),
-        "pub fn sort(v: &mut [u32]) { v.sort(); }\n",
-    )
-    .expect("write lib.rs");
-    // contracts/work/ is the directory CB-1645 scans — we pre-create it so
-    // Phase 3's Fail message says "missing derived <ID>.yaml" rather than
-    // "missing contracts/work/ directory" (both Fail, but the message
-    // differs).
-    fs::create_dir_all(root.join("contracts").join("work")).expect("mkdir contracts/work");
 }
 
 /// Write `.pmat-work/<ticket>/contract.json` with the given JSON value. The
@@ -130,73 +121,14 @@ fn write_contract(root: &Path, ticket: &str, contract: serde_json::Value) {
     .expect("write contract.json");
 }
 
-/// Write `contracts/work/<sanitized_id>.yaml`. The sanitizer replaces any
-/// non-alphanumeric/underscore/dash characters with '_', matching the
-/// generator in `check_commit_enforcement_p8::generate_work_contract_yamls`
-/// and therefore CB-1645's lookup. `DERIVE-001` stays literal because '-'
-/// is preserved.
+/// Write `contracts/work/<ticket>.yaml`, where CB-1645 looks for it. pmat replaces
+/// characters other than letters, digits, '-' and '_'; `DERIVE-001` has none.
 fn write_derived_yaml(root: &Path, ticket: &str, body: &str) {
-    let safe = sanitize_work_id(ticket);
     let path = root
         .join("contracts")
         .join("work")
-        .join(format!("{}.yaml", safe));
+        .join(format!("{ticket}.yaml"));
     fs::write(path, body).expect("write derived yaml");
-}
-
-/// Same sanitization rule CB-1645 uses: alnum, `-`, `_` survive; everything
-/// else becomes `_`. Kept here so the example's filenames match the check's
-/// lookup without depending on pmat internals.
-fn sanitize_work_id(id: &str) -> String {
-    id.chars()
-        .map(|c| {
-            if c.is_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect()
-}
-
-/// Run `pmat comply check` on `root` and echo lines mentioning `CB-<cb_id>:`.
-/// Missing `pmat` binary is non-fatal — the walkthrough text is the primary
-/// payload, the check output is validation.
-fn run_and_filter(root: &Path, cb_id: u32) {
-    let binary = option_env!("CARGO_BIN_EXE_pmat").unwrap_or("pmat");
-    let out = Command::new(binary)
-        .args(["comply", "check", "-p"])
-        .arg(root)
-        .args(["-f", "text"])
-        .output();
-
-    let output = match out {
-        Ok(o) => o,
-        Err(e) => {
-            println!("  (pmat not found on PATH: {e}; skipping run)");
-            return;
-        }
-    };
-    println!("  exit status: {}", output.status);
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let needle = format!("CB-{}:", cb_id);
-    let rows: Vec<&str> = stdout
-        .lines()
-        .chain(stderr.lines())
-        .filter(|l| l.contains(&needle))
-        .collect();
-    if rows.is_empty() {
-        println!(
-            "  (no CB-{} row — likely a pmat build predating PR #302)",
-            cb_id
-        );
-    } else {
-        for line in rows {
-            println!("    {}", line.trim_start());
-        }
-    }
 }
 
 fn print_notes() {

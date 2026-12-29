@@ -221,20 +221,17 @@ deps:
 
     #[test]
     fn test_find_cargo_install_position() {
-        let parts = vec!["cargo", "install", "package"];
-        assert_eq!(find_cargo_install_position(&parts), Some(2));
+        check_place_after("cargo", "npm");
+    }
 
-        let parts_no_cargo = vec!["npm", "install", "package"];
-        assert_eq!(find_cargo_install_position(&parts_no_cargo), None);
+    fn check_place_after(tool: &str, other: &str) {
+        assert_eq!(find_place_after(&[tool, "install", "package"], tool), Some(2));
+        assert_eq!(find_place_after(&[other, "install", "package"], tool), None);
     }
 
     #[test]
     fn test_find_npm_install_position() {
-        let parts = vec!["npm", "install", "package"];
-        assert_eq!(find_npm_install_position(&parts), Some(2));
-
-        let parts_no_npm = vec!["cargo", "install", "package"];
-        assert_eq!(find_npm_install_position(&parts_no_npm), None);
+        check_place_after("npm", "cargo");
     }
 
     #[test]

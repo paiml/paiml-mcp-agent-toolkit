@@ -4,12 +4,12 @@
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use crate::cli::TdgOutputFormat;
     use std::path::PathBuf;
 
     // Helper: Get repository root
-    fn get_repo_root() -> PathBuf {
+    pub(crate) fn get_repo_root() -> PathBuf {
         let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let mut current = manifest_dir.clone();
         loop {

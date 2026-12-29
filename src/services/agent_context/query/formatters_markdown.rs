@@ -28,15 +28,13 @@ fn build_quality_md(r: &QueryResult) -> String {
 }
 
 fn push_churn_md(r: &QueryResult, out: &mut String) {
-    if r.churn_score > 0.5 {
-        out.push_str(&format!(
-            " | 🔥 **Hot: {} commits ({:.0}%)**",
-            r.commit_count,
-            r.churn_score * 100.0
-        ));
-    } else if r.commit_count > 0 {
-        out.push_str(&format!(" | Commits: {}", r.commit_count));
-    }
+    let around = |before: &str, after: &str| [before.to_string(), after.to_string()];
+    push_churn(
+        r,
+        &around("🔥 **Hot: ", "**"),
+        &around("Commits: ", ""),
+        out,
+    );
 }
 
 fn format_md_details(r: &QueryResult, output: &mut String) {

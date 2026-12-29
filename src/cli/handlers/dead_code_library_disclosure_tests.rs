@@ -14,7 +14,7 @@
 use super::{format_dead_code_as_json, format_dead_code_as_summary, DeadCodeAnalysisFilters};
 use tempfile::TempDir;
 
-fn filters() -> DeadCodeAnalysisFilters {
+pub(crate) fn filters() -> DeadCodeAnalysisFilters {
     DeadCodeAnalysisFilters {
         include_unreachable: false,
         include_tests: false,

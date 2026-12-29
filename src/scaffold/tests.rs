@@ -26,10 +26,9 @@ fn test_validate_config_valid() {
     assert!(engine.validate_config(&config).is_ok());
 }
 
-#[test]
-fn test_validate_config_invalid_empty_name() {
+fn check_validate_config_invalid_name(project_name: &str) {
     let config = ScaffoldConfig {
-        project_name: "".into(),
+        project_name: project_name.into(),
         template_type: TemplateType::Agent {
             based_on: AgentFramework::Pforge,
         },
@@ -42,18 +41,13 @@ fn test_validate_config_invalid_empty_name() {
 }
 
 #[test]
-fn test_validate_config_invalid_slash_in_name() {
-    let config = ScaffoldConfig {
-        project_name: "invalid/project".into(),
-        template_type: TemplateType::Agent {
-            based_on: AgentFramework::Pforge,
-        },
-        features: vec![],
-        quality_gates: QualityGateConfig::default(),
-    };
+fn test_validate_config_invalid_empty_name() {
+    check_validate_config_invalid_name("");
+}
 
-    let engine = ScaffoldEngine::new().unwrap();
-    assert!(engine.validate_config(&config).is_err());
+#[test]
+fn test_validate_config_invalid_slash_in_name() {
+    check_validate_config_invalid_name("invalid/project");
 }
 
 #[test]

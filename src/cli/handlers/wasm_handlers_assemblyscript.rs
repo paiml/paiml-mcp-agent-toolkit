@@ -170,7 +170,7 @@ fn measure_source(
     let measured = analyze_with_heuristics(file_path, content, Language::TypeScript)?;
 
     if let Some(rows) = sections.security.as_mut() {
-        rows.extend(source_security_findings(content, file_path));
+        rows.extend(text_security_findings(content, file_path));
     }
 
     if let Some(rows) = sections.memory.as_mut() {
@@ -178,28 +178,6 @@ fn measure_source(
     }
 
     Ok((file_path.to_path_buf(), measured.total_complexity))
-}
-
-/// Security findings for one `AssemblyScript` source file.
-///
-/// This used to be `validate_ast_security`, which called
-/// `WasmSecurityValidator::validate_ast` — `Ok(())` for every input — over an
-/// `AstDag` that `AssemblyScriptParser::parse_file` returns EMPTY. The
-/// `if let Err(e)` branch that would have printed a finding was unreachable for
-/// every possible file, so `--security` was byte-identical to no flag on
-/// sources using `memory.grow` and raw `load<T>()`. The rules now run over the
-/// source that was read from disk, and "nothing found" is reported as a result
-/// instead of as silence.
-fn source_security_findings(content: &str, file_path: &Path) -> Vec<WasmFinding> {
-    let validator = WasmSecurityValidator::new();
-    let Ok(validation) = validator.validate_text(content) else {
-        return Vec::new();
-    };
-    security_findings(
-        file_path,
-        &validation,
-        "no issue found by the memory/resource rules",
-    )
 }
 
 /// Memory constructs counted in one `AssemblyScript` source file.

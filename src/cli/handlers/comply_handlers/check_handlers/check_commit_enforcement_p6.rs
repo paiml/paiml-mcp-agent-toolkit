@@ -112,136 +112,89 @@ pub(crate) fn check_binding_index_freshness(project_path: &Path) -> ComplianceCh
 /// Basis: Pacti (ACM TCPS 2025); Dewes & Dimitrova (AAAI 2025)
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_assume_guarantee_chains(project_path: &Path) -> ComplianceCheck {
-    let work_dir = project_path.join(".pmat-work");
-    if !work_dir.exists() {
-        return ComplianceCheck {
-            name: "CB-1352: Assume-Guarantee Chains".into(),
-            status: CheckStatus::Skip,
-            message: "No .pmat-work/ directory".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    // Collect active contracts with assumes/guarantees
-    let mut contracts_with_ag: Vec<AgContract> = Vec::new();
-
-    let entries = match fs::read_dir(&work_dir) {
-        Ok(e) => e,
-        Err(_) => {
-            return ComplianceCheck {
-                name: "CB-1352: Assume-Guarantee Chains".into(),
-                status: CheckStatus::Skip,
-                message: "Could not read .pmat-work/".into(),
-                severity: Severity::Info,
-            };
-        }
+    let name = "CB-1352: Assume-Guarantee Chains";
+    let contracts = match assume_guarantee_contracts(project_path) {
+        Ok(contracts) => contracts,
+        Err(reason) => return ComplianceCheck::skip(name, reason),
     };
-
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_dir() {
-            continue;
-        }
-        let contract_path = path.join("contract.json");
-        if !contract_path.exists() {
-            continue;
-        }
-        if let Ok(content) = fs::read_to_string(&contract_path) {
-            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&content) {
-                let id = v.get("work_item_id")
-                    .and_then(|w| w.as_str())
-                    .unwrap_or_else(|| path.file_name().unwrap_or_default().to_str().unwrap_or("unknown"));
-                let assumes = extract_string_array(&v, "assumes");
-                let guarantees = extract_string_array(&v, "guarantees");
-                let files = extract_string_array(&v, "files")
-                    .into_iter()
-                    .chain(extract_string_array(&v, "touched_files"))
-                    .collect::<Vec<_>>();
-                if !assumes.is_empty() || !guarantees.is_empty() {
-                    contracts_with_ag.push(AgContract {
-                        id: id.to_string(),
-                        assumes,
-                        guarantees,
-                        files,
-                    });
-                }
-            }
-        }
+    if contracts.is_empty() {
+        return ComplianceCheck::pass(name, "No work contracts with assume-guarantee declarations");
     }
 
-    if contracts_with_ag.is_empty() {
-        return ComplianceCheck {
-            name: "CB-1352: Assume-Guarantee Chains".into(),
-            status: CheckStatus::Pass,
-            message: "No work contracts with assume-guarantee declarations".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    // Get staged files
     let staged = get_staged_files(project_path);
     if staged.is_empty() {
-        return ComplianceCheck {
-            name: "CB-1352: Assume-Guarantee Chains".into(),
-            status: CheckStatus::Pass,
-            message: format!(
-                "{} A/G contract(s), no staged files",
-                contracts_with_ag.len()
-            ),
-            severity: Severity::Info,
-        };
+        return ComplianceCheck::pass(
+            name,
+            format!("{} A/G contract(s), no staged files", contracts.len()),
+        );
     }
 
-    // Check: for each staged file, find contracts whose guarantees cover that file.
-    // Then check if any OTHER contract assumes that guarantee.
-    let mut broken: Vec<String> = Vec::new();
-
-    for contract in &contracts_with_ag {
-        // Check if staged files overlap with this contract's guaranteed files
-        let overlaps = contract.files.iter().any(|f| {
-            staged.iter().any(|sf| sf.contains(f) || f.contains(sf))
-        });
-        if !overlaps {
-            continue;
-        }
-        // This contract's guarantees might be affected. Check who assumes them.
-        for guarantee in &contract.guarantees {
-            for other in &contracts_with_ag {
-                if other.id == contract.id {
-                    continue;
-                }
-                if other.assumes.contains(guarantee) {
-                    broken.push(format!(
-                        "{} guarantees '{}' assumed by {}",
-                        contract.id, guarantee, other.id
-                    ));
-                }
-            }
-        }
-    }
+    // For each contract with a staged file: another contract may assume what it guarantees.
+    let is_staged = |file: &String| staged.iter().any(|s| s.contains(file) || file.contains(s));
+    let touched = contracts.iter().filter(|c| c.files.iter().any(is_staged));
+    let broken: Vec<String> = touched.flat_map(|c| assumed_by(c, &contracts)).collect();
 
     if broken.is_empty() {
-        ComplianceCheck {
-            name: "CB-1352: Assume-Guarantee Chains".into(),
-            status: CheckStatus::Pass,
-            message: format!(
+        ComplianceCheck::pass(
+            name,
+            format!(
                 "{} A/G contract(s), no broken chains for {} staged file(s)",
-                contracts_with_ag.len(),
+                contracts.len(),
                 staged.len()
             ),
-            severity: Severity::Info,
-        }
+        )
     } else {
-        ComplianceCheck {
-            name: "CB-1352: Assume-Guarantee Chains".into(),
-            status: CheckStatus::Warn,
-            message: format!(
-                "{} broken chain(s): {}",
-                broken.len(),
-                broken.join("; ")
-            ),
-            severity: Severity::Warning,
-        }
+        ComplianceCheck::warn(
+            name,
+            format!("{} broken chain(s): {}", broken.len(), broken.join("; ")),
+        )
+    }
+}
+
+/// One line for each other contract that assumes a guarantee of `contract`.
+fn assumed_by(contract: &AgContract, all: &[AgContract]) -> Vec<String> {
+    let mut found = Vec::new();
+    for guarantee in &contract.guarantees {
+        let others = all.iter().filter(|other| other.id != contract.id);
+        let dependents = others.filter(|other| other.assumes.contains(guarantee));
+        found.extend(dependents.map(|other| {
+            format!(
+                "{} guarantees '{guarantee}' assumed by {}",
+                contract.id, other.id
+            )
+        }));
+    }
+    found
+}
+
+/// The work contracts that assume or guarantee something, or why none can be read.
+fn assume_guarantee_contracts(project_path: &Path) -> Result<Vec<AgContract>, &'static str> {
+    let work_dir = project_path.join(".pmat-work");
+    if !work_dir.exists() {
+        return Err("No .pmat-work/ directory");
+    }
+    let entries = fs::read_dir(&work_dir).map_err(|_| "Could not read .pmat-work/")?;
+    let contracts = entries
+        .flatten()
+        .filter_map(|entry| AgContract::of_ticket(&entry.path()));
+    Ok(contracts
+        .filter(|c| !c.assumes.is_empty() || !c.guarantees.is_empty())
+        .collect())
+}
+
+impl AgContract {
+    fn of_ticket(ticket: &Path) -> Option<Self> {
+        let content = fs::read_to_string(ticket.join("contract.json")).ok()?;
+        let v: serde_json::Value = serde_json::from_str(&content).ok()?;
+        let id = v.get("work_item_id").and_then(|w| w.as_str());
+        let mut files = extract_string_array(&v, "files");
+        files.extend(extract_string_array(&v, "touched_files"));
+        Some(Self {
+            id: id.map_or_else(|| file_name_of(ticket), str::to_string),
+            assumes: extract_string_array(&v, "assumes"),
+            guarantees: extract_string_array(&v, "guarantees"),
+            files,
+        })
     }
 }
 
@@ -274,78 +227,26 @@ fn extract_string_array(v: &serde_json::Value, field: &str) -> Vec<String> {
 /// Basis: Dardik & Kang (2025) compositional inductive invariant inference
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_ag_cycle_detection(project_path: &Path) -> ComplianceCheck {
-    let work_dir = project_path.join(".pmat-work");
-    if !work_dir.exists() {
-        return ComplianceCheck {
-            name: "CB-1353: A/G Cycle Detection".into(),
-            status: CheckStatus::Skip,
-            message: "No .pmat-work/ directory".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    // Build graph: work_item → [work_items it depends on (via assumes matching guarantees)]
-    let mut guarantee_to_owner: std::collections::HashMap<String, String> = std::collections::HashMap::new();
-    let mut item_assumes: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
-
-    let entries = match fs::read_dir(&work_dir) {
-        Ok(e) => e,
-        Err(_) => {
-            return ComplianceCheck {
-                name: "CB-1353: A/G Cycle Detection".into(),
-                status: CheckStatus::Skip,
-                message: "Could not read .pmat-work/".into(),
-                severity: Severity::Info,
-            };
-        }
+    let name = "CB-1353: A/G Cycle Detection";
+    let contracts = match assume_guarantee_contracts(project_path) {
+        Ok(contracts) => contracts,
+        Err(reason) => return ComplianceCheck::skip(name, reason),
     };
-
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_dir() {
-            continue;
-        }
-        let contract_path = path.join("contract.json");
-        if !contract_path.exists() {
-            continue;
-        }
-        if let Ok(content) = fs::read_to_string(&contract_path) {
-            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&content) {
-                let id = v.get("work_item_id")
-                    .and_then(|w| w.as_str())
-                    .unwrap_or_else(|| path.file_name().unwrap_or_default().to_str().unwrap_or("unknown"))
-                    .to_string();
-                let assumes = extract_string_array(&v, "assumes");
-                let guarantees = extract_string_array(&v, "guarantees");
-
-                for g in &guarantees {
-                    guarantee_to_owner.insert(g.clone(), id.clone());
-                }
-                if !assumes.is_empty() {
-                    item_assumes.insert(id, assumes);
-                }
-            }
-        }
+    if contracts.is_empty() {
+        return ComplianceCheck::pass(name, "No assume-guarantee relationships to check");
     }
 
-    if guarantee_to_owner.is_empty() && item_assumes.is_empty() {
-        return ComplianceCheck {
-            name: "CB-1353: A/G Cycle Detection".into(),
-            status: CheckStatus::Pass,
-            message: "No assume-guarantee relationships to check".into(),
-            severity: Severity::Info,
-        };
-    }
-
+    let owner_of: std::collections::HashMap<&str, &str> = contracts
+        .iter()
+        .flat_map(|c| c.guarantees.iter().map(|g| (g.as_str(), c.id.as_str())))
+        .collect();
     // Build adjacency: item → [items it depends on]
     let mut adj: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
-    for (item, assumes) in &item_assumes {
-        for a in assumes {
-            if let Some(owner) = guarantee_to_owner.get(a) {
-                if owner != item {
-                    adj.entry(item.clone()).or_default().push(owner.clone());
-                }
-            }
+    for contract in &contracts {
+        let owners = contract.assumes.iter().filter_map(|a| owner_of.get(a.as_str()));
+        for owner in owners.filter(|owner| **owner != contract.id) {
+            let depends_on = adj.entry(contract.id.clone()).or_default();
+            depends_on.push(owner.to_string());
         }
     }
 
@@ -353,34 +254,19 @@ pub(crate) fn check_ag_cycle_detection(project_path: &Path) -> ComplianceCheck {
     let mut visited: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut in_stack: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut cycles: Vec<String> = Vec::new();
-
-    let all_nodes: Vec<String> = adj.keys().cloned().collect();
-    for node in &all_nodes {
+    for node in adj.keys() {
         if !visited.contains(node) {
             dfs_cycle_check(node, &adj, &mut visited, &mut in_stack, &mut cycles);
         }
     }
 
     if cycles.is_empty() {
-        ComplianceCheck {
-            name: "CB-1353: A/G Cycle Detection".into(),
-            status: CheckStatus::Pass,
-            message: format!(
-                "{} A/G relationship(s), DAG is acyclic",
-                guarantee_to_owner.len()
-            ),
-            severity: Severity::Info,
-        }
+        ComplianceCheck::pass(
+            name,
+            format!("{} A/G relationship(s), DAG is acyclic", owner_of.len()),
+        )
     } else {
-        ComplianceCheck {
-            name: "CB-1353: A/G Cycle Detection".into(),
-            status: CheckStatus::Fail,
-            message: format!(
-                "Cycle(s) in A/G DAG: {}",
-                cycles.join(", ")
-            ),
-            severity: Severity::Error,
-        }
+        ComplianceCheck::fail(name, format!("Cycle(s) in A/G DAG: {}", cycles.join(", ")))
     }
 }
 

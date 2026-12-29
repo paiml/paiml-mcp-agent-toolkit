@@ -2,44 +2,13 @@
 #[cfg(test)]
 mod coverage_tests {
     use super::*;
+    use crate::test_support::mixed_instructions_wasm;
 
     // Minimal valid WASM module (empty module with proper header)
     fn minimal_wasm_module() -> Vec<u8> {
         vec![
             0x00, 0x61, 0x73, 0x6d, // WASM magic number
             0x01, 0x00, 0x00, 0x00, // WASM version 1
-        ]
-    }
-
-    // WASM module with a function containing various instructions
-    fn mixed_instructions_wasm() -> Vec<u8> {
-        vec![
-            0x00, 0x61, 0x73, 0x6d, // magic
-            0x01, 0x00, 0x00, 0x00, // version
-            // Type section
-            0x01, 0x05, // section id 1, size 5
-            0x01, // 1 type
-            0x60, 0x00, 0x01, 0x7f, // func type: () -> i32
-            // Function section
-            0x03, 0x02, // section id 3, size 2
-            0x01, 0x00, // 1 function, type 0
-            // Memory section
-            0x05, 0x03, // section id 5, size 3
-            0x01, // 1 memory
-            0x00, 0x02, // min 2 pages, no max
-            // Code section with control flow, memory, arithmetic
-            0x0a, 0x11, // section id 10, size 17
-            0x01, // 1 function body
-            0x0f, // body size 15
-            0x00, // 0 locals
-            0x02, 0x7f, // block returning i32
-            0x41, 0x00, // i32.const 0
-            0x28, 0x02, 0x00, // i32.load
-            0x41, 0x01, // i32.const 1
-            0x6a, // i32.add
-            0x0c, 0x00, // br 0
-            0x0b, // end block
-            0x0b, // end function
         ]
     }
 
@@ -57,9 +26,8 @@ mod coverage_tests {
 
     // WASM module with function calls
     fn function_call_wasm() -> Vec<u8> {
-        vec![
-            0x00, 0x61, 0x73, 0x6d, // magic
-            0x01, 0x00, 0x00, 0x00, // version
+        let mut module = minimal_wasm_module();
+        module.extend([
             // Type section
             0x01, 0x04, // section id 1, size 4
             0x01, // 1 type
@@ -79,7 +47,8 @@ mod coverage_tests {
             0x02, // body size 2
             0x00, // 0 locals
             0x0b, // end
-        ]
+        ]);
+        module
     }
 
     #[tokio::test]
@@ -95,7 +64,7 @@ mod coverage_tests {
     #[tokio::test]
     async fn test_profile_mixed_instructions() {
         let profiler = AsyncProfiler::new();
-        let result = profiler.profile_module(&mixed_instructions_wasm()).await;
+        let result = profiler.profile_module(&mixed_instructions_wasm(2)).await;
 
         assert!(result.is_ok());
         let report = result.unwrap();
@@ -138,7 +107,7 @@ mod coverage_tests {
     #[test]
     fn test_analyze_instruction_mix() {
         let profiler = AsyncProfiler::new();
-        let result = profiler.analyze_instruction_mix(&mixed_instructions_wasm());
+        let result = profiler.analyze_instruction_mix(&mixed_instructions_wasm(2));
 
         assert!(result.is_ok());
         let mix = result.unwrap();
@@ -148,7 +117,7 @@ mod coverage_tests {
     #[test]
     fn test_identify_hot_functions() {
         let profiler = AsyncProfiler::new();
-        let result = profiler.identify_hot_functions(&mixed_instructions_wasm());
+        let result = profiler.identify_hot_functions(&mixed_instructions_wasm(2));
 
         assert!(result.is_ok());
         let hot_functions = result.unwrap();

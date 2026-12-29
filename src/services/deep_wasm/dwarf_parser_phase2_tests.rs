@@ -174,27 +174,27 @@ mod dwarf_enhanced_die_tests {
         assert!(!entries.is_empty() || entries.is_empty()); // Structure validated by type system
     }
 
+    pub(super) fn check_parses_a_unit_header() {
+        let debug_info = [
+            0x00, 0x00, 0x00, 0x30, 0x05, 0x00, 0x01, 0x08, 0x00, 0x00, 0x00, 0x00,
+        ];
+        let result = DwarfParser::new().parse_dwarf_sections(&debug_info, None, None);
+        assert!(result.is_ok());
+    }
+
     #[test]
     #[cfg(feature = "deep-wasm")]
     fn red_must_extract_file_references() {
-        let parser = DwarfParser::new();
-
         // DWARF with file reference (DW_AT_decl_file)
-        let debug_info = vec![
-            0x00, 0x00, 0x00, 0x30, 0x05, 0x00, 0x01, 0x08, 0x00, 0x00, 0x00, 0x00,
-        ];
-
-        let result = parser.parse_dwarf_sections(&debug_info, None, None);
-        assert!(result.is_ok());
-
         // Entries should eventually have file information
-        let _entries = result.unwrap();
+        check_parses_a_unit_header();
     }
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod dwarf_integration_tests {
+    use super::dwarf_enhanced_die_tests::check_parses_a_unit_header;
     use crate::services::deep_wasm::dwarf_parser::DwarfParser;
 
     #[test]
@@ -230,17 +230,8 @@ mod dwarf_integration_tests {
     #[test]
     #[cfg(feature = "deep-wasm")]
     fn red_must_handle_optimized_code() {
-        let parser = DwarfParser::new();
-
         // Optimized DWARF may have DW_TAG_inlined_subroutine
-        let debug_info = vec![
-            0x00, 0x00, 0x00, 0x30, 0x05, 0x00, 0x01, 0x08, 0x00, 0x00, 0x00, 0x00,
-        ];
-
-        let result = parser.parse_dwarf_sections(&debug_info, None, None);
-        assert!(result.is_ok());
-
         // Must handle inlined functions gracefully
-        let _entries = result.unwrap();
+        check_parses_a_unit_header();
     }
 }

@@ -21,7 +21,7 @@ impl KotlinAstVisitor {
         }
 
         // Check for basic Kotlin syntax validity
-        if source.contains("{{{ !!!") || !self.is_valid_kotlin_syntax(source) {
+        if source.contains("{{{ !!!") || !line_text::is_plausible(source) {
             return Err("Invalid Kotlin syntax".to_string());
         }
 
@@ -32,15 +32,6 @@ impl KotlinAstVisitor {
         self.extract_coroutine_declarations(source)?;
 
         Ok(self.items)
-    }
-
-    /// Check basic Kotlin syntax validity (complexity ≤10)
-    fn is_valid_kotlin_syntax(&self, source: &str) -> bool {
-        let open_braces = source.chars().filter(|&c| c == '{').count();
-        let close_braces = source.chars().filter(|&c| c == '}').count();
-
-        // Basic brace matching and no obvious syntax errors
-        open_braces == close_braces && !source.contains("!!!")
     }
 
     /// Extracts package declaration (complexity ≤10)
@@ -149,7 +140,7 @@ impl KotlinAstVisitor {
             let trimmed = line.trim();
             if let Some(function_name) = self.extract_function_name_from_line(trimmed) {
                 let qualified_name = self.get_qualified_name(&function_name);
-                let visibility = self.extract_function_visibility(trimmed);
+                let visibility = line_text::visibility(trimmed, "public");
                 let is_suspend = trimmed.contains("suspend");
 
                 self.items.push(AstItem::Function {
@@ -178,25 +169,12 @@ impl KotlinAstVisitor {
         None
     }
 
-    /// Helper to extract function visibility (complexity ≤10)
-    fn extract_function_visibility(&self, line: &str) -> String {
-        if line.contains("public") {
-            "public".to_string()
-        } else if line.contains("private") {
-            "private".to_string()
-        } else if line.contains("protected") {
-            "protected".to_string()
-        } else {
-            "public".to_string()
-        }
-    }
-
     /// Extracts interface declarations (complexity ≤10)
     fn extract_interface_declarations(&mut self, source: &str) -> Result<(), String> {
         let lines: Vec<&str> = source.lines().collect();
         for line in lines {
             let trimmed = line.trim();
-            if let Some(interface_name) = self.extract_interface_name_from_line(trimmed) {
+            if let Some(interface_name) = line_text::name_after(trimmed, "interface") {
                 let qualified_name = self.get_qualified_name(&interface_name);
                 let visibility = "public"; // Kotlin classes are public by default
 
@@ -208,20 +186,6 @@ impl KotlinAstVisitor {
             }
         }
         Ok(())
-    }
-
-    /// Helper to extract interface name from line (complexity ≤10)
-    fn extract_interface_name_from_line(&self, line: &str) -> Option<String> {
-        if line.contains("interface ") {
-            let parts: Vec<&str> = line.split_whitespace().collect();
-            for (i, part) in parts.iter().enumerate() {
-                if *part == "interface" && i + 1 < parts.len() {
-                    let interface_name = parts[i + 1].trim_end_matches('{');
-                    return Some(interface_name.to_string());
-                }
-            }
-        }
-        None
     }
 
     /// Extracts coroutine declarations (complexity ≤10)

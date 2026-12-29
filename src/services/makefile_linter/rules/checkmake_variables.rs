@@ -209,36 +209,10 @@ impl Iterator for VariableScanner<'_> {
     }
 }
 
-/// Extracts variable name from default value syntax ${VAR:-default}
-fn extract_from_default_value(var_content: &str) -> Option<String> {
-    if var_content.contains(":-") {
-        if let Some(pos) = var_content.find(":-") {
-            return Some(
-                var_content
-                    .get(..pos)
-                    .unwrap_or_default()
-                    .trim()
-                    .to_string(),
-            );
-        }
-    }
-    None
-}
-
-/// Extracts variable name from alternative value syntax ${VAR:+alt}
-fn extract_from_alternative_value(var_content: &str) -> Option<String> {
-    if var_content.contains(":+") {
-        if let Some(pos) = var_content.find(":+") {
-            return Some(
-                var_content
-                    .get(..pos)
-                    .unwrap_or_default()
-                    .trim()
-                    .to_string(),
-            );
-        }
-    }
-    None
+/// The name in front of a modifier such as `:-`.
+fn name_before(var_content: &str, modifier: &str) -> Option<String> {
+    let (name, _) = var_content.split_once(modifier)?;
+    Some(name.trim().to_string())
 }
 
 /// Extracts variable name from pattern substitution like $(VAR:old=new)
@@ -266,12 +240,12 @@ fn contains_shell_operators(var_content: &str) -> bool {
 /// Extract variable name from a reference that might contain modifiers
 fn extract_var_name(var_content: &str) -> String {
     // Handle default value syntax ${VAR:-default}
-    if let Some(var_name) = extract_from_default_value(var_content) {
+    if let Some(var_name) = name_before(var_content, ":-") {
         return var_name;
     }
 
     // Handle alternative value syntax ${VAR:+alt}
-    if let Some(var_name) = extract_from_alternative_value(var_content) {
+    if let Some(var_name) = name_before(var_content, ":+") {
         return var_name;
     }
 

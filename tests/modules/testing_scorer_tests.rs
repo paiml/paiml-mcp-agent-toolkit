@@ -13,35 +13,7 @@ use pmat::services::rust_project_score::{Scorer, TestingScorer};
 
 // Test fixture: Create temporary test project
 fn create_test_project() -> tempfile::TempDir {
-    let temp = tempfile::tempdir().unwrap();
-    let cargo_toml = temp.path().join("Cargo.toml");
-    std::fs::write(
-        &cargo_toml,
-        r#"
-[package]
-name = "test-project"
-version = "0.1.0"
-edition = "2021"
-
-[dependencies]
-"#,
-    )
-    .unwrap();
-
-    // Create src directory with main.rs
-    let src_dir = temp.path().join("src");
-    std::fs::create_dir(&src_dir).unwrap();
-    std::fs::write(
-        src_dir.join("main.rs"),
-        r#"
-fn main() {
-    println!("Hello, world!");
-}
-"#,
-    )
-    .unwrap();
-
-    temp
+    super::rust_projects::hello_world_project("")
 }
 
 // ============================================================================
@@ -78,14 +50,26 @@ fn test_what_nobody_measured_does_not_count() {
 // Test 3: Test Coverage Scoring (8pts)
 // ============================================================================
 
-#[test]
-fn test_coverage_scoring_high_coverage() {
+fn check_coverage_scoring_high_coverage(content: &str) {
     let temp = create_test_project();
 
-    // Create lib.rs with code and tests
     let src_lib = temp.path().join("src").join("lib.rs");
-    std::fs::write(
-        &src_lib,
+    std::fs::write(&src_lib, content).unwrap();
+
+    let scorer = TestingScorer::new();
+    let result = scorer.score(temp.path());
+
+    assert!(result.is_ok());
+    let score = result.unwrap();
+
+    assert!(score.earned >= 0.0);
+}
+
+#[test]
+fn test_coverage_scoring_high_coverage() {
+    // Create lib.rs with code and tests
+    // Should get points for having tests (exact score depends on coverage)
+    check_coverage_scoring_high_coverage(
         r#"
 pub fn add(a: i32, b: i32) -> i32 {
     a + b
@@ -110,8 +94,14 @@ mod tests {
     }
 }
 "#,
-    )
-    .unwrap();
+    );
+}
+
+fn check_coverage(content: &str) {
+    let temp = create_test_project();
+
+    let src_lib = temp.path().join("src").join("lib.rs");
+    std::fs::write(&src_lib, content).unwrap();
 
     let scorer = TestingScorer::new();
     let result = scorer.score(temp.path());
@@ -119,18 +109,14 @@ mod tests {
     assert!(result.is_ok());
     let score = result.unwrap();
 
-    // Should get points for having tests (exact score depends on coverage)
-    assert!(score.earned >= 0.0);
+    assert!(score.earned < 20.0);
 }
 
 #[test]
 fn test_coverage_scoring_no_tests() {
-    let temp = create_test_project();
-
     // Create lib.rs with NO tests
-    let src_lib = temp.path().join("src").join("lib.rs");
-    std::fs::write(
-        &src_lib,
+    // Should lose coverage points (0% coverage)
+    check_coverage(
         r#"
 pub fn add(a: i32, b: i32) -> i32 {
     a + b
@@ -140,17 +126,7 @@ pub fn subtract(a: i32, b: i32) -> i32 {
     a - b
 }
 "#,
-    )
-    .unwrap();
-
-    let scorer = TestingScorer::new();
-    let result = scorer.score(temp.path());
-
-    assert!(result.is_ok());
-    let score = result.unwrap();
-
-    // Should lose coverage points (0% coverage)
-    assert!(score.earned < 20.0);
+    );
 }
 
 // ============================================================================
@@ -247,12 +223,9 @@ fn test_integration_2() {
 
 #[test]
 fn test_doc_tests_present() {
-    let temp = create_test_project();
-
     // Create lib.rs with doc tests
-    let src_lib = temp.path().join("src").join("lib.rs");
-    std::fs::write(
-        &src_lib,
+    // Should get doc test points
+    check_coverage_scoring_high_coverage(
         r#"
 /// Adds two numbers together.
 ///
@@ -266,17 +239,7 @@ pub fn add(a: i32, b: i32) -> i32 {
     a + b
 }
 "#,
-    )
-    .unwrap();
-
-    let scorer = TestingScorer::new();
-    let result = scorer.score(temp.path());
-
-    assert!(result.is_ok());
-    let score = result.unwrap();
-
-    // Should get doc test points
-    assert!(score.earned >= 0.0);
+    );
 }
 
 #[test]
@@ -400,12 +363,9 @@ mod tests {
 
 #[test]
 fn test_coverage_threshold_enforcement() {
-    let temp = create_test_project();
-
     // Create code with partial test coverage
-    let src_lib = temp.path().join("src").join("lib.rs");
-    std::fs::write(
-        &src_lib,
+    // Should lose coverage points (< 85% coverage)
+    check_coverage(
         r#"
 pub fn tested_function() -> i32 {
     42
@@ -427,17 +387,7 @@ mod tests {
     // No test for untested_function
 }
 "#,
-    )
-    .unwrap();
-
-    let scorer = TestingScorer::new();
-    let result = scorer.score(temp.path());
-
-    assert!(result.is_ok());
-    let score = result.unwrap();
-
-    // Should lose coverage points (< 85% coverage)
-    assert!(score.earned < 20.0);
+    );
 }
 
 // ============================================================================

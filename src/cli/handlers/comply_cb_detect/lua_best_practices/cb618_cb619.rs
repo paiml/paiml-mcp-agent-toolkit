@@ -177,46 +177,43 @@ pub fn detect_cb619_oop_patterns(project_path: &Path) -> Vec<CbPatternViolation>
 /// Detect OOP patterns in a single file's content.
 fn detect_oop_in_file(content: &str) -> Vec<LuaOopPattern> {
     let mut patterns = Vec::new();
-    let has_setmetatable = content.contains("setmetatable");
-
-    if !has_setmetatable {
+    if !content.contains("setmetatable") {
         return patterns;
     }
+    let has = |words: [&str; 2]| words.iter().any(|word| content.contains(word));
 
     // Separate metatable: `local mt = { __index = M }` + `setmetatable({}, mt)`
-    if (content.contains("__index = M") || content.contains("__index = _M"))
-        && (content.contains("setmetatable({") || content.contains("setmetatable(self"))
-    {
+    if has(["__index = M", "__index = _M"]) && has(["setmetatable({", "setmetatable(self"]) {
         patterns.push(LuaOopPattern::SeparateMetatable);
     }
 
     // Prototypal: `self.__index = self` or `Base:extend`
-    if content.contains("self.__index = self") || content.contains(":extend") {
+    if has(["self.__index = self", ":extend"]) {
         patterns.push(LuaOopPattern::PrototypalInheritance);
     }
 
     // __call constructor: `setmetatable(M, { __call = ...`
-    if content.contains("__call") && has_setmetatable {
+    if content.contains("__call") {
         patterns.push(LuaOopPattern::CallConstructor);
     }
 
-    // Self-as-metatable: `setmetatable(X, X)`
-    for line in content.lines() {
-        let trimmed = line.trim();
-        if let Some(rest) = trimmed.strip_prefix("setmetatable(") {
-            let parts: Vec<&str> = rest.splitn(3, ',').collect();
-            if parts.len() >= 2 {
-                let arg1 = parts[0].trim();
-                let arg2 = parts[1].trim().trim_end_matches(')');
-                if arg1 == arg2 && !arg1.is_empty() && !arg1.starts_with('{') {
-                    patterns.push(LuaOopPattern::SelfAsMetatable);
-                    break;
-                }
-            }
-        }
+    if content.lines().any(is_own_metatable) {
+        patterns.push(LuaOopPattern::SelfAsMetatable);
     }
 
     patterns
+}
+
+/// Self-as-metatable: `setmetatable(X, X)`
+fn is_own_metatable(line: &str) -> bool {
+    let Some(arguments) = line.trim().strip_prefix("setmetatable(") else {
+        return false;
+    };
+    let mut arguments = arguments.splitn(3, ',').map(str::trim);
+    let (Some(table), Some(metatable)) = (arguments.next(), arguments.next()) else {
+        return false;
+    };
+    table == metatable.trim_end_matches(')') && !table.is_empty() && !table.starts_with('{')
 }
 
 #[cfg(test)]
@@ -266,49 +263,46 @@ mod tests {
         assert!(violations[0].description.contains("C.open"));
     }
 
-    #[test]
-    fn test_check_ffi_resource_call_with_lt_zero_check_clean() {
+    fn check_ffi_resource_call_with_check_clean(content: &str) {
         let mut violations = Vec::new();
-        let content = "local fd = C.open(\"/tmp/x\")\nif fd < 0 then error end\n";
         let line1 = content.lines().next().unwrap();
         check_ffi_resource_call(line1.trim(), 1, "f.lua", content, &mut violations);
         assert!(violations.is_empty());
+    }
+
+    #[test]
+    fn test_check_ffi_resource_call_with_lt_zero_check_clean() {
+        check_ffi_resource_call_with_check_clean(
+            "local fd = C.open(\"/tmp/x\")\nif fd < 0 then error end\n",
+        );
     }
 
     #[test]
     fn test_check_ffi_resource_call_with_eq_nil_check_clean() {
-        let mut violations = Vec::new();
-        let content = "local sock = C.socket(AF, ST, 0)\nif sock == nil then error end\n";
-        let line1 = content.lines().next().unwrap();
-        check_ffi_resource_call(line1.trim(), 1, "f.lua", content, &mut violations);
-        assert!(violations.is_empty());
+        check_ffi_resource_call_with_check_clean(
+            "local sock = C.socket(AF, ST, 0)\nif sock == nil then error end\n",
+        );
     }
 
     #[test]
     fn test_check_ffi_resource_call_with_neq_nil_check_clean() {
-        let mut violations = Vec::new();
-        let content = "local p = C.malloc(64)\nif p ~= nil then use(p) end\n";
-        let line1 = content.lines().next().unwrap();
-        check_ffi_resource_call(line1.trim(), 1, "f.lua", content, &mut violations);
-        assert!(violations.is_empty());
+        check_ffi_resource_call_with_check_clean(
+            "local p = C.malloc(64)\nif p ~= nil then use(p) end\n",
+        );
     }
 
     #[test]
     fn test_check_ffi_resource_call_with_eq_neg_one_check_clean() {
-        let mut violations = Vec::new();
-        let content = "local p = C.mmap(NULL, 4096)\nif p == -1 then error end\n";
-        let line1 = content.lines().next().unwrap();
-        check_ffi_resource_call(line1.trim(), 1, "f.lua", content, &mut violations);
-        assert!(violations.is_empty());
+        check_ffi_resource_call_with_check_clean(
+            "local p = C.mmap(NULL, 4096)\nif p == -1 then error end\n",
+        );
     }
 
     #[test]
     fn test_check_ffi_resource_call_with_if_not_check_clean() {
-        let mut violations = Vec::new();
-        let content = "local fd = C.open(\"/tmp/x\")\nif not fd then error end\n";
-        let line1 = content.lines().next().unwrap();
-        check_ffi_resource_call(line1.trim(), 1, "f.lua", content, &mut violations);
-        assert!(violations.is_empty());
+        check_ffi_resource_call_with_check_clean(
+            "local fd = C.open(\"/tmp/x\")\nif not fd then error end\n",
+        );
     }
 
     #[test]

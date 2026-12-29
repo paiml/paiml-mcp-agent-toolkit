@@ -125,19 +125,12 @@ impl SqlAnalyzer {
         let mut depth: i32 = 0;
         for (i, line) in upper_lines.iter().enumerate().skip(start) {
             let trimmed = line.trim();
-            if trimmed.contains("BEGIN") {
-                depth += 1;
-            }
-            if Self::ends_block(trimmed) {
-                depth -= 1;
-                if depth <= 0 {
-                    return i;
-                }
-            }
-            if depth == 0 && i > start && trimmed.ends_with(';') {
-                return i;
-            }
-            if trimmed.contains("$$") && i > start {
+            depth += i32::from(trimmed.contains("BEGIN"));
+            let ends_block = Self::ends_block(trimmed);
+            depth -= i32::from(ends_block);
+            let ends_outermost = ends_block && depth <= 0;
+            let ends_statement = trimmed.contains("$$") || depth == 0 && trimmed.ends_with(';');
+            if ends_outermost || i > start && ends_statement {
                 return i;
             }
         }

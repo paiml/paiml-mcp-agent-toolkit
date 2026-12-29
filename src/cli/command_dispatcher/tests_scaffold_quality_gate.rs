@@ -1,33 +1,4 @@
 
-    #[tokio::test]
-    async fn test_execute_memory_command_routing() {
-        use crate::cli::handlers::memory::MemoryCommand;
-
-        // Test stats command routing
-        let result = CommandDispatcher::execute_memory_command(MemoryCommand::Stats {
-            detailed: false,
-            format: "table".to_string(),
-        })
-        .await;
-        // Should execute without panicking (may fail due to missing state)
-        assert!(result.is_ok(), "{:?}", result.err());
-    }
-
-    #[tokio::test]
-    async fn test_execute_cache_command_routing() {
-        use crate::cli::handlers::cache::CacheCommand;
-
-        // Test stats command routing
-        let result = CommandDispatcher::execute_cache_command(CacheCommand::Stats {
-            detailed: false,
-            format: "table".to_string(),
-            history: false,
-        })
-        .await;
-        // Should execute without panicking
-        assert!(result.is_ok(), "{:?}", result.err());
-    }
-
     // COMPREHENSIVE COVERAGE TESTS - Added for increased test coverage
 
     // Test: execute_scaffold_command routing (all variants)

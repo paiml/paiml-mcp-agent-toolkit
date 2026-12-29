@@ -766,31 +766,27 @@ mod coverage_tests {
 
     // Tests for handle_report
 
-    #[tokio::test]
-    async fn test_handle_report_html() {
+    async fn check_handle_report(text: &str) {
         let temp_dir = TempDir::new().unwrap();
         let config = create_config_with_format(CudaTdgOutputFormat::Terminal);
 
-        let result = handle_report(&temp_dir.path().to_path_buf(), "html", None, &config).await;
+        let result = handle_report(&temp_dir.path().to_path_buf(), text, None, &config).await;
         assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_handle_report_html() {
+        check_handle_report("html").await;
     }
 
     #[tokio::test]
     async fn test_handle_report_json() {
-        let temp_dir = TempDir::new().unwrap();
-        let config = create_config_with_format(CudaTdgOutputFormat::Terminal);
-
-        let result = handle_report(&temp_dir.path().to_path_buf(), "json", None, &config).await;
-        assert!(result.is_ok());
+        check_handle_report("json").await;
     }
 
     #[tokio::test]
     async fn test_handle_report_markdown() {
-        let temp_dir = TempDir::new().unwrap();
-        let config = create_config_with_format(CudaTdgOutputFormat::Terminal);
-
-        let result = handle_report(&temp_dir.path().to_path_buf(), "markdown", None, &config).await;
-        assert!(result.is_ok());
+        check_handle_report("markdown").await;
     }
 
     #[tokio::test]
@@ -824,22 +820,22 @@ mod coverage_tests {
 
     // Tests for handle_score
 
-    #[tokio::test]
-    async fn test_handle_score_summary() {
+    async fn check_handle_score(value: bool) {
         let temp_dir = TempDir::new().unwrap();
         let config = create_config_with_format(CudaTdgOutputFormat::Terminal);
 
-        let result = handle_score(&temp_dir.path().to_path_buf(), false, &config).await;
+        let result = handle_score(&temp_dir.path().to_path_buf(), value, &config).await;
         assert!(result.is_ok());
     }
 
     #[tokio::test]
-    async fn test_handle_score_breakdown() {
-        let temp_dir = TempDir::new().unwrap();
-        let config = create_config_with_format(CudaTdgOutputFormat::Terminal);
+    async fn test_handle_score_summary() {
+        check_handle_score(false).await;
+    }
 
-        let result = handle_score(&temp_dir.path().to_path_buf(), true, &config).await;
-        assert!(result.is_ok());
+    #[tokio::test]
+    async fn test_handle_score_breakdown() {
+        check_handle_score(true).await;
     }
 
     #[tokio::test]
@@ -1072,81 +1068,73 @@ __global__ void test_kernel(float* a, float* b, int n) {{
         assert!(result.is_ok());
     }
 
+    async fn check_analyze_file(name: &str, code: &str) {
+        let folder = TempDir::new().unwrap();
+        let file = folder.path().join(name);
+        fs::write(&file, code).unwrap();
+        let config = create_config_with_format(CudaTdgOutputFormat::Terminal);
+        let result = handle_analyze(&file, &config).await;
+        assert!(result.is_ok());
+    }
+
     #[tokio::test]
     async fn test_analyze_ptx_file() {
-        let temp_dir = TempDir::new().unwrap();
-        let ptx_file = &temp_dir.path().to_path_buf().join("kernel.ptx");
-        let mut file = fs::File::create(ptx_file).unwrap();
-        writeln!(
-            file,
+        check_analyze_file(
+            "kernel.ptx",
             r#"
 .version 7.0
 .target sm_80
 .address_size 64
 
 .visible .entry test_kernel(
-    .param .u64 param_a,
-    .param .u64 param_b,
-    .param .u32 param_n
-) {{
-    .reg .pred %p<2>;
-    .reg .b32 %r<4>;
-    .reg .b64 %rd<4>;
+.param .u64 param_a,
+.param .u64 param_b,
+.param .u32 param_n
+) {
+.reg .pred %p<2>;
+.reg .b32 %r<4>;
+.reg .b64 %rd<4>;
 
-    mov.u32 %r0, %tid.x;
-    mov.u32 %r1, %ctaid.x;
-    mad.lo.s32 %r2, %r1, 256, %r0;
+mov.u32 %r0, %tid.x;
+mov.u32 %r1, %ctaid.x;
+mad.lo.s32 %r2, %r1, 256, %r0;
 
-    bar.sync 0;
+bar.sync 0;
 
-    ret;
-}}
-"#
+ret;
+}
+"#,
         )
-        .unwrap();
-
-        let config = create_config_with_format(CudaTdgOutputFormat::Terminal);
-        let result = handle_analyze(ptx_file, &config).await;
-        assert!(result.is_ok());
+        .await;
     }
 
     #[tokio::test]
     async fn test_analyze_simd_rust_file() {
-        let temp_dir = TempDir::new().unwrap();
-        let rs_file = &temp_dir.path().to_path_buf().join("simd.rs");
-        let mut file = fs::File::create(rs_file).unwrap();
-        writeln!(
-            file,
+        check_analyze_file(
+            "simd.rs",
             r#"
 use std::arch::x86_64::*;
 
 #[target_feature(enable = "avx2")]
-unsafe fn add_avx2(a: &[f32], b: &[f32], c: &mut [f32]) {{
-    let a_ptr = a.as_ptr();
-    let b_ptr = b.as_ptr();
-    let c_ptr = c.as_mut_ptr();
+unsafe fn add_avx2(a: &[f32], b: &[f32], c: &mut [f32]) {
+let a_ptr = a.as_ptr();
+let b_ptr = b.as_ptr();
+let c_ptr = c.as_mut_ptr();
 
-    let va = _mm256_loadu_ps(a_ptr);
-    let vb = _mm256_loadu_ps(b_ptr);
-    let vc = _mm256_add_ps(va, vb);
-    _mm256_storeu_ps(c_ptr, vc);
-}}
-"#
+let va = _mm256_loadu_ps(a_ptr);
+let vb = _mm256_loadu_ps(b_ptr);
+let vc = _mm256_add_ps(va, vb);
+_mm256_storeu_ps(c_ptr, vc);
+}
+"#,
         )
-        .unwrap();
-
-        let config = create_config_with_format(CudaTdgOutputFormat::Terminal);
-        let result = handle_analyze(rs_file, &config).await;
-        assert!(result.is_ok());
+        .await;
     }
 
     #[tokio::test]
     async fn test_analyze_wgsl_file() {
-        let temp_dir = TempDir::new().unwrap();
-        let wgsl_file = &temp_dir.path().to_path_buf().join("compute.wgsl");
-        let mut file = fs::File::create(wgsl_file).unwrap();
-        writeln!(
-            file,
+        check_analyze_file(
+            "compute.wgsl",
             r#"
 @group(0) @binding(0)
 var<storage, read> input: array<f32>;
@@ -1155,20 +1143,16 @@ var<storage, read> input: array<f32>;
 var<storage, read_write> output: array<f32>;
 
 @compute @workgroup_size(256)
-fn main(@builtin(global_invocation_id) gid: vec3<u32>) {{
-    let idx = gid.x;
-    if (idx < arrayLength(&input)) {{
-        output[idx] = input[idx] * 2.0;
-    }}
-    workgroupBarrier();
-}}
-"#
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+let idx = gid.x;
+if (idx < arrayLength(&input)) {
+    output[idx] = input[idx] * 2.0;
+}
+workgroupBarrier();
+}
+"#,
         )
-        .unwrap();
-
-        let config = create_config_with_format(CudaTdgOutputFormat::Terminal);
-        let result = handle_analyze(wgsl_file, &config).await;
-        assert!(result.is_ok());
+        .await;
     }
 
     // Tests for KaizenMetrics output with ticket references

@@ -139,64 +139,38 @@ mod code_churn_analysis_tests {
 mod churn_output_format_tests {
     use super::*;
 
-    #[test]
-    fn test_from_str_lowercase() {
+    fn check_from_str(text: &str, text_2: &str, text_3: &str, text_4: &str) {
         assert_eq!(
-            ChurnOutputFormat::from_str("json").unwrap(),
+            ChurnOutputFormat::from_str(text).unwrap(),
             ChurnOutputFormat::Json
         );
         assert_eq!(
-            ChurnOutputFormat::from_str("markdown").unwrap(),
+            ChurnOutputFormat::from_str(text_2).unwrap(),
             ChurnOutputFormat::Markdown
         );
         assert_eq!(
-            ChurnOutputFormat::from_str("csv").unwrap(),
+            ChurnOutputFormat::from_str(text_3).unwrap(),
             ChurnOutputFormat::Csv
         );
         assert_eq!(
-            ChurnOutputFormat::from_str("summary").unwrap(),
+            ChurnOutputFormat::from_str(text_4).unwrap(),
             ChurnOutputFormat::Summary
         );
+    }
+
+    #[test]
+    fn test_from_str_lowercase() {
+        check_from_str("json", "markdown", "csv", "summary");
     }
 
     #[test]
     fn test_from_str_uppercase() {
-        assert_eq!(
-            ChurnOutputFormat::from_str("JSON").unwrap(),
-            ChurnOutputFormat::Json
-        );
-        assert_eq!(
-            ChurnOutputFormat::from_str("MARKDOWN").unwrap(),
-            ChurnOutputFormat::Markdown
-        );
-        assert_eq!(
-            ChurnOutputFormat::from_str("CSV").unwrap(),
-            ChurnOutputFormat::Csv
-        );
-        assert_eq!(
-            ChurnOutputFormat::from_str("SUMMARY").unwrap(),
-            ChurnOutputFormat::Summary
-        );
+        check_from_str("JSON", "MARKDOWN", "CSV", "SUMMARY");
     }
 
     #[test]
     fn test_from_str_mixed_case() {
-        assert_eq!(
-            ChurnOutputFormat::from_str("Json").unwrap(),
-            ChurnOutputFormat::Json
-        );
-        assert_eq!(
-            ChurnOutputFormat::from_str("MarkDown").unwrap(),
-            ChurnOutputFormat::Markdown
-        );
-        assert_eq!(
-            ChurnOutputFormat::from_str("CsV").unwrap(),
-            ChurnOutputFormat::Csv
-        );
-        assert_eq!(
-            ChurnOutputFormat::from_str("SuMmArY").unwrap(),
-            ChurnOutputFormat::Summary
-        );
+        check_from_str("Json", "MarkDown", "CsV", "SuMmArY");
     }
 
     #[test]

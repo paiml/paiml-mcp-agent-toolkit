@@ -17,12 +17,21 @@ mod quality_gate_unit_tests {
         assert_eq!(get_severity_icon("warning"), "🟡");
     }
 
+    fn check_get_severity_icon(severity: &str, severity_2: &str) {
+        assert_eq!(get_severity_icon("info"), "🟢");
+        assert_eq!(get_severity_icon(severity), "🟢");
+        assert_eq!(get_severity_icon(severity_2), "🟢");
+        assert_eq!(get_severity_icon(""), "🟢");
+    }
+
     #[test]
     fn test_get_severity_icon_other() {
-        assert_eq!(get_severity_icon("info"), "🟢");
-        assert_eq!(get_severity_icon("note"), "🟢");
-        assert_eq!(get_severity_icon("suggestion"), "🟢");
-        assert_eq!(get_severity_icon(""), "🟢");
+        check_get_severity_icon("note", "suggestion");
+    }
+
+    #[test]
+    fn test_get_severity_icon_default() {
+        check_get_severity_icon("success", "unknown");
     }
 
     // ===================
@@ -81,22 +90,30 @@ mod quality_gate_unit_tests {
     // format_report_header Tests
     // ===================
 
+    fn check_format_report_header(text: &str, passed: bool, parts: [&str; 3]) {
+        let mut output = String::new();
+        format_report_header(&mut output, Path::new(text), passed);
+        for part in parts {
+            assert!(output.contains(part));
+        }
+    }
+
     #[test]
     fn test_format_report_header_passed() {
-        let mut output = String::new();
-        format_report_header(&mut output, Path::new("src/test.rs"), true);
-        assert!(output.contains("Quality Gate Report: src/test.rs"));
-        assert!(output.contains("PASSED"));
-        assert!(output.contains("✅"));
+        check_format_report_header(
+            "src/test.rs",
+            true,
+            ["Quality Gate Report: src/test.rs", "PASSED", "✅"],
+        );
     }
 
     #[test]
     fn test_format_report_header_failed() {
-        let mut output = String::new();
-        format_report_header(&mut output, Path::new("src/main.rs"), false);
-        assert!(output.contains("Quality Gate Report: src/main.rs"));
-        assert!(output.contains("FAILED"));
-        assert!(output.contains("❌"));
+        check_format_report_header(
+            "src/main.rs",
+            false,
+            ["Quality Gate Report: src/main.rs", "FAILED", "❌"],
+        );
     }
 
     // ===================

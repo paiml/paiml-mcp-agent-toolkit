@@ -6,6 +6,7 @@
 // deleted, not kept.
 #[cfg(all(test, not(coverage_nightly)))]
 mod tests_spec_reviews {
+    use super::tests_spec_epics::assert_fail_with;
     use super::*;
     use crate::models::comply_config::ComplyConfig;
     use crate::services::spec_review::{artifact_path, sha256_hex, BASE_ROLES};
@@ -67,12 +68,6 @@ mod tests_spec_reviews {
         let c = checks.remove(0);
         assert_eq!(c.name, REVIEWS);
         c
-    }
-
-    fn assert_fail_with(c: &ComplianceCheck, needle: &str) {
-        assert_eq!(c.status, CheckStatus::Fail, "{}", c.message);
-        assert!(!c.message.starts_with("not_measured:"), "{}", c.message);
-        assert!(c.message.contains(needle), "{} lacks {needle:?}", c.message);
     }
 
     /// Host git configuration is kept out of the fixture.

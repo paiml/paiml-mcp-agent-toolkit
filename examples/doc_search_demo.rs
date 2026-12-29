@@ -9,8 +9,11 @@
 //! cargo run --example doc_search_demo
 //! ```
 
-use std::path::Path;
 use std::process::Command;
+
+#[path = "shared/find_pmat.rs"]
+mod find_pmat;
+use find_pmat::find_pmat_binary;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("================================================================");
@@ -137,24 +140,4 @@ fn print_output(output: &std::process::Output) {
             eprintln!("{}", line);
         }
     }
-}
-
-fn find_pmat_binary() -> Result<String, Box<dyn std::error::Error>> {
-    if let Ok(output) = Command::new("pmat").arg("--version").output() {
-        if output.status.success() {
-            return Ok("pmat".to_string());
-        }
-    }
-
-    let release_path = Path::new("target/release/pmat");
-    if release_path.exists() {
-        return Ok(release_path.to_string_lossy().to_string());
-    }
-
-    let debug_path = Path::new("target/debug/pmat");
-    if debug_path.exists() {
-        return Ok(debug_path.to_string_lossy().to_string());
-    }
-
-    Err("pmat binary not found. Run 'cargo install --path .' first.".into())
 }

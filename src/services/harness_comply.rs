@@ -2,8 +2,8 @@
 //! `pmat comply harness` — validate an agent harness
 //! against a `harness.toml` contract (GH #2066).
 
-use crate::services::loop_comply::CommandRunner;
-use anyhow::{bail, Result};
+use crate::services::loop_comply::{render, req_str, rule_named, CommandRunner, LoopFinding};
+use anyhow::{anyhow, Result};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
@@ -53,13 +53,8 @@ impl HarnessRule {
     }
 
     pub fn parse(raw: &str) -> Result<Self> {
-        let up = raw.trim().to_ascii_uppercase();
-        for &r in Self::ALL {
-            if r.id() == up {
-                return Ok(r);
-            }
-        }
-        bail!("unknown harness comply rule id: `{raw}`")
+        rule_named(Self::ALL, Self::id, raw)
+            .ok_or_else(|| anyhow!("unknown harness comply rule id: `{raw}`"))
     }
 }
 
@@ -109,16 +104,10 @@ const RULE_META: &[(&str, &str)] = &[
 ];
 
 #[derive(Debug, Clone, Serialize)]
-pub struct HarnessFinding {
-    pub rule: String,
-    pub message: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
 pub struct HarnessReport {
     pub dir: String,
-    pub violations: Vec<HarnessFinding>,
-    pub not_measured: Vec<HarnessFinding>,
+    pub violations: Vec<LoopFinding>,
+    pub not_measured: Vec<LoopFinding>,
 }
 
 impl HarnessReport {
@@ -135,38 +124,13 @@ impl HarnessReport {
     /// Render with an explicit colour switch. With colour off no colour codes
     /// are emitted and the output is byte-identical to the plain text layout.
     fn render_text_with(&self, colour: bool) -> String {
-        use crate::cli::colors;
-        let label = |styled: fn(&str) -> String, text: &str| {
-            if colour {
-                styled(text)
-            } else {
-                text.to_string()
-            }
-        };
-        let mut out = format!("harness comply: {}\n", self.dir);
-        for v in &self.violations {
-            out.push_str(&format!(
-                "  {} {}: {}\n",
-                label(colors::fail, "FAIL"),
-                v.rule,
-                v.message
-            ));
-        }
-        for nm in &self.not_measured {
-            out.push_str(&format!(
-                "  {} {}: {}\n",
-                label(colors::skip, "NOT_MEASURED"),
-                nm.rule,
-                nm.message
-            ));
-        }
-        if self.ok() {
-            out.push_str(&format!(
-                "  {}: all selected harness rules satisfied\n",
-                label(colors::pass, "PASS")
-            ));
-        }
-        out
+        render(
+            "harness",
+            &self.dir,
+            &self.violations,
+            &self.not_measured,
+            colour,
+        )
     }
 }
 
@@ -198,18 +162,6 @@ pub struct HarnessContract {
     pub required_tools: Vec<String>,
     pub allowed_permissions: HashSet<String>,
     pub required_deny: HashSet<String>,
-}
-
-fn req_str(tbl: &toml::Table, key: &str) -> Result<String, String> {
-    let s = tbl
-        .get(key)
-        .and_then(toml::Value::as_str)
-        .map(str::trim)
-        .unwrap_or("");
-    if s.is_empty() {
-        return Err(format!("missing required string `{key}`"));
-    }
-    Ok(s.to_string())
 }
 
 fn req_usize(tbl: &toml::Table, key: &str) -> Result<usize, String> {
@@ -313,14 +265,14 @@ pub fn load_harness_contract(dir: &Path) -> Result<HarnessContract, String> {
 }
 
 fn push_fail(r: &mut HarnessReport, rule: HarnessRule, msg: String) {
-    r.violations.push(HarnessFinding {
+    r.violations.push(LoopFinding {
         rule: rule.id().into(),
         message: msg,
     });
 }
 
 fn push_nm(r: &mut HarnessReport, rule: HarnessRule, msg: String) {
-    r.not_measured.push(HarnessFinding {
+    r.not_measured.push(LoopFinding {
         rule: rule.id().into(),
         message: msg,
     });
@@ -953,7 +905,7 @@ mode = "strict"
     fn render_text_with_colour_off_matches_plain_layout() {
         let fail = HarnessReport {
             dir: "d".to_string(),
-            violations: vec![HarnessFinding {
+            violations: vec![LoopFinding {
                 rule: "HC01".to_string(),
                 message: "m".to_string(),
             }],
@@ -975,7 +927,7 @@ mode = "strict"
         let not_measured = HarnessReport {
             dir: "d".to_string(),
             violations: vec![],
-            not_measured: vec![HarnessFinding {
+            not_measured: vec![LoopFinding {
                 rule: "HC07".to_string(),
                 message: "m".to_string(),
             }],

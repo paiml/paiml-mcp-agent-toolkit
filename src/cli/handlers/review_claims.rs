@@ -1896,12 +1896,16 @@ rename to src/new_name.rs
         assert!(facts.added_lines.iter().any(|l| l == "fn adds_thing() {"));
     }
 
+    fn check_thousands_separator(text: &str, expected_claimed: &str, expected_observed: &str) {
+        let found = claim_vs_diff(text, DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, expected_claimed);
+        assert_eq!(found[0].observed, expected_observed);
+    }
+
     #[test]
     fn thousands_separator_is_one_number() {
-        let found = claim_vs_diff("Adds 1,000 insertions.", DIFF);
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].claimed, "1000 insertions");
-        assert_eq!(found[0].observed, "5 insertions");
+        check_thousands_separator("Adds 1,000 insertions.", "1000 insertions", "5 insertions");
     }
 
     #[test]
@@ -1913,20 +1917,35 @@ rename to src/new_name.rs
 
     #[test]
     fn thousands_separator_in_file_count_is_checked() {
-        let found = claim_vs_diff("1,000 files changed.", DIFF);
+        check_thousands_separator(
+            "1,000 files changed.",
+            "1000 files changed",
+            "2 files in diff",
+        );
+    }
+
+    fn check_commit_in_a_later_clause_does_not_exempt_the_count(
+        text: &str,
+        expected_claimed: &str,
+        text_2: &str,
+        expected_2: &str,
+    ) {
+        let found = claim_vs_diff(text, DIFF);
         assert_eq!(found.len(), 1);
-        assert_eq!(found[0].claimed, "1000 files changed");
-        assert_eq!(found[0].observed, "2 files in diff");
+        assert_eq!(found[0].claimed, expected_claimed);
+        let found = claim_vs_diff(text_2, DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, expected_2);
     }
 
     #[test]
     fn commit_in_a_later_clause_does_not_exempt_the_count() {
-        let found = claim_vs_diff("Changes 9 files changed; see commit abc1234.", DIFF);
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].claimed, "9 files changed");
-        let found = claim_vs_diff("Net +9/-9 overall. Details in commit abc1234.", DIFF);
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].claimed, "+9/-9");
+        check_commit_in_a_later_clause_does_not_exempt_the_count(
+            "Changes 9 files changed; see commit abc1234.",
+            "9 files changed",
+            "Net +9/-9 overall. Details in commit abc1234.",
+            "+9/-9",
+        );
     }
 
     #[test]
@@ -1935,46 +1954,52 @@ rename to src/new_name.rs
         assert!(claim_vs_diff("2 files changed. Per commit abc1234: +9/-9.", DIFF).is_empty());
     }
 
+    fn check_exempt(text: &str, text_2: &str, text_3: &str) {
+        assert!(claim_vs_diff(text, DIFF).is_empty());
+        assert!(claim_vs_diff(text_2, DIFF).is_empty());
+        assert!(claim_vs_diff(text_3, DIFF).is_empty());
+    }
+
     #[test]
     fn named_commit_without_in_is_still_exempt() {
         // "Commit <sha>" with no "in" before it names one commit, not the PR head.
-        assert!(claim_vs_diff("Commit abc1234 was +9/-9.", DIFF).is_empty());
-        assert!(claim_vs_diff("Commit `abc1234` was +9/-9.", DIFF).is_empty());
-        assert!(claim_vs_diff("commit abc1234 changed 9 files changed.", DIFF).is_empty());
+        check_exempt(
+            "Commit abc1234 was +9/-9.",
+            "Commit `abc1234` was +9/-9.",
+            "commit abc1234 changed 9 files changed.",
+        );
     }
 
     #[test]
     fn hex_words_after_commit_are_not_shas() {
         // "defaced" and "effaced" are made of a-f letters only, so they are prose.
-        let found = claim_vs_diff("This commit defaced 99 files changed.", DIFF);
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].claimed, "99 files changed");
-        let found = claim_vs_diff("commit effaced +99/-99.", DIFF);
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].claimed, "+99/-99");
+        check_commit_in_a_later_clause_does_not_exempt_the_count(
+            "This commit defaced 99 files changed.",
+            "99 files changed",
+            "commit effaced +99/-99.",
+            "+99/-99",
+        );
     }
 
     #[test]
     fn named_commit_exempts_only_its_own_clause() {
-        let found = claim_vs_diff("Commit abc1234 was +9/-9. Net +1/-0 overall.", DIFF);
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].claimed, "+1/-0");
         // the comma ends the clause that names the commit: the PR-wide pair is checked
-        let found = claim_vs_diff("Reverts commit abc1234, +99/-99 overall.", DIFF);
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].claimed, "+99/-99");
+        check_commit_in_a_later_clause_does_not_exempt_the_count(
+            "Commit abc1234 was +9/-9. Net +1/-0 overall.",
+            "+1/-0",
+            "Reverts commit abc1234, +99/-99 overall.",
+            "+99/-99",
+        );
     }
 
     #[test]
     fn comma_after_in_commit_phrase_stays_exempt() {
         // A count after a comma that follows "in commit <sha>" or "per commit" describes that commit.
-        assert!(claim_vs_diff("In commit abc1234, +9/-9.", DIFF).is_empty());
-        assert!(claim_vs_diff("Per commit, +9/-9.", DIFF).is_empty());
-        assert!(claim_vs_diff(
+        check_exempt(
+            "In commit abc1234, +9/-9.",
+            "Per commit, +9/-9.",
             "In commit abc1234: 3 files changed, 10 insertions(+), 2 deletions(-).",
-            DIFF
-        )
-        .is_empty());
+        );
     }
 
     #[test]

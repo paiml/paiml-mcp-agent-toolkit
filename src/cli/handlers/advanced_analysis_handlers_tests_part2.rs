@@ -5,13 +5,13 @@ use super::*;
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
-mod handler_tests {
+pub(crate) mod handler_tests {
     use super::*;
     use std::fs;
     use tempfile::TempDir;
 
     /// Helper to create a temporary project directory with Rust files
-    fn create_test_project() -> TempDir {
+    pub(crate) fn create_test_project() -> TempDir {
         let temp_dir = TempDir::new().expect("Failed to create temp dir");
 
         let main_rs = temp_dir.path().join("main.rs");

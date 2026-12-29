@@ -5,7 +5,11 @@
 //! for AST extraction and complexity analysis aligned with C++ best practices.
 
 #[cfg(feature = "cpp-ast")]
+use super::source_lines::{code_lines, visibility};
+#[cfg(feature = "cpp-ast")]
 use crate::services::context::AstItem;
+#[cfg(feature = "cpp-ast")]
+use crate::utils::words::brace_balance;
 #[cfg(feature = "cpp-ast")]
 use std::path::{Path, PathBuf};
 
@@ -15,7 +19,6 @@ pub struct CppAstVisitor {
     items: Vec<AstItem>,
     _file_path: PathBuf,
     current_namespace: Vec<String>,
-    current_class: Option<String>,
 }
 
 // CppAstVisitor: constructor, analyze_cpp_source, namespace/class extraction

@@ -459,21 +459,32 @@ mod tests {
     // calculate_total_violations Tests
     // ===================
 
-    #[test]
-    fn test_calculate_total_violations_all_types() {
+    fn check_calculate_total_violations(
+        error: usize,
+        warning: usize,
+        suggestion: usize,
+        note: usize,
+        expected: usize,
+    ) {
         let metrics = FileMetrics {
             severity_counts: SeverityDistribution {
-                error: 2,
-                warning: 3,
-                suggestion: 1,
-                note: 5, // Note is not counted
+                error,
+                warning,
+                suggestion,
+                note,
             },
             sloc: 100,
             violations: HashMap::new(),
             detailed_violations: vec![],
         };
+        assert_eq!(calculate_total_violations(&metrics), expected);
+    }
+
+    #[test]
+    fn test_calculate_total_violations_all_types() {
+        // Note is not counted
         // error + warning + suggestion = 2 + 3 + 1 = 6
-        assert_eq!(calculate_total_violations(&metrics), 6);
+        check_calculate_total_violations(2, 3, 1, 5, 6);
     }
 
     #[test]
@@ -489,18 +500,7 @@ mod tests {
 
     #[test]
     fn test_calculate_total_violations_only_errors() {
-        let metrics = FileMetrics {
-            severity_counts: SeverityDistribution {
-                error: 10,
-                warning: 0,
-                suggestion: 0,
-                note: 0,
-            },
-            sloc: 100,
-            violations: HashMap::new(),
-            detailed_violations: vec![],
-        };
-        assert_eq!(calculate_total_violations(&metrics), 10);
+        check_calculate_total_violations(10, 0, 0, 0, 10);
     }
 
     // ===================

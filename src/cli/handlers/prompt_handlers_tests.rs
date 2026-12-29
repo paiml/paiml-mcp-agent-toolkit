@@ -58,12 +58,11 @@ mod tests {
         assert!(result.is_ok());
     }
 
-    #[tokio::test]
-    async fn test_handle_prompt_show_code_coverage() {
+    async fn check_handle_prompt_show(show_variables: bool) {
         let result = handle_prompt(
             Some("code-coverage".to_string()),
             false,
-            false,
+            show_variables,
             vec![],
             PromptOutputFormat::Yaml,
             None,
@@ -73,17 +72,13 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_handle_prompt_show_code_coverage() {
+        check_handle_prompt_show(false).await;
+    }
+
+    #[tokio::test]
     async fn test_handle_prompt_show_variables() {
-        let result = handle_prompt(
-            Some("code-coverage".to_string()),
-            false,
-            true,
-            vec![],
-            PromptOutputFormat::Yaml,
-            None,
-        )
-        .await;
-        assert!(result.is_ok());
+        check_handle_prompt_show(true).await;
     }
 
     #[tokio::test]

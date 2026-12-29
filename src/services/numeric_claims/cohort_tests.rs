@@ -15,22 +15,21 @@ use super::CorpusFile;
 
 // ---------------------------------------------------------------- fixtures --
 
-/// The specimen the whole check exists for: aprender's per-crate README line,
-/// published to crates.io from 83 files with 7 distinct values.
-fn readme_corpus(values: &[&str]) -> Vec<(String, String)> {
-    values
-        .iter()
-        .enumerate()
-        .map(|(i, v)| {
-            (
-                format!("crates/pkg{i}/README.md"),
-                format!(
-                    "# aprender-pkg\n\nPart of the [Aprender](https://github.com/paiml/aprender) \
-                     monorepo — {v} workspace crates.\n"
-                ),
-            )
-        })
+/// The file `name` of one package for each value, with the text that `text` makes of the value.
+fn corpus(values: &[&str], name: &str, text: impl Fn(&str) -> String) -> Vec<(String, String)> {
+    let files = values.iter().enumerate();
+    files
+        .map(|(i, v)| (format!("crates/pkg{i}/{name}"), text(v)))
         .collect()
+}
+
+fn readme_corpus(values: &[&str]) -> Vec<(String, String)> {
+    corpus(values, "README.md", |v| {
+        format!(
+            "# aprender-pkg\n\nPart of the [Aprender](https://github.com/paiml/aprender) \
+         monorepo — {v} workspace crates.\n"
+        )
+    })
 }
 
 /// The same claim, in files a machine wrote and stamped DO NOT EDIT.
@@ -48,16 +47,9 @@ fn generated_marker_corpus(values: &[&str]) -> Vec<(String, String)> {
 
 /// The same claim, in files whose *name* says a machine wrote them.
 fn generated_name_corpus(values: &[&str]) -> Vec<(String, String)> {
-    values
-        .iter()
-        .enumerate()
-        .map(|(i, v)| {
-            (
-                format!("crates/pkg{i}/src/generated_contracts.rs"),
-                format!("// Part of the Aprender monorepo — {v} workspace crates.\n"),
-            )
-        })
-        .collect()
+    corpus(values, "src/generated_contracts.rs", |v| {
+        format!("// Part of the Aprender monorepo — {v} workspace crates.\n")
+    })
 }
 
 /// The header that made the cohort lane 1/3 before G2: every slot co-varies

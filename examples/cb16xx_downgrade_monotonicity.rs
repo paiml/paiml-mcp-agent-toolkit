@@ -29,7 +29,14 @@
 
 use std::fs;
 use std::path::Path;
-use std::process::Command;
+
+#[path = "shared/run_and_filter.rs"]
+mod run_and_filter;
+use run_and_filter::run_and_filter;
+
+#[path = "shared/project_files.rs"]
+mod project_files;
+use project_files::write_min_project_files;
 
 fn main() {
     println!("=== PMAT Comply — CB-1617 + CB-1618 Downgrade/Monotonicity Demo ===\n");
@@ -38,7 +45,7 @@ fn main() {
     let root = tmp.path();
     println!("Synthesizing project tree at {}\n", root.display());
 
-    write_min_project_files(root);
+    write_min_project_files(root, "cb16xx-downgrade", "pub fn audit() {}\n");
 
     // ── Phase 1: no checkpoints, no ledger — both Skip ───────────────────────
     println!("── Phase 1: no checkpoints, no ledger (both Skip) ──");
@@ -74,21 +81,6 @@ fn main() {
 
     println!("\n=== Downgrade/Monotonicity Semantics ===");
     print_notes();
-}
-
-fn write_min_project_files(root: &Path) {
-    fs::write(
-        root.join("Cargo.toml"),
-        "[package]\nname = \"cb16xx-downgrade\"\nversion = \"0.0.1\"\nedition = \"2021\"\n",
-    )
-    .expect("write Cargo.toml");
-    let src = root.join("src");
-    fs::create_dir_all(&src).expect("mkdir src");
-    fs::write(src.join("lib.rs"), "pub fn audit() {}\n").expect("write lib.rs");
-    // `.pmat-work/` must exist so CB-1618's first tier gate opens; we leave
-    // `ledger/` unmaterialized until Phase 4 so Phase 1-3 exercise the Skip
-    // branch in CB-1617.
-    fs::create_dir_all(root.join(".pmat-work")).expect("mkdir .pmat-work");
 }
 
 /// Append one checkpoint at `.pmat-work/<ticket>/checkpoints/<filename>`.
@@ -133,44 +125,6 @@ fn ledger_entry(ticket: &str, reason: &str) -> serde_json::Value {
         "to_level": "L2",
         "timestamp": "2026-04-18T12:30:00Z",
     })
-}
-
-/// Run `pmat comply check` on `root` and echo only lines that mention the
-/// given CB numeric ids. Missing `pmat` isn't fatal — we still print the
-/// notes so the example is useful as documentation even without a build.
-fn run_and_filter(root: &Path, cb_ids: &[u32]) {
-    let binary = option_env!("CARGO_BIN_EXE_pmat").unwrap_or("pmat");
-    let out = Command::new(binary)
-        .args(["comply", "check", "-p"])
-        .arg(root)
-        .args(["-f", "text"])
-        .output();
-
-    let output = match out {
-        Ok(o) => o,
-        Err(e) => {
-            println!("  (pmat not found on PATH: {e}; skipping run)");
-            return;
-        }
-    };
-    println!("  exit status: {}", output.status);
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-
-    let targets: Vec<String> = cb_ids.iter().map(|n| format!("CB-{}:", n)).collect();
-    let rows: Vec<&str> = stdout
-        .lines()
-        .chain(stderr.lines())
-        .filter(|l| targets.iter().any(|t| l.contains(t)))
-        .collect();
-    if rows.is_empty() {
-        println!("  (no matching CB rows — likely a pmat build predating PR #302)");
-    } else {
-        for line in rows {
-            println!("    {}", line.trim_start());
-        }
-    }
 }
 
 fn print_notes() {

@@ -12,7 +12,7 @@ Legs consulted (1):
 
 - `feature-matrix.yml:feature-tests`
 
-264 lib tests are compiled by no leg.
+270 lib tests are compiled by no leg.
 
 ## `<unsatisfiable>` — 4 test(s)
 
@@ -23,7 +23,7 @@ crate::ast::languages::lua::coverage_tests::non_lua_ast_tests::test_parse_with_t
 crate::services::deep_wasm::dwarf_parser::tests::test_feature_disabled_line_program_error
 crate::services::deep_wasm::dwarf_parser::tests::test_feature_disabled_returns_error
 
-## `agent-daemon` — 163 test(s)
+## `agent-daemon` — 164 test(s)
 
 reachable from neither `default` nor `full`; orphan-ledger excludes it as 'clippy state unremeasured since the mcp-integration fix'.
 
@@ -66,6 +66,7 @@ crate::agent::daemon::tests::tests::test_quality_gate_result_serialization
 crate::agent::mcp_server::complexity_disclosure_tests::the_analyze_complexity_tool_discloses_that_it_measured_nothing
 crate::agent::mcp_server::complexity_disclosure_tests::the_complexity_report_states_that_nothing_was_measured
 crate::agent::mcp_server::tests::coverage_tests::test_agent_config_custom
+crate::agent::mcp_server::tests::coverage_tests::test_agent_config_custom_other_values
 crate::agent::mcp_server::tests::coverage_tests::test_agent_config_debug
 crate::agent::mcp_server::tests::coverage_tests::test_agent_config_default_watch_patterns
 crate::agent::mcp_server::tests::coverage_tests::test_agent_config_hpp_pattern
@@ -203,6 +204,15 @@ crate::services::languages::csharp::tests::test_empty_csharp_source
 crate::services::languages::csharp::tests::test_invalid_csharp_syntax
 crate::services::languages::csharp::tests::test_simple_csharp_class_analysis
 
+## `csharp-ast,java-ast,kotlin-ast,scala-ast` — 4 test(s)
+
+what the line readers of these four languages share; any one of the four flags compiles it, and no leg turns on any of them.
+
+crate::services::languages::line_text::tests::a_line_without_a_modifier_has_the_visibility_of_its_language
+crate::services::languages::line_text::tests::a_method_has_a_word_before_its_name
+crate::services::languages::line_text::tests::a_name_is_the_word_behind_the_keyword
+crate::services::languages::line_text::tests::members_are_counted_in_the_body_of_their_class_only
+
 ## `java-ast` — 9 test(s)
 
 Sprint 46 removed the dependency and kept the flag; in neither `default` nor `full`.
@@ -262,7 +272,7 @@ crate::services::languages::kotlin::tests::test_kotlin_interface_analysis
 crate::services::languages::kotlin::tests::test_kotlin_package_name_extraction
 crate::services::languages::kotlin::tests::test_simple_kotlin_class_analysis
 
-## `mcp-integration,scala-ast` — 21 test(s)
+## `mcp-integration,scala-ast` — 22 test(s)
 
 a COMBINATION no leg supplies; `scala-ast` is a dep-less back-compat flag.
 
@@ -287,6 +297,7 @@ crate::mcp_integration::scala_tools::tests::test_scala_analysis_tool_metadata
 crate::mcp_integration::scala_tools::tests::test_scala_analysis_tool_missing_path
 crate::mcp_integration::scala_tools::tests::test_scala_analysis_tool_nonexistent_path
 crate::mcp_integration::scala_tools::tests::test_scala_analysis_tool_wrong_extension
+crate::mcp_integration::scala_tools::tests::test_scala_nonexistent_path
 
 ## `not(c-ast)` — 1 test(s)
 

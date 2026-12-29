@@ -1,4 +1,6 @@
-use crate::mcp_integration::ast_item_helpers::{extract_complexity, extract_kind, extract_name};
+use crate::mcp_integration::ast_item_helpers::{
+    extract_complexity, extract_kind, extract_name, language_tool,
+};
 use crate::mcp_integration::{McpError, McpTool, ToolMetadata};
 use crate::services::languages::java::JavaAstVisitor;
 use crate::utils::path_validator::PathValidator;

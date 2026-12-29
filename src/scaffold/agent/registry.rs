@@ -480,15 +480,23 @@ mod tests {
         assert!(matches!(err, ScaffoldError::TemplateNotFound(_)));
     }
 
-    #[test]
-    fn test_get_custom_agent_toml_placeholder_err() {
+    fn check_get_custom_agent_err(file: &str, content: &str, part: &str) {
         let tmp = tempfile::TempDir::new().unwrap();
-        let p = tmp.path().join("custom.toml");
-        std::fs::write(&p, "name = \"x\"").unwrap();
+        let p = tmp.path().join(file);
+        std::fs::write(&p, content).unwrap();
         let registry = TemplateRegistry::new();
         let err = scaffold_err(registry.get(&AgentTemplate::CustomAgent(p)));
         assert!(matches!(err, ScaffoldError::InvalidTemplate(_)));
-        assert!(err.to_string().contains("Custom template support requires"));
+        assert!(err.to_string().contains(part));
+    }
+
+    #[test]
+    fn test_get_custom_agent_toml_placeholder_err() {
+        check_get_custom_agent_err(
+            "custom.toml",
+            "name = \"x\"",
+            "Custom template support requires",
+        );
     }
 
     #[test]
@@ -503,13 +511,7 @@ mod tests {
 
     #[test]
     fn test_get_custom_agent_wrong_extension_err() {
-        let tmp = tempfile::TempDir::new().unwrap();
-        let p = tmp.path().join("not-supported.md");
-        std::fs::write(&p, "# oops").unwrap();
-        let registry = TemplateRegistry::new();
-        let err = scaffold_err(registry.get(&AgentTemplate::CustomAgent(p)));
-        assert!(matches!(err, ScaffoldError::InvalidTemplate(_)));
-        assert!(err.to_string().contains("must be a TOML or YAML file"));
+        check_get_custom_agent_err("not-supported.md", "# oops", "must be a TOML or YAML file");
     }
 
     #[test]

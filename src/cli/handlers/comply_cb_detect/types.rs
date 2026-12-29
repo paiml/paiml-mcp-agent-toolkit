@@ -31,6 +31,28 @@ pub struct ProfilerAnomaly {
     pub threshold: f64,
 }
 
+/// The lines outside `/* */` blocks and `marker` comments: their number, and their
+/// text after `strip` took a comment behind the code away.
+pub(super) fn lines_outside_comments(
+    content: &str,
+    marker: &str,
+    strip: fn(&str) -> &str,
+) -> Vec<(usize, String)> {
+    let mut in_block = false;
+    let mut result = Vec::new();
+    for (i, line) in content.lines().map(str::trim).enumerate() {
+        if in_block || line.starts_with("/*") {
+            in_block = !line.contains("*/");
+            continue;
+        }
+        let code = strip(line);
+        if !line.starts_with(marker) && !code.is_empty() {
+            result.push((i + 1, code.to_string()));
+        }
+    }
+    result
+}
+
 /// Compute line ranges that are inside test code (#[cfg(test)] mod tests { ... })
 /// Returns a HashSet of line indices that should be skipped for production code analysis.
 /// Mark all lines in a brace-delimited block starting at `start`.
@@ -155,17 +177,49 @@ fn has_preceding_safety_comment(lines: &[&str], line_num: usize) -> bool {
 /// Helper to walk directory for .rs files
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn walkdir_rs_files(dir: &Path) -> Result<Vec<std::path::PathBuf>, std::io::Error> {
+    all_files_with(dir, "rs")
+}
+
+/// Every file below `dir` with this extension; a directory that cannot be read is an error.
+pub(super) fn all_files_with(
+    dir: &Path,
+    extension: &str,
+) -> Result<Vec<std::path::PathBuf>, std::io::Error> {
     let mut files = Vec::new();
     for entry in std::fs::read_dir(dir)? {
-        let entry = entry?;
-        let path = entry.path();
+        let path = entry?.path();
         if path.is_dir() {
-            files.extend(walkdir_rs_files(&path)?);
-        } else if path.extension().map(|e| e == "rs").unwrap_or(false) {
+            files.extend(all_files_with(&path, extension)?);
+        } else if path.extension().is_some_and(|e| e == extension) {
             files.push(path);
         }
     }
     Ok(files)
+}
+
+/// The files below `dir` with one of the extensions, without the directories in `skip`.
+/// What cannot be read is left out.
+pub(super) fn source_files(
+    dir: &Path,
+    skip: &[&str],
+    extensions: &[&str],
+) -> Vec<std::path::PathBuf> {
+    fn is_one_of(name: Option<&std::ffi::OsStr>, names: &[&str]) -> bool {
+        name.and_then(|n| n.to_str())
+            .is_some_and(|n| names.contains(&n))
+    }
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if !is_one_of(path.file_name(), skip) {
+                files.extend(source_files(&path, skip, extensions));
+            }
+        } else if is_one_of(path.extension(), extensions) {
+            files.push(path);
+        }
+    }
+    files
 }
 
 /// Check if a file is entirely test code based on naming conventions.

@@ -381,7 +381,7 @@ pub fn check(project_root: &Path, report: &Report) -> Drift {
 
 /// Tracked-file changes in `project_root`'s git tree, verbatim (empty when
 /// clean). `None` when git is unavailable or this is not a worktree.
-fn dirty_tracked_files(project_root: &Path) -> Option<String> {
+pub(crate) fn dirty_tracked_files(project_root: &Path) -> Option<String> {
     let out = std::process::Command::new("git")
         .args(["status", "--porcelain", "--untracked-files=no"])
         .current_dir(project_root)

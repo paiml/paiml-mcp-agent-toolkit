@@ -315,10 +315,7 @@ mod tests {
         assert!(recommendations.is_empty());
     }
 
-    #[test]
-    fn test_health_determination_warning_high_analysis_time() {
-        let avg_analysis_time_ms = 1500.0; // Above 1000ms threshold
-        let cache_hit_ratio = 0.85; // Above 0.7 threshold
+    fn check_health_determination_warning(avg_analysis_time_ms: f64, cache_hit_ratio: f64, expected: usize) {
 
         let mut issues = Vec::new();
 
@@ -339,61 +336,28 @@ mod tests {
         };
 
         assert_eq!(overall, "warning");
-        assert_eq!(issues.len(), 1);
+        assert_eq!(issues.len(), expected);
+    }
+
+    #[test]
+    fn test_health_determination_warning_high_analysis_time() {
+        // Above 1000ms threshold
+        // Above 0.7 threshold
+        check_health_determination_warning(1500.0, 0.85, 1);
     }
 
     #[test]
     fn test_health_determination_warning_low_cache_hit() {
-        let avg_analysis_time_ms = 500.0; // Below 1000ms threshold
-        let cache_hit_ratio = 0.5; // Below 0.7 threshold
-
-        let mut issues = Vec::new();
-
-        if avg_analysis_time_ms > 1000.0 {
-            issues.push("High analysis times detected".to_string());
-        }
-
-        if cache_hit_ratio < 0.7 {
-            issues.push("Low cache hit ratio".to_string());
-        }
-
-        let overall = if issues.is_empty() {
-            "healthy".to_string()
-        } else if issues.len() <= 2 {
-            "warning".to_string()
-        } else {
-            "critical".to_string()
-        };
-
-        assert_eq!(overall, "warning");
-        assert_eq!(issues.len(), 1);
+        // Below 1000ms threshold
+        // Below 0.7 threshold
+        check_health_determination_warning(500.0, 0.5, 1);
     }
 
     #[test]
     fn test_health_determination_warning_both_issues() {
-        let avg_analysis_time_ms = 1500.0; // Above 1000ms threshold
-        let cache_hit_ratio = 0.5; // Below 0.7 threshold
-
-        let mut issues = Vec::new();
-
-        if avg_analysis_time_ms > 1000.0 {
-            issues.push("High analysis times detected".to_string());
-        }
-
-        if cache_hit_ratio < 0.7 {
-            issues.push("Low cache hit ratio".to_string());
-        }
-
-        let overall = if issues.is_empty() {
-            "healthy".to_string()
-        } else if issues.len() <= 2 {
-            "warning".to_string()
-        } else {
-            "critical".to_string()
-        };
-
-        assert_eq!(overall, "warning");
-        assert_eq!(issues.len(), 2);
+        // Above 1000ms threshold
+        // Below 0.7 threshold
+        check_health_determination_warning(1500.0, 0.5, 2);
     }
 
     #[test]
@@ -884,15 +848,14 @@ mod integration_tests {
         assert_eq!(response.status(), AxumStatusCode::OK);
     }
 
-    #[tokio::test]
-    async fn test_dashboard_route() {
+    async fn check_dashboard_route(text: &'static str) {
         let state = create_test_state().await;
         let app = create_dashboard_router(state);
 
         let response = app
             .oneshot(
                 Request::builder()
-                    .uri("/dashboard")
+                    .uri(text)
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -900,78 +863,31 @@ mod integration_tests {
             .unwrap();
 
         assert_eq!(response.status(), AxumStatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn test_dashboard_route() {
+        check_dashboard_route("/dashboard").await;
     }
 
     #[tokio::test]
     async fn test_health_endpoint() {
-        let state = create_test_state().await;
-        let app = create_dashboard_router(state);
-
-        let response = app
-            .oneshot(
-                Request::builder()
-                    .uri("/api/health")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-
-        assert_eq!(response.status(), AxumStatusCode::OK);
+        check_dashboard_route("/api/health").await;
     }
 
     #[tokio::test]
     async fn test_storage_stats_endpoint() {
-        let state = create_test_state().await;
-        let app = create_dashboard_router(state);
-
-        let response = app
-            .oneshot(
-                Request::builder()
-                    .uri("/api/storage/stats")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-
-        assert_eq!(response.status(), AxumStatusCode::OK);
+        check_dashboard_route("/api/storage/stats").await;
     }
 
     #[tokio::test]
     async fn test_events_endpoint() {
-        let state = create_test_state().await;
-        let app = create_dashboard_router(state);
-
-        let response = app
-            .oneshot(
-                Request::builder()
-                    .uri("/api/events")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-
-        assert_eq!(response.status(), AxumStatusCode::OK);
+        check_dashboard_route("/api/events").await;
     }
 
     #[tokio::test]
     async fn test_diagnostics_endpoint() {
-        let state = create_test_state().await;
-        let app = create_dashboard_router(state);
-
-        let response = app
-            .oneshot(
-                Request::builder()
-                    .uri("/api/diagnostics")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-
-        assert_eq!(response.status(), AxumStatusCode::OK);
+        check_dashboard_route("/api/diagnostics").await;
     }
 
     #[tokio::test]
@@ -993,8 +909,7 @@ mod integration_tests {
         assert_eq!(response.status(), AxumStatusCode::NOT_FOUND);
     }
 
-    #[tokio::test]
-    async fn test_storage_operation_flush() {
+    async fn check_storage_operation(text: &'static str) {
         let state = create_test_state().await;
         let app = create_dashboard_router(state);
 
@@ -1004,7 +919,7 @@ mod integration_tests {
                     .method("POST")
                     .uri("/api/storage/operation")
                     .header("content-type", "application/json")
-                    .body(Body::from(r#"{"action": "flush"}"#))
+                    .body(Body::from(text))
                     .unwrap(),
             )
             .await
@@ -1013,11 +928,12 @@ mod integration_tests {
         assert_eq!(response.status(), AxumStatusCode::OK);
     }
 
-    /// `{"action":"cleanup"}` used to answer 200 {"status":"completed",
-    /// "entries_cleaned":0} without touching storage. With no retention age to
-    /// work from there is nothing to clean, so it must not claim success.
     #[tokio::test]
-    async fn test_storage_operation_cleanup_without_max_age_is_rejected() {
+    async fn test_storage_operation_flush() {
+        check_storage_operation(r#"{"action": "flush"}"#).await;
+    }
+
+    async fn check_storage_operation_2(text: &'static str) {
         let state = create_test_state().await;
         let app = create_dashboard_router(state);
 
@@ -1027,13 +943,21 @@ mod integration_tests {
                     .method("POST")
                     .uri("/api/storage/operation")
                     .header("content-type", "application/json")
-                    .body(Body::from(r#"{"action": "cleanup"}"#))
+                    .body(Body::from(text))
                     .unwrap(),
             )
             .await
             .unwrap();
 
         assert_eq!(response.status(), AxumStatusCode::BAD_REQUEST);
+    }
+
+    /// `{"action":"cleanup"}` used to answer 200 {"status":"completed",
+    /// "entries_cleaned":0} without touching storage. With no retention age to
+    /// work from there is nothing to clean, so it must not claim success.
+    #[tokio::test]
+    async fn test_storage_operation_cleanup_without_max_age_is_rejected() {
+        check_storage_operation_2(r#"{"action": "cleanup"}"#).await;
     }
 
     #[tokio::test]
@@ -1069,42 +993,12 @@ mod integration_tests {
 
     #[tokio::test]
     async fn test_storage_operation_stats() {
-        let state = create_test_state().await;
-        let app = create_dashboard_router(state);
-
-        let response = app
-            .oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri("/api/storage/operation")
-                    .header("content-type", "application/json")
-                    .body(Body::from(r#"{"action": "stats"}"#))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-
-        assert_eq!(response.status(), AxumStatusCode::OK);
+        check_storage_operation(r#"{"action": "stats"}"#).await;
     }
 
     #[tokio::test]
     async fn test_storage_operation_unknown() {
-        let state = create_test_state().await;
-        let app = create_dashboard_router(state);
-
-        let response = app
-            .oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri("/api/storage/operation")
-                    .header("content-type", "application/json")
-                    .body(Body::from(r#"{"action": "unknown_operation"}"#))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-
-        assert_eq!(response.status(), AxumStatusCode::BAD_REQUEST);
+        check_storage_operation_2(r#"{"action": "unknown_operation"}"#).await;
     }
 
     #[tokio::test]

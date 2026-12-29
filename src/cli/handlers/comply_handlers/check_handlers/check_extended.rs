@@ -977,76 +977,73 @@ mod check_extended_tests {
 
     // ── classify_file_health ────────────────────────────────────────────────
 
-    #[test]
-    fn test_classify_file_health_normal_file_under_500() {
+    fn check_classify_file_health_normal_file(
+        value: usize,
+        expected_problem: usize,
+        expected_over_500: usize,
+    ) {
         let path = std::path::PathBuf::from("src/foo.rs");
-        let content: String = "fn x() {}\n".repeat(100); // 100 lines
+        let content: String = "fn x() {}\n".repeat(value);
         let (critical, problem, over_500) = classify_file_health(&path, &content);
         assert_eq!(critical, 0);
-        assert_eq!(problem, 0);
-        assert_eq!(over_500, 0);
+        assert_eq!(problem, expected_problem);
+        assert_eq!(over_500, expected_over_500);
+    }
+
+    #[test]
+    fn test_classify_file_health_normal_file_under_500() {
+        // 100 lines
+        check_classify_file_health_normal_file(100, 0, 0);
     }
 
     #[test]
     fn test_classify_file_health_normal_file_500_to_1000() {
-        let path = std::path::PathBuf::from("src/foo.rs");
-        let content: String = "fn x() {}\n".repeat(700);
-        let (critical, problem, over_500) = classify_file_health(&path, &content);
-        assert_eq!(critical, 0);
-        assert_eq!(problem, 0);
-        assert_eq!(over_500, 1);
+        check_classify_file_health_normal_file(700, 0, 1);
     }
 
     #[test]
     fn test_classify_file_health_normal_file_problem_threshold() {
         // PIN: non-test file, problem threshold = 1000 (lines > 1000 AND <= 2000).
-        let path = std::path::PathBuf::from("src/foo.rs");
-        let content: String = "fn x() {}\n".repeat(1500);
-        let (critical, problem, over_500) = classify_file_health(&path, &content);
-        assert_eq!(critical, 0);
-        assert_eq!(problem, 1);
-        assert_eq!(over_500, 1);
+        check_classify_file_health_normal_file(1500, 1, 1);
+    }
+
+    fn check_classify_file_health(
+        text: &str,
+        value: usize,
+        expected_critical: usize,
+        expected_problem: usize,
+    ) {
+        let path = std::path::PathBuf::from(text);
+        let content: String = "fn x() {}\n".repeat(value);
+        let (critical, problem, _) = classify_file_health(&path, &content);
+        assert_eq!(critical, expected_critical);
+        assert_eq!(problem, expected_problem);
     }
 
     #[test]
     fn test_classify_file_health_normal_file_critical_threshold() {
         // PIN: non-test file, critical threshold = 2000 (lines > 2000).
-        let path = std::path::PathBuf::from("src/foo.rs");
-        let content: String = "fn x() {}\n".repeat(2500);
-        let (critical, problem, _) = classify_file_health(&path, &content);
-        assert_eq!(critical, 1);
-        assert_eq!(problem, 0);
+        check_classify_file_health("src/foo.rs", 2500, 1, 0);
     }
 
     #[test]
     fn test_classify_file_health_test_file_doubled_thresholds() {
         // PIN: test files (path with /tests/ OR name starts with "test" OR ends "_tests.rs")
         // get DOUBLED thresholds: critical=4000, problem=2000.
-        let path = std::path::PathBuf::from("src/foo_tests.rs");
-        let content: String = "fn x() {}\n".repeat(1500); // 1500 lines
-        let (critical, problem, _) = classify_file_health(&path, &content);
+        // 1500 lines
         // Below problem threshold (2000) for test files.
-        assert_eq!(critical, 0);
-        assert_eq!(problem, 0);
+        check_classify_file_health("src/foo_tests.rs", 1500, 0, 0);
     }
 
     #[test]
     fn test_classify_file_health_test_file_at_problem_threshold() {
-        let path = std::path::PathBuf::from("src/foo_tests.rs");
-        let content: String = "fn x() {}\n".repeat(2500);
-        let (critical, problem, _) = classify_file_health(&path, &content);
         // 2500 > 2000 (test problem threshold) AND <= 4000 (test critical) → problem
-        assert_eq!(critical, 0);
-        assert_eq!(problem, 1);
+        check_classify_file_health("src/foo_tests.rs", 2500, 0, 1);
     }
 
     #[test]
     fn test_classify_file_health_test_file_at_critical_threshold() {
-        let path = std::path::PathBuf::from("src/foo_tests.rs");
-        let content: String = "fn x() {}\n".repeat(4500);
-        let (critical, problem, _) = classify_file_health(&path, &content);
-        assert_eq!(critical, 1);
-        assert_eq!(problem, 0);
+        check_classify_file_health("src/foo_tests.rs", 4500, 1, 0);
     }
 
     #[test]

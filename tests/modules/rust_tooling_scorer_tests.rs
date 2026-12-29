@@ -16,35 +16,7 @@ use pmat::services::rust_project_score::{Scorer, ScorerError};
 
 // Test fixture: Create temporary test project
 fn create_test_project() -> tempfile::TempDir {
-    let temp = tempfile::tempdir().unwrap();
-    let cargo_toml = temp.path().join("Cargo.toml");
-    std::fs::write(
-        &cargo_toml,
-        r#"
-[package]
-name = "test-project"
-version = "0.1.0"
-edition = "2021"
-
-[dependencies]
-"#,
-    )
-    .unwrap();
-
-    // Create src directory with main.rs
-    let src_dir = temp.path().join("src");
-    std::fs::create_dir(&src_dir).unwrap();
-    std::fs::write(
-        src_dir.join("main.rs"),
-        r#"
-fn main() {
-    println!("Hello, world!");
-}
-"#,
-    )
-    .unwrap();
-
-    temp
+    super::rust_projects::hello_world_project("")
 }
 
 // ============================================================================
@@ -87,24 +59,13 @@ fn test_perfect_score_all_tools_pass() {
 // Test 3: Clippy Tiered Scoring (Correctness Level)
 // ============================================================================
 
-#[test]
-fn test_clippy_correctness_warnings() {
+fn check_clippy_correctness_warnings(content: &str) {
     use pmat::services::rust_project_score::RustToolingScorer;
 
     let temp = create_test_project();
 
-    // Create code with correctness warning (unused variable)
     let src_main = temp.path().join("src").join("main.rs");
-    std::fs::write(
-        &src_main,
-        r#"
-fn main() {
-    let unused_var = 42;  // clippy::unused_variable (correctness)
-    println!("Hello");
-}
-"#,
-    )
-    .unwrap();
+    std::fs::write(&src_main, content).unwrap();
 
     let scorer = RustToolingScorer::new();
     let result = scorer.score(temp.path());
@@ -112,8 +73,21 @@ fn main() {
     assert!(result.is_ok());
     let score = result.unwrap();
 
-    // Should lose 5 points for correctness warning
     assert!(score.earned < 25.0);
+}
+
+#[test]
+fn test_clippy_correctness_warnings() {
+    // Create code with correctness warning (unused variable)
+    // Should lose 5 points for correctness warning
+    check_clippy_correctness_warnings(
+        r#"
+fn main() {
+    let unused_var = 42;  // clippy::unused_variable (correctness)
+    println!("Hello");
+}
+"#,
+    );
 }
 
 // ============================================================================
@@ -155,19 +129,26 @@ fn main() {
 
 #[test]
 fn test_rustfmt_compliance() {
+    // Create poorly formatted code
+    // Should lose rustfmt points (5pts)
+    check_clippy_correctness_warnings(
+        r#"
+fn main(){let x=5;println!("{}",x);}
+"#,
+    );
+}
+
+// ============================================================================
+// Test 6: cargo-audit Security Vulnerabilities
+// ============================================================================
+
+fn check_cargo(file: &str, content: &str) {
     use pmat::services::rust_project_score::RustToolingScorer;
 
     let temp = create_test_project();
 
-    // Create poorly formatted code
-    let src_main = temp.path().join("src").join("main.rs");
-    std::fs::write(
-        &src_main,
-        r#"
-fn main(){let x=5;println!("{}",x);}
-"#,
-    )
-    .unwrap();
+    let cargo_toml = temp.path().join(file);
+    std::fs::write(&cargo_toml, content).unwrap();
 
     let scorer = RustToolingScorer::new();
     let result = scorer.score(temp.path());
@@ -175,24 +156,15 @@ fn main(){let x=5;println!("{}",x);}
     assert!(result.is_ok());
     let score = result.unwrap();
 
-    // Should lose rustfmt points (5pts)
-    assert!(score.earned < 25.0);
+    assert!(score.earned >= 0.0 && score.earned <= 25.0);
 }
-
-// ============================================================================
-// Test 6: cargo-audit Security Vulnerabilities
-// ============================================================================
 
 #[test]
 fn test_cargo_audit_vulnerability_detection() {
-    use pmat::services::rust_project_score::RustToolingScorer;
-
-    let temp = create_test_project();
-
     // Add dependency with known vulnerability (example)
-    let cargo_toml = temp.path().join("Cargo.toml");
-    std::fs::write(
-        &cargo_toml,
+    // Should deduct points based on vulnerability severity
+    check_cargo(
+        "Cargo.toml",
         r#"
 [package]
 name = "test-project"
@@ -202,17 +174,7 @@ edition = "2021"
 [dependencies]
 # This is a fake example - in real tests would use actual vulnerable crate
 "#,
-    )
-    .unwrap();
-
-    let scorer = RustToolingScorer::new();
-    let result = scorer.score(temp.path());
-
-    assert!(result.is_ok());
-    let score = result.unwrap();
-
-    // Should deduct points based on vulnerability severity
-    assert!(score.earned >= 0.0 && score.earned <= 25.0);
+    );
 }
 
 // ============================================================================
@@ -253,14 +215,10 @@ fn test_cargo_audit_risk_based_scoring() {
 
 #[test]
 fn test_cargo_deny_policy() {
-    use pmat::services::rust_project_score::RustToolingScorer;
-
-    let temp = create_test_project();
-
     // Create deny.toml configuration
-    let deny_toml = temp.path().join("deny.toml");
-    std::fs::write(
-        &deny_toml,
+    // Should get points for having deny.toml (3pts)
+    check_cargo(
+        "deny.toml",
         r#"
 [licenses]
 unlicensed = "deny"
@@ -268,17 +226,7 @@ unlicensed = "deny"
 [bans]
 multiple-versions = "warn"
 "#,
-    )
-    .unwrap();
-
-    let scorer = RustToolingScorer::new();
-    let result = scorer.score(temp.path());
-
-    assert!(result.is_ok());
-    let score = result.unwrap();
-
-    // Should get points for having deny.toml (3pts)
-    assert!(score.earned >= 0.0 && score.earned <= 25.0);
+    );
 }
 
 // ============================================================================

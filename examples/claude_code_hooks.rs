@@ -158,25 +158,30 @@ mod tests {
         assert!(pretty.contains("PreToolUse"));
     }
 
-    #[test]
-    fn settings_allowlist_includes_pmat() {
+    fn check_settings(text: &str, message: &str, text_2: &str) {
         let settings = build_settings();
         let allow = settings
-            .pointer("/permissions/allow")
+            .pointer(text)
             .and_then(Value::as_array)
-            .expect("permissions.allow must be an array");
-        assert!(allow.iter().any(|v| v.as_str() == Some("Bash(pmat *)")));
+            .expect(message);
+        assert!(allow.iter().any(|v| v.as_str() == Some(text_2)));
+    }
+
+    #[test]
+    fn settings_allowlist_includes_pmat() {
+        check_settings(
+            "/permissions/allow",
+            "permissions.allow must be an array",
+            "Bash(pmat *)",
+        );
     }
 
     #[test]
     fn settings_denies_force_push() {
-        let settings = build_settings();
-        let deny = settings
-            .pointer("/permissions/deny")
-            .and_then(Value::as_array)
-            .expect("permissions.deny must be an array");
-        assert!(deny
-            .iter()
-            .any(|v| v.as_str() == Some("Bash(git push --force *)")));
+        check_settings(
+            "/permissions/deny",
+            "permissions.deny must be an array",
+            "Bash(git push --force *)",
+        );
     }
 }

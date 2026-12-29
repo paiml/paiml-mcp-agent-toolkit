@@ -568,11 +568,16 @@ fn write_makefile_violations_table(
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 /// Get severity display.
 pub fn get_severity_display(severity: &makefile_linter::Severity) -> &'static str {
+    severity_words(severity).0
+}
+
+/// A severity as the report shows it, and as compilers and SARIF name it.
+fn severity_words(severity: &makefile_linter::Severity) -> (&'static str, &'static str) {
     match severity {
-        makefile_linter::Severity::Error => "❌ Error",
-        makefile_linter::Severity::Warning => "⚠️ Warning",
-        makefile_linter::Severity::Performance => "⚡ Performance",
-        makefile_linter::Severity::Info => "ℹ️ Info",
+        makefile_linter::Severity::Error => ("❌ Error", "error"),
+        makefile_linter::Severity::Warning => ("⚠️ Warning", "warning"),
+        makefile_linter::Severity::Performance => ("⚡ Performance", "note"),
+        makefile_linter::Severity::Info => ("ℹ️ Info", "note"),
     }
 }
 
@@ -695,12 +700,7 @@ fn build_sarif_results(
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 /// Get sarif level.
 pub fn get_sarif_level(severity: &makefile_linter::Severity) -> &'static str {
-    match severity {
-        makefile_linter::Severity::Error => "error",
-        makefile_linter::Severity::Warning => "warning",
-        makefile_linter::Severity::Performance => "note",
-        makefile_linter::Severity::Info => "note",
-    }
+    severity_words(severity).1
 }
 
 // Helper: Format as GCC style
@@ -731,12 +731,8 @@ fn format_makefile_as_gcc(
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 /// Get gcc level.
 pub fn get_gcc_level(severity: &makefile_linter::Severity) -> &'static str {
-    match severity {
-        makefile_linter::Severity::Error => "error",
-        makefile_linter::Severity::Warning => "warning",
-        makefile_linter::Severity::Performance => "note",
-        makefile_linter::Severity::Info => "note",
-    }
+    // GCC and SARIF use the same three words.
+    get_sarif_level(severity)
 }
 
 #[cfg(test)]

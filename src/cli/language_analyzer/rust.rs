@@ -1,7 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Rust-specific language analysis.
 
-use super::complexity::{find_brace_balanced_end, ComplexityVisitor};
+use super::complexity::{complexity_of_lines, find_brace_balanced_end, ByLine};
 use super::types::{FunctionInfo, LanguageAnalyzer};
 use crate::services::complexity::ComplexityMetrics;
 
@@ -10,51 +10,15 @@ pub struct RustAnalyzer;
 
 impl LanguageAnalyzer for RustAnalyzer {
     fn extract_functions(&self, content: &str) -> Vec<FunctionInfo> {
-        let mut functions = Vec::new();
-        let lines: Vec<&str> = content.lines().collect();
-
-        for (line_num, line) in lines.iter().enumerate() {
-            let trimmed = line.trim();
-
-            if self.is_function_declaration(trimmed) {
-                if let Some(name) = self.extract_function_name(trimmed) {
-                    let line_end = self.find_function_end(&lines, line_num);
-                    functions.push(FunctionInfo {
-                        name,
-                        line_start: line_num,
-                        line_end,
-                    });
-                }
-            }
-        }
-
-        functions
+        self.functions_by_line(content)
     }
 
     fn estimate_complexity(&self, content: &str, function: &FunctionInfo) -> ComplexityMetrics {
-        let lines: Vec<&str> = content.lines().collect();
-        let function_lines = &lines[function.line_start..=function.line_end];
-
-        let mut visitor = ComplexityVisitor::new();
-        visitor.analyze_lines(function_lines);
-        visitor.into_metrics()
+        complexity_of_lines(content, function)
     }
 }
 
 impl RustAnalyzer {
-    /// True when the trimmed line opens a function definition.
-    ///
-    /// The previous version enumerated seven literal prefixes, so
-    /// `pub(crate) async fn`, `const fn`, `unsafe fn` and `extern "C" fn` were
-    /// silently invisible — one reason `analyze big-o` "missed" real functions
-    /// (#655). Qualifiers are now stripped in any order before checking for the
-    /// `fn` keyword. Comments still cannot match, because a comment line trims
-    /// to `//…` and never reduces to `fn …`.
-    fn is_function_declaration(&self, line: &str) -> bool {
-        let rest = Self::strip_visibility(line.trim());
-        Self::strip_fn_qualifiers(rest).starts_with("fn ")
-    }
-
     /// Remove a leading `pub`, `pub(crate)`, `pub(super)`, `pub(in path)`.
     fn strip_visibility(line: &str) -> &str {
         let Some(after_pub) = line.strip_prefix("pub") else {
@@ -99,6 +63,21 @@ impl RustAnalyzer {
             Some(close) => quoted.get(close + 1..).unwrap_or("").trim_start(),
             None => line,
         }
+    }
+}
+
+impl ByLine for RustAnalyzer {
+    /// True when the trimmed line opens a function definition.
+    ///
+    /// The previous version enumerated seven literal prefixes, so
+    /// `pub(crate) async fn`, `const fn`, `unsafe fn` and `extern "C" fn` were
+    /// silently invisible — one reason `analyze big-o` "missed" real functions
+    /// (#655). Qualifiers are now stripped in any order before checking for the
+    /// `fn` keyword. Comments still cannot match, because a comment line trims
+    /// to `//…` and never reduces to `fn …`.
+    fn is_function_declaration(&self, line: &str) -> bool {
+        let rest = Self::strip_visibility(line.trim());
+        Self::strip_fn_qualifiers(rest).starts_with("fn ")
     }
 
     fn extract_function_name(&self, line: &str) -> Option<String> {

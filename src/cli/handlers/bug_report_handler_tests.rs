@@ -163,11 +163,7 @@ mod tests {
         );
     }
 
-    /// Test parsing of issue content format - title extraction
-    #[test]
-    fn test_issue_content_parsing_with_title() {
-        // Simulate the format returned by generate_issue_markdown
-        let content = "TITLE: My Bug Title\n---\n## Summary\n\nBody content here.";
+    fn check_issue_content_parsing(content: &str, expected_title: &str, expected_2: &str) {
         let parts: Vec<&str> = content.splitn(2, "\n---\n").collect();
 
         let title = parts
@@ -177,81 +173,52 @@ mod tests {
             .unwrap_or("Bug report");
         let body = parts.get(1).unwrap_or(&"");
 
-        assert_eq!(title, "My Bug Title");
-        assert_eq!(*body, "## Summary\n\nBody content here.");
+        assert_eq!(title, expected_title);
+        assert_eq!(*body, expected_2);
+    }
+
+    /// Test parsing of issue content format - title extraction
+    #[test]
+    fn test_issue_content_parsing_with_title() {
+        // Simulate the format returned by generate_issue_markdown
+        check_issue_content_parsing(
+            "TITLE: My Bug Title\n---\n## Summary\n\nBody content here.",
+            "My Bug Title",
+            "## Summary\n\nBody content here.",
+        );
     }
 
     /// Test parsing with malformed content (no separator)
     #[test]
     fn test_issue_content_parsing_no_separator() {
-        let content = "Just some content without proper format";
-        let parts: Vec<&str> = content.splitn(2, "\n---\n").collect();
-
-        let title = parts
-            .first()
-            .unwrap_or(&"Bug report")
-            .strip_prefix("TITLE: ")
-            .unwrap_or("Bug report");
-        let body = parts.get(1).unwrap_or(&"");
-
         // Should fall back to the whole content as title (without TITLE: prefix)
-        assert_eq!(title, "Bug report");
         // Body should be empty since there's no separator
-        assert_eq!(*body, "");
+        check_issue_content_parsing("Just some content without proper format", "Bug report", "");
     }
 
     /// Test parsing with empty content
     #[test]
     fn test_issue_content_parsing_empty() {
-        let content = "";
-        let parts: Vec<&str> = content.splitn(2, "\n---\n").collect();
-
-        let title = parts
-            .first()
-            .unwrap_or(&"Bug report")
-            .strip_prefix("TITLE: ")
-            .unwrap_or("Bug report");
-        let body = parts.get(1).unwrap_or(&"");
-
-        assert_eq!(title, "Bug report");
-        assert_eq!(*body, "");
+        check_issue_content_parsing("", "Bug report", "");
     }
 
     /// Test parsing with only separator
     #[test]
     fn test_issue_content_parsing_only_separator() {
-        let content = "\n---\n";
-        let parts: Vec<&str> = content.splitn(2, "\n---\n").collect();
-
-        let title = parts
-            .first()
-            .unwrap_or(&"Bug report")
-            .strip_prefix("TITLE: ")
-            .unwrap_or("Bug report");
-        let body = parts.get(1).unwrap_or(&"");
-
         // First part is empty string, which doesn't have TITLE: prefix
-        assert_eq!(title, "Bug report");
         // Body is also empty
-        assert_eq!(*body, "");
+        check_issue_content_parsing("\n---\n", "Bug report", "");
     }
 
     /// Test parsing with multiple separators
     #[test]
     fn test_issue_content_parsing_multiple_separators() {
-        let content = "TITLE: Title\n---\nFirst section\n---\nSecond section";
-        let parts: Vec<&str> = content.splitn(2, "\n---\n").collect();
-
-        let title = parts
-            .first()
-            .unwrap_or(&"Bug report")
-            .strip_prefix("TITLE: ")
-            .unwrap_or("Bug report");
-        let body = parts.get(1).unwrap_or(&"");
-
-        assert_eq!(title, "Title");
         // Body should include everything after first separator (including second separator)
-        assert_eq!(*body, "First section\n---\nSecond section");
+        check_issue_content_parsing(
+            "TITLE: Title\n---\nFirst section\n---\nSecond section",
+            "Title",
+            "First section\n---\nSecond section",
+        );
     }
 
     /// Test that CapturedError can be created and used for bug reports

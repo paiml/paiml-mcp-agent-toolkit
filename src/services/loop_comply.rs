@@ -2,7 +2,7 @@
 //! `pmat comply loop` — validate recurring agent loops
 //! against a `loop.toml` contract (GH #2065).
 
-use anyhow::{bail, Result};
+use anyhow::{anyhow, Result};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::fs;
@@ -76,13 +76,8 @@ impl LoopRule {
     }
 
     pub fn parse(raw: &str) -> Result<Self> {
-        let up = raw.trim().to_ascii_uppercase();
-        for &r in Self::ALL {
-            if r.id() == up {
-                return Ok(r);
-            }
-        }
-        bail!("unknown loop comply rule id: `{raw}`")
+        rule_named(Self::ALL, Self::id, raw)
+            .ok_or_else(|| anyhow!("unknown loop comply rule id: `{raw}`"))
     }
 }
 
@@ -138,39 +133,62 @@ impl LoopReport {
     /// Render with an explicit colour switch. With colour off no colour codes
     /// are emitted and the output is byte-identical to the plain text layout.
     fn render_text_with(&self, colour: bool) -> String {
-        use crate::cli::colors;
-        let label = |styled: fn(&str) -> String, text: &str| {
-            if colour {
-                styled(text)
-            } else {
-                text.to_string()
-            }
-        };
-        let mut out = format!("loop comply: {}\n", self.dir);
-        for v in &self.violations {
-            out.push_str(&format!(
-                "  {} {}: {}\n",
-                label(colors::fail, "FAIL"),
-                v.rule,
-                v.message
-            ));
-        }
-        for nm in &self.not_measured {
-            out.push_str(&format!(
-                "  {} {}: {}\n",
-                label(colors::skip, "NOT_MEASURED"),
-                nm.rule,
-                nm.message
-            ));
-        }
-        if self.ok() {
-            out.push_str(&format!(
-                "  {}: all selected loop rules satisfied\n",
-                label(colors::pass, "PASS")
-            ));
-        }
-        out
+        render(
+            "loop",
+            &self.dir,
+            &self.violations,
+            &self.not_measured,
+            colour,
+        )
     }
+}
+
+/// The rule that somebody means, in any case and with blanks around it.
+pub(super) fn rule_named<R: Copy>(all: &[R], id: fn(R) -> &'static str, raw: &str) -> Option<R> {
+    let wanted = raw.trim().to_ascii_uppercase();
+    all.iter().copied().find(|&rule| id(rule) == wanted)
+}
+
+/// The text that `pmat comply loop` and `pmat comply harness` print.
+pub(super) fn render(
+    which: &str,
+    dir: &str,
+    violations: &[LoopFinding],
+    not_measured: &[LoopFinding],
+    colour: bool,
+) -> String {
+    use crate::cli::colors;
+    let label = |styled: fn(&str) -> String, text: &str| {
+        if colour {
+            styled(text)
+        } else {
+            text.to_string()
+        }
+    };
+    let mut out = format!("{which} comply: {dir}\n");
+    for v in violations {
+        out.push_str(&format!(
+            "  {} {}: {}\n",
+            label(colors::fail, "FAIL"),
+            v.rule,
+            v.message
+        ));
+    }
+    for nm in not_measured {
+        out.push_str(&format!(
+            "  {} {}: {}\n",
+            label(colors::skip, "NOT_MEASURED"),
+            nm.rule,
+            nm.message
+        ));
+    }
+    if violations.is_empty() && not_measured.is_empty() {
+        out.push_str(&format!(
+            "  {}: all selected {which} rules satisfied\n",
+            label(colors::pass, "PASS")
+        ));
+    }
+    out
 }
 
 /// Parsed `loop.toml` contract.
@@ -191,7 +209,7 @@ pub struct LoopContract {
     pub test_command: Vec<String>,
 }
 
-fn req_str(tbl: &toml::Table, key: &str) -> Result<String, String> {
+pub(super) fn req_str(tbl: &toml::Table, key: &str) -> Result<String, String> {
     let val = tbl
         .get(key)
         .and_then(toml::Value::as_str)

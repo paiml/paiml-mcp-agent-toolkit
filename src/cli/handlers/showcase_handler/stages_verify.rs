@@ -135,19 +135,10 @@ fn read_sorted_wasm_entries(dir: &Path) -> Option<Vec<PathBuf>> {
         .ok()?
         .flatten()
         .map(|e| e.path())
-        .filter(|p| !is_ignored_wasm_dir(p))
+        .filter(|p| !super::stages::is_ignored_dir_name(p))
         .collect();
     paths.sort();
     Some(paths)
-}
-
-fn is_ignored_wasm_dir(path: &Path) -> bool {
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    name.starts_with('.')
-        || matches!(
-            name,
-            "target" | "node_modules" | "dist" | "build" | "vendor" | "worktrees"
-        )
 }
 
 fn visit_wasm_entry(path: &Path, out: &mut Vec<PathBuf>) {

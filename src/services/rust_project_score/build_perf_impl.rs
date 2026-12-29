@@ -41,48 +41,12 @@ impl BuildPerfScorer {
     /// Validates:
     /// - `lto = true` or `lto = "thin"` or `lto = "fat"` in [profile.release]
     fn score_lto(&self, project_path: &Path, cache: Option<&FileCache>) -> ScorerResult<f64> {
-        let cargo_toml_path = project_path.join("Cargo.toml");
-
-        let content = if let Some(cache) = cache {
-            cache
-                .get(&cargo_toml_path)
-                .cloned()
-                .ok_or_else(|| ScorerError::IoError("Cargo.toml not in cache".to_string()))?
-        } else {
-            std::fs::read_to_string(&cargo_toml_path)
-                .map_err(|e| ScorerError::IoError(e.to_string()))?
-        };
-
-        // Look for LTO in [profile.release] section
-        let mut in_release_profile = false;
-
-        for line in content.lines() {
-            let trimmed = line.trim();
-
-            // Check for [profile.release] section
-            if trimmed == "[profile.release]" {
-                in_release_profile = true;
-                continue;
-            }
-
-            // Exit section when we hit another section
-            if in_release_profile && trimmed.starts_with('[') {
-                in_release_profile = false;
-            }
-
-            // Check for lto setting
-            if in_release_profile && trimmed.starts_with("lto") {
-                // Accept: lto = true, lto = "thin", lto = "fat"
-                if trimmed.contains("true")
-                    || trimmed.contains("\"thin\"")
-                    || trimmed.contains("\"fat\"")
-                {
-                    return Ok(2.0);
-                }
-            }
-        }
-
-        Ok(0.0)
+        let manifest = read_manifest(project_path, cache)?;
+        // Accept: lto = true, lto = "thin", lto = "fat"
+        let is_on = ["true", "\"thin\"", "\"fat\""];
+        let mut settings = release_profile(&manifest).filter(|line| line.starts_with("lto"));
+        let has_lto = settings.any(|line| is_on.iter().any(|value| line.contains(value)));
+        Ok(if has_lto { 2.0 } else { 0.0 })
     }
 
     /// Score target directory size (2pts)
@@ -226,44 +190,15 @@ impl BuildPerfScorer {
         project_path: &Path,
         cache: Option<&FileCache>,
     ) -> ScorerResult<f64> {
-        let cargo_toml_path = project_path.join("Cargo.toml");
-
-        let content = if let Some(cache) = cache {
-            cache
-                .get(&cargo_toml_path)
-                .cloned()
-                .ok_or_else(|| ScorerError::IoError("Cargo.toml not in cache".to_string()))?
-        } else {
-            std::fs::read_to_string(&cargo_toml_path)
-                .map_err(|e| ScorerError::IoError(e.to_string()))?
-        };
-
-        // Look for codegen-units in [profile.release] section
-        let mut in_release_profile = false;
-
-        for line in content.lines() {
-            let trimmed = line.trim();
-
-            if trimmed == "[profile.release]" {
-                in_release_profile = true;
-                continue;
-            }
-
-            if in_release_profile && trimmed.starts_with('[') {
-                in_release_profile = false;
-            }
-
-            if in_release_profile && trimmed.starts_with("codegen-units") {
-                // codegen-units = 1 is optimal for release
-                if trimmed.contains("= 1") {
-                    return Ok(2.0);
-                }
-                // Any explicit setting shows awareness
-                return Ok(1.0);
-            }
-        }
-
-        Ok(0.0)
+        let manifest = read_manifest(project_path, cache)?;
+        let setting = release_profile(&manifest).find(|line| line.starts_with("codegen-units"));
+        Ok(match setting {
+            // codegen-units = 1 is optimal for release
+            Some(line) if line.contains("= 1") => 2.0,
+            // Any explicit setting shows awareness
+            Some(_) => 1.0,
+            None => 0.0,
+        })
     }
 
     /// Score build system presence (3pts)
@@ -441,7 +376,7 @@ unsafe impl Send for BuildPerfScorer {}
 unsafe impl Sync for BuildPerfScorer {}
 
 /// Calculate directory size recursively (best-effort)
-fn dir_size(path: &Path) -> std::io::Result<u64> {
+pub(crate) fn dir_size(path: &Path) -> std::io::Result<u64> {
     let mut total = 0u64;
 
     if path.is_dir() {
@@ -459,3 +394,20 @@ fn dir_size(path: &Path) -> std::io::Result<u64> {
     Ok(total)
 }
 
+fn read_manifest(project_path: &Path, cache: Option<&FileCache>) -> ScorerResult<String> {
+    let path = project_path.join("Cargo.toml");
+    match cache {
+        Some(cache) => {
+            let manifest = cache.get(&path).cloned();
+            manifest.ok_or_else(|| ScorerError::IoError("Cargo.toml not in cache".to_string()))
+        }
+        None => std::fs::read_to_string(&path).map_err(|e| ScorerError::IoError(e.to_string())),
+    }
+}
+
+/// The trimmed lines of `[profile.release]`.
+fn release_profile(manifest: &str) -> impl Iterator<Item = &str> {
+    let lines = manifest.lines().map(str::trim);
+    let section = lines.skip_while(|line| *line != "[profile.release]").skip(1);
+    section.take_while(|line| !line.starts_with('['))
+}

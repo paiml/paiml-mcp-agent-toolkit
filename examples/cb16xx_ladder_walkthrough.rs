@@ -23,6 +23,18 @@ use std::process::Command;
 
 use sha2::{Digest, Sha256};
 
+#[path = "shared/contract_stub.rs"]
+mod contract_stub;
+use contract_stub::thresholds_stub;
+
+#[path = "shared/hex.rs"]
+mod hex;
+use hex::hex;
+
+#[path = "shared/project_files.rs"]
+mod project_files;
+use project_files::write_min_project_files;
+
 fn main() {
     println!("=== PMAT Comply — CB-16xx Work Ladder (L0..L5) Demo ===\n");
 
@@ -30,7 +42,11 @@ fn main() {
     let root = tmp.path();
     println!("Synthesizing project tree at {}\n", root.display());
 
-    write_min_project_files(root);
+    write_min_project_files(
+        root,
+        "cb16xx-ladder",
+        "pub fn climb(n: u32) -> u32 { n + 1 }\n",
+    );
     let yaml_sha = write_contract_yaml(root);
 
     let tickets = [
@@ -148,24 +164,6 @@ fn write_work_contract(root: &Path, ticket: &str, level: &str, yaml_sha: &str) {
     .expect("write contract.json");
 }
 
-/// Fully-populated `ContractThresholds` JSON — required fields only.
-fn thresholds_stub() -> serde_json::Value {
-    serde_json::json!({
-        "min_coverage_pct": 95.0,
-        "min_per_file_coverage_pct": 95.0,
-        "max_tdg_regression": 0.0,
-        "max_function_complexity": 20,
-        "max_file_lines": 500,
-        "min_spec_score": 95,
-        "require_github_sync": false,
-        "require_spec_update": false,
-        "require_roadmap_update": false,
-        "block_on_new_satd": false,
-        "block_on_new_dead_code": false,
-        "require_lint_pass": false
-    })
-}
-
 /// `FileManifest` stub — serde requires all three fields.
 fn manifest_stub() -> serde_json::Value {
     serde_json::json!({
@@ -244,29 +242,6 @@ fn level_as_num(level: &str) -> u8 {
         Some(d) if d.is_ascii_digit() => d.to_digit(10).unwrap_or(0) as u8,
         _ => 0,
     }
-}
-
-fn write_min_project_files(root: &Path) {
-    fs::write(
-        root.join("Cargo.toml"),
-        "[package]\nname = \"cb16xx-ladder\"\nversion = \"0.0.1\"\nedition = \"2021\"\n",
-    )
-    .expect("write Cargo.toml");
-    let src = root.join("src");
-    fs::create_dir_all(&src).expect("mkdir src");
-    fs::write(
-        src.join("lib.rs"),
-        "pub fn climb(n: u32) -> u32 { n + 1 }\n",
-    )
-    .expect("write lib.rs");
-}
-
-fn hex(d: &[u8]) -> String {
-    use std::fmt::Write;
-    d.iter().fold(String::with_capacity(64), |mut acc, b| {
-        let _ = write!(acc, "{:02x}", b);
-        acc
-    })
 }
 
 /// Invoke `pmat comply check` on the synthesized project and echo CB-1610..

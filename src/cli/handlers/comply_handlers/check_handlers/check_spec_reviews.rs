@@ -18,123 +18,113 @@
 /// somebody wrote down instead of an omission nobody can see. It is not
 /// evidence that the review happened.
 pub(crate) fn check_spec_reviews(project_path: &Path) -> ComplianceCheck {
-    use crate::models::comply_config::CheckSeverity;
     use crate::services::spec_epic::{parse_specs, SpecStatus, SPECS_DIR};
-    use crate::services::spec_review::{artifact_path, judge, ReviewFinding};
+    use crate::services::spec_review::ReviewFinding;
 
-    let name = "CB-2111: Spec Reviews".to_string();
-
-    let skip = |message: String| ComplianceCheck {
-        name: name.clone(),
-        status: CheckStatus::Skip,
-        severity: CheckSeverity::Info.into(),
-        message,
-    };
-
-    let not_measured = |message: String| {
-        ComplianceCheck {
-        name: name.clone(),
-        status: CheckStatus::Fail,
-        severity: CheckSeverity::Error.into(),
-        message: format!("not_measured: {message} — an input the rule expected and could not read is a failure, not a pass (goal-mode.md doctrine 2)"),
-    }
-    };
-
-    // The line CB-2110 draws: never committed ⇒ absent by design (Skip);
-    // committed and now gone ⇒ deleting a gate's input is not a way of
-    // passing it. An unreadable history is treated as "never".
-    let absent = || {
-        match crate::services::metrics_ratchet::history::was_ever_committed(project_path, SPECS_DIR) {
-        Ok(true) => not_measured("docs/specifications was committed and is now gone — deleting a gate's input is not a way of passing it".to_string()),
-        Ok(false) | Err(_) => skip("no docs/specifications — this project keeps no specifications, so there is no spec to review".to_string()),
-    }
+    let name = "CB-2111: Spec Reviews";
+    let not_measured = |what: String| {
+        ComplianceCheck::fail(
+            name,
+            format!("not_measured: {what} — an input the rule expected and could not read is a failure, not a pass (goal-mode.md doctrine 2)"),
+        )
     };
     let specs = match list_specs(project_path) {
-        Ok(s) if s.is_empty() => return absent(),
-        Ok(s) => s,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return absent(),
+        Ok(specs) => specs,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
         Err(e) => return not_measured(format!("docs/specifications could not be read: {e}")),
     };
+    if specs.is_empty() {
+        // The line CB-2110 draws: never committed ⇒ absent by design (Skip);
+        // committed and now gone ⇒ deleting a gate's input is not a way of
+        // passing it. An unreadable history is treated as "never".
+        use crate::services::metrics_ratchet::history::was_ever_committed;
+        return if was_ever_committed(project_path, SPECS_DIR).unwrap_or(false) {
+            not_measured("docs/specifications was committed and is now gone — deleting a gate's input is not a way of passing it".to_string())
+        } else {
+            ComplianceCheck::skip(name, "no docs/specifications — this project keeps no specifications, so there is no spec to review")
+        };
+    }
 
     let parsed = parse_specs(&specs);
     let exempt = parsed.render_exempt();
-    let mut findings: Vec<ReviewFinding> = Vec::new();
-    let mut active = 0usize;
-    let mut reviewed = 0usize;
+    let active = parsed
+        .specs
+        .iter()
+        .filter(|(_, front)| front.status == SpecStatus::Active);
+    let active = active.count();
+    // One pass in path order (list_specs sorts), so the findings need no sort.
+    let judged: Vec<_> = specs
+        .iter()
+        .map(|input| review_findings(project_path, input, &parsed))
+        .collect();
+    let without = judged.iter().filter(|found| found.is_empty()).count();
+    let reviewed = without - (parsed.specs.len() - active);
+    let findings: Vec<ReviewFinding> = judged.into_iter().flatten().collect();
+
+    if findings.is_empty() {
+        return ComplianceCheck::pass(
+            name,
+            format!("{} spec(s) under docs/specifications; {active} active each carry a current review (docs/audits/spec-<slug>-review.json: the spec's sha256 now, a plan sha256, one PASS lane per required role, agreed, partial false — goal-mode.md §6): reviewed {reviewed}; exempt: {exempt}", specs.len()),
+        );
+    }
+    let classes = class_counts(findings.iter().map(ReviewFinding::class));
+    let shown = first_eight(findings.iter().map(ReviewFinding::render), findings.len());
+    ComplianceCheck::fail(
+        name,
+        format!("{} finding(s) — {classes}: {shown}; a review is docs/audits/spec-<slug>-review.json (goal-mode.md §6.1): produce it (a quorum, or by hand: it is JSON), then `pmat spec review --record <json>` validates and stages it; editing a spec stales its review; exempt: {exempt}", findings.len()),
+    )
+}
+
+/// What is wrong with the review of one spec. A spec that is not active needs none.
+fn review_findings(
+    project_path: &Path,
+    input: &crate::services::spec_epic::SpecInput,
+    parsed: &crate::services::spec_epic::Parsed,
+) -> Vec<crate::services::spec_review::ReviewFinding> {
+    use crate::services::spec_epic::SpecStatus;
+    use crate::services::spec_review::{artifact_path, judge, ReviewFinding};
+
+    let spec = input.path.clone();
+    let Some((_, front)) = parsed.specs.iter().find(|(path, _)| *path == spec) else {
+        let finding = parsed.findings.iter().find(|f| f.spec() == spec);
+        let why = finding.map_or_else(|| "no front-matter".to_string(), |f| f.render());
+        return vec![ReviewFinding::Unjudgeable { spec, why }];
+    };
+    if front.status != SpecStatus::Active {
+        return Vec::new();
+    }
 
     // Two active specs whose paths flatten to one slug share an artifact
     // path, and a review can name only one of them: name the collision
     // rather than judge a review against the wrong spec.
-    let mut sharing: std::collections::HashMap<String, Vec<String>> =
-        std::collections::HashMap::new();
-    for (path, front) in &parsed.specs {
-        if front.status == SpecStatus::Active {
-            sharing
-                .entry(artifact_path(path))
-                .or_default()
-                .push(path.clone());
-        }
+    let artifact = artifact_path(&spec);
+    let sharing: Vec<&str> = parsed
+        .specs
+        .iter()
+        .filter(|(path, front)| front.status == SpecStatus::Active && *path != spec)
+        .filter(|(path, _)| artifact_path(path) == artifact)
+        .map(|(path, _)| path.as_str())
+        .collect();
+    if !sharing.is_empty() {
+        let with = sharing.join(", ");
+        return vec![ReviewFinding::SlugCollision {
+            spec,
+            artifact,
+            with,
+        }];
     }
 
-    // One pass in path order (list_specs sorts), so the findings need no sort.
-    for input in &specs {
-        let Some((path, front)) = parsed.specs.iter().find(|(p, _)| *p == input.path) else {
-            let why = parsed
-                .findings
-                .iter()
-                .find(|f| f.spec() == input.path)
-                .map_or_else(|| "no front-matter".to_string(), |f| f.render());
-            findings.push(ReviewFinding::Unjudgeable {
-                spec: input.path.clone(),
-                why,
-            });
-            continue;
-        };
-        if front.status != SpecStatus::Active {
-            continue;
-        }
-        active += 1;
-        let artifact = artifact_path(path);
-        if let Some(all) = sharing.get(&artifact).filter(|all| all.len() > 1) {
-            let with = all
-                .iter()
-                .filter(|p| *p != path)
-                .cloned()
-                .collect::<Vec<_>>()
-                .join(", ");
-            findings.push(ReviewFinding::SlugCollision {
-                spec: path.clone(),
+    let review = match std::fs::read_to_string(project_path.join(&artifact)) {
+        Ok(review) => Some(review),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => {
+            let reason = format!("cannot be read: {e}");
+            return vec![ReviewFinding::BadReview {
+                spec,
                 artifact,
-                with,
-            });
-            continue;
+                reason,
+            }];
         }
-        let text = match std::fs::read_to_string(project_path.join(&artifact)) {
-            Ok(text) => Some(text),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => {
-                findings.push(ReviewFinding::BadReview {
-                    spec: path.clone(),
-                    artifact,
-                    reason: format!("cannot be read: {e}"),
-                });
-                continue;
-            }
-        };
-        let mut found = judge(path, &input.text, &front.vendors, text.as_deref());
-        if found.is_empty() {
-            reviewed += 1;
-        }
-        findings.append(&mut found);
-    }
-
-    if findings.is_empty() {
-        let pass = format!("{} spec(s) under docs/specifications; {active} active each carry a current review (docs/audits/spec-<slug>-review.json: the spec's sha256 now, a plan sha256, one PASS lane per required role, agreed, partial false — goal-mode.md §6): reviewed {reviewed}; exempt: {exempt}", specs.len());
-        roadmap_verdict(name, true, pass, String::new())
-    } else {
-        let classes = class_counts(findings.iter().map(ReviewFinding::class));
-        let shown = first_eight(findings.iter().map(ReviewFinding::render), findings.len());
-        let fail = format!("{} finding(s) — {classes}: {shown}; a review is docs/audits/spec-<slug>-review.json (goal-mode.md §6.1): produce it (a quorum, or by hand: it is JSON), then `pmat spec review --record <json>` validates and stages it; editing a spec stales its review; exempt: {exempt}", findings.len());
-        roadmap_verdict(name, false, String::new(), fail)
-    }
+    };
+    judge(&spec, &input.text, &front.vendors, review.as_deref())
 }

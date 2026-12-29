@@ -138,6 +138,7 @@ mod run_clippy_analysis_refactor_test;
 mod run_mcp_server_refactor_test;
 mod rust_project_score_orchestrator_tests;
 mod rust_project_score_tests;
+mod rust_projects;
 mod rust_tooling_scorer_tests;
 mod satd_detector_tests;
 #[cfg(feature = "mcp-integration")]

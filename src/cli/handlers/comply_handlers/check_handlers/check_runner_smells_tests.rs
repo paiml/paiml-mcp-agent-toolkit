@@ -311,34 +311,32 @@ mod runner_smells_tests {
             .starts_with("4 workflow files start on pull_request (limit 3)"));
     }
 
+    /// Does a finding for this workflow start with `start`?
+    fn finds(workflow: &str, start: &str) -> bool {
+        scan_one(workflow).iter().any(|l| l.starts_with(start))
+    }
+
     #[test]
     fn rs11_ignores_clippy_and_check_but_not_test_all_targets() {
         let on = |cmd: &str| {
             format!("on: pull_request\nenv:\n  CARGO_PROFILE_DEV_DEBUG: 0\n  CARGO_INCREMENTAL: 0\njobs:\n  a:\n    timeout-minutes: 1\n    steps:\n      - run: {cmd}\n")
         };
-        assert!(!scan_one(&on("cargo clippy --all-targets"))
-            .iter()
-            .any(|l| l.starts_with("RS-11")));
-        assert!(scan_one(&on("cargo test --all-targets"))
-            .iter()
-            .any(|l| l.starts_with("RS-11\t./.github/workflows/w.yml:9\t")));
+        assert!(!finds(&on("cargo clippy --all-targets"), "RS-11"));
+        assert!(finds(
+            &on("cargo test --all-targets"),
+            "RS-11\t./.github/workflows/w.yml:9\t"
+        ));
     }
 
     #[test]
     fn rs12_allows_schedule_and_dispatch_only_workflows() {
-        let on = |t: &str| {
-            format!("on:\n{t}\njobs:\n  m:\n    timeout-minutes: 1\n    steps:\n      - run: cargo mutants --in-diff x\n")
-        };
-        assert!(!scan_one(&on(
-            "  schedule:\n    - cron: '0 3 * * *'\n  workflow_dispatch:"
-        ))
-        .iter()
-        .any(|l| l.starts_with("RS-12")));
-        assert!(
-            scan_one(&on("  schedule:\n    - cron: '0 3 * * *'\n  push:"))
-                .iter()
-                .any(|l| l.starts_with("RS-12"))
-        );
+        let job = "jobs:\n  m:\n    timeout-minutes: 1\n    steps:\n      - run: cargo mutants --in-diff x\n";
+        let schedule = "on:\n  schedule:\n    - cron: '0 3 * * *'\n";
+        assert!(!finds(
+            &format!("{schedule}  workflow_dispatch:\n{job}"),
+            "RS-12"
+        ));
+        assert!(finds(&format!("{schedule}  push:\n{job}"), "RS-12"));
     }
 
     #[test]

@@ -368,26 +368,13 @@ fn hook_debt_scope_a_file_absent_from_head_is_judged_on_the_threshold() {
 mod staged_repo {
     use super::super::{staged_verdict, staged_verdict_for_file, DebtThresholds};
     use super::{whole_file_verdict, GROWTH_IN_INNOCENT, HEAD_VERSION, ONE_LINE_IN_INNOCENT};
+    use crate::test_support::git;
     use std::path::Path;
 
     const LIMITS: DebtThresholds = DebtThresholds {
         max_cyclomatic: 5,
         max_cognitive: 100,
     };
-
-    fn git(dir: &Path, args: &[&str]) {
-        let out = std::process::Command::new("git")
-            .current_dir(dir)
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .args(args)
-            .output()
-            .expect("git must be on PATH");
-        assert!(
-            out.status.success(),
-            "git {args:?} failed: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-    }
 
     /// `--template=` keeps a developer's global hook template out of the
     /// fixture; the identity is pinned so the commit does not depend on the

@@ -6,22 +6,8 @@
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mcp_pmcp::analyze_handlers::coverage_tests::fixture_dir;
 
-    /// A real directory with one analysable source file.
-    ///
-    /// These tests used to pass `"/nonexistent/path"` and assert `is_ok()`,
-    /// which meant they exercised none of the options they are named for — the
-    /// tools walked an absent tree, found nothing, and reported success. Now
-    /// that missing paths are rejected (GH #639) the fixture has to be real.
-    fn fixture_dir() -> tempfile::TempDir {
-        let dir = tempfile::TempDir::new().expect("tempdir");
-        std::fs::write(
-            dir.path().join("sample.rs"),
-            "fn sample(a: i32) -> i32 {\n    if a > 2 {\n        a * 3\n    } else {\n        a\n    }\n}\n",
-        )
-        .expect("write fixture");
-        dir
-    }
     use serde_json::json;
     use tokio_util::sync::CancellationToken;
 
@@ -71,17 +57,21 @@ mod tests {
         assert!(result.is_err());
     }
 
-    #[tokio::test]
-    async fn test_quality_gate_tool_with_strict() {
+    async fn check_quality_gate_tool(strict: bool) {
         let tool = QualityGateTool::new();
         let fixture = fixture_dir();
         let fixture_dir_path = fixture.path().display().to_string();
         let args = json!({
             "paths": [fixture_dir_path.as_str()],
-            "strict": true
+            "strict": strict
         });
         let result = tool.handle(args, test_extra()).await;
         assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_quality_gate_tool_with_strict() {
+        check_quality_gate_tool(true).await;
     }
 
     #[tokio::test]
@@ -98,15 +88,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_quality_gate_tool_strict_false() {
-        let tool = QualityGateTool::new();
-        let fixture = fixture_dir();
-        let fixture_dir_path = fixture.path().display().to_string();
-        let args = json!({
-            "paths": [fixture_dir_path.as_str()],
-            "strict": false
-        });
-        let result = tool.handle(args, test_extra()).await;
-        assert!(result.is_ok());
+        check_quality_gate_tool(false).await;
     }
 
     // === QualityGateBaselineTool Tests ===

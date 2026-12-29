@@ -79,24 +79,35 @@ pub fn to_pascal_case(s: &str) -> String {
 mod tests {
     use super::*;
 
+    /// Each name and its form in snake case.
+    fn check_snake_case(cases: &[(&str, &str)]) {
+        for (name, expected) in cases {
+            assert_eq!(to_snake_case(name), *expected, "{name}");
+        }
+    }
+
     #[test]
     fn test_to_snake_case_basic() {
-        assert_eq!(to_snake_case("MyProjectName"), "my_project_name");
-        assert_eq!(to_snake_case("camelCase"), "camel_case");
-        assert_eq!(to_snake_case("PascalCase"), "pascal_case");
-        assert_eq!(to_snake_case("snake_case"), "snake_case");
-        assert_eq!(to_snake_case("kebab-case"), "kebab_case");
-        assert_eq!(to_snake_case("With Spaces"), "with__spaces"); // Double underscore for spaces
-        assert_eq!(to_snake_case(""), "");
+        check_snake_case(&[
+            ("MyProjectName", "my_project_name"),
+            ("camelCase", "camel_case"),
+            ("PascalCase", "pascal_case"),
+            ("snake_case", "snake_case"),
+            ("kebab-case", "kebab_case"),
+            ("With Spaces", "with__spaces"), // Double underscore for spaces
+            ("", ""),
+        ]);
     }
 
     #[test]
     fn test_to_snake_case_edge_cases() {
-        assert_eq!(to_snake_case("XMLHttpRequest"), "xmlhttp_request");
-        assert_eq!(to_snake_case("IOError"), "ioerror");
-        assert_eq!(to_snake_case("123Numbers"), "123_numbers");
-        assert_eq!(to_snake_case("UPPERCASE"), "uppercase");
-        assert_eq!(to_snake_case("lowercase"), "lowercase");
+        check_snake_case(&[
+            ("XMLHttpRequest", "xmlhttp_request"),
+            ("IOError", "ioerror"),
+            ("123Numbers", "123_numbers"),
+            ("UPPERCASE", "uppercase"),
+            ("lowercase", "lowercase"),
+        ]);
     }
 
     #[test]
@@ -115,40 +126,42 @@ mod tests {
         assert_eq!(to_pascal_case("single"), "Single");
     }
 
-    #[test]
-    fn test_snake_case_filter_with_minijinja() {
+    fn check_case_filter_with_minijinja(text: &str, text_2: &str, expected_result: &str) {
         let mut env = minijinja::Environment::new();
         register_helpers(&mut env);
 
-        let template = env.template_from_str("{{ name|snake_case }}").unwrap();
+        let template = env.template_from_str(text).unwrap();
         let result = template
-            .render(minijinja::context! { name => "MyProjectName" })
+            .render(minijinja::context! { name => text_2 })
             .unwrap();
-        assert_eq!(result, "my_project_name");
+        assert_eq!(result, expected_result);
+    }
+
+    #[test]
+    fn test_snake_case_filter_with_minijinja() {
+        check_case_filter_with_minijinja(
+            "{{ name|snake_case }}",
+            "MyProjectName",
+            "my_project_name",
+        );
     }
 
     #[test]
     fn test_kebab_case_filter_with_minijinja() {
-        let mut env = minijinja::Environment::new();
-        register_helpers(&mut env);
-
-        let template = env.template_from_str("{{ name|kebab_case }}").unwrap();
-        let result = template
-            .render(minijinja::context! { name => "MyProjectName" })
-            .unwrap();
-        assert_eq!(result, "my-project-name");
+        check_case_filter_with_minijinja(
+            "{{ name|kebab_case }}",
+            "MyProjectName",
+            "my-project-name",
+        );
     }
 
     #[test]
     fn test_pascal_case_filter_with_minijinja() {
-        let mut env = minijinja::Environment::new();
-        register_helpers(&mut env);
-
-        let template = env.template_from_str("{{ name|pascal_case }}").unwrap();
-        let result = template
-            .render(minijinja::context! { name => "my_project_name" })
-            .unwrap();
-        assert_eq!(result, "MyProjectName");
+        check_case_filter_with_minijinja(
+            "{{ name|pascal_case }}",
+            "my_project_name",
+            "MyProjectName",
+        );
     }
 
     #[test]
@@ -195,22 +208,26 @@ mod tests {
     /// Test that to_snake_case handles Unicode characters correctly
     #[test]
     fn test_to_snake_case_unicode() {
-        assert_eq!(to_snake_case("CaféName"), "café_name");
-        assert_eq!(to_snake_case("ÜberDriver"), "über_driver");
-        assert_eq!(to_snake_case("ΑlphaΒeta"), "αlpha_βeta");
-        assert_eq!(to_snake_case("MyProject🚀Name"), "my_project🚀_name");
-        assert_eq!(to_snake_case("日本語Name"), "日本語_name");
+        check_snake_case(&[
+            ("CaféName", "café_name"),
+            ("ÜberDriver", "über_driver"),
+            ("ΑlphaΒeta", "αlpha_βeta"),
+            ("MyProject🚀Name", "my_project🚀_name"),
+            ("日本語Name", "日本語_name"),
+        ]);
     }
 
     /// Test that to_snake_case handles special characters
     #[test]
     fn test_to_snake_case_special_chars() {
-        assert_eq!(to_snake_case("V8Engine"), "v8_engine");
-        assert_eq!(to_snake_case("C++Parser"), "c++_parser");
-        assert_eq!(to_snake_case("HTTPSConnection"), "httpsconnection");
-        assert_eq!(to_snake_case("URLParser"), "urlparser");
-        assert_eq!(to_snake_case("A"), "a");
-        assert_eq!(to_snake_case("Z"), "z");
+        check_snake_case(&[
+            ("V8Engine", "v8_engine"),
+            ("C++Parser", "c++_parser"),
+            ("HTTPSConnection", "httpsconnection"),
+            ("URLParser", "urlparser"),
+            ("A", "a"),
+            ("Z", "z"),
+        ]);
     }
 
     /// Test that to_snake_case handles boundary cases

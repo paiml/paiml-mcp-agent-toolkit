@@ -254,14 +254,23 @@ fn test_format_text_with_clones() {
     assert!(text.contains("85%"), "missing duplication score");
 }
 
-#[test]
-fn test_format_text_with_entropy() {
-    let entry = create_test_entry("test_func", 5, 88.0);
-    let mut result = QueryResult::from_entry(&entry, 0.9, false);
+fn check_format_text_with(text_2: &str, relevance: f32, part: &str, message: &str) {
+    let entry = create_test_entry(text_2, 5, 88.0);
+    let mut result = QueryResult::from_entry(&entry, relevance, false);
     result.pattern_diversity = 0.2;
 
     let text = format_text(&[result]);
-    assert!(text.contains("🔄 Repetitive"), "missing entropy in text");
+    assert!(text.contains(part), "{message}");
+}
+
+#[test]
+fn test_format_text_with_entropy() {
+    check_format_text_with("test_func", 0.9, "🔄 Repetitive", "missing entropy in text");
+}
+
+#[test]
+fn test_format_text_with_repetitive_pattern() {
+    check_format_text_with("rep_fn", 0.5, "Repetitive", "missing repetitive label");
 }
 
 #[test]
@@ -278,27 +287,45 @@ fn test_format_text_with_fault_annotations() {
     assert!(text.contains("BH002"), "missing fault annotation");
 }
 
-#[test]
-fn test_format_text_with_graph_metrics() {
-    let entry = create_test_entry("test_func", 5, 88.0);
-    let mut result = QueryResult::from_entry(&entry, 0.9, false);
-    result.pagerank = 0.05;
+fn check_format_text_with_graph_metrics(text_2: &str, relevance: f32, expected_pagerank: f32, expected_out_degree: u32, message: &str, part: &str) {
+    let entry = create_test_entry(text_2, 5, 88.0);
+    let mut result = QueryResult::from_entry(&entry, relevance, false);
+    result.pagerank = expected_pagerank;
     result.in_degree = 3;
-    result.out_degree = 2;
+    result.out_degree = expected_out_degree;
 
     let text = format_text(&[result]);
-    assert!(text.contains("PageRank"), "missing graph metrics");
-    assert!(text.contains("In-Degree"), "missing in-degree");
+    assert!(text.contains("PageRank"), "{message}");
+    assert!(text.contains(part), "missing in-degree");
 }
 
 #[test]
-fn test_format_text_with_large_loc() {
-    let entry = create_test_entry("test_func", 5, 88.0);
-    let mut result = QueryResult::from_entry(&entry, 0.9, false);
+fn test_format_text_with_graph_metrics() {
+    check_format_text_with_graph_metrics("test_func", 0.9, 0.05, 2, "missing graph metrics", "In-Degree");
+}
+
+#[test]
+fn test_format_text_summary_with_graph_metrics() {
+    check_format_text_with_graph_metrics("graph_fn", 0.5, 0.001, 5, "missing pagerank", "In-Degree: 3");
+}
+
+fn check_format_text_large_loc(text_2: &str, relevance: f32) {
+    let entry = create_test_entry(text_2, 5, 88.0);
+    let mut result = QueryResult::from_entry(&entry, relevance, false);
     result.loc = 100;
 
     let text = format_text(&[result]);
     assert!(text.contains("LOC: 100"), "missing LOC for large function");
+}
+
+#[test]
+fn test_format_text_with_large_loc() {
+    check_format_text_large_loc("test_func", 0.9);
+}
+
+#[test]
+fn test_format_text_large_loc() {
+    check_format_text_large_loc("big_fn", 0.5);
 }
 
 #[test]
@@ -384,56 +411,65 @@ fn test_format_text_with_code_no_source() {
     assert!(text.contains("source hidden"), "missing hint for no source");
 }
 
-#[test]
-fn test_format_text_with_code_high_pagerank() {
+fn check_format_text_with_code_pagerank(expected_pagerank: f32, message: &str) {
     let entry = create_test_entry("test_func", 5, 88.0);
     let mut result = QueryResult::from_entry(&entry, 0.9, true);
-    result.pagerank = 0.005; // scaled: 50 -> >= 10 threshold
+    result.pagerank = expected_pagerank;
 
     let text = format_text_with_code(&[result], None);
-    assert!(text.contains("★"), "missing high pagerank star");
+    assert!(text.contains("★"), "{message}");
+}
+
+#[test]
+fn test_format_text_with_code_high_pagerank() {
+    // scaled: 50 -> >= 10 threshold
+    check_format_text_with_code_pagerank(0.005, "missing high pagerank star");
 }
 
 #[test]
 fn test_format_text_with_code_medium_pagerank() {
+    // scaled: 5 -> >= 1 threshold
+    check_format_text_with_code_pagerank(0.0005, "missing medium pagerank star");
+}
+
+fn check_format_text_with_code_indegree(expected_in_degree: u32, part: &str, message: &str) {
     let entry = create_test_entry("test_func", 5, 88.0);
     let mut result = QueryResult::from_entry(&entry, 0.9, true);
-    result.pagerank = 0.0005; // scaled: 5 -> >= 1 threshold
+    result.in_degree = expected_in_degree;
 
     let text = format_text_with_code(&[result], None);
-    assert!(text.contains("★"), "missing medium pagerank star");
+    assert!(text.contains(part), "{message}");
 }
 
 #[test]
 fn test_format_text_with_code_high_indegree() {
-    let entry = create_test_entry("test_func", 5, 88.0);
-    let mut result = QueryResult::from_entry(&entry, 0.9, true);
-    result.in_degree = 10;
-
-    let text = format_text_with_code(&[result], None);
-    assert!(text.contains("↓10"), "missing high in-degree");
+    check_format_text_with_code_indegree(10, "↓10", "missing high in-degree");
 }
 
 #[test]
 fn test_format_text_with_code_low_indegree() {
-    let entry = create_test_entry("test_func", 5, 88.0);
+    check_format_text_with_code_indegree(2, "↓2", "missing low in-degree");
+}
+
+fn check_format_text_with_code_churn([text_2, part, message, part_2, why]: [&str; 5], expected_commit_count: u32, expected_churn_score: f32) {
+    let entry = create_test_entry(text_2, 5, 88.0);
     let mut result = QueryResult::from_entry(&entry, 0.9, true);
-    result.in_degree = 2;
+    result.commit_count = expected_commit_count;
+    result.churn_score = expected_churn_score;
 
     let text = format_text_with_code(&[result], None);
-    assert!(text.contains("↓2"), "missing low in-degree");
+    assert!(text.contains(part), "{message}");
+    assert!(text.contains(part_2), "{why}");
 }
 
 #[test]
 fn test_format_text_with_code_medium_churn() {
-    let entry = create_test_entry("test_func", 5, 88.0);
-    let mut result = QueryResult::from_entry(&entry, 0.9, true);
-    result.commit_count = 15;
-    result.churn_score = 0.4;
+    check_format_text_with_code_churn(["test_func", "15c", "missing medium churn", "40%", "missing churn percentage"], 15, 0.4);
+}
 
-    let text = format_text_with_code(&[result], None);
-    assert!(text.contains("15c"), "missing medium churn");
-    assert!(text.contains("40%"), "missing churn percentage");
+#[test]
+fn test_format_text_with_code_very_high_churn() {
+    check_format_text_with_code_churn(["hot_fn", "🔥", "missing fire emoji for >0.7 churn", "50c", "missing commit count"], 50, 0.8);
 }
 
 #[test]
@@ -447,24 +483,23 @@ fn test_format_text_with_code_low_churn() {
     assert!(text.contains("3c"), "missing low churn");
 }
 
-#[test]
-fn test_format_text_with_code_high_entropy() {
+fn check_format_text_with_code_entropy(expected_pattern_diversity: f32, part: &str, message: &str) {
     let entry = create_test_entry("test_func", 5, 88.0);
     let mut result = QueryResult::from_entry(&entry, 0.9, true);
-    result.pattern_diversity = 0.9;
+    result.pattern_diversity = expected_pattern_diversity;
 
     let text = format_text_with_code(&[result], None);
-    assert!(text.contains("H:90%"), "missing high entropy indicator");
+    assert!(text.contains(part), "{message}");
+}
+
+#[test]
+fn test_format_text_with_code_high_entropy() {
+    check_format_text_with_code_entropy(0.9, "H:90%", "missing high entropy indicator");
 }
 
 #[test]
 fn test_format_text_with_code_low_entropy() {
-    let entry = create_test_entry("test_func", 5, 88.0);
-    let mut result = QueryResult::from_entry(&entry, 0.9, true);
-    result.pattern_diversity = 0.2;
-
-    let text = format_text_with_code(&[result], None);
-    assert!(text.contains("🔄"), "missing low entropy indicator");
+    check_format_text_with_code_entropy(0.2, "🔄", "missing low entropy indicator");
 }
 
 #[test]

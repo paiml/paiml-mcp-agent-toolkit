@@ -4,23 +4,10 @@ use super::source::*;
 use super::*;
 use chrono::TimeZone;
 use serde_json::{json, Value};
-use std::cell::RefCell;
 
 type Seen = (String, Vec<(String, String)>);
 
-struct Fake {
-    replies: RefCell<Vec<Result<Value, String>>>,
-    seen: RefCell<Vec<Seen>>,
-}
-
-impl Fake {
-    fn new(replies: Vec<Result<Value, String>>) -> Self {
-        Fake {
-            replies: RefCell::new(replies.into_iter().rev().collect()),
-            seen: RefCell::new(vec![]),
-        }
-    }
-}
+type Fake = crate::test_support::Answers<Seen>;
 
 impl Graphql for Fake {
     fn query(&self, query: &str, vars: &[(&str, &str)]) -> anyhow::Result<Value> {

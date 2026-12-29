@@ -18,6 +18,13 @@ pub mod javascript;
 pub mod kotlin;
 #[cfg(feature = "lean-ast")]
 pub mod lean;
+#[cfg(any(
+    feature = "csharp-ast",
+    feature = "java-ast",
+    feature = "kotlin-ast",
+    feature = "scala-ast"
+))]
+mod line_text;
 #[cfg(feature = "php-ast")]
 pub mod php;
 pub mod rattle_lexer;

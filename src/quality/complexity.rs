@@ -184,28 +184,30 @@ mod coverage_tests {
         let _ = analyzer;
     }
 
-    #[test]
-    fn test_calculate_cyclomatic_simple_function() {
+    fn check_calculate_cyclomatic_simple_function(code: &str, expected_complexity: u32) {
         let analyzer = ComplexityAnalyzer::new();
-        let code = "fn simple() { let x = 1; }";
         let ast = syn::parse_file(code).unwrap();
         let complexity = analyzer.calculate_cyclomatic(&ast);
-        assert_eq!(complexity, 1); // Base complexity
+        assert_eq!(complexity, expected_complexity);
+    }
+
+    #[test]
+    fn test_calculate_cyclomatic_simple_function() {
+        // Base complexity
+        check_calculate_cyclomatic_simple_function("fn simple() { let x = 1; }", 1);
     }
 
     #[test]
     fn test_calculate_cyclomatic_with_if() {
-        let analyzer = ComplexityAnalyzer::new();
-        let code = "fn with_if() { if true { } }";
-        let ast = syn::parse_file(code).unwrap();
-        let complexity = analyzer.calculate_cyclomatic(&ast);
-        assert_eq!(complexity, 2); // Base + 1 for if
+        // Base + 1 for if
+        check_calculate_cyclomatic_simple_function("fn with_if() { if true { } }", 2);
     }
 
     #[test]
     fn test_calculate_cyclomatic_with_match() {
-        let analyzer = ComplexityAnalyzer::new();
-        let code = r#"
+        // Base + 2 for arms (3-1)
+        check_calculate_cyclomatic_simple_function(
+            r#"
             fn with_match() {
                 match x {
                     1 => {},
@@ -213,101 +215,104 @@ mod coverage_tests {
                     _ => {},
                 }
             }
-        "#;
-        let ast = syn::parse_file(code).unwrap();
-        let complexity = analyzer.calculate_cyclomatic(&ast);
-        assert_eq!(complexity, 3); // Base + 2 for arms (3-1)
+        "#,
+            3,
+        );
     }
 
     #[test]
     fn test_calculate_cyclomatic_with_for_loop() {
-        let analyzer = ComplexityAnalyzer::new();
-        let code = "fn with_for() { for i in 0..10 { } }";
-        let ast = syn::parse_file(code).unwrap();
-        let complexity = analyzer.calculate_cyclomatic(&ast);
-        assert_eq!(complexity, 2); // Base + 1 for loop
+        // Base + 1 for loop
+        check_calculate_cyclomatic_simple_function("fn with_for() { for i in 0..10 { } }", 2);
     }
 
     #[test]
     fn test_calculate_cyclomatic_with_while() {
-        let analyzer = ComplexityAnalyzer::new();
-        let code = "fn with_while() { while true { } }";
-        let ast = syn::parse_file(code).unwrap();
-        let complexity = analyzer.calculate_cyclomatic(&ast);
-        assert_eq!(complexity, 2); // Base + 1 for while
+        // Base + 1 for while
+        check_calculate_cyclomatic_simple_function("fn with_while() { while true { } }", 2);
     }
 
     #[test]
     fn test_calculate_cyclomatic_with_loop() {
-        let analyzer = ComplexityAnalyzer::new();
-        let code = "fn with_loop() { loop { break; } }";
-        let ast = syn::parse_file(code).unwrap();
-        let complexity = analyzer.calculate_cyclomatic(&ast);
-        assert_eq!(complexity, 2); // Base + 1 for loop
+        // Base + 1 for loop
+        check_calculate_cyclomatic_simple_function("fn with_loop() { loop { break; } }", 2);
     }
 
     #[test]
     fn test_calculate_cyclomatic_with_and_or() {
+        // Base + 2 for && and ||
+        check_calculate_cyclomatic_simple_function("fn with_logic() { let x = a && b || c; }", 3);
+    }
+
+    fn check_calculate_cognitive_simple(code: &str, expected_cognitive: u32) {
         let analyzer = ComplexityAnalyzer::new();
-        let code = "fn with_logic() { let x = a && b || c; }";
         let ast = syn::parse_file(code).unwrap();
-        let complexity = analyzer.calculate_cyclomatic(&ast);
-        assert_eq!(complexity, 3); // Base + 2 for && and ||
+        let cognitive = analyzer.calculate_cognitive(&ast);
+        assert_eq!(cognitive, expected_cognitive);
     }
 
     #[test]
     fn test_calculate_cognitive_simple() {
-        let analyzer = ComplexityAnalyzer::new();
-        let code = "fn simple() { let x = 1; }";
-        let ast = syn::parse_file(code).unwrap();
-        let cognitive = analyzer.calculate_cognitive(&ast);
-        assert_eq!(cognitive, 0); // No control flow
+        // No control flow
+        check_calculate_cognitive_simple("fn simple() { let x = 1; }", 0);
+    }
+
+    #[test]
+    fn test_cognitive_complexity_rules() {
+        // Nesting increases cognitive complexity
+        check_calculate_cognitive_simple(
+            r#"
+            fn nested(x: i32, y: i32) {
+                if x > 0 {                    // +1
+                    if y > 0 {                // +2 (nested)
+                        println!("Both positive");
+                    }
+                }
+            }
+        "#,
+            3,
+        );
     }
 
     #[test]
     fn test_calculate_cognitive_with_if() {
-        let analyzer = ComplexityAnalyzer::new();
-        let code = "fn with_if() { if true { } }";
-        let ast = syn::parse_file(code).unwrap();
-        let cognitive = analyzer.calculate_cognitive(&ast);
-        assert_eq!(cognitive, 1); // +1 for if at nesting 0
+        // +1 for if at nesting 0
+        check_calculate_cognitive_simple("fn with_if() { if true { } }", 1);
     }
 
     #[test]
     fn test_calculate_cognitive_nested_if() {
-        let analyzer = ComplexityAnalyzer::new();
-        let code = r#"
+        // First if: +1 (nesting 0)
+        // Second if: +1 + 1 = +2 (nesting 1)
+        check_calculate_cognitive_simple(
+            r#"
             fn nested() {
                 if true {
                     if false { }
                 }
             }
-        "#;
+        "#,
+            3,
+        );
+    }
+
+    fn check_calculate_cognitive_with(code: &str, limit: u32) {
+        let analyzer = ComplexityAnalyzer::new();
         let ast = syn::parse_file(code).unwrap();
         let cognitive = analyzer.calculate_cognitive(&ast);
-        // First if: +1 (nesting 0)
-        // Second if: +1 + 1 = +2 (nesting 1)
-        assert_eq!(cognitive, 3);
+        assert!(cognitive >= limit);
     }
 
     #[test]
     fn test_calculate_cognitive_with_break() {
-        let analyzer = ComplexityAnalyzer::new();
-        let code = "fn with_break() { loop { break; } }";
-        let ast = syn::parse_file(code).unwrap();
-        let cognitive = analyzer.calculate_cognitive(&ast);
         // +1 for break
-        assert!(cognitive >= 1);
+        check_calculate_cognitive_with("fn with_break() { loop { break; } }", 1);
     }
 
     #[test]
     fn test_calculate_cognitive_with_continue() {
-        let analyzer = ComplexityAnalyzer::new();
-        let code = "fn with_continue() { for i in 0..10 { continue; } }";
-        let ast = syn::parse_file(code).unwrap();
-        let cognitive = analyzer.calculate_cognitive(&ast);
         // +1 for for at nesting 0, +1 for continue
-        assert!(cognitive >= 2);
+        check_calculate_cognitive_with("fn with_continue() { for i in 0..10 { continue; } }", 2);
     }
 
     #[test]
@@ -389,8 +394,9 @@ mod coverage_tests {
 
     #[test]
     fn test_match_with_many_arms() {
-        let analyzer = ComplexityAnalyzer::new();
-        let code = r#"
+        // 7 arms - 1 = 6, + base = 7
+        check_calculate_cyclomatic_simple_function(
+            r#"
             fn many_arms(x: i32) {
                 match x {
                     0 => {},
@@ -402,34 +408,28 @@ mod coverage_tests {
                     _ => {},
                 }
             }
-        "#;
-        let ast = syn::parse_file(code).unwrap();
-        let cyclomatic = analyzer.calculate_cyclomatic(&ast);
-        // 7 arms - 1 = 6, + base = 7
-        assert_eq!(cyclomatic, 7);
+        "#,
+            7,
+        );
     }
 
     #[test]
     fn test_multiple_functions() {
-        let analyzer = ComplexityAnalyzer::new();
-        let code = r#"
+        // Base + if + for + while = 1 + 1 + 1 + 1 = 4
+        check_calculate_cyclomatic_simple_function(
+            r#"
             fn func1() { if true { } }
             fn func2() { for i in 0..1 { } }
             fn func3() { while false { } }
-        "#;
-        let ast = syn::parse_file(code).unwrap();
-        let cyclomatic = analyzer.calculate_cyclomatic(&ast);
-        // Base + if + for + while = 1 + 1 + 1 + 1 = 4
-        assert_eq!(cyclomatic, 4);
+        "#,
+            4,
+        );
     }
 
     #[test]
     fn test_empty_file() {
-        let analyzer = ComplexityAnalyzer::new();
-        let code = "";
-        let ast = syn::parse_file(code).unwrap();
-        let cyclomatic = analyzer.calculate_cyclomatic(&ast);
-        assert_eq!(cyclomatic, 1); // Base complexity
+        // Base complexity
+        check_calculate_cyclomatic_simple_function("", 1);
     }
 
     #[test]

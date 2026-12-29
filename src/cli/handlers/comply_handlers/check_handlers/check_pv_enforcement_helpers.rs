@@ -3,8 +3,18 @@
 
 /// Extract equation names from contract YAMLs that have preconditions or postconditions.
 fn collect_contract_equation_names(contracts_dir: &Path) -> Vec<String> {
-    let mut eq_names = Vec::new();
-    let headers = [
+    let entries = std::fs::read_dir(contracts_dir).into_iter().flatten().flatten();
+    let files = entries
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|e| e == "yaml"));
+    let texts = files.filter_map(|path| std::fs::read_to_string(path).ok());
+    texts.flat_map(|text| equations_with_conditions(&text)).collect()
+}
+
+/// The keys two spaces from the margin that have preconditions or postconditions
+/// before the next such key.
+fn equations_with_conditions(yaml: &str) -> Vec<String> {
+    const HEADERS: [&str; 14] = [
         "equations",
         "metadata",
         "falsification_tests",
@@ -20,63 +30,24 @@ fn collect_contract_equation_names(contracts_dir: &Path) -> Vec<String> {
         "references",
         "issues",
     ];
-    let Ok(entries) = std::fs::read_dir(contracts_dir) else {
-        return eq_names;
+    let key_of = |line: &'_ str| {
+        let is_key = line.starts_with("  ")
+            && !line.starts_with("    ")
+            && !line.trim().starts_with(['#', '-']);
+        let name = line.trim().strip_suffix(':').filter(|_| is_key)?;
+        Some(name.trim_end_matches(':').to_string())
     };
-    for entry in entries.flatten() {
-        if entry.path().extension().is_none_or(|e| e != "yaml") {
-            continue;
-        }
-        let Ok(content) = std::fs::read_to_string(entry.path()) else {
-            continue;
-        };
-        let lines: Vec<&str> = content.lines().collect();
-        for (i, line) in lines.iter().enumerate() {
-            let trimmed = line.trim();
-            if !trimmed.ends_with(':')
-                || trimmed.starts_with('#')
-                || trimmed.starts_with('-')
-                || trimmed.contains(' ')
-                || !line.starts_with("  ")
-                || line.starts_with("    ")
-            {
-                continue;
-            }
-            let name = trimmed.trim_end_matches(':');
-            if headers.contains(&name) {
-                continue;
-            }
-            // Look ahead for preconditions/postconditions
-            let has_pre_post = lines[i + 1..]
-                .iter()
-                .take_while(|next| {
-                    let nt = next.trim();
-                    !(next.starts_with("  ")
-                        && !next.starts_with("    ")
-                        && nt.ends_with(':')
-                        && !nt.starts_with('#')
-                        && !nt.starts_with('-'))
-                })
-                .any(|next| {
-                    let nt = next.trim();
-                    nt == "preconditions:" || nt == "postconditions:"
-                });
-            if has_pre_post {
-                eq_names.push(name.to_string());
-            }
+    let mut names: Vec<String> = Vec::new();
+    let mut current: Option<String> = None;
+    for line in yaml.lines() {
+        if let Some(key) = key_of(line) {
+            let is_equation = !key.contains(' ') && !HEADERS.contains(&key.as_str());
+            current = is_equation.then_some(key);
+        } else if matches!(line.trim(), "preconditions:" | "postconditions:") {
+            names.extend(current.take());
         }
     }
-    eq_names
-}
-
-/// Quick check if a directory contains any contract YAML files (not just binding.yaml).
-fn has_contract_yamls(dir: &Path) -> bool {
-    std::fs::read_dir(dir).into_iter().flatten().flatten().any(|e| {
-        let p = e.path();
-        p.is_file()
-            && p.extension().is_some_and(|ext| ext == "yaml" || ext == "yml")
-            && !p.file_name().is_some_and(|n| n.to_string_lossy().contains("binding"))
-    })
+    names
 }
 
 /// Resolve the contracts directory for a project.
@@ -87,39 +58,27 @@ fn resolve_contracts_dir(project_path: &Path) -> Option<std::path::PathBuf> {
     // Local contracts/ may contain pmat work contracts (different schema) that pv lint
     // cannot parse.
     let abs = std::fs::canonicalize(project_path).ok()?;
-    let parent = abs.parent()?;
-    let pv_contracts = parent.join("provable-contracts").join("contracts");
+    let pv_contracts = abs.parent()?.join("provable-contracts").join("contracts");
     if pv_contracts.exists() {
-        // Try 1: directory name
-        let dir_name = abs.file_name()?.to_str()?;
-        let sibling = pv_contracts.join(dir_name);
-        if sibling.exists() {
+        // By directory, then by package (handles paiml-mcp-agent-toolkit → pmat)
+        let directory = abs.file_name()?.to_str()?.to_string();
+        let names = [Some(directory), package_name_of(project_path)];
+        let mut siblings = names.into_iter().flatten().map(|name| pv_contracts.join(name));
+        if let Some(sibling) = siblings.find(|path| path.exists()) {
             return Some(sibling);
-        }
-        // Try 2: Cargo.toml package name (handles paiml-mcp-agent-toolkit → pmat)
-        let cargo_toml = project_path.join("Cargo.toml");
-        if let Ok(content) = std::fs::read_to_string(&cargo_toml) {
-            for line in content.lines() {
-                let trimmed = line.trim();
-                if trimmed.starts_with("name") && trimmed.contains('=') {
-                    if let Some(name) = trimmed.split('=').nth(1) {
-                        let pkg = name.trim().trim_matches('"');
-                        let by_pkg = pv_contracts.join(pkg);
-                        if by_pkg.exists() {
-                            return Some(by_pkg);
-                        }
-                    }
-                    break;
-                }
-            }
         }
     }
     // Fallback: local contracts/ if it has provable-contracts YAMLs
     let local = project_path.join("contracts");
-    if local.exists() && has_contract_yamls(&local) {
-        return Some(local);
-    }
-    None
+    (local.exists() && has_contract_yamls(&local)).then_some(local)
+}
+
+/// The first `name = "…"` in the project's Cargo.toml.
+fn package_name_of(project_path: &Path) -> Option<String> {
+    let manifest = std::fs::read_to_string(project_path.join("Cargo.toml")).ok()?;
+    let mut fields = manifest.lines().filter_map(|line| line.trim().split_once('='));
+    let (_, name) = fields.find(|(key, _)| key.starts_with("name"))?;
+    Some(name.trim().trim_matches('"').to_string())
 }
 
 /// Collect contract YAML stems from the project's contracts directory (recursive).
@@ -160,32 +119,14 @@ fn collect_stems_recursive(dir: &Path, stems: &mut std::collections::HashSet<Str
 
 /// Detect if build.rs has contract enforcement (reads binding.yaml or contracts/)
 fn detect_buildrs_enforcement(project_path: &Path) -> bool {
-    // Check root build.rs
-    let build_rs = project_path.join("build.rs");
-    if build_rs.exists() {
-        if let Ok(c) = std::fs::read_to_string(&build_rs) {
-            if c.contains("binding") || c.contains("contract") || c.contains("AllImplemented") {
-                return true;
-            }
-        }
-    }
-    // Check workspace member crates (crates/*/build.rs)
-    if let Ok(entries) = std::fs::read_dir(project_path.join("crates")) {
-        for entry in entries.flatten() {
-            let member_build = entry.path().join("build.rs");
-            if member_build.exists() {
-                if let Ok(c) = std::fs::read_to_string(&member_build) {
-                    if c.contains("binding")
-                        || c.contains("contract")
-                        || c.contains("AllImplemented")
-                    {
-                        return true;
-                    }
-                }
-            }
-        }
-    }
-    false
+    // The root and the workspace members in crates/
+    let crates = std::fs::read_dir(project_path.join("crates"));
+    let members = crates.into_iter().flatten().flatten().map(|entry| entry.path());
+    let packages = std::iter::once(project_path.to_path_buf()).chain(members);
+    let mut scripts =
+        packages.filter_map(|package| std::fs::read_to_string(package.join("build.rs")).ok());
+    let words = ["binding", "contract", "AllImplemented"];
+    scripts.any(|script| words.iter().any(|word| script.contains(word)))
 }
 
 
@@ -272,45 +213,37 @@ fn collect_known_fn_names(
 
 /// Extract fn/const/static names from a single Rust source file
 fn extract_names_from_source(content: &str, names: &mut std::collections::HashSet<String>) {
-    for line in content.lines() {
-        let t = line.trim();
-        // fn declarations (all visibility/async/unsafe/const variants)
-        let fn_rest = t
-            .strip_prefix("pub fn ")
-            .or_else(|| t.strip_prefix("fn "))
-            .or_else(|| t.strip_prefix("pub async fn "))
-            .or_else(|| t.strip_prefix("pub(crate) fn "))
-            .or_else(|| t.strip_prefix("async fn "))
-            .or_else(|| t.strip_prefix("unsafe fn "))
-            .or_else(|| t.strip_prefix("pub unsafe fn "))
-            .or_else(|| t.strip_prefix("pub(crate) unsafe fn "))
-            .or_else(|| t.strip_prefix("pub(crate) async fn "))
-            .or_else(|| t.strip_prefix("pub const unsafe fn "))
-            .or_else(|| t.strip_prefix("const fn "))
-            .or_else(|| t.strip_prefix("pub const fn "));
-        if let Some(rest) = fn_rest {
-            if let Some(name) = rest.split('(').next() {
-                let name = name.trim();
-                if !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_') {
-                    names.insert(name.to_string());
-                }
-            }
-        }
-        // const/static declarations
-        let const_rest = t
-            .strip_prefix("pub const ")
-            .or_else(|| t.strip_prefix("pub(crate) const "))
-            .or_else(|| t.strip_prefix("const "))
-            .or_else(|| t.strip_prefix("pub static "))
-            .or_else(|| t.strip_prefix("static "));
-        if let Some(rest) = const_rest {
-            if let Some(name) = rest.split(':').next() {
-                let name = name.trim();
-                if !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_') {
-                    names.insert(name.to_string());
-                }
-            }
-        }
+    // All variants of visibility/async/unsafe/const
+    const FUNCTIONS: [&str; 12] = [
+        "pub fn ",
+        "fn ",
+        "pub async fn ",
+        "pub(crate) fn ",
+        "async fn ",
+        "unsafe fn ",
+        "pub unsafe fn ",
+        "pub(crate) unsafe fn ",
+        "pub(crate) async fn ",
+        "pub const unsafe fn ",
+        "const fn ",
+        "pub const fn ",
+    ];
+    const VALUES: [&str; 5] = [
+        "pub const ",
+        "pub(crate) const ",
+        "const ",
+        "pub static ",
+        "static ",
+    ];
+    let name_after = |line: &str, starts: &[&str], end: char| {
+        let rest = starts.iter().find_map(|start| line.strip_prefix(start))?;
+        let name = rest.split(end).next()?.trim();
+        let is_name = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_');
+        is_name.then(|| name.to_string())
+    };
+    for line in content.lines().map(str::trim) {
+        names.extend(name_after(line, &FUNCTIONS, '('));
+        names.extend(name_after(line, &VALUES, ':'));
     }
 }
 
@@ -343,138 +276,79 @@ fn parse_binding_entries(
     contracts_dir: &Path,
     entries: &mut Vec<(String, String)>,
 ) {
-    let mut current_fn = None;
-    let mut current_status = None;
-    for line in content.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with("function:") {
-            let val = trimmed
-                .strip_prefix("function:")
-                .unwrap_or("")
-                .trim()
-                .trim_matches('"');
-            // Extract bare function name (strip Type:: prefix)
-            let bare = if let Some(pos) = val.rfind("::") {
-                &val[pos + 2..]
-            } else {
-                val
-            };
-            current_fn = Some(bare.to_string());
-        } else if trimmed.starts_with("status:") {
-            current_status = Some(
-                trimmed
-                    .strip_prefix("status:")
-                    .unwrap_or("")
-                    .trim()
-                    .to_string(),
-            );
-        } else if trimmed.starts_with("- contract:") || trimmed.is_empty() {
-            if let (Some(func), Some(status)) = (current_fn.take(), current_status.take()) {
-                if status == "implemented" && !func.is_empty() {
-                    let rel = path
-                        .strip_prefix(contracts_dir)
-                        .unwrap_or(path)
-                        .display()
-                        .to_string();
-                    entries.push((func, rel));
-                }
+    let file = path.strip_prefix(contracts_dir).unwrap_or(path);
+    let mut function: Option<&str> = None;
+    let mut status: Option<&str> = None;
+    // A blank line or the next contract ends an entry, and so does the end of the file.
+    for line in content.lines().map(str::trim).chain([""]) {
+        if let Some(value) = line.strip_prefix("function:") {
+            // The bare name, without `Type::`
+            function = value.trim().trim_matches('"').rsplit("::").next();
+        } else if let Some(value) = line.strip_prefix("status:") {
+            status = Some(value.trim());
+        } else if line.starts_with("- contract:") || line.is_empty() {
+            let found = function.take().filter(|name| !name.is_empty());
+            if let (Some(name), Some("implemented")) = (found, status.take()) {
+                entries.push((name.to_string(), file.display().to_string()));
             }
-        }
-    }
-    // Handle last entry
-    if let (Some(func), Some(status)) = (current_fn, current_status) {
-        if status == "implemented" && !func.is_empty() {
-            let rel = path
-                .strip_prefix(contracts_dir)
-                .unwrap_or(path)
-                .display()
-                .to_string();
-            entries.push((func, rel));
         }
     }
 }
 
 
 fn count_contract_test_refs(project_path: &Path) -> (usize, usize, usize) {
-    let contracts_dir = project_path.join("contracts");
-    let src_dir = project_path.join("src");
-    let mut refs = Vec::new();
-
-    if let Ok(entries) = std::fs::read_dir(&contracts_dir) {
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if p.extension().is_none_or(|e| e != "yaml" && e != "yml") {
-                continue;
-            }
-            if let Ok(content) = std::fs::read_to_string(&p) {
-                for line in content.lines() {
-                    if let Some(pos) = line.find("test:") {
-                        let rest = line[pos + 5..].trim().trim_matches('"');
-                        let name = rest
-                            .split(|c: char| !c.is_alphanumeric() && c != '_')
-                            .next()
-                            .unwrap_or("");
-                        if name.starts_with("test_") || name.starts_with("prop_") {
-                            refs.push(name.to_string());
-                        }
-                    }
-                }
-            }
-        }
-    }
-
+    let is_test = |name: &String| name.starts_with("test_") || name.starts_with("prop_");
+    let entries = std::fs::read_dir(project_path.join("contracts"));
+    let paths = entries.into_iter().flatten().flatten().map(|entry| entry.path());
+    let yamls = paths.filter(|path| path.extension().is_some_and(|e| e == "yaml" || e == "yml"));
+    let refs: Vec<String> = yamls
+        .flat_map(|path| identifiers_after(&path, &["test:"]))
+        .filter(is_test)
+        .collect();
     if refs.is_empty() {
         return (0, 0, 0);
     }
 
-    let mut src_tests = std::collections::HashSet::new();
-    // Scan src/, tests/, crates/, and workspace member directories
-    let mut scan_dirs = vec![src_dir.clone()];
-    scan_dirs.push(project_path.join("tests"));
-    scan_dirs.push(project_path.join("crates"));
-    // Workspace members: root-level dirs with Cargo.toml
-    if let Ok(entries) = std::fs::read_dir(project_path) {
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if p.is_dir() && p.join("Cargo.toml").exists() {
-                let name = p.file_name().unwrap_or_default();
-                if name != "src" && name != "crates" && name != "tests" && name != "contracts" {
-                    scan_dirs.push(p.join("src"));
-                    scan_dirs.push(p.join("tests"));
-                }
-            }
-        }
-    }
-    for dir in &scan_dirs {
-        if !dir.exists() {
-            continue;
-        }
-        for entry in walkdir::WalkDir::new(dir).into_iter().flatten() {
-            if entry.path().extension().is_none_or(|e| e != "rs") {
-                continue;
-            }
-            if let Ok(content) = std::fs::read_to_string(entry.path()) {
-                for line in content.lines() {
-                    if let Some(pos) = line.find("fn test_").or_else(|| line.find("fn prop_")) {
-                        let rest = &line[pos + 3..];
-                        let name = rest
-                            .split(|c: char| !c.is_alphanumeric() && c != '_')
-                            .next()
-                            .unwrap_or("");
-                        if !name.is_empty() {
-                            src_tests.insert(name.to_string());
-                        }
-                    }
-                }
-            }
-        }
-    }
+    let files = test_source_directories(project_path)
+        .into_iter()
+        .flat_map(|dir| walkdir::WalkDir::new(dir).into_iter().flatten())
+        .filter(|entry| entry.path().extension().is_some_and(|e| e == "rs"));
+    let tests: std::collections::HashSet<String> = files
+        .flat_map(|entry| identifiers_after(entry.path(), &["fn test_", "fn prop_"]))
+        .collect();
 
-    let existing = refs
-        .iter()
-        .filter(|t| src_tests.contains(t.as_str()))
-        .count();
-    let missing = refs.len() - existing;
-    (refs.len(), existing, missing)
+    let existing = refs.iter().filter(|name| tests.contains(*name)).count();
+    (refs.len(), existing, refs.len() - existing)
+}
+
+/// `src/`, `tests/`, `crates/`, and the same of each workspace member at the root.
+fn test_source_directories(project_path: &Path) -> Vec<std::path::PathBuf> {
+    let known = ["src", "tests", "crates"];
+    let mut dirs: Vec<_> = known.iter().map(|dir| project_path.join(dir)).collect();
+    let entries = std::fs::read_dir(project_path).into_iter().flatten().flatten();
+    let is_member = |path: &std::path::PathBuf| {
+        let name = file_name_of(path);
+        path.join("Cargo.toml").exists() && !known.contains(&name.as_str()) && name != "contracts"
+    };
+    for member in entries.map(|entry| entry.path()).filter(is_member) {
+        dirs.extend([member.join("src"), member.join("tests")]);
+    }
+    dirs
+}
+
+/// The identifier after the first marker in each line of a file. The part of a marker
+/// after its last space belongs to the identifier.
+fn identifiers_after(file: &Path, markers: &[&str]) -> Vec<String> {
+    let text = std::fs::read_to_string(file).unwrap_or_default();
+    let identifier = |line: &str| {
+        let after = markers.iter().find_map(|marker| {
+            let start = marker.rfind(' ').map_or(marker.len(), |space| space + 1);
+            line.find(marker).map(|at| &line[at + start..])
+        })?;
+        let word = after.trim().trim_matches('"');
+        let word = word.split(|c: char| !c.is_alphanumeric() && c != '_').next()?;
+        (!word.is_empty()).then(|| word.to_string())
+    };
+    text.lines().filter_map(identifier).collect()
 }
 

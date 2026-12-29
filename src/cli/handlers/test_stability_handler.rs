@@ -1142,36 +1142,56 @@ mod tests {
         }
     }
 
-    fn flaky_test(name: &str) -> TestResult {
+    /// What the runs of a test gave: passed, failed and their rate; the times with mean, p95,
+    /// maximum and variance; the class and the advice.
+    struct Runs {
+        counts: (usize, usize, f64),
+        times: [f64; 3],
+        statistics: (f64, f64, f64, f64),
+        verdict: (&'static str, &'static str),
+    }
+
+    const FLAKY: Runs = Runs {
+        counts: (2, 1, 0.67),
+        times: [100.0, 200.0, 150.0],
+        statistics: (150.0, 200.0, 200.0, 1.33),
+        verdict: ("Flaky", "Investigate non-determinism"),
+    };
+
+    const TIMEOUT_SENSITIVE: Runs = Runs {
+        counts: (3, 0, 1.0),
+        times: [50.0, 200.0, 600.0],
+        statistics: (283.3, 580.0, 600.0, 2.12),
+        verdict: (
+            "Timeout-Sensitive",
+            "Recommend adaptive timeout: 1160ms (2x P95)",
+        ),
+    };
+
+    fn a_result(name: &str, runs: &Runs) -> TestResult {
+        let (pass_count, fail_count, pass_rate) = runs.counts;
+        let (mean, p95, max, variance) = runs.statistics;
         TestResult {
             name: name.to_string(),
-            pass_count: 2,
-            fail_count: 1,
-            pass_rate: 0.67,
-            durations_ms: vec![100.0, 200.0, 150.0],
-            mean_ms: Some(150.0),
-            p95_ms: Some(200.0),
-            max_ms: Some(200.0),
-            variance_ratio: Some(1.33),
-            classification: "Flaky".to_string(),
-            recommendation: "Investigate non-determinism".to_string(),
+            pass_count,
+            fail_count,
+            pass_rate,
+            durations_ms: runs.times.to_vec(),
+            mean_ms: Some(mean),
+            p95_ms: Some(p95),
+            max_ms: Some(max),
+            variance_ratio: Some(variance),
+            classification: runs.verdict.0.to_string(),
+            recommendation: runs.verdict.1.to_string(),
         }
     }
 
+    fn flaky_test(name: &str) -> TestResult {
+        a_result(name, &FLAKY)
+    }
+
     fn make_timeout_sensitive_test(name: &str) -> TestResult {
-        TestResult {
-            name: name.to_string(),
-            pass_count: 3,
-            fail_count: 0,
-            pass_rate: 1.0,
-            durations_ms: vec![50.0, 200.0, 600.0],
-            mean_ms: Some(283.3),
-            p95_ms: Some(580.0),
-            max_ms: Some(600.0),
-            variance_ratio: Some(2.12),
-            classification: "Timeout-Sensitive".to_string(),
-            recommendation: "Recommend adaptive timeout: 1160ms (2x P95)".to_string(),
-        }
+        a_result(name, &TIMEOUT_SENSITIVE)
     }
 
     // ── #950: durations are measured or absent, never manufactured ──────────

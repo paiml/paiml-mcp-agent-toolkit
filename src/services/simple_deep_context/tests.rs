@@ -412,14 +412,25 @@ void process() {
         assert!(complexity >= 4);
     }
 
-    #[tokio::test]
-    async fn test_analyze_file_complexity_heuristic_c() {
+    async fn check_analyze_file_complexity_heuristic(file: &str, content: &str, extension: &str) {
         let analyzer = SimpleDeepContext;
         let temp_dir = TempDir::new().unwrap();
 
-        let c_file = temp_dir.path().join("test.c");
-        fs::write(
-            &c_file,
+        let c_file = temp_dir.path().join(file);
+        fs::write(&c_file, content).unwrap();
+
+        let (count, _high, avg) = analyzer
+            .analyze_file_complexity_heuristic(&c_file, extension)
+            .await
+            .unwrap();
+        assert!(count >= 2);
+        assert!(avg >= 1.0);
+    }
+
+    #[tokio::test]
+    async fn test_analyze_file_complexity_heuristic_c() {
+        check_analyze_file_complexity_heuristic(
+            "test.c",
             r#"
 int main() {
     if (x > 0) {
@@ -436,25 +447,15 @@ void helper() {
     }
 }
 "#,
+            "c",
         )
-        .unwrap();
-
-        let (count, _high, avg) = analyzer
-            .analyze_file_complexity_heuristic(&c_file, "c")
-            .await
-            .unwrap();
-        assert!(count >= 2);
-        assert!(avg >= 1.0);
+        .await;
     }
 
     #[tokio::test]
     async fn test_analyze_file_complexity_heuristic_go() {
-        let analyzer = SimpleDeepContext;
-        let temp_dir = TempDir::new().unwrap();
-
-        let go_file = temp_dir.path().join("test.go");
-        fs::write(
-            &go_file,
+        check_analyze_file_complexity_heuristic(
+            "test.go",
             r#"
 func main() {
     fmt.Println("hello")
@@ -467,38 +468,37 @@ func helper(x int) int {
     return 0
 }
 "#,
+            "go",
         )
-        .unwrap();
-
-        let (count, _high, avg) = analyzer
-            .analyze_file_complexity_heuristic(&go_file, "go")
-            .await
-            .unwrap();
-        assert!(count >= 2);
-        assert!(avg >= 1.0);
+        .await;
     }
 
     // ============ find_function_end Tests ============
 
-    #[test]
-    fn test_find_function_end_python() {
+    fn check_find_function_end(code: &str, text: &str) {
         let analyzer = SimpleDeepContext;
 
+        let result = analyzer.find_function_end(code, text);
+        assert!(result.is_some());
+        let end_pos = result.unwrap();
+        assert!(end_pos < code.len());
+    }
+
+    #[test]
+    fn test_find_function_end_python() {
         // Test Python function detection by indentation
-        let code = r#"def my_func():
+        // The end should be before "def next_func"
+        check_find_function_end(
+            r#"def my_func():
     print("hello")
     if True:
         print("nested")
     return 42
 
 def next_func():
-    pass"#;
-
-        let result = analyzer.find_function_end(code, "py");
-        assert!(result.is_some());
-        let end_pos = result.unwrap();
-        // The end should be before "def next_func"
-        assert!(end_pos < code.len());
+    pass"#,
+            "py",
+        );
     }
 
     #[test]
@@ -511,21 +511,17 @@ def next_func():
 
     #[test]
     fn test_find_function_end_c_style() {
-        let analyzer = SimpleDeepContext;
-
-        let code = r#"void my_func() {
+        // Should end at the closing brace of my_func
+        check_find_function_end(
+            r#"void my_func() {
     if (true) {
         printf("hello");
     }
 }
 
-void next_func() {"#;
-
-        let result = analyzer.find_function_end(code, "c");
-        assert!(result.is_some());
-        let end_pos = result.unwrap();
-        // Should end at the closing brace of my_func
-        assert!(end_pos < code.len());
+void next_func() {"#,
+            "c",
+        );
     }
 
     #[test]
@@ -574,66 +570,57 @@ const other = () => {"#;
 
     // ============ generate_recommendations Tests ============
 
-    #[test]
-    fn test_generate_recommendations_high_complexity() {
+    fn check_generate_recommendations_high_complexity(
+        high_complexity_count: usize,
+        avg_complexity: f64,
+        part: &str,
+        part_2: &str,
+    ) {
         let analyzer = SimpleDeepContext;
         let metrics = ComplexityMetrics {
             total_functions: 10,
-            high_complexity_count: 3,
-            avg_complexity: 4.0,
+            high_complexity_count,
+            avg_complexity,
         };
 
         let recommendations = analyzer.generate_recommendations(&metrics);
         assert!(!recommendations.is_empty());
         assert!(recommendations
             .iter()
-            .any(|r| r.contains("refactoring") && r.contains("3")));
+            .any(|r| r.contains(part) && r.contains(part_2)));
+    }
+
+    #[test]
+    fn test_generate_recommendations_high_complexity() {
+        check_generate_recommendations_high_complexity(3, 4.0, "refactoring", "3");
     }
 
     #[test]
     fn test_generate_recommendations_high_avg_complexity() {
+        check_generate_recommendations_high_complexity(0, 7.5, "Average", "7.5");
+    }
+
+    fn check_generate_recommendations(total_functions: usize, avg_complexity: f64, part: &str) {
         let analyzer = SimpleDeepContext;
         let metrics = ComplexityMetrics {
-            total_functions: 10,
+            total_functions,
             high_complexity_count: 0,
-            avg_complexity: 7.5,
+            avg_complexity,
         };
 
         let recommendations = analyzer.generate_recommendations(&metrics);
         assert!(!recommendations.is_empty());
-        assert!(recommendations
-            .iter()
-            .any(|r| r.contains("Average") && r.contains("7.5")));
+        assert!(recommendations.iter().any(|r| r.contains(part)));
     }
 
     #[test]
     fn test_generate_recommendations_no_functions() {
-        let analyzer = SimpleDeepContext;
-        let metrics = ComplexityMetrics {
-            total_functions: 0,
-            high_complexity_count: 0,
-            avg_complexity: 0.0,
-        };
-
-        let recommendations = analyzer.generate_recommendations(&metrics);
-        assert!(!recommendations.is_empty());
-        assert!(recommendations
-            .iter()
-            .any(|r| r.contains("No functions detected")));
+        check_generate_recommendations(0, 0.0, "No functions detected");
     }
 
     #[test]
     fn test_generate_recommendations_good_code() {
-        let analyzer = SimpleDeepContext;
-        let metrics = ComplexityMetrics {
-            total_functions: 20,
-            high_complexity_count: 0,
-            avg_complexity: 2.5,
-        };
-
-        let recommendations = analyzer.generate_recommendations(&metrics);
-        assert!(!recommendations.is_empty());
-        assert!(recommendations.iter().any(|r| r.contains("looks good")));
+        check_generate_recommendations(20, 2.5, "looks good");
     }
 
     // ============ format_as_json Tests ============
@@ -832,14 +819,32 @@ pub(crate) fn crate_visible() {}
         assert!(names.contains(&"crate_visible".to_string()));
     }
 
-    #[tokio::test]
-    async fn test_extract_function_names_python() {
+    async fn check_extract_function_names(
+        file: &str,
+        content: &str,
+        extension: &str,
+        parts: [&str; 2],
+    ) {
         let analyzer = SimpleDeepContext;
         let temp_dir = TempDir::new().unwrap();
-        let test_file = temp_dir.path().join("test.py");
+        let test_file = temp_dir.path().join(file);
 
-        fs::write(
-            &test_file,
+        fs::write(&test_file, content).unwrap();
+
+        let names = analyzer
+            .extract_function_names_heuristic(&test_file, extension)
+            .await
+            .unwrap();
+        assert!(names.contains(&"main".to_string()));
+        for part in parts {
+            assert!(names.contains(&part.to_string()));
+        }
+    }
+
+    #[tokio::test]
+    async fn test_extract_function_names_python() {
+        check_extract_function_names(
+            "test.py",
             r#"
 def main():
     pass
@@ -850,26 +855,16 @@ async def async_handler():
 def helper_func(x, y):
     return x + y
 "#,
+            "py",
+            ["async_handler", "helper_func"],
         )
-        .unwrap();
-
-        let names = analyzer
-            .extract_function_names_heuristic(&test_file, "py")
-            .await
-            .unwrap();
-        assert!(names.contains(&"main".to_string()));
-        assert!(names.contains(&"async_handler".to_string()));
-        assert!(names.contains(&"helper_func".to_string()));
+        .await;
     }
 
     #[tokio::test]
     async fn test_extract_function_names_kotlin() {
-        let analyzer = SimpleDeepContext;
-        let temp_dir = TempDir::new().unwrap();
-        let test_file = temp_dir.path().join("test.kt");
-
-        fs::write(
-            &test_file,
+        check_extract_function_names(
+            "test.kt",
             r#"
 fun main() {
     println("Hello")
@@ -883,26 +878,16 @@ fun processData(data: String): Int {
     return data.length
 }
 "#,
+            "kt",
+            ["asyncOperation", "processData"],
         )
-        .unwrap();
-
-        let names = analyzer
-            .extract_function_names_heuristic(&test_file, "kt")
-            .await
-            .unwrap();
-        assert!(names.contains(&"main".to_string()));
-        assert!(names.contains(&"asyncOperation".to_string()));
-        assert!(names.contains(&"processData".to_string()));
+        .await;
     }
 
     #[tokio::test]
     async fn test_extract_function_names_go() {
-        let analyzer = SimpleDeepContext;
-        let temp_dir = TempDir::new().unwrap();
-        let test_file = temp_dir.path().join("test.go");
-
-        fs::write(
-            &test_file,
+        check_extract_function_names(
+            "test.go",
             r#"
 func main() {
     fmt.Println("hello")
@@ -916,16 +901,10 @@ func processData(data string) int {
     return len(data)
 }
 "#,
+            "go",
+            ["HandleRequest", "processData"],
         )
-        .unwrap();
-
-        let names = analyzer
-            .extract_function_names_heuristic(&test_file, "go")
-            .await
-            .unwrap();
-        assert!(names.contains(&"main".to_string()));
-        assert!(names.contains(&"HandleRequest".to_string()));
-        assert!(names.contains(&"processData".to_string()));
+        .await;
     }
 
     #[tokio::test]
@@ -1121,47 +1100,50 @@ fn complex(x: i32) -> i32 {
         assert!(metrics.function_count == 0 || metrics.avg_complexity >= 0.0);
     }
 
+    async fn check_file_complexity(name: &str, code: &str) {
+        let folder = TempDir::new().unwrap();
+        let file = folder.path().join(name);
+        fs::write(&file, code).unwrap();
+
+        let metrics = SimpleDeepContext
+            .analyze_file_complexity(&file)
+            .await
+            .unwrap();
+        assert!(metrics.function_count >= 2);
+        assert!(metrics.avg_complexity >= 1.0);
+    }
+
     #[tokio::test]
     async fn test_analyze_file_complexity_python_file() {
-        let analyzer = SimpleDeepContext;
-        let temp_dir = TempDir::new().unwrap();
-        let test_file = temp_dir.path().join("test.py");
-        fs::write(&test_file, concat!(
+        check_file_complexity("test.py", concat!(
             "def hello():\n    print('hello')\n\n",
             "def complex_func(x):\n    if x > 0:\n        for i in range(x):\n            if i % 2 == 0:\n                print(i)\n    return x\n\n",
             "class MyClass:\n    def method(self):\n        pass\n"
-        )).unwrap();
-
-        let metrics = analyzer.analyze_file_complexity(&test_file).await.unwrap();
-        assert!(metrics.function_count >= 2);
-        assert!(metrics.avg_complexity >= 1.0);
+        )).await;
     }
 
     #[tokio::test]
     async fn test_analyze_file_complexity_js_file() {
-        let analyzer = SimpleDeepContext;
-        let temp_dir = TempDir::new().unwrap();
-        let test_file = temp_dir.path().join("app.js");
-        fs::write(&test_file, concat!(
+        check_file_complexity("app.js", concat!(
             "function greet(name) {\n    if (name) {\n        console.log('Hello ' + name);\n    }\n}\n\n",
             "const process = (data) => {\n    for (let i = 0; i < data.length; i++) {\n        console.log(data[i]);\n    }\n};\n\n",
             "function helper() { return 42; }\n"
-        )).unwrap();
+        )).await;
+    }
+
+    async fn check_analyze_file_complexity_file(file: &str, content: &str, limit: usize) {
+        let analyzer = SimpleDeepContext;
+        let temp_dir = TempDir::new().unwrap();
+        let test_file = temp_dir.path().join(file);
+        fs::write(&test_file, content).unwrap();
 
         let metrics = analyzer.analyze_file_complexity(&test_file).await.unwrap();
-        assert!(metrics.function_count >= 2);
-        assert!(metrics.avg_complexity >= 1.0);
+        assert!(metrics.function_count >= limit);
     }
 
     #[tokio::test]
     async fn test_analyze_file_complexity_ts_file() {
-        let analyzer = SimpleDeepContext;
-        let temp_dir = TempDir::new().unwrap();
-        let test_file = temp_dir.path().join("app.ts");
-        fs::write(&test_file, "function greet(name: string): void {\n    console.log('Hello ' + name);\n}\n\nconst add = (a: number, b: number): number => {\n    return a + b;\n};\n").unwrap();
-
-        let metrics = analyzer.analyze_file_complexity(&test_file).await.unwrap();
-        assert!(metrics.function_count >= 1);
+        check_analyze_file_complexity_file("app.ts", "function greet(name: string): void {\n    console.log('Hello ' + name);\n}\n\nconst add = (a: number, b: number): number => {\n    return a + b;\n};\n", 1).await;
     }
 
     #[tokio::test]
@@ -1183,12 +1165,11 @@ fn complex(x: i32) -> i32 {
         );
     }
 
-    #[tokio::test]
-    async fn test_analyze_file_complexity_go_file() {
+    async fn check_analyze_file_complexity_file_2(file: &str, content: &str) {
         let analyzer = SimpleDeepContext;
         let temp_dir = TempDir::new().unwrap();
-        let test_file = temp_dir.path().join("main.go");
-        fs::write(&test_file, "package main\n\nfunc main() {\n    fmt.Println(\"hello\")\n}\n\nfunc helper(x int) int {\n    if x > 0 {\n        return x * 2\n    }\n    return 0\n}\n").unwrap();
+        let test_file = temp_dir.path().join(file);
+        fs::write(&test_file, content).unwrap();
 
         let metrics = analyzer.analyze_file_complexity(&test_file).await.unwrap();
         assert!(metrics.function_count >= 2);
@@ -1196,25 +1177,18 @@ fn complex(x: i32) -> i32 {
     }
 
     #[tokio::test]
-    async fn test_analyze_file_complexity_cs_file() {
-        let analyzer = SimpleDeepContext;
-        let temp_dir = TempDir::new().unwrap();
-        let test_file = temp_dir.path().join("Program.cs");
-        fs::write(&test_file, "public class Program {\n    public static void Main(string[] args) {\n        Console.WriteLine(\"Hello\");\n    }\n\n    public static int Process(int x) {\n        if (x > 0) { return x * 2; }\n        return 0;\n    }\n}\n").unwrap();
+    async fn test_analyze_file_complexity_go_file() {
+        check_analyze_file_complexity_file_2("main.go", "package main\n\nfunc main() {\n    fmt.Println(\"hello\")\n}\n\nfunc helper(x int) int {\n    if x > 0 {\n        return x * 2\n    }\n    return 0\n}\n").await;
+    }
 
-        let metrics = analyzer.analyze_file_complexity(&test_file).await.unwrap();
-        assert!(metrics.function_count >= 2);
+    #[tokio::test]
+    async fn test_analyze_file_complexity_cs_file() {
+        check_analyze_file_complexity_file("Program.cs", "public class Program {\n    public static void Main(string[] args) {\n        Console.WriteLine(\"Hello\");\n    }\n\n    public static int Process(int x) {\n        if (x > 0) { return x * 2; }\n        return 0;\n    }\n}\n", 2).await;
     }
 
     #[tokio::test]
     async fn test_analyze_file_complexity_kt_file() {
-        let analyzer = SimpleDeepContext;
-        let temp_dir = TempDir::new().unwrap();
-        let test_file = temp_dir.path().join("Main.kt");
-        fs::write(&test_file, "fun main() {\n    println(\"Hello\")\n}\n\nfun process(x: Int): Int {\n    return if (x > 0) x * 2 else 0\n}\n").unwrap();
-
-        let metrics = analyzer.analyze_file_complexity(&test_file).await.unwrap();
-        assert!(metrics.function_count >= 2);
+        check_analyze_file_complexity_file("Main.kt", "fun main() {\n    println(\"Hello\")\n}\n\nfun process(x: Int): Int {\n    return if (x > 0) x * 2 else 0\n}\n", 2).await;
     }
 
     #[tokio::test]
@@ -1226,60 +1200,39 @@ fn complex(x: i32) -> i32 {
         assert_eq!(metrics.avg_complexity, 0.0);
     }
 
-    #[tokio::test]
-    async fn test_analyze_file_complexity_no_extension() {
+    async fn check_analyze_file_complexity(file: &str, content: &str) {
         let analyzer = SimpleDeepContext;
         let temp_dir = TempDir::new().unwrap();
-        let test_file = temp_dir.path().join("Makefile");
-        fs::write(&test_file, "all:\n\techo hello\n").unwrap();
+        let test_file = temp_dir.path().join(file);
+        fs::write(&test_file, content).unwrap();
 
         let metrics = analyzer.analyze_file_complexity(&test_file).await.unwrap();
         assert!(metrics.avg_complexity >= 0.0);
+    }
+
+    #[tokio::test]
+    async fn test_analyze_file_complexity_no_extension() {
+        check_analyze_file_complexity("Makefile", "all:\n\techo hello\n").await;
     }
 
     #[tokio::test]
     async fn test_analyze_file_complexity_java_file() {
-        let analyzer = SimpleDeepContext;
-        let temp_dir = TempDir::new().unwrap();
-        let test_file = temp_dir.path().join("Main.java");
-        fs::write(&test_file, "public class Main {\n    public static void main(String[] args) {\n        System.out.println(\"Hello\");\n    }\n\n    public int process(int x) {\n        if (x > 0) { return x * 2; }\n        return 0;\n    }\n}\n").unwrap();
-
-        let metrics = analyzer.analyze_file_complexity(&test_file).await.unwrap();
-        assert!(metrics.function_count >= 2);
+        check_analyze_file_complexity_file("Main.java", "public class Main {\n    public static void main(String[] args) {\n        System.out.println(\"Hello\");\n    }\n\n    public int process(int x) {\n        if (x > 0) { return x * 2; }\n        return 0;\n    }\n}\n", 2).await;
     }
 
     #[tokio::test]
     async fn test_analyze_file_complexity_c_file() {
-        let analyzer = SimpleDeepContext;
-        let temp_dir = TempDir::new().unwrap();
-        let test_file = temp_dir.path().join("main.c");
-        fs::write(&test_file, "int main() {\n    printf(\"hello\\n\");\n    return 0;\n}\n\nint helper(int x) {\n    if (x > 0) { return x * 2; }\n    return 0;\n}\n").unwrap();
-
-        let metrics = analyzer.analyze_file_complexity(&test_file).await.unwrap();
-        assert!(metrics.function_count >= 2);
-        assert!(metrics.avg_complexity >= 1.0);
+        check_analyze_file_complexity_file_2("main.c", "int main() {\n    printf(\"hello\\n\");\n    return 0;\n}\n\nint helper(int x) {\n    if (x > 0) { return x * 2; }\n    return 0;\n}\n").await;
     }
 
     #[tokio::test]
     async fn test_analyze_file_complexity_cpp_file() {
-        let analyzer = SimpleDeepContext;
-        let temp_dir = TempDir::new().unwrap();
-        let test_file = temp_dir.path().join("main.cpp");
-        fs::write(&test_file, "#include <iostream>\n\nint main() {\n    std::cout << \"Hello\" << std::endl;\n    return 0;\n}\n\nvoid process(int x) {\n    if (x > 0) {\n        for (int i = 0; i < x; i++) { std::cout << i; }\n    }\n}\n").unwrap();
-
-        let metrics = analyzer.analyze_file_complexity(&test_file).await.unwrap();
-        assert!(metrics.function_count >= 2);
+        check_analyze_file_complexity_file("main.cpp", "#include <iostream>\n\nint main() {\n    std::cout << \"Hello\" << std::endl;\n    return 0;\n}\n\nvoid process(int x) {\n    if (x > 0) {\n        for (int i = 0; i < x; i++) { std::cout << i; }\n    }\n}\n", 2).await;
     }
 
     #[tokio::test]
     async fn test_analyze_file_complexity_wat_file() {
-        let analyzer = SimpleDeepContext;
-        let temp_dir = TempDir::new().unwrap();
-        let test_file = temp_dir.path().join("module.wat");
-        fs::write(&test_file, "(module\n  (func $add (param $a i32) (param $b i32) (result i32)\n    local.get $a\n    local.get $b\n    i32.add))\n").unwrap();
-
-        let metrics = analyzer.analyze_file_complexity(&test_file).await.unwrap();
-        assert!(metrics.avg_complexity >= 0.0);
+        check_analyze_file_complexity("module.wat", "(module\n  (func $add (param $a i32) (param $b i32) (result i32)\n    local.get $a\n    local.get $b\n    i32.add))\n").await;
     }
 
     #[tokio::test]
@@ -1308,13 +1261,7 @@ fn complex(x: i32) -> i32 {
 
     #[tokio::test]
     async fn test_analyze_file_complexity_ruchy_file() {
-        let analyzer = SimpleDeepContext;
-        let temp_dir = TempDir::new().unwrap();
-        let test_file = temp_dir.path().join("app.ruchy");
-        fs::write(&test_file, "def hello\n  puts 'hello'\nend\n\ndef process(data)\n  data.each do |item|\n    puts item\n  end\nend\n").unwrap();
-
-        let metrics = analyzer.analyze_file_complexity(&test_file).await.unwrap();
-        assert!(metrics.function_count >= 2);
+        check_analyze_file_complexity_file("app.ruchy", "def hello\n  puts 'hello'\nend\n\ndef process(data)\n  data.each do |item|\n    puts item\n  end\nend\n", 2).await;
     }
 
     #[tokio::test]

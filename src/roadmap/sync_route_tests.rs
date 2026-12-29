@@ -3,20 +3,8 @@
 
 use super::*;
 use crate::services::roadmap_service::RoadmapService;
-
-const BASE: &str = "roadmap_version: '1.0'\ngithub_enabled: false\ngithub_repo: null\nroadmap:\n- id: PMAT-001\n  title: first\n  status: planned\n- id: PMAT-005\n  title: fifth\n  status: planned\n";
-
-fn project(with_entries: bool) -> (tempfile::TempDir, PathBuf) {
-    let dir = tempfile::TempDir::new().expect("tempdir");
-    let docs = dir.path().join("docs/roadmaps");
-    std::fs::create_dir_all(&docs).expect("mkdir");
-    if with_entries {
-        std::fs::create_dir_all(docs.join("entries")).expect("mkdir entries");
-    }
-    let roadmap = docs.join("roadmap.yaml");
-    std::fs::write(&roadmap, BASE).expect("write");
-    (dir, roadmap)
-}
+use crate::test_support::project_with_two_tickets as project;
+use crate::test_support::TWO_TICKETS as BASE;
 
 fn add_ticket(roadmap: &Path) -> String {
     RoadmapService::new(roadmap)

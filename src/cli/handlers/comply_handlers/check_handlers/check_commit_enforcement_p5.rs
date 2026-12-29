@@ -93,27 +93,12 @@ pub(crate) fn check_enforcement_penetration(project_path: &Path) -> ComplianceCh
 
 /// Parse workspace members from Cargo.toml [workspace] section.
 fn parse_workspace_members(cargo_toml: &Path) -> Vec<String> {
-    let content = match fs::read_to_string(cargo_toml) {
-        Ok(c) => c,
-        Err(_) => return Vec::new(),
-    };
-    let mut in_workspace = false;
-    for line in content.lines() {
-        let t = line.trim();
-        if t == "[workspace]" { in_workspace = true; continue; }
-        if t.starts_with('[') && in_workspace { break; }
-        if in_workspace && t.starts_with("members") {
-            if let Some(start) = t.find('[') {
-                if let Some(end) = t.find(']') {
-                    return t[start + 1..end].split(',')
-                        .map(|s| s.trim().trim_matches('"').trim_matches('\'').to_string())
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                }
-            }
-        }
-    }
-    Vec::new()
+    let content = fs::read_to_string(cargo_toml).unwrap_or_default();
+    let manifest: toml::Table = toml::from_str(&content).unwrap_or_default();
+    let members = manifest.get("workspace").and_then(|workspace| workspace.get("members"));
+    let members = members.and_then(|members| members.as_array()).into_iter().flatten();
+    let names = members.filter_map(|member| member.as_str());
+    names.filter(|name| !name.is_empty()).map(String::from).collect()
 }
 
 /// CB-1343: Assertion Placement
@@ -168,62 +153,36 @@ pub(crate) fn check_assertion_placement(project_path: &Path) -> ComplianceCheck 
 /// Validates forjar.yaml configuration: no plaintext secrets, template refs resolved.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_forjar_contract(project_path: &Path) -> ComplianceCheck {
-    let forjar = project_path.join("forjar.yaml");
-    let forjar_alt = project_path.join("forjar.toml");
-
-    if !forjar.exists() && !forjar_alt.exists() {
-        return ComplianceCheck {
-            name: "CB-1323: Forjar Config Contract".into(),
-            status: CheckStatus::Skip,
-            message: "No forjar.yaml or forjar.toml found".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    let config_path = if forjar.exists() { forjar } else { forjar_alt };
-    let content = match fs::read_to_string(&config_path) {
-        Ok(c) => c,
-        Err(_) => {
-            return ComplianceCheck {
-                name: "CB-1323: Forjar Config Contract".into(),
-                status: CheckStatus::Warn,
-                message: "Could not read forjar config".into(),
-                severity: Severity::Warning,
-            };
-        }
+    let name = "CB-1323: Forjar Config Contract";
+    let candidates = ["forjar.yaml", "forjar.toml"];
+    let mut paths = candidates.iter().map(|file| project_path.join(file));
+    let Some(config_path) = paths.find(|path| path.exists()) else {
+        return ComplianceCheck::skip(name, "No forjar.yaml or forjar.toml found");
+    };
+    let Ok(content) = fs::read_to_string(&config_path) else {
+        return ComplianceCheck::warn(name, "Could not read forjar config");
     };
 
     let mut issues: Vec<String> = Vec::new();
-
-    // Check for plaintext secrets
-    let secret_patterns = ["password:", "secret:", "api_key:", "token:", "private_key:"];
-    for pattern in &secret_patterns {
-        for (i, line) in content.lines().enumerate() {
-            let trimmed = line.trim();
-            if trimmed.starts_with(pattern) && !trimmed.contains("${") && !trimmed.contains("env(") {
-                let val = trimmed.split(':').nth(1).unwrap_or("").trim();
-                if !val.is_empty() && !val.starts_with('#') && val != "\"\"" && val != "''" {
-                    issues.push(format!("line {}: possible plaintext {}", i + 1, pattern.trim_end_matches(':')));
-                }
-            }
-        }
+    for key in ["password", "secret", "api_key", "token", "private_key"] {
+        let lines = content.lines().enumerate();
+        let plain = lines.filter(|(_, line)| holds_plaintext_secret(line.trim(), key));
+        issues.extend(plain.map(|(i, _)| format!("line {}: possible plaintext {key}", i + 1)));
     }
-
     if issues.is_empty() {
-        ComplianceCheck {
-            name: "CB-1323: Forjar Config Contract".into(),
-            status: CheckStatus::Pass,
-            message: "Forjar config passes secret hygiene checks".into(),
-            severity: Severity::Info,
-        }
-    } else {
-        ComplianceCheck {
-            name: "CB-1323: Forjar Config Contract".into(),
-            status: CheckStatus::Warn,
-            message: format!("{} issue(s): {}", issues.len(), issues.join(", ")),
-            severity: Severity::Warning,
-        }
+        return ComplianceCheck::pass(name, "Forjar config passes secret hygiene checks");
     }
+    ComplianceCheck::warn(name, format!("{} issue(s): {}", issues.len(), issues.join(", ")))
+}
+
+/// Whether `line` gives `key` a value that is not read from the environment.
+fn holds_plaintext_secret(line: &str, key: &str) -> bool {
+    let Some(value) = line.strip_prefix(key).and_then(|rest| rest.strip_prefix(':')) else {
+        return false;
+    };
+    let is_from_environment = value.contains("${") || value.contains("env(");
+    let is_empty = matches!(value.trim(), "" | "\"\"" | "''") || value.trim().starts_with('#');
+    !is_from_environment && !is_empty
 }
 
 /// "NAME (N lines)" for a document of more than 500 lines.

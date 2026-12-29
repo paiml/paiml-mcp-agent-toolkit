@@ -230,9 +230,7 @@ impl SimpleDeepContext {
                 #[cfg(feature = "csharp-ast")]
                 {
                     use crate::services::context::AstItem;
-                    use crate::services::languages::csharp::{
-                        CSharpAstVisitor, CSharpComplexityAnalyzer,
-                    };
+                    use crate::services::languages::csharp::{csharp_complexity, CSharpAstVisitor};
                     let visitor = CSharpAstVisitor::new(file_path);
                     match visitor.analyze_csharp_source(&content) {
                         Ok(items) => {
@@ -243,9 +241,7 @@ impl SimpleDeepContext {
                             if function_count == 0 {
                                 return (0, 0, 0.0);
                             }
-                            let mut analyzer = CSharpComplexityAnalyzer::new();
-                            let (cyclomatic, _cognitive) =
-                                analyzer.analyze_complexity(&content).unwrap_or((1, 1));
+                            let (cyclomatic, _cognitive) = csharp_complexity(&content);
                             let high = if cyclomatic > 10 { 1 } else { 0 };
                             let avg = cyclomatic as f64 / function_count.max(1) as f64;
                             (function_count, high, avg)
@@ -269,9 +265,7 @@ impl SimpleDeepContext {
                 #[cfg(feature = "kotlin-ast")]
                 {
                     use crate::services::context::AstItem;
-                    use crate::services::languages::kotlin::{
-                        KotlinAstVisitor, KotlinComplexityAnalyzer,
-                    };
+                    use crate::services::languages::kotlin::{kotlin_complexity, KotlinAstVisitor};
                     let visitor = KotlinAstVisitor::new(file_path);
                     match visitor.analyze_kotlin_source(&content) {
                         Ok(items) => {
@@ -282,9 +276,7 @@ impl SimpleDeepContext {
                             if function_count == 0 {
                                 return (0, 0, 0.0);
                             }
-                            let mut analyzer = KotlinComplexityAnalyzer::new();
-                            let (cyclomatic, _cognitive) =
-                                analyzer.analyze_complexity(&content).unwrap_or((1, 1));
+                            let (cyclomatic, _cognitive) = kotlin_complexity(&content);
                             let high = if cyclomatic > 10 { 1 } else { 0 };
                             let avg = cyclomatic as f64 / function_count.max(1) as f64;
                             (function_count, high, avg)

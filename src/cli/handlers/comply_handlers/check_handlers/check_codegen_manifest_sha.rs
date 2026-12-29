@@ -46,139 +46,87 @@ pub(crate) fn check_manifest_sha_drift(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1633: Manifest SHA Drift";
     let dir = project_path.join("contracts/work");
     if !dir.exists() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No `contracts/work/` directory — codegen hasn't emitted yet".into(),
-            severity: Severity::Info,
-        };
+        return ComplianceCheck::skip(
+            name,
+            "No `contracts/work/` directory — codegen hasn't emitted yet",
+        );
+    }
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return ComplianceCheck::skip(name, "`contracts/work/` unreadable");
+    };
+    let manifests: Vec<(String, PathBuf)> = entries
+        .flatten()
+        .filter(|entry| entry.path().is_file())
+        .filter_map(|entry| Some((entry.file_name().into_string().ok()?, entry.path())))
+        .filter(|(manifest, _)| manifest.ends_with(".manifest.json"))
+        .collect();
+    if manifests.is_empty() {
+        return ComplianceCheck::skip(
+            name,
+            "No `contracts/work/*.manifest.json` files — codegen hasn't emitted manifests yet",
+        );
     }
 
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "`contracts/work/` unreadable".into(),
-            severity: Severity::Info,
-        };
-    };
-
-    let mut manifest_files: Vec<PathBuf> = Vec::new();
-    for e in entries.flatten() {
-        let path = e.path();
-        if path.is_file()
-            && path
-                .file_name()
-                .and_then(|f| f.to_str())
-                .map(|s| s.ends_with(".manifest.json"))
-                .unwrap_or(false)
-        {
-            manifest_files.push(path);
+    let mut found = ManifestFaults::default();
+    for (manifest, path) in &manifests {
+        match recorded_shas(path) {
+            Ok(recorded) => found.add(project_path, manifest, &recorded),
+            Err(fault) => found.malformed.push(format!("  {manifest} ({fault})")),
         }
     }
 
-    if manifest_files.is_empty() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message:
-                "No `contracts/work/*.manifest.json` files — codegen hasn't emitted manifests yet"
-                    .into(),
-            severity: Severity::Info,
-        };
+    let faults = [
+        listed(&found.drifted, "manifest entry/entries drifted"),
+        listed(&found.missing, "referenced file(s) missing"),
+        listed(&found.malformed, "malformed manifest(s)"),
+    ]
+    .concat();
+    if faults.is_empty() {
+        return ComplianceCheck::pass(
+            name,
+            format!(
+                "{} manifest(s), {} entry/entries — all SHA(s) match",
+                manifests.len(),
+                found.entries_checked
+            ),
+        );
     }
+    ComplianceCheck::fail(name, faults)
+}
 
-    let mut drifted: Vec<String> = Vec::new();
-    let mut missing_files: Vec<String> = Vec::new();
-    let mut malformed: Vec<String> = Vec::new();
-    let mut entries_checked = 0usize;
+/// Path and SHA of each entry of a manifest, or what is wrong with it.
+fn recorded_shas(manifest: &Path) -> Result<Vec<(String, String)>, &'static str> {
+    let contents = std::fs::read_to_string(manifest).map_err(|_| "unreadable")?;
+    let json: serde_json::Value = serde_json::from_str(&contents).map_err(|_| "not valid JSON")?;
+    manifest_entries(&json).ok_or("missing `entries`/`files`/`sources` array")
+}
 
-    for manifest_path in &manifest_files {
-        let manifest_name = manifest_path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("<unknown>")
-            .to_string();
-        let Ok(contents) = std::fs::read_to_string(manifest_path) else {
-            malformed.push(format!("  {} (unreadable)", manifest_name));
-            continue;
-        };
-        let Ok(json) = serde_json::from_str::<serde_json::Value>(&contents) else {
-            malformed.push(format!("  {} (not valid JSON)", manifest_name));
-            continue;
-        };
-        let Some(list) = manifest_entries(&json) else {
-            malformed.push(format!(
-                "  {} (missing `entries`/`files`/`sources` array)",
-                manifest_name
-            ));
-            continue;
-        };
-        for (rel_path, recorded_sha) in list {
-            entries_checked += 1;
-            let abs = project_path.join(&rel_path);
-            let Ok(bytes) = std::fs::read(&abs) else {
-                missing_files.push(format!("  {} -> {} (not found)", manifest_name, rel_path));
+#[derive(Default)]
+struct ManifestFaults {
+    entries_checked: usize,
+    drifted: Vec<String>,
+    missing: Vec<String>,
+    malformed: Vec<String>,
+}
+
+impl ManifestFaults {
+    /// Compare the files of one manifest with the SHAs that it records.
+    fn add(&mut self, project_path: &Path, manifest: &str, recorded: &[(String, String)]) {
+        for (rel_path, recorded_sha) in recorded {
+            self.entries_checked += 1;
+            let Ok(bytes) = std::fs::read(project_path.join(rel_path)) else {
+                self.missing
+                    .push(format!("  {manifest} -> {rel_path} (not found)"));
                 continue;
             };
             let current = sha256_hex(&bytes);
-            if !current.eq_ignore_ascii_case(&recorded_sha) {
-                drifted.push(format!(
-                    "  {} -> {} recorded={}… current={}…",
-                    manifest_name,
-                    rel_path,
-                    &recorded_sha[..recorded_sha.len().min(8)],
-                    &current[..current.len().min(8)]
+            if !current.eq_ignore_ascii_case(recorded_sha) {
+                self.drifted.push(format!(
+                    "  {manifest} -> {rel_path} recorded={}… current={}…",
+                    recorded_sha.chars().take(8).collect::<String>(),
+                    &current[..8]
                 ));
             }
         }
-    }
-
-    if drifted.is_empty() && missing_files.is_empty() && malformed.is_empty() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Pass,
-            message: format!(
-                "{} manifest(s), {} entry/entries — all SHA(s) match",
-                manifest_files.len(),
-                entries_checked
-            ),
-            severity: Severity::Info,
-        };
-    }
-
-    let mut msg = String::new();
-    if !drifted.is_empty() {
-        msg.push_str(&format!(
-            "{} manifest entry/entries drifted:\n",
-            drifted.len()
-        ));
-        for line in &drifted {
-            msg.push_str(line);
-            msg.push('\n');
-        }
-    }
-    if !missing_files.is_empty() {
-        msg.push_str(&format!(
-            "{} referenced file(s) missing:\n",
-            missing_files.len()
-        ));
-        for line in &missing_files {
-            msg.push_str(line);
-            msg.push('\n');
-        }
-    }
-    if !malformed.is_empty() {
-        msg.push_str(&format!("{} malformed manifest(s):\n", malformed.len()));
-        for line in &malformed {
-            msg.push_str(line);
-            msg.push('\n');
-        }
-    }
-    ComplianceCheck {
-        name: name.into(),
-        status: CheckStatus::Fail,
-        message: msg,
-        severity: Severity::Error,
     }
 }

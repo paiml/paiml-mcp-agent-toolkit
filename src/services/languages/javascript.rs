@@ -7,9 +7,6 @@
 use crate::services::context::AstItem;
 use anyhow::Result;
 
-#[cfg(feature = "typescript-ast")]
-use crate::services::ast_typescript::analyze_typescript_file;
-
 /// Visitor for JavaScript AST analysis
 pub struct JavaScriptAstVisitor {}
 
@@ -28,26 +25,7 @@ impl JavaScriptAstVisitor {
     #[cfg(feature = "typescript-ast")]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn analyze_javascript_source(&self, source: &str) -> Result<Vec<AstItem>> {
-        // Create temporary file with .js extension (builder pattern)
-        let temp_file = tempfile::Builder::new()
-            .suffix(".js")
-            .tempfile()
-            .map_err(|e| anyhow::anyhow!("Failed to create temp file: {}", e))?;
-
-        // Write source code to ephemeral file
-        std::fs::write(temp_file.path(), source.as_bytes())
-            .map_err(|e| anyhow::anyhow!("Failed to write source to temp file: {}", e))?;
-
-        // Use existing TypeScript parser (handles both TS and JS)
-        let runtime = tokio::runtime::Runtime::new()
-            .map_err(|e| anyhow::anyhow!("Failed to create runtime: {}", e))?;
-
-        runtime.block_on(async {
-            let context = analyze_typescript_file(temp_file.path())
-                .await
-                .map_err(|e| anyhow::anyhow!("JavaScript parsing failed: {}", e))?;
-            Ok(context.items)
-        })
+        super::typescript::items_of_source(source, ".js", "JavaScript")
     }
 
     /// Analyze JavaScript source code (feature not enabled)

@@ -4,14 +4,7 @@ mod dev_ram_hygiene_tests {
     use super::*;
     use crate::models::comply_config::{CheckSeverity, ComplyConfig};
     use tempfile::TempDir;
-
-    fn write_file(root: &Path, rel: &str, content: &str) {
-        let p = root.join(rel);
-        if let Some(parent) = p.parent() {
-            fs::create_dir_all(parent).expect("create parent dirs");
-        }
-        fs::write(p, content).expect("write fixture file");
-    }
+    use crate::test_support::write_file;
 
     fn bin_crate(manifest_extra: &str) -> TempDir {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -188,12 +181,16 @@ mod dev_ram_hygiene_tests {
         assert!(res.message.contains("Remediation:"), "{}", res.message);
     }
 
-    #[test]
-    fn cb2130_fails_on_bashrs_explicit_full_dwarf() {
-        let dir = bin_crate("[profile.dev]\ndebug = true\n[profile.test]\ndebug = true\n");
+    fn check_cb2130_fails(manifest_extra: &str, part: &str) {
+        let dir = bin_crate(manifest_extra);
         let res = check_dev_ram_dwarf_hygiene(dir.path());
         assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
-        assert!(res.message.contains("full DWARF"), "{}", res.message);
+        assert!(res.message.contains(part), "{}", res.message);
+    }
+
+    #[test]
+    fn cb2130_fails_on_bashrs_explicit_full_dwarf() {
+        check_cb2130_fails("[profile.dev]\ndebug = true\n[profile.test]\ndebug = true\n", "full DWARF");
     }
 
     #[test]
@@ -207,22 +204,12 @@ mod dev_ram_hygiene_tests {
 
     #[test]
     fn cb2130_fails_on_aprender_whisper_line_tables_without_dep_override() {
-        let dir = bin_crate("[profile.dev]\ndebug = \"line-tables-only\"\n");
-        let res = check_dev_ram_dwarf_hygiene(dir.path());
-        assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
-        assert!(
-            res.message.contains("[profile.dev.package.\"*\"]"),
-            "{}",
-            res.message
-        );
+        check_cb2130_fails("[profile.dev]\ndebug = \"line-tables-only\"\n", "[profile.dev.package.\"*\"]");
     }
 
     #[test]
     fn cb2130_fails_when_test_profile_re_enables_full_dwarf() {
-        let dir = bin_crate("[profile.dev]\ndebug = 0\n[profile.test]\ndebug = 2\n");
-        let res = check_dev_ram_dwarf_hygiene(dir.path());
-        assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
-        assert!(res.message.contains("[profile.test]"), "{}", res.message);
+        check_cb2130_fails("[profile.dev]\ndebug = 0\n[profile.test]\ndebug = 2\n", "[profile.test]");
     }
 
     #[test]
@@ -674,16 +661,20 @@ mod dev_ram_hygiene_tests {
         );
     }
 
-    #[test]
-    fn cb2133_passes_on_single_moderate_2m_vec_allocation() {
+    fn check_cb2133_2(text: &str, text_2: &str) {
         let dir = bin_crate("");
         write_file(
             dir.path(),
-            "tests/single_moderate.rs",
-            "#[test]\nfn single_2m() { let _ = vec![0.0f32; 2_000_000]; }\n",
+            text,
+            text_2,
         );
         let res = check_dev_ram_fixture_hygiene(dir.path());
         assert_eq!(res.status, CheckStatus::Pass, "{}", res.message);
+    }
+
+    #[test]
+    fn cb2133_passes_on_single_moderate_2m_vec_allocation() {
+        check_cb2133_2("tests/single_moderate.rs", "#[test]\nfn single_2m() { let _ = vec![0.0f32; 2_000_000]; }\n");
     }
 
     #[test]
@@ -734,20 +725,13 @@ mod dev_ram_hygiene_tests {
 
     #[test]
     fn cb2133_passes_when_below_threshold_or_commented_out() {
-        let dir = bin_crate("");
-        write_file(
-            dir.path(),
-            "tests/ok.rs",
-            "#[test]\nfn a() { let _ = vec![0u8; 2_000_000]; }\n\
+        check_cb2133_2("tests/ok.rs", "#[test]\nfn a() { let _ = vec![0u8; 2_000_000]; }\n\
              #[test]\nfn b() { let _ = vec![0u8; 1_000_000]; }\n\
              #[test]\nfn c() {\n\
                  // let _ = vec![0u8; 10_000_000];\n\
                  let _ = vec![0u8; 600_000];\n\
                  let _fixture = \"#[test] fn fake() { vec![0u8; 9_000_000]; }\";\n\
-             }\n",
-        );
-        let res = check_dev_ram_fixture_hygiene(dir.path());
-        assert_eq!(res.status, CheckStatus::Pass, "{}", res.message);
+             }\n");
     }
 
     #[test]
@@ -912,20 +896,17 @@ mod dev_ram_hygiene_tests {
         );
     }
 
-    #[test]
-    fn cb2133_resolves_const_static_bindings_and_addition() {
+    fn check_cb2133(text: &str, text_2: &str, part: &str, text_3: &str, text_4: &str, part_2: &str) {
         let mod_const = bin_crate("");
         write_file(
             mod_const.path(),
-            "tests/const_bomb.rs",
-            "const N: usize = 16_000_000;\n\
-             #[test]\n\
-             fn uses_const() { let _ = vec![0u8; N]; }\n",
+            text,
+            text_2,
         );
         let const_res = check_dev_ram_fixture_hygiene(mod_const.path());
         assert_eq!(const_res.status, CheckStatus::Fail, "{}", const_res.message);
         assert!(
-            const_res.message.contains("16000000"),
+            const_res.message.contains(part),
             "{}",
             const_res.message
         );
@@ -933,13 +914,8 @@ mod dev_ram_hygiene_tests {
         let mod_static = bin_crate("");
         write_file(
             mod_static.path(),
-            "tests/static_bomb.rs",
-            "static HALF: usize = 8_000_000;\n\
-             #[test]\n\
-             fn uses_static_add() {\n\
-                 const EXTRA: usize = 8_000_000;\n\
-                 let _ = vec![0u8; HALF + EXTRA];\n\
-             }\n",
+            text_3,
+            text_4,
         );
         let static_res = check_dev_ram_fixture_hygiene(mod_static.path());
         assert_eq!(
@@ -949,10 +925,22 @@ mod dev_ram_hygiene_tests {
             static_res.message
         );
         assert!(
-            static_res.message.contains("16000000"),
+            static_res.message.contains(part_2),
             "{}",
             static_res.message
         );
+    }
+
+    #[test]
+    fn cb2133_resolves_const_static_bindings_and_addition() {
+        check_cb2133("tests/const_bomb.rs", "const N: usize = 16_000_000;\n\
+             #[test]\n\
+             fn uses_const() { let _ = vec![0u8; N]; }\n", "16000000", "tests/static_bomb.rs", "static HALF: usize = 8_000_000;\n\
+             #[test]\n\
+             fn uses_static_add() {\n\
+                 const EXTRA: usize = 8_000_000;\n\
+                 let _ = vec![0u8; HALF + EXTRA];\n\
+             }\n", "16000000");
     }
 
     #[test]
@@ -992,17 +980,10 @@ mod dev_ram_hygiene_tests {
 
     #[test]
     fn cb2133_parent_read_dir_ignores_report_dir_and_manifest_path() {
-        let dir = bin_crate("");
-        write_file(
-            dir.path(),
-            "tests/non_repo_parents.rs",
-            "#[test]\nfn reads_report_and_manifest_parents(report_dir: &std::path::Path, manifest_path: &std::path::Path) {\n\
+        check_cb2133_2("tests/non_repo_parents.rs", "#[test]\nfn reads_report_and_manifest_parents(report_dir: &std::path::Path, manifest_path: &std::path::Path) {\n\
                  let _ = std::fs::read_dir(report_dir.parent().expect(\"p\"));\n\
                  let _ = std::fs::read_dir(manifest_path.parent().expect(\"p\"));\n\
-             }\n",
-        );
-        let res = check_dev_ram_fixture_hygiene(dir.path());
-        assert_eq!(res.status, CheckStatus::Pass, "{}", res.message);
+             }\n");
     }
 
     #[cfg(unix)]
@@ -1171,33 +1152,7 @@ mod dev_ram_hygiene_tests {
 
     #[test]
     fn cb2133_prefilter_catches_bare_array_repeat_and_paren_vec() {
-        let array_only = bin_crate("");
-        write_file(
-            array_only.path(),
-            "tests/array_repeat.rs",
-            "#[test]\nfn array_bomb() { let _ = [0u8; 16_000_000]; }\n",
-        );
-        let res_arr = check_dev_ram_fixture_hygiene(array_only.path());
-        assert_eq!(res_arr.status, CheckStatus::Fail, "{}", res_arr.message);
-        assert!(
-            res_arr.message.contains("array_bomb"),
-            "{}",
-            res_arr.message
-        );
-
-        let paren_vec = bin_crate("");
-        write_file(
-            paren_vec.path(),
-            "tests/paren_vec.rs",
-            "#[test]\nfn paren_vec_bomb() { let _ = vec!(0u8; 16_000_000); }\n",
-        );
-        let res_vec = check_dev_ram_fixture_hygiene(paren_vec.path());
-        assert_eq!(res_vec.status, CheckStatus::Fail, "{}", res_vec.message);
-        assert!(
-            res_vec.message.contains("paren_vec_bomb"),
-            "{}",
-            res_vec.message
-        );
+        check_cb2133("tests/array_repeat.rs", "#[test]\nfn array_bomb() { let _ = [0u8; 16_000_000]; }\n", "array_bomb", "tests/paren_vec.rs", "#[test]\nfn paren_vec_bomb() { let _ = vec!(0u8; 16_000_000); }\n", "paren_vec_bomb");
     }
 
     #[test]
@@ -1480,30 +1435,30 @@ mod dev_ram_hygiene_tests {
         );
     }
 
-    #[test]
-    fn cb2133_inner_cfg_test_attr_scans_non_test_helpers() {
+    fn check_cb2133_3(text: &str, text_2: &str, message: &str) {
         let dir = bin_crate("");
         write_file(
             dir.path(),
-            "src/helpers.rs",
-            "#![cfg(test)]\nfn make_huge() { let _ = vec![0u8; 20_000_000]; }\n",
+            text,
+            text_2,
         );
         let res = check_dev_ram_fixture_hygiene(dir.path());
         assert_eq!(
             res.status,
             CheckStatus::Fail,
-            "#![cfg(test)] file helpers must be scanned: {}",
+            "{message}: {}",
             res.message
         );
     }
 
     #[test]
+    fn cb2133_inner_cfg_test_attr_scans_non_test_helpers() {
+        check_cb2133_3("src/helpers.rs", "#![cfg(test)]\nfn make_huge() { let _ = vec![0u8; 20_000_000]; }\n", "#![cfg(test)] file helpers must be scanned");
+    }
+
+    #[test]
     fn cb2133_escaped_quote_char_and_macro_rules_do_not_corrupt_allow_span() {
-        let dir = bin_crate("");
-        write_file(
-            dir.path(),
-            "tests/spans.rs",
-            "macro_rules! trap { () => { fn target() { // cb-2133-allow: inside macro\n } }; }\n\
+        check_cb2133_3("tests/spans.rs", "macro_rules! trap { () => { fn target() { // cb-2133-allow: inside macro\n } }; }\n\
              #[test]\n\
              fn target() {\n\
                  let _chars = ['\\'', '{'];\n\
@@ -1513,14 +1468,6 @@ mod dev_ram_hygiene_tests {
              fn unrelated() {\n\
                  // cb-2133-allow: only for unrelated\n\
                  let _ = vec![0u8; 16];\n\
-             }\n",
-        );
-        let res = check_dev_ram_fixture_hygiene(dir.path());
-        assert_eq!(
-            res.status,
-            CheckStatus::Fail,
-            "escaped quote char and macro_rules! must not suppress real violation: {}",
-            res.message
-        );
+             }\n", "escaped quote char and macro_rules! must not suppress real violation");
     }
 }

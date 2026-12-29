@@ -43,101 +43,60 @@ pub(crate) fn check_expected_snapshot_drift(project_path: &Path) -> ComplianceCh
     let name = "CB-1621: Expected Snapshot Drift";
     let contracts = load_active_contracts(project_path);
     if contracts.is_empty() {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No `.pmat-work/*/contract.json` tickets present".into(),
-            severity: Severity::Info,
-        };
+        return ComplianceCheck::skip(name, "No `.pmat-work/*/contract.json` tickets present");
     }
 
-    let mut any_snapshot = false;
+    let snapshots: Vec<_> = contracts
+        .iter()
+        .flat_map(|c| {
+            let entries = provable_contract_entries_with_expected(c).into_iter();
+            entries.map(move |entry| (&c.work_item_id, entry))
+        })
+        .filter(|(_, (_, _, _, snapshot))| !snapshot.trim().is_empty())
+        .collect();
+    if snapshots.is_empty() {
+        return ComplianceCheck::skip(
+            name,
+            "No ProvableContract entry has a non-empty `expected` snapshot",
+        );
+    }
+
     let mut compared = 0usize;
     let mut drift: Vec<String> = Vec::new();
-
-    for c in &contracts {
-        for (yaml_rel, equation, test_id, snapshot) in provable_contract_entries_with_expected(c) {
-            if snapshot.trim().is_empty() {
-                continue;
-            }
-            any_snapshot = true;
-            let yaml_abs = if yaml_rel.is_absolute() {
-                yaml_rel.clone()
-            } else {
-                project_path.join(&yaml_rel)
-            };
-            let Ok(yaml_body) = std::fs::read_to_string(&yaml_abs) else {
-                continue;
-            };
-            let map = yaml_expected_by_test_id(&yaml_body);
-            let Some(current_json) = map.get(&test_id) else {
-                continue;
-            };
-            compared += 1;
-
-            // Structural compare: both sides canonicalize to JSON; an
-            // unparseable snapshot or current value falls back to string
-            // equality so we still catch trivial differences.
-            let match_ok = match (
-                serde_json::from_str::<serde_json::Value>(&snapshot),
-                serde_json::from_str::<serde_json::Value>(current_json),
-            ) {
-                (Ok(a), Ok(b)) => a == b,
-                _ => current_json == &snapshot,
-            };
-            if !match_ok {
-                drift.push(format!(
-                    "  {} [{}/{}#{}] expected drifted: {} → {}",
-                    c.work_item_id,
-                    yaml_rel.display(),
-                    equation,
-                    test_id,
-                    snapshot,
-                    current_json
-                ));
-            }
-        }
-    }
-
-    if !any_snapshot {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No ProvableContract entry has a non-empty `expected` snapshot".into(),
-            severity: Severity::Info,
+    for (id, (yaml, equation, test_id, snapshot)) in &snapshots {
+        let body = std::fs::read_to_string(project_path.join(yaml)).unwrap_or_default();
+        let Some(current) = yaml_expected_by_test_id(&body).remove(test_id) else {
+            continue;
         };
+        compared += 1;
+        if !is_same_json(snapshot, &current) {
+            drift.push(format!(
+                "  {id} [{}/{equation}#{test_id}] expected drifted: {snapshot} → {current}",
+                yaml.display()
+            ));
+        }
     }
     if compared == 0 {
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Skip,
-            message: "No bound YAML declares scalar `expected:` for any seeded test_id".into(),
-            severity: Severity::Info,
-        };
+        return ComplianceCheck::skip(
+            name,
+            "No bound YAML declares scalar `expected:` for any seeded test_id",
+        );
     }
-
     if !drift.is_empty() {
-        let mut msg = format!("{} expected snapshot drift(s):\n", drift.len());
-        for line in &drift {
-            msg.push_str(line);
-            msg.push('\n');
-        }
-        return ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Fail,
-            message: msg,
-            severity: Severity::Error,
-        };
+        return ComplianceCheck::fail(name, listed(&drift, "expected snapshot drift(s)"));
     }
+    ComplianceCheck::pass(
+        name,
+        format!("{compared} ProvableContract snapshot(s) match current YAML `expected:`"),
+    )
+}
 
-    ComplianceCheck {
-        name: name.into(),
-        status: CheckStatus::Pass,
-        message: format!(
-            "{} ProvableContract snapshot(s) match current YAML `expected:`",
-            compared
-        ),
-        severity: Severity::Info,
+/// Compares two texts as JSON, or as they are if one of them is not JSON.
+fn is_same_json(a: &str, b: &str) -> bool {
+    let parsed = |text: &str| serde_json::from_str::<serde_json::Value>(text);
+    match (parsed(a), parsed(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
     }
 }
 
@@ -172,71 +131,12 @@ fn provable_contract_entries_with_expected(
 /// silently skipped — they'd need a structural parser (Component 29
 /// pv-yaml-loader) to round-trip safely.
 fn yaml_expected_by_test_id(yaml: &str) -> std::collections::HashMap<String, String> {
-    let mut out: std::collections::HashMap<String, String> = std::collections::HashMap::new();
-    let mut in_section = false;
-    let mut current_id: Option<String> = None;
-    let mut current_exp: Option<String> = None;
-
-    fn flush(
-        out: &mut std::collections::HashMap<String, String>,
-        id: &mut Option<String>,
-        exp: &mut Option<String>,
-    ) {
-        if let (Some(i), Some(e)) = (id.take(), exp.take()) {
-            out.insert(i, e);
-        } else {
-            *id = None;
-            *exp = None;
-        }
-    }
-
-    for line in yaml.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        if !line.starts_with(' ') && !line.starts_with('-') {
-            flush(&mut out, &mut current_id, &mut current_exp);
-            in_section = trimmed.starts_with("falsification_tests:");
-            continue;
-        }
-        if !in_section {
-            continue;
-        }
-        if let Some(after_dash) = trimmed.strip_prefix('-') {
-            flush(&mut out, &mut current_id, &mut current_exp);
-            let item = after_dash.trim();
-            if let Some(rest) = item.strip_prefix("id:") {
-                let id = rest
-                    .trim()
-                    .trim_matches(|c: char| c == '"' || c == '\'')
-                    .to_string();
-                if !id.is_empty() {
-                    current_id = Some(id);
-                }
-            } else if let Some(rest) = item.strip_prefix("expected:") {
-                if let Some(j) = yaml_scalar_to_canonical_json(rest) {
-                    current_exp = Some(j);
-                }
-            }
-            continue;
-        }
-        if let Some(rest) = trimmed.strip_prefix("id:") {
-            let id = rest
-                .trim()
-                .trim_matches(|c: char| c == '"' || c == '\'')
-                .to_string();
-            if !id.is_empty() {
-                current_id = Some(id);
-            }
-        } else if let Some(rest) = trimmed.strip_prefix("expected:") {
-            if let Some(j) = yaml_scalar_to_canonical_json(rest) {
-                current_exp = Some(j);
-            }
-        }
-    }
-    flush(&mut out, &mut current_id, &mut current_exp);
-    out
+    let tests = yaml_lines::list_items(yaml, "falsification_tests").unwrap_or_default();
+    let expected = tests.iter().filter_map(|test| {
+        let value = yaml_scalar_to_canonical_json(test.raw("expected")?)?;
+        Some((test.text("id")?, value))
+    });
+    expected.collect()
 }
 
 /// Convert a YAML scalar to canonical JSON. Handles booleans, nulls,
@@ -245,11 +145,8 @@ fn yaml_expected_by_test_id(yaml: &str) -> std::collections::HashMap<String, Str
 /// skip the entry instead of comparing wrong shapes.
 fn yaml_scalar_to_canonical_json(raw: &str) -> Option<String> {
     let s = raw.trim();
-    if s.is_empty() {
-        return None;
-    }
     // Inline mapping / sequence / block scalar — bail.
-    if s.starts_with('{') || s.starts_with('[') || s.starts_with('|') || s.starts_with('>') {
+    if s.is_empty() || s.starts_with(['{', '[', '|', '>']) {
         return None;
     }
     match s {
@@ -260,20 +157,10 @@ fn yaml_scalar_to_canonical_json(raw: &str) -> Option<String> {
     if let Ok(n) = s.parse::<i64>() {
         return Some(n.to_string());
     }
-    if let Ok(n) = s.parse::<f64>() {
-        if let Ok(j) = serde_json::to_string(&n) {
-            return Some(j);
-        }
+    let number = s.parse::<f64>().ok();
+    if let Some(json) = number.and_then(|n| serde_json::to_string(&n).ok()) {
+        return Some(json);
     }
-    if s.len() >= 2 {
-        if s.starts_with('"') && s.ends_with('"') {
-            let inner = &s[1..s.len() - 1];
-            return serde_json::to_string(inner).ok();
-        }
-        if s.starts_with('\'') && s.ends_with('\'') {
-            let inner = &s[1..s.len() - 1];
-            return serde_json::to_string(inner).ok();
-        }
-    }
-    serde_json::to_string(s).ok()
+    let without = |quote: char| s.strip_prefix(quote).and_then(|s| s.strip_suffix(quote));
+    serde_json::to_string(without('"').or_else(|| without('\'')).unwrap_or(s)).ok()
 }

@@ -769,33 +769,34 @@ fn falsify_ghc_005_work_add_refuses_at_the_r1_cap() {
     assert!(msg.contains("R1") && msg.contains("100"), "{msg}");
 }
 
+fn check_falsify_ghc_005_control_a_distinct_title_under_the_cap_is_admitted(
+    title: &str,
+    value: u64,
+    message: &str,
+) {
+    let s = snap(open_tickets(), vec![]);
+    let note =
+        guard_new_ticket(&Policy::default(), &s, title, Some(value), Some(3)).expect("fixture");
+    assert_eq!(note, None, "{message}");
+}
+
 #[test]
 fn falsify_ghc_005_control_a_distinct_title_under_the_cap_is_admitted() {
-    let s = snap(open_tickets(), vec![]);
-    let note = guard_new_ticket(
-        &Policy::default(),
-        &s,
+    check_falsify_ghc_005_control_a_distinct_title_under_the_cap_is_admitted(
         "Rework the roadmap fragment merger",
-        Some(50),
-        Some(3),
-    )
-    .expect("fixture");
-    assert_eq!(note, None, "a distinct title carries no advisory");
+        50,
+        "a distinct title carries no advisory",
+    );
 }
 
 #[test]
 fn r5_a_ticket_never_matches_itself() {
     // --github-issue 2 is the issue being filed: it is already open and has this very title.
-    let s = snap(open_tickets(), vec![]);
-    let note = guard_new_ticket(
-        &Policy::default(),
-        &s,
+    check_falsify_ghc_005_control_a_distinct_title_under_the_cap_is_admitted(
         "Add pmat comply github command",
-        Some(2),
-        Some(3),
-    )
-    .expect("fixture");
-    assert_eq!(note, None, "no advisory naming itself");
+        2,
+        "no advisory naming itself",
+    );
 }
 
 #[test]

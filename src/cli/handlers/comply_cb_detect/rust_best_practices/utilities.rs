@@ -1,6 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Utility functions shared across CB-500 series checks.
 
+use crate::cli::handlers::comply_cb_detect::types::*;
 use std::path::Path;
 
 // Use concat! to avoid self-detection by CB-501/CB-502 scanners
@@ -15,6 +16,113 @@ pub(super) const MAP_ERR_DISCARD: &str = concat!(".map_er", "r(|_|");
 pub(super) const EPRINTLN_DEBUG: &str = concat!("eprintln!(\"[DEB", "UG");
 pub(super) const EPRINTLN_DBG: &str = concat!("eprintln!(\"[DB", "G");
 pub(super) const EPRINTLN_TRACE: &str = concat!("eprintln!(\"[TRA", "CE");
+
+/// Path and text of each file in `src` that is not a test and can be read.
+fn production_files(project_path: &Path) -> impl Iterator<Item = (String, String)> + '_ {
+    walkdir_rs_files(&project_path.join("src"))
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|path| !is_test_file(path))
+        .filter_map(move |path| {
+            let content = std::fs::read_to_string(&path).ok()?;
+            let relative = path.strip_prefix(project_path).unwrap_or(&path);
+            Some((relative.display().to_string(), content))
+        })
+}
+
+/// One violation for each description that `judge` gives a production line.
+/// It gets all lines of the file and the index of the line in question.
+pub(super) fn flag_lines<D: IntoIterator<Item = String>>(
+    project_path: &Path,
+    pattern_id: &str,
+    severity: Severity,
+    judge: impl Fn(&[&str], usize) -> D,
+) -> Vec<CbPatternViolation> {
+    let mut violations = Vec::new();
+    for (file, content) in production_files(project_path) {
+        let lines: Vec<&str> = content.lines().collect();
+        let test_lines = compute_test_code_lines(&lines);
+        for i in (0..lines.len()).filter(|i| !test_lines.contains(i)) {
+            let found = judge(&lines, i).into_iter();
+            violations.extend(found.map(|description| CbPatternViolation {
+                pattern_id: pattern_id.to_string(),
+                file: file.clone(),
+                line: i + 1,
+                description,
+                severity,
+            }));
+        }
+    }
+    violations
+}
+
+/// The file that a block stands in.
+pub(super) struct Source<'a> {
+    pub file: &'a str,
+    pub lines: &'a [&'a str],
+}
+
+/// At most one violation for each block of production code that a line with
+/// `starts` opens. `judge` gets its lines, trimmed and with their index, and
+/// answers with the index of the line to flag and a description.
+pub(super) fn flag_blocks(
+    project_path: &Path,
+    pattern_id: &str,
+    severity: Severity,
+    starts: fn(&str) -> bool,
+    judge: impl Fn(&Source, &[(usize, &str)]) -> Option<(usize, String)>,
+) -> Vec<CbPatternViolation> {
+    let mut violations = Vec::new();
+    for (file, content) in production_files(project_path) {
+        let lines: Vec<&str> = content.lines().collect();
+        let source = Source {
+            file: &file,
+            lines: &lines,
+        };
+        for block in blocks(&lines, starts) {
+            violations.extend(
+                judge(&source, &block).map(|(i, description)| CbPatternViolation {
+                    pattern_id: pattern_id.to_string(),
+                    file: file.clone(),
+                    line: i + 1,
+                    description,
+                    severity,
+                }),
+            );
+        }
+    }
+    violations
+}
+
+/// The blocks of production code that begin where `starts` holds and end where
+/// their braces close, on a later line; a comment closes none. A block inside another is part of it.
+fn blocks<'a>(lines: &[&'a str], starts: fn(&str) -> bool) -> Vec<Vec<(usize, &'a str)>> {
+    let test_lines = compute_test_code_lines(lines);
+    let mut found = Vec::new();
+    let mut block: Vec<(usize, &str)> = Vec::new();
+    let mut depth = 0usize;
+    for (i, line) in lines.iter().enumerate() {
+        let trimmed = line.trim();
+        let is_outside = block.is_empty() && !starts(trimmed);
+        if is_outside || test_lines.contains(&i) {
+            continue;
+        }
+        block.push((i, trimmed));
+        if !trimmed.starts_with("//") {
+            depth += trimmed.matches('{').count();
+            depth = depth.saturating_sub(trimmed.matches('}').count());
+        }
+        if depth == 0 && block.len() > 1 {
+            found.push(std::mem::take(&mut block));
+        }
+    }
+    found
+}
+
+/// Returns true for a line comment, or a line in the middle of a block comment.
+pub(super) fn is_comment(trimmed: &str) -> bool {
+    trimmed.starts_with("//") || trimmed.starts_with('*')
+}
 
 /// Returns true if the line starts a function definition.
 pub(super) fn is_fn_start(trimmed: &str) -> bool {

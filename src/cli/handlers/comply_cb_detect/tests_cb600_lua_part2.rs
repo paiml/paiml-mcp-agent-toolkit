@@ -114,22 +114,22 @@ fn test_cb602_extract_pcall_status_var() {
 // CB-603: Deprecated/Dangerous API
 // =========================================================================
 
-#[test]
-fn test_cb603_detects_loadstring() {
+fn check_cb603_detects(content: &str, part: &str) {
     let temp = TempDir::new().unwrap();
-    fs::write(temp.path().join("app.lua"), "local fn = loadstring(code)\n").unwrap();
+    fs::write(temp.path().join("app.lua"), content).unwrap();
     let violations = detect_cb603_deprecated_dangerous_api(temp.path());
     assert_eq!(violations.len(), 1);
-    assert!(violations[0].description.contains("loadstring"));
+    assert!(violations[0].description.contains(part));
+}
+
+#[test]
+fn test_cb603_detects_loadstring() {
+    check_cb603_detects("local fn = loadstring(code)\n", "loadstring");
 }
 
 #[test]
 fn test_cb603_detects_os_execute() {
-    let temp = TempDir::new().unwrap();
-    fs::write(temp.path().join("app.lua"), "os.execute(cmd)\n").unwrap();
-    let violations = detect_cb603_deprecated_dangerous_api(temp.path());
-    assert_eq!(violations.len(), 1);
-    assert!(violations[0].description.contains("os.execute"));
+    check_cb603_detects("os.execute(cmd)\n", "os.execute");
 }
 
 #[test]
@@ -331,26 +331,19 @@ fn test_cb607_detects_mixed_style() {
     assert!(violations[0].description.contains("player"));
 }
 
-#[test]
-fn test_cb607_consistent_usage_passes() {
+fn check_cb607(content: &str) {
     let temp = TempDir::new().unwrap();
-    fs::write(
-        temp.path().join("app.lua"),
-        "player:move()\nplayer:jump()\n",
-    )
-    .unwrap();
+    fs::write(temp.path().join("app.lua"), content).unwrap();
     let violations = detect_cb607_colon_dot_confusion(temp.path());
     assert!(violations.is_empty());
 }
 
 #[test]
+fn test_cb607_consistent_usage_passes() {
+    check_cb607("player:move()\nplayer:jump()\n");
+}
+
+#[test]
 fn test_cb607_std_library_skipped() {
-    let temp = TempDir::new().unwrap();
-    fs::write(
-        temp.path().join("app.lua"),
-        "math.floor(x)\nmath.ceil(y)\nstring.format('hi')\n",
-    )
-    .unwrap();
-    let violations = detect_cb607_colon_dot_confusion(temp.path());
-    assert!(violations.is_empty());
+    check_cb607("math.floor(x)\nmath.ceil(y)\nstring.format('hi')\n");
 }

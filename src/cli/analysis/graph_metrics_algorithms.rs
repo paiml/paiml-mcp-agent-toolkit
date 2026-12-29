@@ -173,50 +173,14 @@ fn calculate_clustering_all(graph: &SimpleGraph) -> Vec<f64> {
 // sized graph; `calculate_betweenness` below is the original per-node probe and
 // is kept only for the small-graph unit tests that pin its behaviour.
 fn calculate_betweenness_all(graph: &SimpleGraph) -> Vec<f64> {
-    use std::collections::VecDeque;
-
     let n = graph.node_count();
     let mut centrality = vec![0.0f64; n];
     if n < 3 {
         return centrality;
     }
 
-    for s in 0..n {
-        let mut stack: Vec<usize> = Vec::with_capacity(n);
-        let mut predecessors: Vec<Vec<usize>> = vec![Vec::new(); n];
-        let mut sigma = vec![0.0f64; n];
-        let mut distance = vec![-1i64; n];
-
-        sigma[s] = 1.0;
-        distance[s] = 0;
-        let mut queue = VecDeque::new();
-        queue.push_back(s);
-
-        while let Some(v) = queue.pop_front() {
-            stack.push(v);
-            for &w in graph.outgoing_edges(NodeIndex(v)) {
-                if distance[w] < 0 {
-                    distance[w] = distance[v] + 1;
-                    queue.push_back(w);
-                }
-                if distance[w] == distance[v] + 1 {
-                    sigma[w] += sigma[v];
-                    predecessors[w].push(v);
-                }
-            }
-        }
-
-        let mut delta = vec![0.0f64; n];
-        while let Some(w) = stack.pop() {
-            for &v in &predecessors[w] {
-                if sigma[w] > 0.0 {
-                    delta[v] += (sigma[v] / sigma[w]) * (1.0 + delta[w]);
-                }
-            }
-            if w != s {
-                centrality[w] += delta[w];
-            }
-        }
+    for source in 0..n {
+        ShortestPaths::from(graph, source).add_dependencies_to(&mut centrality);
     }
 
     // Normalise by the number of ordered pairs that could route through a node.
@@ -226,6 +190,64 @@ fn calculate_betweenness_all(graph: &SimpleGraph) -> Vec<f64> {
     }
 
     centrality
+}
+
+/// The shortest paths from one node, as Brandes' algorithm needs them.
+struct ShortestPaths {
+    source: usize,
+    /// The nodes that were reached, nearest first.
+    reached: Vec<usize>,
+    predecessors: Vec<Vec<usize>>,
+    /// How many shortest paths lead to each node.
+    count: Vec<f64>,
+}
+
+impl ShortestPaths {
+    fn from(graph: &SimpleGraph, source: usize) -> Self {
+        let n = graph.node_count();
+        let mut reached: Vec<usize> = Vec::with_capacity(n);
+        let mut predecessors: Vec<Vec<usize>> = vec![Vec::new(); n];
+        let mut count = vec![0.0f64; n];
+        let mut distance = vec![-1i64; n];
+
+        count[source] = 1.0;
+        distance[source] = 0;
+        let mut queue = std::collections::VecDeque::from([source]);
+
+        while let Some(v) = queue.pop_front() {
+            reached.push(v);
+            for &w in graph.outgoing_edges(NodeIndex(v)) {
+                if distance[w] < 0 {
+                    distance[w] = distance[v] + 1;
+                    queue.push_back(w);
+                }
+                if distance[w] == distance[v] + 1 {
+                    count[w] += count[v];
+                    predecessors[w].push(v);
+                }
+            }
+        }
+        Self {
+            source,
+            reached,
+            predecessors,
+            count,
+        }
+    }
+
+    /// Add what the paths from this source contribute to each node, farthest node first.
+    fn add_dependencies_to(&self, centrality: &mut [f64]) {
+        let mut delta = vec![0.0f64; centrality.len()];
+        for &w in self.reached.iter().rev() {
+            // A node with a predecessor is reached by at least one path.
+            for &v in &self.predecessors[w] {
+                delta[v] += (self.count[v] / self.count[w]) * (1.0 + delta[w]);
+            }
+            if w != self.source {
+                centrality[w] += delta[w];
+            }
+        }
+    }
 }
 
 // Closeness centrality, Wasserman-Faust normalised.
@@ -368,7 +390,7 @@ mod metrics_all_expansion_regression_tests {
     use crate::cli::GraphMetricType;
 
     /// n1 -> n2 -> n3 -> n4 -> n5
-    fn chain_graph(len: usize) -> SimpleGraph {
+    pub(super) fn chain_graph(len: usize) -> SimpleGraph {
         let mut graph = SimpleGraph::new();
         let nodes: Vec<_> = (0..len).map(|i| graph.add_node(format!("n{i}"))).collect();
         for pair in nodes.windows(2) {
@@ -510,18 +532,9 @@ mod metrics_all_expansion_regression_tests {
 /// `--metrics` values that computed nothing at all (#933).
 #[cfg(test)]
 mod unselected_metrics_are_not_published_tests {
+    use super::metrics_all_expansion_regression_tests::chain_graph;
     use super::*;
     use crate::cli::GraphMetricType;
-
-    /// n0 -> n1 -> n2 -> n3 -> n4
-    fn chain_graph(len: usize) -> SimpleGraph {
-        let mut graph = SimpleGraph::new();
-        let nodes: Vec<_> = (0..len).map(|i| graph.add_node(format!("n{i}"))).collect();
-        for pair in nodes.windows(2) {
-            graph.add_edge(pair[0], pair[1]);
-        }
-        graph
-    }
 
     fn metrics(graph: &SimpleGraph, selection: GraphMetricType) -> GraphMetricsResult {
         calculate_metrics(graph, vec![selection], vec![], 0.85, 100, 1e-6).unwrap()

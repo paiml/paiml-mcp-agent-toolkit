@@ -117,9 +117,7 @@ fn push_chunk(
     });
 }
 
-/// Compute SHA256 checksum of content
+
 fn compute_checksum(content: &str) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(content.as_bytes());
-    hasher.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>()
+    crate::services::hex::sha256_hex(content.as_bytes())
 }

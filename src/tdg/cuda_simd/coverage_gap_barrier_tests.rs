@@ -4,14 +4,17 @@
 
     // --- detect_barrier_issues: basic barrier detection ---
 
-    #[test]
-    fn test_barrier_syncthreads_no_early_return() {
-        let content = "void kernel() {\n    __syncthreads();\n}";
+    fn check_barrier(content: &str, expected_total_barriers: usize) {
         let analysis = analyze_cuda_barriers(content);
-        assert_eq!(analysis.barrier_safety.total_barriers, 1);
-        assert_eq!(analysis.barrier_safety.safe_barriers, 1);
+        assert_eq!(analysis.barrier_safety.total_barriers, expected_total_barriers);
+        assert_eq!(analysis.barrier_safety.safe_barriers, expected_total_barriers);
         assert!(analysis.barrier_safety.unsafe_barriers.is_empty());
         assert!((analysis.barrier_safety.safety_score - 1.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn test_barrier_syncthreads_no_early_return() {
+        check_barrier("void kernel() {\n    __syncthreads();\n}", 1);
     }
 
     #[test]
@@ -42,22 +45,21 @@
         assert!(analysis.barrier_safety.unsafe_barriers[0].issue.contains("PARITY-114"));
     }
 
-    #[test]
-    fn test_barrier_syncwarp_with_early_return_in_scope() {
-        let content = "void kernel() {\n    return;\n    __syncwarp();\n}";
+    fn check_barrier_with_early_return_in_scope(content: &str, expected_barrier_type: &str) {
         let analysis = analyze_cuda_barriers(content);
         assert_eq!(analysis.barrier_safety.total_barriers, 1);
         assert_eq!(analysis.barrier_safety.unsafe_barriers.len(), 1);
-        assert_eq!(analysis.barrier_safety.unsafe_barriers[0].barrier_type, "__syncwarp");
+        assert_eq!(analysis.barrier_safety.unsafe_barriers[0].barrier_type, expected_barrier_type);
+    }
+
+    #[test]
+    fn test_barrier_syncwarp_with_early_return_in_scope() {
+        check_barrier_with_early_return_in_scope("void kernel() {\n    return;\n    __syncwarp();\n}", "__syncwarp");
     }
 
     #[test]
     fn test_barrier_bar_sync_with_early_return_in_scope() {
-        let content = "void kernel() {\n    return;\n    bar.sync;\n}";
-        let analysis = analyze_cuda_barriers(content);
-        assert_eq!(analysis.barrier_safety.total_barriers, 1);
-        assert_eq!(analysis.barrier_safety.unsafe_barriers.len(), 1);
-        assert_eq!(analysis.barrier_safety.unsafe_barriers[0].barrier_type, "bar.sync");
+        check_barrier_with_early_return_in_scope("void kernel() {\n    return;\n    bar.sync;\n}", "bar.sync");
     }
 
     /// A `return` on a line of its own, and one before the loop around the barrier, were
@@ -153,10 +155,5 @@
 
     #[test]
     fn test_barrier_many_safe_barriers() {
-        let content = "void kernel() {\n    __syncthreads();\n    __syncwarp();\n    bar.sync;\n}";
-        let analysis = analyze_cuda_barriers(content);
-        assert_eq!(analysis.barrier_safety.total_barriers, 3);
-        assert_eq!(analysis.barrier_safety.safe_barriers, 3);
-        assert!(analysis.barrier_safety.unsafe_barriers.is_empty());
-        assert!((analysis.barrier_safety.safety_score - 1.0).abs() < f64::EPSILON);
+        check_barrier("void kernel() {\n    __syncthreads();\n    __syncwarp();\n    bar.sync;\n}", 3);
     }

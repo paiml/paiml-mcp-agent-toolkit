@@ -231,10 +231,9 @@
         assert_eq!(score, 25.0);
     }
 
-    #[test]
-    fn test_calculate_spec_score_claims() {
+    fn check_calculate_spec_score_claims(value: usize, expected_score: f64) {
         let mut spec = create_empty_spec();
-        spec.claims = (0..10)
+        spec.claims = (0..value)
             .map(|i| ValidationClaim {
                 id: format!("C-{}", i),
                 text: format!("Claim {}", i),
@@ -246,28 +245,20 @@
             })
             .collect();
         let score = calculate_spec_score(&spec);
+        assert_eq!(score, expected_score);
+    }
+
+    #[test]
+    fn test_calculate_spec_score_claims() {
         // 10 claims = 10 pts
-        assert_eq!(score, 10.0);
+        check_calculate_spec_score_claims(10, 10.0);
     }
 
     #[test]
     fn test_calculate_spec_score_claims_capped_at_15() {
-        let mut spec = create_empty_spec();
         // Add 30 claims, but only 15 should count
-        spec.claims = (0..30)
-            .map(|i| ValidationClaim {
-                id: format!("C-{}", i),
-                text: format!("Claim {}", i),
-                line: i,
-                category: ClaimCategory::Implementation,
-                automatable: false,
-                validation_cmd: None,
-                expected_pattern: None,
-            })
-            .collect();
-        let score = calculate_spec_score(&spec);
         // Max 15 claims = 15 pts
-        assert_eq!(score, 15.0);
+        check_calculate_spec_score_claims(30, 15.0);
     }
 
     #[test]

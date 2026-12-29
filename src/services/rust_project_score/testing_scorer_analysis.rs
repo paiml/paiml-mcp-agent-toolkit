@@ -159,43 +159,36 @@ impl TestingScorer {
     ///
     /// Returns a warning message if the anti-pattern is detected.
     fn check_coverage_config_warning(&self, project_path: &Path) -> Option<String> {
-        // Check Makefile for coverage configuration
-        let makefile_path = project_path.join("Makefile");
-        if let Ok(content) = std::fs::read_to_string(&makefile_path) {
-            // Look for nextest in coverage context
-            let has_nextest_coverage = content.lines().any(|line| {
-                let line_lower = line.to_lowercase();
-                (line_lower.contains("llvm-cov") || line_lower.contains("coverage"))
-                    && line_lower.contains("nextest")
-            });
+        // Without the file there is nothing to warn about.
+        let text_of = |file: &str| {
+            let text = std::fs::read_to_string(project_path.join(file));
+            text.unwrap_or_default()
+        };
 
-            // Check if there's a profraw cleanup guard
-            let has_profraw_guard = content.contains("profraw")
-                && (content.contains("-delete") || content.contains("clean"));
-
-            if has_nextest_coverage && !has_profraw_guard {
-                return Some(
-                    "\u{26a0}\u{fe0f}  Coverage config: Uses nextest (1 profraw/test = slow merge). \
-                     Consider `cargo llvm-cov test` (1 profraw/binary) or add profraw cleanup guard."
-                        .to_string(),
-                );
-            }
+        let makefile = text_of("Makefile");
+        let runs_nextest = makefile.lines().map(str::to_lowercase).any(|line| {
+            (line.contains("llvm-cov") || line.contains("coverage")) && line.contains("nextest")
+        });
+        // Check if there's a profraw cleanup guard
+        let cleans_up = makefile.contains("profraw")
+            && (makefile.contains("-delete") || makefile.contains("clean"));
+        if runs_nextest && !cleans_up {
+            return Some(
+                "\u{26a0}\u{fe0f}  Coverage config: Uses nextest (1 profraw/test = slow merge). \
+                Consider `cargo llvm-cov test` (1 profraw/binary) or add profraw cleanup guard."
+                    .to_string(),
+            );
         }
 
         // Also check .config/nextest.toml for coverage profile without timeout
-        let nextest_config = project_path.join(".config/nextest.toml");
-        if nextest_config.exists() {
-            if let Ok(content) = std::fs::read_to_string(&nextest_config) {
-                if content.contains("[profile.coverage]") && !content.contains("terminate-after") {
-                    return Some(
-                        "\u{26a0}\u{fe0f}  nextest coverage profile missing timeout. Add `terminate-after = 1` \
-                         to prevent hanging tests from blocking coverage."
-                            .to_string(),
-                    );
-                }
-            }
+        let nextest = text_of(".config/nextest.toml");
+        if nextest.contains("[profile.coverage]") && !nextest.contains("terminate-after") {
+            return Some(
+                "\u{26a0}\u{fe0f}  nextest coverage profile missing timeout. Add `terminate-after = 1` \
+                to prevent hanging tests from blocking coverage."
+                    .to_string(),
+            );
         }
-
         None
     }
 
@@ -207,12 +200,7 @@ impl TestingScorer {
     }
 
     fn mutation_ratio_to_score(ratio: f64) -> f64 {
-        match () {
-            _ if ratio >= 0.80 => 5.0,
-            _ if ratio >= 0.70 => 4.0,
-            _ if ratio >= 0.60 => 3.0,
-            _ if ratio >= 0.50 => 2.0,
-            _ => 1.0,
-        }
+        let steps = [(0.80, 5.0), (0.70, 4.0), (0.60, 3.0), (0.50, 2.0)];
+        points_for(ratio, &steps).unwrap_or(1.0)
     }
 }

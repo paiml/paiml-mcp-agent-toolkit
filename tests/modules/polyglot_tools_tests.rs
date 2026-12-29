@@ -166,64 +166,59 @@ async fn test_polyglot_invalid_language_name() {
 // RED Phase 4: Parameter Validation Tests
 // ============================================================================
 
-#[tokio::test]
-async fn test_polyglot_max_depth_parameter() {
-    // RED: Should respect max_depth parameter
+async fn check_polyglot(max_depth: usize) {
     let temp_dir = tempdir().unwrap();
 
     let tool = PolyglotAnalysisTool;
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap(),
-        "max_depth": 5
+        "max_depth": max_depth
     });
 
     let result = tool.execute(params).await;
 
-    // Should succeed with specified depth
     match result {
         Ok(_) | Err(_) => {}
     }
 }
 
 #[tokio::test]
-async fn test_polyglot_include_graph_true() {
-    // RED: Should include dependency graph when requested
+async fn test_polyglot_max_depth_parameter() {
+    // RED: Should respect max_depth parameter
+    // Should succeed with specified depth
+    check_polyglot(5).await;
+}
+
+async fn check_polyglot_include_graph(include_graph: bool) {
     let temp_dir = tempdir().unwrap();
 
     let tool = PolyglotAnalysisTool;
 
     let params = json!({
         "path": temp_dir.path().to_str().unwrap(),
-        "include_graph": true
+        "include_graph": include_graph
     });
 
     let result = tool.execute(params).await;
 
     if let Ok(output) = result {
-        // Output should contain graph data
         assert!(output.is_object());
     }
 }
 
 #[tokio::test]
+async fn test_polyglot_include_graph_true() {
+    // RED: Should include dependency graph when requested
+    // Output should contain graph data
+    check_polyglot_include_graph(true).await;
+}
+
+#[tokio::test]
 async fn test_polyglot_include_graph_false() {
     // RED: Should exclude dependency graph when not requested
-    let temp_dir = tempdir().unwrap();
-
-    let tool = PolyglotAnalysisTool;
-
-    let params = json!({
-        "path": temp_dir.path().to_str().unwrap(),
-        "include_graph": false
-    });
-
-    let result = tool.execute(params).await;
-
-    if let Ok(output) = result {
-        // Output should not contain graph data
-        assert!(output.is_object());
-    }
+    // Output should not contain graph data
+    check_polyglot_include_graph(false).await;
 }
 
 // ============================================================================
@@ -305,41 +300,15 @@ async fn test_polyglot_empty_directory() {
 #[tokio::test]
 async fn test_polyglot_max_depth_zero() {
     // RED: Should handle max_depth=0 (no recursion)
-    let temp_dir = tempdir().unwrap();
-
-    let tool = PolyglotAnalysisTool;
-
-    let params = json!({
-        "path": temp_dir.path().to_str().unwrap(),
-        "max_depth": 0
-    });
-
-    let result = tool.execute(params).await;
-
     // Should handle zero depth
-    match result {
-        Ok(_) | Err(_) => {}
-    }
+    check_polyglot(0).await;
 }
 
 #[tokio::test]
 async fn test_polyglot_very_large_max_depth() {
     // RED: Should handle very large max_depth safely
-    let temp_dir = tempdir().unwrap();
-
-    let tool = PolyglotAnalysisTool;
-
-    let params = json!({
-        "path": temp_dir.path().to_str().unwrap(),
-        "max_depth": 1000
-    });
-
-    let result = tool.execute(params).await;
-
     // Should not overflow or hang
-    match result {
-        Ok(_) | Err(_) => {}
-    }
+    check_polyglot(1000).await;
 }
 
 // ============================================================================

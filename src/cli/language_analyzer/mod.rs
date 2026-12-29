@@ -134,18 +134,14 @@ async fn try_ast_analysis(path: &Path, language: Language) -> Option<FileComplex
         return None;
     }
 
-    // Skip include!() fragment files — they aren't standalone Rust
-    if is_include_fragment(path) {
-        // Its own bucket: Rust that pmat HAS an AST analyzer for and
-        // deliberately does not apply. Neither "no analyzer exists" nor "the
-        // parse failed", and by far the largest of the three in this repo.
-        ast_fallback::record(path, Provenance::HeuristicIncludeFragment);
-        return None;
-    }
-
     if let Ok(metrics) = crate::services::ast_rust::analyze_rust_file_with_complexity(path).await {
         ast_fallback::record(path, Provenance::Ast);
         Some(metrics)
+    } else if is_include_fragment(path) {
+        // Its own bucket: part of a file, not a file that is broken. Most
+        // fragments hold whole items and parse like any other file (above).
+        ast_fallback::record(path, Provenance::HeuristicIncludeFragment);
+        None
     } else {
         eprintln!(
             "Warning: AST analysis failed for {}, using heuristic fallback",

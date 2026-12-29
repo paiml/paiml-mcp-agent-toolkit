@@ -16,11 +16,8 @@ fn write_contract_json(project: &Path, ticket: &str, contract: &WorkContract) {
 }
 
 #[cfg(test)]
-#[cfg_attr(coverage_nightly, coverage(off))]
-fn write_log(project: &Path, ticket: &str, jsonl: &str) {
-    let dir = project.join(".pmat-work").join(ticket);
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("falsification.log"), jsonl).unwrap();
+fn write_log(project: &Path, ticket: &str, text: &str) {
+    crate::test_support::write_work_file(project, ticket, "falsification.log", text);
 }
 
 #[cfg(test)]

@@ -7,7 +7,7 @@ mod tests_cot_agent_run {
     use serde_json::json;
     use tempfile::tempdir;
 
-    fn write_contract(project: &Path, ticket: &str, contract: Value) {
+    pub(crate) fn write_contract(project: &Path, ticket: &str, contract: Value) {
         let dir = project.join(".pmat-work").join(ticket);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
@@ -78,40 +78,36 @@ mod tests_cot_agent_run {
         assert!(check.message.contains("T1:run-001"));
     }
 
+    fn check_agent_run_fail_when(body: &str, part: &str) {
+        let project = tempdir().unwrap();
+        write_agent_run(project.path(), "T1", "run-001", body);
+        let check = check_agent_run_replayable(project.path());
+        assert_eq!(check.status, CheckStatus::Fail);
+        assert!(check.message.contains(part));
+    }
+
     #[test]
     fn agent_run_fail_when_null_field() {
-        let project = tempdir().unwrap();
-        write_agent_run(
-            project.path(),
-            "T1",
-            "run-001",
+        check_agent_run_fail_when(
             r#"{
                 "prompt_sha": null,
                 "tool_calls": [],
                 "commit_sha": "dead"
             }"#,
+            "prompt_sha",
         );
-        let check = check_agent_run_replayable(project.path());
-        assert_eq!(check.status, CheckStatus::Fail);
-        assert!(check.message.contains("prompt_sha"));
     }
 
     #[test]
     fn agent_run_fail_when_tool_calls_not_array() {
-        let project = tempdir().unwrap();
-        write_agent_run(
-            project.path(),
-            "T1",
-            "run-001",
+        check_agent_run_fail_when(
             r#"{
                 "prompt_sha": "a",
                 "tool_calls": "should-be-array",
                 "commit_sha": "b"
             }"#,
+            "tool_calls is not an array",
         );
-        let check = check_agent_run_replayable(project.path());
-        assert_eq!(check.status, CheckStatus::Fail);
-        assert!(check.message.contains("tool_calls is not an array"));
     }
 
     #[test]
@@ -182,10 +178,8 @@ mod tests_cot_agent_run {
 
     // ── CB-1646 CoT derivation SHA tests ─────────────────────────────────
 
-    fn write_digest(project: &Path, ticket: &str, body: &str) {
-        let dir = project.join(".pmat-work").join(ticket);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("cot-digest.json"), body).unwrap();
+    fn write_digest(project: &Path, ticket: &str, text: &str) {
+        crate::test_support::write_work_file(project, ticket, "cot-digest.json", text);
     }
 
     #[test]

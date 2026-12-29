@@ -48,26 +48,6 @@ mod complexity_analyzer_tests {
         assert!(analyzer.calculate_cyclomatic(&ast) >= 4);
     }
 
-    #[test]
-    fn test_cognitive_complexity_rules() {
-        let analyzer = ComplexityAnalyzer::new();
-
-        // Nesting increases cognitive complexity
-        let nested = r#"
-            fn nested(x: i32, y: i32) {
-                if x > 0 {                    // +1
-                    if y > 0 {                // +2 (nested)
-                        println!("Both positive");
-                    }
-                }
-            }
-        "#;
-
-        let ast = syn::parse_file(nested).unwrap();
-        let cognitive = analyzer.calculate_cognitive(&ast);
-        assert_eq!(cognitive, 3);
-    }
-
     proptest! {
         #[test]
         fn proptest_complexity_monotonicity(

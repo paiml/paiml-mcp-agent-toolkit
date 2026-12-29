@@ -68,41 +68,29 @@ mod tests {
         assert!(analysis.file_metrics.functions.len() >= 2);
     }
 
-    #[tokio::test]
-    async fn test_analyze_async_function() {
+    async fn check_analyze(content: &str) {
         let temp_file = NamedTempFile::with_suffix(".ts").expect("internal error");
-        std::fs::write(
-            temp_file.path(),
-            "async function fetchData() { return await fetch('url'); }",
-        )
-        .expect("internal error");
+        std::fs::write(temp_file.path(), content).expect("internal error");
 
         let analyzer = UnifiedTypeScriptAnalyzer::new(temp_file.path().to_path_buf());
         let result = analyzer.analyze().await;
 
         assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_analyze_async_function() {
+        check_analyze("async function fetchData() { return await fetch('url'); }").await;
     }
 
     #[tokio::test]
     async fn test_analyze_arrow_function() {
-        let temp_file = NamedTempFile::with_suffix(".ts").expect("internal error");
-        std::fs::write(
-            temp_file.path(),
-            "const add = (a: number, b: number) => a + b;",
-        )
-        .expect("internal error");
-
-        let analyzer = UnifiedTypeScriptAnalyzer::new(temp_file.path().to_path_buf());
-        let result = analyzer.analyze().await;
-
-        assert!(result.is_ok());
+        check_analyze("const add = (a: number, b: number) => a + b;").await;
     }
 
     #[tokio::test]
     async fn test_analyze_class_with_methods() {
-        let temp_file = NamedTempFile::with_suffix(".ts").expect("internal error");
-        std::fs::write(
-            temp_file.path(),
+        check_analyze(
             r#"
             class Calculator {
                 add(a: number, b: number) { return a + b; }
@@ -110,12 +98,7 @@ mod tests {
             }
             "#,
         )
-        .expect("internal error");
-
-        let analyzer = UnifiedTypeScriptAnalyzer::new(temp_file.path().to_path_buf());
-        let result = analyzer.analyze().await;
-
-        assert!(result.is_ok());
+        .await;
     }
 
     #[tokio::test]
@@ -179,32 +162,12 @@ mod tests {
 
     #[tokio::test]
     async fn test_analyze_only_comments() {
-        let temp_file = NamedTempFile::with_suffix(".ts").expect("internal error");
-        std::fs::write(
-            temp_file.path(),
-            "// This is a comment\n/* Another comment */",
-        )
-        .expect("internal error");
-
-        let analyzer = UnifiedTypeScriptAnalyzer::new(temp_file.path().to_path_buf());
-        let result = analyzer.analyze().await;
-
-        assert!(result.is_ok());
+        check_analyze("// This is a comment\n/* Another comment */").await;
     }
 
     #[tokio::test]
     async fn test_analyze_interface_only() {
-        let temp_file = NamedTempFile::with_suffix(".ts").expect("internal error");
-        std::fs::write(
-            temp_file.path(),
-            "interface User { name: string; age: number; }",
-        )
-        .expect("internal error");
-
-        let analyzer = UnifiedTypeScriptAnalyzer::new(temp_file.path().to_path_buf());
-        let result = analyzer.analyze().await;
-
-        assert!(result.is_ok());
+        check_analyze("interface User { name: string; age: number; }").await;
     }
 
     #[tokio::test]

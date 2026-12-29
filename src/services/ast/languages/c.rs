@@ -5,9 +5,16 @@
 //! for AST extraction and complexity analysis aligned with C best practices.
 
 #[cfg(feature = "c-ast")]
+use super::declared_names::{typedef_name, word_after};
+#[cfg(feature = "c-ast")]
+use super::source_lines::{code_lines, visibility};
+#[cfg(feature = "c-ast")]
 use crate::services::context::AstItem;
 #[cfg(feature = "c-ast")]
 use std::path::{Path, PathBuf};
+
+#[cfg(feature = "c-ast")]
+use crate::utils::words::brace_balance;
 
 /// C AST visitor that extracts C-specific AST information
 #[cfg(feature = "c-ast")]

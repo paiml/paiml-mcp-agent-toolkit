@@ -15,10 +15,8 @@ mod tests_work_ladder_monotonicity {
         std::fs::write(dir.join(filename), body).unwrap();
     }
 
-    fn write_downgrade_ledger(project: &Path, body: &str) {
-        let dir = project.join(".pmat-work").join("ledger");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("downgrades.json"), body).unwrap();
+    fn write_downgrade_ledger(project: &Path, text: &str) {
+        crate::test_support::write_work_file(project, "ledger", "downgrades.json", text);
     }
 
     fn checkpoint_body(ts: &str, level: Option<&str>) -> String {

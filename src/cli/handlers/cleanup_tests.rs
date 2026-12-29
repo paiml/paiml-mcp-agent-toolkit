@@ -204,26 +204,31 @@ mod tests {
         assert_eq!(count, 0);
     }
 
+    fn check_count_loose_objects_hex_dirs(
+        file: &str,
+        file_2: &str,
+        content: &str,
+        expected_count: usize,
+    ) {
+        let temp_dir = TempDir::new().unwrap();
+        let hex_dir = temp_dir.path().join(file);
+        std::fs::create_dir(&hex_dir).unwrap();
+        std::fs::write(hex_dir.join(file_2), content).unwrap();
+        let count = count_loose_objects(temp_dir.path());
+        assert_eq!(count, expected_count);
+    }
+
     #[test]
     fn test_count_loose_objects_with_hex_dirs() {
-        let temp_dir = TempDir::new().unwrap();
         // Create directories that look like git object dirs (2-char hex)
-        let hex_dir = temp_dir.path().join("ab");
-        std::fs::create_dir(&hex_dir).unwrap();
-        std::fs::write(hex_dir.join("cdef1234"), "object content").unwrap();
-        let count = count_loose_objects(temp_dir.path());
-        assert_eq!(count, 1);
+        check_count_loose_objects_hex_dirs("ab", "cdef1234", "object content", 1);
     }
 
     #[test]
     fn test_count_loose_objects_non_hex_dirs() {
-        let temp_dir = TempDir::new().unwrap();
         // Create directories that don't look like git object dirs
-        let non_hex_dir = temp_dir.path().join("info");
-        std::fs::create_dir(&non_hex_dir).unwrap();
-        std::fs::write(non_hex_dir.join("packs"), "pack info").unwrap();
-        let count = count_loose_objects(temp_dir.path());
-        assert_eq!(count, 0); // "info" is not 2-char hex
+        // "info" is not 2-char hex
+        check_count_loose_objects_hex_dirs("info", "packs", "pack info", 0);
     }
 
     // ============================================================================

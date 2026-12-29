@@ -9,13 +9,16 @@
 //! - `CB-1224`: Yuan'14 OSDI error-handler swallowing in production code (`Err(_) => {}`,
 //!   log-only `Err` arms, deferred-work markers in `Err` arms; respects `// IGNORE_ERR:`).
 
+use super::production_rust::{
+    find_line_for_needle, has_test_attr, is_prod_rs_file, pat_binding_name,
+};
 use super::types::{CbPatternViolation, Severity};
 use std::fs;
 use std::path::{Path, PathBuf};
 use syn::visit::{self, Visit};
 use syn::{
-    Arm, Attribute, Block, Expr, ExprCall, ExprIf, ExprMatch, ExprMethodCall, ImplItemFn, ItemFn,
-    ItemImpl, ItemMod, Pat, Stmt,
+    Arm, Block, Expr, ExprCall, ExprIf, ExprMatch, ExprMethodCall, ImplItemFn, ItemFn, ItemImpl,
+    ItemMod, Pat, Stmt,
 };
 
 const LOCK_METHODS: &[&str] = &["lock", "read", "write", "try_lock", "try_read", "try_write"];
@@ -145,44 +148,6 @@ fn is_skipped_dir(name: &str) -> bool {
     )
 }
 
-fn is_prod_rs_file(path: &Path) -> bool {
-    if path.extension().and_then(|e| e.to_str()) != Some("rs") {
-        return false;
-    }
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    !name.ends_with("_tests.rs")
-        && !name.ends_with("_test.rs")
-        && !name.starts_with("tests_")
-        && name != "tests.rs"
-}
-
-fn has_test_attr(attrs: &[Attribute]) -> bool {
-    attrs.iter().any(|attr| {
-        if attr.path().is_ident("test") {
-            return true;
-        }
-        if attr.path().is_ident("cfg") {
-            let mut found = false;
-            let _ = attr.parse_nested_meta(|meta| {
-                if meta.path.is_ident("test") {
-                    found = true;
-                }
-                Ok(())
-            });
-            return found;
-        }
-        false
-    })
-}
-
-fn find_line_for_needle(source: &str, needle: &str) -> usize {
-    source
-        .lines()
-        .enumerate()
-        .find(|(_, line)| line.contains(needle))
-        .map_or(1, |(idx, _)| idx + 1)
-}
-
 struct LockCallFinder {
     found: bool,
 }
@@ -273,14 +238,6 @@ impl<'a> LockGuardVisitor<'a> {
         for stmt in &block.stmts {
             self.step_async_stmt(stmt, &mut held_guard);
         }
-    }
-}
-
-fn pat_binding_name(pat: &Pat) -> Option<String> {
-    match pat {
-        Pat::Ident(ident) => Some(ident.ident.to_string()),
-        Pat::Type(pt) => pat_binding_name(&pt.pat),
-        _ => None,
     }
 }
 
@@ -624,36 +581,49 @@ mod tests {
         all.into_iter().filter(|v| v.pattern_id == id).collect()
     }
 
+    fn check_cb1222_flags_temp_lock_nested_acquisition_and_skips_safe(
+        bad: &str,
+        good: &str,
+        text: &str,
+        expected: usize,
+    ) {
+        assert_eq!(found(text, "bad.rs", bad).len(), expected);
+        assert!(found(text, "good.rs", good).is_empty());
+    }
+
     #[test]
     fn cb1222_flags_temp_lock_nested_acquisition_and_skips_safe() {
-        let bad = r#"
+        check_cb1222_flags_temp_lock_nested_acquisition_and_skips_safe(
+            r#"
             fn deadlock(a: &std::sync::Mutex<i32>, b: &std::sync::Mutex<i32>) {
                 match a.lock() {
                     Ok(v) => { let _ = b.lock(); let _ = *v; }
                     Err(_) => {}
                 }
             }
-        "#;
-        let good = r#"
+        "#,
+            r#"
             fn safe(a: &std::sync::Mutex<i32>) {
                 if let Ok(v) = a.lock() {
                     let _ = *v;
                 }
             }
-        "#;
-        assert_eq!(found("CB-1222", "bad.rs", bad).len(), 1);
-        assert!(found("CB-1222", "good.rs", good).is_empty());
+        "#,
+            "CB-1222",
+            1,
+        );
     }
 
     #[test]
     fn cb1223_flags_blocking_in_async_and_skips_sync() {
-        let bad = r#"
+        check_cb1222_flags_temp_lock_nested_acquisition_and_skips_safe(
+            r#"
             async fn load() {
                 let _ = std::fs::read_to_string("a.txt");
                 std::thread::sleep(std::time::Duration::from_millis(1));
             }
-        "#;
-        let good = r#"
+        "#,
+            r#"
             fn load_sync() {
                 let _ = std::fs::read_to_string("a.txt");
             }
@@ -662,9 +632,10 @@ mod tests {
                     let _ = std::fs::read_to_string("a.txt");
                 });
             }
-        "#;
-        assert_eq!(found("CB-1223", "bad.rs", bad).len(), 2);
-        assert!(found("CB-1223", "good.rs", good).is_empty());
+        "#,
+            "CB-1223",
+            2,
+        );
     }
 
     #[test]

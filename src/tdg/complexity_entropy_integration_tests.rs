@@ -707,47 +707,46 @@ theorem t2 : 2 = 2 := sorry
         assert!(score.critical_defects_count >= 2);
     }
 
-    #[test]
-    fn test_analyze_lean_block_comment_with_sorry_does_not_count() {
-        // PIN: sorry inside `/- ... -/` block comment is NOT counted as
-        // a defect. strip_lean_block_comments_ast removes block-comment
-        // content before the word-boundary check.
+    fn check_analyze_lean(src: &str, text: &str) {
         use std::path::PathBuf;
         let analyzer = analyzer();
-        let src = r#"
-/- This is a comment that mentions sorry but should NOT count. -/
-theorem clean : 1 = 1 := rfl
-"#;
         let score = analyzer
-            .analyze_source(src, Language::Lean, Some(PathBuf::from("/tmp/clean.lean")))
+            .analyze_source(src, Language::Lean, Some(PathBuf::from(text)))
             .unwrap();
         assert_eq!(score.critical_defects_count, 0);
     }
 
     #[test]
+    fn test_analyze_lean_block_comment_with_sorry_does_not_count() {
+        // PIN: sorry inside `/- ... -/` block comment is NOT counted as
+        // a defect. strip_lean_block_comments_ast removes block-comment
+        // content before the word-boundary check.
+        check_analyze_lean(
+            r#"
+/- This is a comment that mentions sorry but should NOT count. -/
+theorem clean : 1 = 1 := rfl
+"#,
+            "/tmp/clean.lean",
+        );
+    }
+
+    #[test]
     fn test_analyze_lean_line_comment_with_sorry_does_not_count() {
         // PIN: sorry in a line comment (-- prefix) is NOT counted.
-        use std::path::PathBuf;
-        let analyzer = analyzer();
-        let src =
-            "-- this comment mentions sorry but it does not count\ntheorem t : 1 = 1 := rfl\n";
-        let score = analyzer
-            .analyze_source(src, Language::Lean, Some(PathBuf::from("/tmp/x.lean")))
-            .unwrap();
-        assert_eq!(score.critical_defects_count, 0);
+        check_analyze_lean(
+            "-- this comment mentions sorry but it does not count\ntheorem t : 1 = 1 := rfl\n",
+            "/tmp/x.lean",
+        );
     }
 
     #[test]
     fn test_analyze_lean_word_boundary_avoids_false_positives() {
         // PIN: contains_lean_sorry_word_ast requires word-boundary, so
         // identifiers like `sorry_helper` or `mysorrowtheorem` do NOT trigger.
-        use std::path::PathBuf;
-        let analyzer = analyzer();
-        let src = "def sorry_helper := 42\ndef mysorrytheorem := 99\n";
-        let score = analyzer
-            .analyze_source(src, Language::Lean, Some(PathBuf::from("/tmp/x.lean")))
-            .unwrap();
-        assert_eq!(score.critical_defects_count, 0);
+        check_analyze_lean(
+            "def sorry_helper := 42\ndef mysorrytheorem := 99\n",
+            "/tmp/x.lean",
+        );
     }
 
     #[test]

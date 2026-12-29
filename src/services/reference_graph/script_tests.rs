@@ -3,6 +3,7 @@
 //! A case names what has to be dead and what has to be uncertain. All other definitions have to
 //! count as used.
 
+use super::c_tests::{check_names, names};
 use super::project::{Finding, Report};
 use super::script_project::analyze;
 use std::path::Path;
@@ -30,23 +31,11 @@ fn report_of(manifest: &str, text: &str) -> (TempDir, Report) {
     (dir, report)
 }
 
-fn names(findings: &[Finding]) -> Vec<&str> {
-    let mut names: Vec<&str> = findings.iter().map(|f| f.name.as_str()).collect();
-    names.sort_unstable();
-    names
-}
-
 /// The case, and beside it a function that is dead in every project.
 fn check(manifest: &str, case: &str, text: &str, dead: &[&str], uncertain: &[&str]) {
     let planted = "=== src/planted.js\nfunction planted() {}\nexport const VALUE = 1;\n";
-    let (_dir, report) = report_of(manifest, &format!("{text}{planted}"));
-    let mut expected: Vec<&str> = dead.iter().copied().chain(["planted"]).collect();
-    expected.sort_unstable();
-    assert_eq!(names(&report.dead), expected, "dead in the case: {case}");
-    let mut expected = uncertain.to_vec();
-    expected.sort_unstable();
-    let found = names(&report.uncertain);
-    assert_eq!(found, expected, "uncertain in the case: {case}");
+    let report = report_of(manifest, &[text, planted].concat()).1;
+    check_names(&report, case, &[dead, &["planted"]].concat(), uncertain);
 }
 
 fn reason(findings: &[Finding], name: &str) -> String {

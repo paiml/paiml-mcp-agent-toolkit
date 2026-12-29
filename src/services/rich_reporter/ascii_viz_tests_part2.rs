@@ -198,20 +198,21 @@ mod comprehensive_coverage_tests_part2 {
         assert!(result.ends_with(']'));
     }
 
+    fn check_sparkline_render_all(value: u8, expected: char) {
+        let spark = Sparkline::default();
+        let result = spark.render(&[value, value, value, value]);
+        assert_eq!(result.chars().count(), 4);
+        assert!(result.chars().all(|c| c == expected));
+    }
+
     #[test]
     fn test_sparkline_render_all_zeros() {
-        let spark = Sparkline::default();
-        let result = spark.render(&[0, 0, 0, 0]);
-        assert_eq!(result.chars().count(), 4);
-        assert!(result.chars().all(|c| c == '▁'));
+        check_sparkline_render_all(0, '▁');
     }
 
     #[test]
     fn test_sparkline_render_all_sevens() {
-        let spark = Sparkline::default();
-        let result = spark.render(&[7, 7, 7, 7]);
-        assert_eq!(result.chars().count(), 4);
-        assert!(result.chars().all(|c| c == '█'));
+        check_sparkline_render_all(7, '█');
     }
 
     #[test]

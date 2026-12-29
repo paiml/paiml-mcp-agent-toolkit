@@ -47,6 +47,12 @@ unsafe impl Sync for TestingScorer {}
 
 // --- Include files for semantic method groups ---
 
+/// The points of the first step, from the highest, that `value` reaches.
+fn points_for(value: f64, steps: &[(f64, f64)]) -> Option<f64> {
+    let step = steps.iter().find(|(least, _)| value >= *least)?;
+    Some(step.1)
+}
+
 // Coverage scoring methods (score_coverage, parse_coverage, fallback)
 include!("testing_scorer_coverage.rs");
 

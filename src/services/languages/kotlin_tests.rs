@@ -194,10 +194,7 @@ class AsyncProcessor {
 
     #[test]
     fn test_kotlin_complexity_analysis() {
-        let mut analyzer = KotlinComplexityAnalyzer::new();
-        let (cyclomatic, cognitive) = analyzer
-            .analyze_complexity(SIMPLE_KOTLIN_CLASS)
-            .expect("Should analyze Kotlin complexity");
+        let (cyclomatic, cognitive) = kotlin_complexity(SIMPLE_KOTLIN_CLASS);
 
         assert!(
             cyclomatic >= 1,
@@ -325,14 +322,12 @@ mod property_tests {
             }
             source.push_str("}\n}\n");
 
-            let mut analyzer = KotlinComplexityAnalyzer::new();
-            if let Ok((cyclomatic, cognitive)) = analyzer.analyze_complexity(&source) {
-                // Complexity should grow but stay reasonable
-                prop_assert!(cyclomatic >= depth);
-                prop_assert!(cognitive >= depth);
-                prop_assert!(cyclomatic <= depth * 2 + 5); // Reasonable upper bound
-                prop_assert!(cognitive <= depth * 3 + 5); // Reasonable upper bound
-            }
+            let (cyclomatic, cognitive) = kotlin_complexity(&source);
+            // Complexity should grow but stay reasonable
+            prop_assert!(cyclomatic >= depth);
+            prop_assert!(cognitive >= depth);
+            prop_assert!(cyclomatic <= depth * 2 + 5); // Reasonable upper bound
+            prop_assert!(cognitive <= depth * 3 + 5); // Reasonable upper bound
         }
     }
 }

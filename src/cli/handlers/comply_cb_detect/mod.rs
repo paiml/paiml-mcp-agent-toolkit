@@ -12,6 +12,7 @@ mod lean_best_practices;
 mod lua_best_practices;
 mod markdown_best_practices;
 mod model_quality;
+mod production_rust;
 mod quality_checks;
 mod rattle_antt_best_practices;
 mod rust_best_practices;

@@ -187,22 +187,22 @@ mod check_individual_ci_tests {
         assert!(check.message.contains("GitHub Actions"));
     }
 
-    #[test]
-    fn test_check_ci_configured_gitlab_ci_pass() {
+    fn check_ci_configured_pass(file: &str, content: &str, part: &str) {
         let tmp = tempfile::tempdir().unwrap();
-        std::fs::write(tmp.path().join(".gitlab-ci.yml"), "stages: []\n").unwrap();
+        std::fs::write(tmp.path().join(file), content).unwrap();
         let check = check_ci_configured(tmp.path());
         assert!(matches!(check.status, CheckStatus::Pass));
-        assert!(check.message.contains("GitLab"));
+        assert!(check.message.contains(part));
+    }
+
+    #[test]
+    fn test_check_ci_configured_gitlab_ci_pass() {
+        check_ci_configured_pass(".gitlab-ci.yml", "stages: []\n", "GitLab");
     }
 
     #[test]
     fn test_check_ci_configured_jenkinsfile_pass() {
-        let tmp = tempfile::tempdir().unwrap();
-        std::fs::write(tmp.path().join("Jenkinsfile"), "pipeline {}\n").unwrap();
-        let check = check_ci_configured(tmp.path());
-        assert!(matches!(check.status, CheckStatus::Pass));
-        assert!(check.message.contains("Jenkins"));
+        check_ci_configured_pass("Jenkinsfile", "pipeline {}\n", "Jenkins");
     }
 
     #[test]

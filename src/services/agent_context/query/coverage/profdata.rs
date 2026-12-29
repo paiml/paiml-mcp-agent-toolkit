@@ -530,17 +530,18 @@ mod tests {
         assert!(result.is_empty());
     }
 
-    #[test]
-    fn test_target_dir_from_cargo_config_relative_resolves_against_project_root() {
+    fn check_target_dir_from_cargo_config(content: &str, file: &str) {
         let tmp = TempDir::new().unwrap();
         let cfg = tmp.path().join("config.toml");
-        write(&cfg, "target-dir = \"custom-target\"\n");
+        write(&cfg, content);
         let result = target_dir_from_cargo_config(&cfg, tmp.path());
         assert_eq!(result.len(), 1);
-        assert_eq!(
-            result[0],
-            tmp.path().join("custom-target").join("llvm-cov-target")
-        );
+        assert_eq!(result[0], tmp.path().join(file).join("llvm-cov-target"));
+    }
+
+    #[test]
+    fn test_target_dir_from_cargo_config_relative_resolves_against_project_root() {
+        check_target_dir_from_cargo_config("target-dir = \"custom-target\"\n", "custom-target");
     }
 
     #[test]
@@ -558,16 +559,9 @@ mod tests {
 
     #[test]
     fn test_target_dir_from_cargo_config_single_quotes_accepted() {
-        let tmp = TempDir::new().unwrap();
-        let cfg = tmp.path().join("config.toml");
-        write(&cfg, "target-dir = 'with-single-quotes'\n");
-        let result = target_dir_from_cargo_config(&cfg, tmp.path());
-        assert_eq!(result.len(), 1);
-        assert_eq!(
-            result[0],
-            tmp.path()
-                .join("with-single-quotes")
-                .join("llvm-cov-target")
+        check_target_dir_from_cargo_config(
+            "target-dir = 'with-single-quotes'\n",
+            "with-single-quotes",
         );
     }
 

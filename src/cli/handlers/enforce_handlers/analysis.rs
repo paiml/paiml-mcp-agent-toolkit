@@ -1009,18 +1009,20 @@ mod scope_tests {
         );
     }
 
+    fn check_resolve(text: &str, text_2: &str, text_3: &str) {
+        let scope = AnalysisScope::resolve(Path::new("/proj"), Some(Path::new(text)));
+        assert_eq!(scope.single_file(), Some(Path::new(text_2)));
+        assert_eq!(scope.walk_root(), Path::new(text_3));
+    }
+
     #[test]
     fn test_resolve_absolute_file_kept_as_is() {
-        let scope = AnalysisScope::resolve(Path::new("/proj"), Some(Path::new("/other/lib.rs")));
-        assert_eq!(scope.single_file(), Some(Path::new("/other/lib.rs")));
-        assert_eq!(scope.walk_root(), Path::new("/other"));
+        check_resolve("/other/lib.rs", "/other/lib.rs", "/other");
     }
 
     #[test]
     fn test_resolve_bare_filename_uses_project_root_as_module_dir() {
-        let scope = AnalysisScope::resolve(Path::new("/proj"), Some(Path::new("main.rs")));
-        assert_eq!(scope.single_file(), Some(Path::new("/proj/main.rs")));
-        assert_eq!(scope.walk_root(), Path::new("/proj"));
+        check_resolve("main.rs", "/proj/main.rs", "/proj");
     }
 
     #[test]

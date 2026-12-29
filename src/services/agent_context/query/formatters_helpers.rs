@@ -27,15 +27,33 @@ fn format_coverage_metrics_md(r: &QueryResult, out: &mut String) {
     if r.impact_score > 1.0 {
         out.push_str(&format!(" | 📈 **Impact: {:.1}**", r.impact_score));
     }
-    format_coverage_diff_md(r.coverage_diff, out);
+    let (up, down) = (" | ✅ **+{}% coverage**", " | ❌ **{}% coverage**");
+    push_coverage_diff(r.coverage_diff, up, down, out);
 }
 
-fn format_coverage_diff_md(diff: f32, out: &mut String) {
-    if diff > 0.0 {
-        out.push_str(&format!(" | ✅ **+{:.1}% coverage**", diff));
-    } else if diff < 0.0 {
-        out.push_str(&format!(" | ❌ **{:.1}% coverage**", diff));
+/// The commits of a file: loud above a churn score of one half, else the number alone.
+/// `hot` and `calm` stand around them.
+fn push_churn(r: &QueryResult, hot: &[String; 2], calm: &[String; 2], out: &mut String) {
+    let commits = r.commit_count;
+    if r.churn_score > 0.5 {
+        let share = r.churn_score * 100.0;
+        out.push_str(&format!(
+            " | {}{commits} commits ({share:.0}%){}",
+            hot[0], hot[1]
+        ));
+    } else if commits > 0 {
+        out.push_str(&format!(" | {}{commits}{}", calm[0], calm[1]));
     }
+}
+
+/// `up` or `down`, as the coverage went, with the difference for `{}`.
+fn push_coverage_diff(diff: f32, up: &str, down: &str, out: &mut String) {
+    let form = match diff {
+        d if d > 0.0 => up,
+        d if d < 0.0 => down,
+        _ => return,
+    };
+    out.push_str(&form.replace("{}", &format!("{diff:.1}")));
 }
 
 // --- Coverage metric helpers (colorized text) ---
@@ -85,15 +103,9 @@ fn format_coverage_metrics_text(r: &QueryResult, out: &mut String) {
             r.impact_score
         ));
     }
-    format_coverage_diff_text(r.coverage_diff, out);
-}
-
-fn format_coverage_diff_text(diff: f32, out: &mut String) {
-    if diff > 0.0 {
-        out.push_str(&format!(" | {BOLD_GREEN}✅ +{:.1}% cov{RESET}", diff));
-    } else if diff < 0.0 {
-        out.push_str(&format!(" | {BOLD_RED}❌ {:.1}% cov{RESET}", diff));
-    }
+    let up = format!(" | {BOLD_GREEN}✅ +{{}}% cov{RESET}");
+    let down = format!(" | {BOLD_RED}❌ {{}}% cov{RESET}");
+    push_coverage_diff(r.coverage_diff, &up, &down, out);
 }
 
 // --- Truncation ---

@@ -107,26 +107,24 @@ mod tests {
         assert!(!input.file_path.is_empty());
     }
 
-    #[test]
-    fn test_quality_proxy_input_advisory_mode() {
+    fn check_quality_proxy_input_mode(mode: &str) {
         let json = serde_json::json!({
             "file_path": "src/main.rs",
             "content": "pub fn a() {}",
-            "mode": "advisory"
+            "mode": mode
         });
         let input: QualityProxyInput = serde_json::from_value(json).unwrap();
-        assert_eq!(input.mode, "advisory");
+        assert_eq!(input.mode, mode);
+    }
+
+    #[test]
+    fn test_quality_proxy_input_advisory_mode() {
+        check_quality_proxy_input_mode("advisory");
     }
 
     #[test]
     fn test_quality_proxy_input_auto_fix_mode() {
-        let json = serde_json::json!({
-            "file_path": "src/main.rs",
-            "content": "pub fn a() {}",
-            "mode": "auto_fix"
-        });
-        let input: QualityProxyInput = serde_json::from_value(json).unwrap();
-        assert_eq!(input.mode, "auto_fix");
+        check_quality_proxy_input_mode("auto_fix");
     }
 
     #[test]
@@ -249,9 +247,7 @@ mod tests {
         assert!(matches!(mode, ProxyMode::Advisory));
     }
 
-    #[test]
-    fn test_mode_parsing_auto_fix() {
-        let mode_str = "auto_fix";
+    fn check_mode_parsing_auto_fix(mode_str: &str) {
         let mode = match mode_str {
             "strict" => ProxyMode::Strict,
             "advisory" => ProxyMode::Advisory,
@@ -262,15 +258,13 @@ mod tests {
     }
 
     #[test]
+    fn test_mode_parsing_auto_fix() {
+        check_mode_parsing_auto_fix("auto_fix");
+    }
+
+    #[test]
     fn test_mode_parsing_auto_fix_with_hyphen() {
-        let mode_str = "auto-fix";
-        let mode = match mode_str {
-            "strict" => ProxyMode::Strict,
-            "advisory" => ProxyMode::Advisory,
-            "auto_fix" | "auto-fix" => ProxyMode::AutoFix,
-            _ => panic!("Invalid mode"),
-        };
-        assert!(matches!(mode, ProxyMode::AutoFix));
+        check_mode_parsing_auto_fix("auto-fix");
     }
 
     #[test]

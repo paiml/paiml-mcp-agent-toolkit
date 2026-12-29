@@ -84,6 +84,7 @@ impl QualityProfile {
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn standard() -> Self {
+        let extreme = Self::extreme();
         Self {
             name: "standard".to_string(),
             thresholds: QualityThresholds {
@@ -92,18 +93,15 @@ impl QualityProfile {
                 min_coverage: 80,
                 max_tdg: 5,
                 max_entropy_violations: 5, // Standard: moderate tolerance
-                zero_satd: true,
                 zero_dead_code: false,
-                require_doctests: true,
                 require_property_tests: false,
+                ..extreme.thresholds
             },
             patterns: DesignPatterns {
-                enforce_solid: true,
-                enforce_dry: true,
-                enforce_kiss: true,
                 enforce_yagni: false,
+                ..extreme.patterns
             },
-            rules: Self::default_rules(),
+            rules: extreme.rules,
         }
     }
 

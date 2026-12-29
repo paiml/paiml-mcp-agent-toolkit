@@ -89,12 +89,12 @@ impl QualityGate for FGradeGate {
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::tdg::{BaselineEntry, ComponentScores, Language, TdgScore};
     use std::path::PathBuf;
 
-    fn create_test_baseline(scores: Vec<(PathBuf, f32, Grade)>) -> TdgBaseline {
+    pub(crate) fn create_test_baseline(scores: Vec<(PathBuf, f32, Grade)>) -> TdgBaseline {
         let mut baseline = TdgBaseline::new(None);
         for (path, score, grade) in scores {
             let entry = BaselineEntry {

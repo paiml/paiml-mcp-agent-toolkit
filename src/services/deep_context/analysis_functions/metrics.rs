@@ -5,6 +5,7 @@
 use crate::cli::language_analyzer::{analyze_with_heuristics, Language};
 use crate::models::churn::CodeChurnAnalysis;
 use crate::models::dag::DependencyGraph;
+use crate::models::dead_code::{DeadCodeItem, DeadCodeType};
 use crate::services::complexity::{ComplexityReport, FileComplexityMetrics};
 use crate::services::satd_detector::SATDAnalysisResult;
 use dashmap::DashMap;

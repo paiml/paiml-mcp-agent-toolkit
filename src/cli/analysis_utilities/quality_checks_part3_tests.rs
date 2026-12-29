@@ -124,22 +124,23 @@ mod quality_checks_part3_tests {
         assert!(output.contains("</testsuites>"));
     }
 
-    #[test]
-    fn test_write_qg_human_header_passed() {
-        let results = create_test_results(true, 0);
+    fn check_write_qg_human_header(passed: bool, total: usize, parts: [&str; 2]) {
+        let results = create_test_results(passed, total);
         let mut output = String::new();
         write_qg_human_header(&mut output, &results).unwrap();
-        assert!(output.contains("# Quality Gate Report"));
-        assert!(output.contains("\u{2705} PASSED"));
+        for part in parts {
+            assert!(output.contains(part));
+        }
+    }
+
+    #[test]
+    fn test_write_qg_human_header_passed() {
+        check_write_qg_human_header(true, 0, ["# Quality Gate Report", "\u{2705} PASSED"]);
     }
 
     #[test]
     fn test_write_qg_human_header_failed() {
-        let results = create_test_results(false, 5);
-        let mut output = String::new();
-        write_qg_human_header(&mut output, &results).unwrap();
-        assert!(output.contains("\u{274c} FAILED"));
-        assert!(output.contains("Total violations: 5"));
+        check_write_qg_human_header(false, 5, ["\u{274c} FAILED", "Total violations: 5"]);
     }
 
     #[test]

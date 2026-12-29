@@ -9,56 +9,15 @@
 /// or oracle links). Contracts without references lack traceability.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_agent_references_present(project_path: &Path) -> ComplianceCheck {
-    let work_dir = project_path.join(".pmat-work");
-    if !work_dir.exists() {
-        return ComplianceCheck {
-            name: "CB-1405: Contract References".into(),
-            status: CheckStatus::Skip,
-            message: "No .pmat-work/ directory found".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    let mut total_contracts = 0usize;
-    let mut contracts_with_refs = 0usize;
-
-    if let Ok(entries) = fs::read_dir(&work_dir) {
-        for entry in entries.flatten() {
-            let contract_path = entry.path().join("contract.json");
-            if !contract_path.exists() {
-                continue;
-            }
-            total_contracts += 1;
-
-            if let Ok(content) = fs::read_to_string(&contract_path) {
-                let has_refs = content.contains("\"arxiv\"")
-                    || content.contains("\"spec_sections\"")
-                    || content.contains("\"five_whys_id\"")
-                    || content.contains("\"references\"");
-                if has_refs {
-                    contracts_with_refs += 1;
-                }
-            }
-        }
-    }
-
-    if total_contracts == 0 {
-        return ComplianceCheck {
-            name: "CB-1405: Contract References".into(),
-            status: CheckStatus::Skip,
-            message: "No work contracts found".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    ComplianceCheck {
-        name: "CB-1405: Contract References".into(),
-        status: CheckStatus::Pass,
-        message: format!(
-            "{}/{} contract(s) have references (arXiv, spec, five-whys)",
-            contracts_with_refs, total_contracts
+    let name = "CB-1405: Contract References";
+    let kinds = ["\"arxiv\"", "\"spec_sections\"", "\"five_whys_id\"", "\"references\""];
+    let has_reference = |_: &str, text: &str| kinds.iter().any(|kind| text.contains(kind));
+    match count_work_contracts(project_path, name, has_reference) {
+        Ok((counted, total)) => ComplianceCheck::pass(
+            name,
+            format!("{counted}/{total} contract(s) have references (arXiv, spec, five-whys)"),
         ),
-        severity: Severity::Info,
+        Err(nothing) => nothing,
     }
 }
 
@@ -68,56 +27,19 @@ pub(crate) fn check_agent_references_present(project_path: &Path) -> ComplianceC
 /// documents decision history for future inspection.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_agent_chain_of_thought(project_path: &Path) -> ComplianceCheck {
-    let work_dir = project_path.join(".pmat-work");
-    if !work_dir.exists() {
-        return ComplianceCheck {
-            name: "CB-1406: Chain-of-Thought Audit".into(),
-            status: CheckStatus::Skip,
-            message: "No .pmat-work/ directory found".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    let mut total_contracts = 0usize;
-    let mut contracts_with_cot = 0usize;
-
-    if let Ok(entries) = fs::read_dir(&work_dir) {
-        for entry in entries.flatten() {
-            let contract_path = entry.path().join("contract.json");
-            if !contract_path.exists() {
-                continue;
-            }
-            total_contracts += 1;
-
-            if let Ok(content) = fs::read_to_string(&contract_path) {
-                // chain_of_thought field with at least one entry
-                let has_cot = content.contains("\"chain_of_thought\"")
-                    && !content.contains("\"chain_of_thought\": []")
-                    && !content.contains("\"chain_of_thought\":[]");
-                if has_cot {
-                    contracts_with_cot += 1;
-                }
-            }
-        }
-    }
-
-    if total_contracts == 0 {
-        return ComplianceCheck {
-            name: "CB-1406: Chain-of-Thought Audit".into(),
-            status: CheckStatus::Skip,
-            message: "No work contracts found".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    ComplianceCheck {
-        name: "CB-1406: Chain-of-Thought Audit".into(),
-        status: CheckStatus::Pass,
-        message: format!(
-            "{}/{} contract(s) have chain-of-thought audit trail",
-            contracts_with_cot, total_contracts
+    let name = "CB-1406: Chain-of-Thought Audit";
+    // At least one entry
+    let has_thoughts = |_: &str, text: &str| {
+        text.contains("\"chain_of_thought\"")
+            && !text.contains("\"chain_of_thought\": []")
+            && !text.contains("\"chain_of_thought\":[]")
+    };
+    match count_work_contracts(project_path, name, has_thoughts) {
+        Ok((counted, total)) => ComplianceCheck::pass(
+            name,
+            format!("{counted}/{total} contract(s) have chain-of-thought audit trail"),
         ),
-        severity: Severity::Info,
+        Err(nothing) => nothing,
     }
 }
 
@@ -127,72 +49,42 @@ pub(crate) fn check_agent_chain_of_thought(project_path: &Path) -> ComplianceChe
 /// checks that a five_whys_id reference exists in the contract references.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_agent_five_whys_linked(project_path: &Path) -> ComplianceCheck {
-    let work_dir = project_path.join(".pmat-work");
-    if !work_dir.exists() {
-        return ComplianceCheck {
-            name: "CB-1407: Five Whys Linked".into(),
-            status: CheckStatus::Skip,
-            message: "No .pmat-work/ directory found".into(),
-            severity: Severity::Info,
-        };
-    }
+    let name = "CB-1407: Five Whys Linked";
+    let Some(contracts) = work_contract_texts(project_path) else {
+        return ComplianceCheck::skip(name, "No .pmat-work/ directory found");
+    };
 
-    let mut defect_contracts = 0usize;
-    let mut defects_with_whys = 0usize;
+    let is_defect = |text: &&str| {
+        ["\"bug\"", "\"fix\"", "\"defect\"", "\"blocked\""]
+            .iter()
+            .any(|word| text.contains(word))
+    };
+    let texts = contracts.iter().filter_map(|(_, text)| text.as_deref());
+    let defects: Vec<&str> = texts.filter(is_defect).collect();
+    let linked = defects
+        .iter()
+        .filter(|text| text.contains("\"five_whys_id\""))
+        .count();
 
-    if let Ok(entries) = fs::read_dir(&work_dir) {
-        for entry in entries.flatten() {
-            let contract_path = entry.path().join("contract.json");
-            if !contract_path.exists() {
-                continue;
-            }
-
-            if let Ok(content) = fs::read_to_string(&contract_path) {
-                // Detect defect-related contracts
-                let is_defect = content.contains("\"bug\"")
-                    || content.contains("\"fix\"")
-                    || content.contains("\"defect\"")
-                    || content.contains("\"blocked\"");
-
-                if is_defect {
-                    defect_contracts += 1;
-                    if content.contains("\"five_whys_id\"") {
-                        defects_with_whys += 1;
-                    }
-                }
-            }
-        }
-    }
-
-    if defect_contracts == 0 {
-        return ComplianceCheck {
-            name: "CB-1407: Five Whys Linked".into(),
-            status: CheckStatus::Pass,
-            message: "No defect-related contracts found (check N/A)".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    if defects_with_whys == defect_contracts {
-        ComplianceCheck {
-            name: "CB-1407: Five Whys Linked".into(),
-            status: CheckStatus::Pass,
-            message: format!(
-                "{}/{} defect contract(s) have five_whys_id reference",
-                defects_with_whys, defect_contracts
+    if defects.is_empty() {
+        ComplianceCheck::pass(name, "No defect-related contracts found (check N/A)")
+    } else if linked == defects.len() {
+        ComplianceCheck::pass(
+            name,
+            format!(
+                "{linked}/{} defect contract(s) have five_whys_id reference",
+                defects.len()
             ),
-            severity: Severity::Info,
-        }
+        )
     } else {
-        ComplianceCheck {
-            name: "CB-1407: Five Whys Linked".into(),
-            status: CheckStatus::Warn,
-            message: format!(
+        ComplianceCheck::warn(
+            name,
+            format!(
                 "{}/{} defect contract(s) lack five_whys_id — use pmat five-whys for root cause",
-                defect_contracts - defects_with_whys, defect_contracts
+                defects.len() - linked,
+                defects.len()
             ),
-            severity: Severity::Warning,
-        }
+        )
     }
 }
 
@@ -204,107 +96,65 @@ pub(crate) fn check_agent_five_whys_linked(project_path: &Path) -> ComplianceChe
 /// Contracts with placeholder-only evidence are flagged.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_agent_evidence_executable(project_path: &Path) -> ComplianceCheck {
-    let work_dir = project_path.join(".pmat-work");
-    if !work_dir.exists() {
-        return ComplianceCheck {
-            name: "CB-1408: Agent Evidence Executable".into(),
-            status: CheckStatus::Skip,
-            message: "No .pmat-work/ directory found".into(),
-            severity: Severity::Info,
-        };
+    let name = "CB-1408: Agent Evidence Executable";
+    let Some(contracts) = work_contract_texts(project_path) else {
+        return ComplianceCheck::skip(name, "No .pmat-work/ directory found");
+    };
+    if contracts.is_empty() {
+        return ComplianceCheck::skip(name, "No work contracts found");
     }
-
-    let mut total_contracts = 0usize;
-    let mut contracts_with_evidence = 0usize;
-    let mut contracts_without_evidence = Vec::new();
-
-    // Known valid falsification methods (Popperian claims format)
-    let valid_methods = [
-        "ManifestIntegrity", "MetaFalsification", "CoverageGaming",
-        "DifferentialCoverage", "AbsoluteCoverage", "TdgRegression",
-        "ComplexityRegression", "FileSizeRegression", "SpecQuality",
-        "GitHubSync", "SupplyChainIntegrity", "SatdRegression",
-        "DeadCodeRegression", "UnwrapRegression",
-    ];
-
-    // Known placeholder patterns
-    let placeholder_patterns = ["TODO", "FIXME", "placeholder", "TBD"];
-
-    if let Ok(entries) = fs::read_dir(&work_dir) {
-        for entry in entries.flatten() {
-            let contract_path = entry.path().join("contract.json");
-            if !contract_path.exists() {
-                continue;
-            }
-            total_contracts += 1;
-
-            if let Ok(content) = fs::read_to_string(&contract_path) {
-                let id = entry.file_name().to_string_lossy().to_string();
-
-                // Check for Popperian falsification methods (named variants)
-                let has_methods = valid_methods
-                    .iter()
-                    .any(|m| content.contains(m));
-
-                // Check for falsification_method fields (v5.0 arbitrary commands/strings)
-                let has_falsification_method = content.contains("\"falsification_method\":")
-                    && !content.contains("\"falsification_method\": \"\"");
-
-                // Check for evidence command strings
-                let has_evidence_cmds = content.contains("\"evidence\":")
-                    && !content.contains("\"evidence\": \"\"");
-
-                // Any of these counts as executable evidence
-                let has_methods = has_methods || has_falsification_method;
-
-                // Check for placeholder-dominated evidence
-                let is_placeholder = has_evidence_cmds
-                    && !has_methods
-                    && content
-                        .lines()
-                        .filter(|l| l.contains("\"evidence\""))
-                        .all(|l| placeholder_patterns.iter().any(|pp| l.contains(pp)));
-
-                if (has_methods || has_evidence_cmds) && !is_placeholder {
-                    contracts_with_evidence += 1;
-                } else if contracts_without_evidence.len() < 5 {
-                    contracts_without_evidence.push(id);
-                }
-            }
-        }
-    }
-
-    if total_contracts == 0 {
-        return ComplianceCheck {
-            name: "CB-1408: Agent Evidence Executable".into(),
-            status: CheckStatus::Skip,
-            message: "No work contracts found".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    if contracts_without_evidence.is_empty() {
-        ComplianceCheck {
-            name: "CB-1408: Agent Evidence Executable".into(),
-            status: CheckStatus::Pass,
-            message: format!(
+    let readable = contracts.iter().filter_map(|(id, text)| Some((id, text.as_deref()?)));
+    let (with, without): (Vec<_>, Vec<_>) =
+        readable.partition(|(_, text)| has_executable_evidence(text));
+    if without.is_empty() {
+        return ComplianceCheck::pass(
+            name,
+            format!(
                 "{}/{} contract(s) have valid evidence mechanisms (falsification methods or commands)",
-                contracts_with_evidence, total_contracts
+                with.len(),
+                contracts.len()
             ),
-            severity: Severity::Info,
-        }
-    } else {
-        ComplianceCheck {
-            name: "CB-1408: Agent Evidence Executable".into(),
-            status: CheckStatus::Fail,
-            message: format!(
-                "{} contract(s) lack valid evidence: {}",
-                contracts_without_evidence.len(),
-                contracts_without_evidence.join(", ")
-            ),
-            severity: Severity::Error,
-        }
+        );
     }
+    let first_five: Vec<&str> = without.iter().take(5).map(|(id, _)| id.as_str()).collect();
+    ComplianceCheck::fail(
+        name,
+        format!(
+            "{} contract(s) lack valid evidence: {}",
+            without.len(),
+            first_five.join(", ")
+        ),
+    )
+}
+
+/// Whether a contract names a falsification method or a command, not a placeholder.
+fn has_executable_evidence(contract: &str) -> bool {
+    const METHODS: [&str; 14] = [
+        "ManifestIntegrity",
+        "MetaFalsification",
+        "CoverageGaming",
+        "DifferentialCoverage",
+        "AbsoluteCoverage",
+        "TdgRegression",
+        "ComplexityRegression",
+        "FileSizeRegression",
+        "SpecQuality",
+        "GitHubSync",
+        "SupplyChainIntegrity",
+        "SatdRegression",
+        "DeadCodeRegression",
+        "UnwrapRegression",
+    ];
+    const PLACEHOLDERS: [&str; 4] = ["TODO", "FIXME", "placeholder", "TBD"];
+    let is_filled = |key: &str| {
+        contract.contains(&format!("\"{key}\":")) && !contract.contains(&format!("\"{key}\": \"\""))
+    };
+    if METHODS.iter().any(|method| contract.contains(method)) || is_filled("falsification_method") {
+        return true;
+    }
+    let is_placeholder = |line: &str| PLACEHOLDERS.iter().any(|word| line.contains(word));
+    let mut evidence = contract.lines().filter(|line| line.contains("\"evidence\""));
+    is_filled("evidence") && evidence.any(|line| !is_placeholder(line))
 }
 
 #[cfg(test)]
@@ -415,18 +265,22 @@ mod tests_agent_iteration {
 
     // --- CB-1407 tests ---
 
-    #[test]
-    fn test_cb1407_pass_no_defects() {
+    fn check_cb1407_pass(file: &str, content: &str) {
         let tmp = tempfile::tempdir().expect("create tempdir");
-        let work_dir = tmp.path().join(".pmat-work").join("PMAT-014");
+        let work_dir = tmp.path().join(".pmat-work").join(file);
         std::fs::create_dir_all(&work_dir).unwrap();
         std::fs::write(
             work_dir.join("contract.json"),
-            r#"{"title": "New feature", "type": "feature"}"#,
+            content,
         )
         .unwrap();
         let result = check_agent_five_whys_linked(tmp.path());
         assert_eq!(result.status, CheckStatus::Pass);
+    }
+
+    #[test]
+    fn test_cb1407_pass_no_defects() {
+        check_cb1407_pass("PMAT-014", r#"{"title": "New feature", "type": "feature"}"#);
     }
 
     #[test]
@@ -445,17 +299,8 @@ mod tests_agent_iteration {
 
     #[test]
     fn test_cb1407_pass_defect_with_whys() {
-        let tmp = tempfile::tempdir().expect("create tempdir");
-        let work_dir = tmp.path().join(".pmat-work").join("PMAT-016");
-        std::fs::create_dir_all(&work_dir).unwrap();
-        std::fs::write(
-            work_dir.join("contract.json"),
-            r#"{"title": "fix bug", "type": "fix",
-                "references": {"five_whys_id": "5W-2026-001"}}"#,
-        )
-        .unwrap();
-        let result = check_agent_five_whys_linked(tmp.path());
-        assert_eq!(result.status, CheckStatus::Pass);
+        check_cb1407_pass("PMAT-016", r#"{"title": "fix bug", "type": "fix",
+                "references": {"five_whys_id": "5W-2026-001"}}"#);
     }
 
 }

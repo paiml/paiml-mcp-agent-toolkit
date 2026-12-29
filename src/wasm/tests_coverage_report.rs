@@ -187,21 +187,37 @@ mod coverage_tests_report {
         assert_eq!(mix.calls, deserialized.calls);
     }
 
-    #[test]
-    fn test_instruction_mix_zero_values() {
+    fn check_instruction_mix(
+        total_instructions: usize,
+        control_flow: usize,
+        memory_ops: usize,
+        arithmetic: usize,
+        calls: usize,
+        expected_total_instructions: usize,
+    ) {
         let mix = InstructionMix {
-            total_instructions: 0,
-            control_flow: 0,
-            memory_ops: 0,
-            arithmetic: 0,
-            calls: 0,
+            total_instructions,
+            control_flow,
+            memory_ops,
+            arithmetic,
+            calls,
         };
 
-        assert_eq!(mix.total_instructions, 0);
+        assert_eq!(mix.total_instructions, expected_total_instructions);
         assert_eq!(
             mix.control_flow + mix.memory_ops + mix.arithmetic + mix.calls,
-            0
+            expected_total_instructions
         );
+    }
+
+    #[test]
+    fn test_instruction_mix_zero_values() {
+        check_instruction_mix(0, 0, 0, 0, 0, 0);
+    }
+
+    #[test]
+    fn test_instruction_mix_default() {
+        check_instruction_mix(100, 20, 30, 40, 10, 100);
     }
 
     #[test]

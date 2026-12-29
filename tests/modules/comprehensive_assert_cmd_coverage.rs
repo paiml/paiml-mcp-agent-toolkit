@@ -448,15 +448,19 @@ fn test_analyze_complexity_help() {
         .stdout(predicate::str::contains("project-path"));
 }
 
+fn check_analyze_current_dir(text: &str, text_2: &str, part: &str) {
+    Command::cargo_bin("pmat")
+        .unwrap()
+        .args(["analyze", text, text_2, "."])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(part));
+}
+
 #[test]
 #[ignore] // Integration test requires pmat binary
 fn test_analyze_complexity_current_dir() {
-    Command::cargo_bin("pmat")
-        .unwrap()
-        .args(["analyze", "complexity", "--project-path", "."])
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("Files analyzed"));
+    check_analyze_current_dir("complexity", "--project-path", "Files analyzed");
 }
 
 #[test]
@@ -528,12 +532,7 @@ fn test_analyze_satd_help() {
 #[test]
 #[ignore] // Integration test requires pmat binary
 fn test_analyze_satd_current_dir() {
-    Command::cargo_bin("pmat")
-        .unwrap()
-        .args(["analyze", "satd", "--path", "."])
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("SATD"));
+    check_analyze_current_dir("satd", "--path", "SATD");
 }
 
 #[test]
@@ -575,12 +574,7 @@ fn test_analyze_dead_code_help() {
 #[test]
 #[ignore = "CLI integration test - requires binary"]
 fn test_analyze_dead_code_current_dir() {
-    Command::cargo_bin("pmat")
-        .unwrap()
-        .args(["analyze", "dead-code", "--path", "."])
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("Dead"));
+    check_analyze_current_dir("dead-code", "--path", "Dead");
 }
 
 /// SLOW: >240s - excluded from fast test suite

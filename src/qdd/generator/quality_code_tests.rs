@@ -2,6 +2,7 @@
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::qdd::generator::ast_builder::tests::create_minimal_spec;
     use crate::qdd::Parameter;
 
     #[tokio::test]
@@ -342,21 +343,6 @@ mod tests {
 
         // Should fail because metrics cannot meet thresholds
         assert!(result.is_err());
-    }
-
-    // Test helpers
-    fn create_minimal_spec(name: &str) -> CreateSpec {
-        CreateSpec {
-            code_type: CodeType::Function,
-            name: name.to_string(),
-            purpose: "Minimal test function".to_string(),
-            inputs: vec![],
-            outputs: Parameter {
-                name: "result".to_string(),
-                param_type: "()".to_string(),
-                description: None,
-            },
-        }
     }
 
     fn create_module_spec(name: &str) -> CreateSpec {

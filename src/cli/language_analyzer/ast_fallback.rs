@@ -63,13 +63,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 /// * a Python file was ALWAYS going to be counted by the heuristic analyzer,
 ///   because this build has no Python AST complexity analyzer — reporting that
 ///   normal path as a degradation is the same defect pointing the other way;
-/// * an `include!()` fragment is Rust that pmat has an AST analyzer for and
-///   deliberately does not apply, because the file is not standalone-parseable.
-///   That is a choice, not a failure, and not the same as (2). It is also not
-///   rare: 470 of the 830 `.rs` files under this repo's own
-///   `src/cli/handlers` are fragments, so folding them into "heuristic" would
-///   have a pure-Rust tree report a majority counted by a language analyzer
-///   that supposedly does not exist for it.
+/// * an `include!()` fragment that `syn` refuses is part of a file, not a broken
+///   one. Most fragments hold whole items and are parsed like any other file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Provenance {
     /// Parsed by the Rust AST analyzer.
@@ -77,8 +72,7 @@ pub enum Provenance {
     /// Counted by the language's heuristic analyzer, which is the only
     /// analyzer this build has for that language. Not a degradation.
     Heuristic,
-    /// Rust, but an `include!()` fragment — not standalone-parseable, so the
-    /// AST analyzer is deliberately skipped. A choice, not a failure.
+    /// Rust, but an `include!()` fragment that does not parse on its own.
     HeuristicIncludeFragment,
     /// Rust, and `syn` refused the file: the numbers are regex-derived and may
     /// be wrong.

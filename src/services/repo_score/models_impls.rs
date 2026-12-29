@@ -198,13 +198,18 @@ impl ScoreMetadata {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     /// Create a new instance.
     pub fn new(repository_path: PathBuf) -> Self {
+        Self::for_spec(repository_path, "1.0.0")
+    }
+
+    /// A run that begins now, scored by this version of its specification.
+    pub fn for_spec(repository_path: PathBuf, spec_version: &str) -> Self {
         Self {
             timestamp: chrono::Utc::now().to_rfc3339(),
             repository_path,
             git_branch: None,
             git_commit: None,
             pmat_version: env!("CARGO_PKG_VERSION").to_string(),
-            spec_version: "1.0.0".to_string(),
+            spec_version: spec_version.to_string(),
             execution_time_ms: 0,
         }
     }

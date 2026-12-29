@@ -5,6 +5,8 @@
 //! for AST extraction and complexity analysis aligned with Scala best practices.
 
 #[cfg(feature = "scala-ast")]
+use super::line_text;
+#[cfg(feature = "scala-ast")]
 use crate::services::context::AstItem;
 #[cfg(feature = "scala-ast")]
 use std::path::{Path, PathBuf};

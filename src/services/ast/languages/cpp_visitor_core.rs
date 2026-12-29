@@ -10,7 +10,6 @@ impl CppAstVisitor {
             items: Vec::new(),
             _file_path: file_path.to_path_buf(),
             current_namespace: Vec::new(),
-            current_class: None,
         }
     }
 
@@ -69,96 +68,69 @@ impl CppAstVisitor {
     /// Extracts class declarations (complexity ≤10)
     #[allow(clippy::cast_possible_truncation)]
     fn extract_class_declarations(&mut self, source: &str) -> Result<(), String> {
-        let mut in_class = false;
         let mut brace_depth = 0;
-        let mut current_class_name = String::new();
-        let mut class_start_line = 0;
-        let mut fields_count = 0;
-        let mut visibility = "public".to_string();
-
-        for (line_num, line) in source.lines().enumerate() {
-            let trimmed = line.trim();
-
-            // Skip comments
-            if trimmed.starts_with("//") || trimmed.starts_with("/*") {
-                continue;
+        // The class that is being read
+        let mut open: Option<OpenClass> = None;
+        for (number, line) in code_lines(source) {
+            let line = line.as_str();
+            if open.is_none() {
+                open = self.class_declared_in(line, number);
             }
-
-            // Check for class/struct declaration
-            if (trimmed.starts_with("class ") || trimmed.starts_with("struct ")) && !in_class {
-                let class_type = if trimmed.starts_with("class ") {
-                    "class"
-                } else {
-                    "struct"
-                };
-
-                if let Some(name) = self.extract_class_name(trimmed) {
-                    // Set default visibility based on type
-                    visibility = if class_type == "class" {
-                        "private"
-                    } else {
-                        "public"
-                    }
-                    .to_string();
-
-                    current_class_name = self.get_qualified_name(&name);
-                    self.current_class = Some(current_class_name.clone());
-                    class_start_line = line_num + 1;
-                    in_class = true;
-                    fields_count = 0;
-                }
+            if let Some(class) = &mut open {
+                class.read_line(line);
             }
-
-            // Count fields when in a class
-            if in_class && !trimmed.is_empty() {
-                // Skip certain lines that aren't fields
-                let is_field = !trimmed.starts_with("public:")
-                    && !trimmed.starts_with("private:")
-                    && !trimmed.starts_with("protected:")
-                    && !trimmed.starts_with("{")
-                    && !trimmed.starts_with("}")
-                    && !trimmed.starts_with("//")
-                    && !trimmed.starts_with("/*")
-                    && trimmed.contains(";");
-
-                // Track access modifiers
-                if trimmed.starts_with("public:") {
-                    visibility = "public".to_string();
-                } else if trimmed.starts_with("private:") {
-                    visibility = "private".to_string();
-                } else if trimmed.starts_with("protected:") {
-                    visibility = "protected".to_string();
-                }
-
-                // Count field if it looks like one
-                if is_field {
-                    fields_count += 1;
-                }
-            }
-
-            // Track brace depth
-            brace_depth += trimmed.chars().filter(|&c| c == '{').count() as i32;
-            brace_depth -= trimmed.chars().filter(|&c| c == '}').count() as i32;
-
-            // Check if we're at the end of a class definition
-            if in_class && trimmed.contains("}") && (brace_depth == 0 || trimmed.ends_with("};")) {
-                in_class = false;
-
-                // Only add class if it has a name
-                if !current_class_name.is_empty() {
-                    // Use Struct for Class
-                    self.items.push(AstItem::Struct {
-                        name: current_class_name.clone(),
-                        visibility: visibility.clone(),
-                        fields_count,
-                        derives: Vec::new(),
-                        line: class_start_line,
-                    });
-                }
-
-                self.current_class = None;
+            brace_depth += brace_balance(line);
+            let is_end = line.contains('}') && (brace_depth == 0 || line.ends_with("};"));
+            if let Some(class) = open.take_if(|_| is_end) {
+                // Use Struct for Class
+                self.items.push(AstItem::Struct {
+                    name: class.name,
+                    visibility: class.visibility.to_string(),
+                    fields_count: class.fields_count,
+                    derives: Vec::new(),
+                    line: class.line,
+                });
             }
         }
         Ok(())
+    }
+
+    fn class_declared_in(&self, text: &str, line: usize) -> Option<OpenClass> {
+        // What is visible in it unless a line says otherwise
+        let visibility = match text.split_once(' ')?.0 {
+            "class" => "private",
+            "struct" => "public",
+            _ => return None,
+        };
+        Some(OpenClass {
+            name: self.get_qualified_name(&self.extract_class_name(text)?),
+            line,
+            visibility,
+            fields_count: 0,
+        })
+    }
+}
+
+/// A class or struct whose body is being read.
+#[cfg(feature = "cpp-ast")]
+struct OpenClass {
+    name: String,
+    line: usize,
+    visibility: &'static str,
+    fields_count: usize,
+}
+
+#[cfg(feature = "cpp-ast")]
+impl OpenClass {
+    fn read_line(&mut self, line: &str) {
+        let mut modifiers = ["public", "private", "protected"].into_iter();
+        let stated = modifiers.find(|word| {
+            line.strip_prefix(word)
+                .is_some_and(|rest| rest.starts_with(':'))
+        });
+        self.visibility = stated.unwrap_or(self.visibility);
+        // A line that is not a modifier and has a `;` declares a field.
+        let is_field = stated.is_none() && !line.starts_with(['{', '}']) && line.contains(';');
+        self.fields_count += usize::from(is_field);
     }
 }

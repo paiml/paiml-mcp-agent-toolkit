@@ -1,15 +1,32 @@
 // Coverage metric formatter tests.
 // Lines 1357–1492 of the original tests.rs.
 
+fn check_format_markdown_coverage(
+    [text, expected_coverage_status, part, message, part_2, why]: [&str; 6],
+    expected_lines_total: u32,
+) {
+    let entry = create_test_entry(text, 5, 88.0);
+    let mut result = QueryResult::from_entry(&entry, 0.8, false);
+    result.coverage_status = expected_coverage_status.to_string();
+    result.lines_total = expected_lines_total;
+    let md = format_markdown(&[result]);
+    assert!(md.contains(part), "{message}");
+    assert!(md.contains(part_2), "{why}");
+}
+
 #[test]
 fn test_format_markdown_coverage_uncovered() {
-    let entry = create_test_entry("uncov_fn", 5, 88.0);
-    let mut result = QueryResult::from_entry(&entry, 0.8, false);
-    result.coverage_status = "uncovered".to_string();
-    result.lines_total = 20;
-    let md = format_markdown(&[result]);
-    assert!(md.contains("Uncovered"), "missing uncovered label");
-    assert!(md.contains("0/20"), "missing line counts");
+    check_format_markdown_coverage(
+        [
+            "uncov_fn",
+            "uncovered",
+            "Uncovered",
+            "missing uncovered label",
+            "0/20",
+            "missing line counts",
+        ],
+        20,
+    );
 }
 
 #[test]
@@ -28,13 +45,17 @@ fn test_format_markdown_coverage_partial() {
 
 #[test]
 fn test_format_markdown_coverage_full() {
-    let entry = create_test_entry("full_fn", 5, 88.0);
-    let mut result = QueryResult::from_entry(&entry, 0.8, false);
-    result.coverage_status = "full".to_string();
-    result.lines_total = 15;
-    let md = format_markdown(&[result]);
-    assert!(md.contains("Fully covered"), "missing full coverage");
-    assert!(md.contains("15 lines"), "missing line count");
+    check_format_markdown_coverage(
+        [
+            "full_fn",
+            "full",
+            "Fully covered",
+            "missing full coverage",
+            "15 lines",
+            "missing line count",
+        ],
+        15,
+    );
 }
 
 #[test]
@@ -75,28 +96,31 @@ fn test_format_text_coverage_uncovered() {
     assert!(text.contains("0/30"), "missing line count");
 }
 
-#[test]
-fn test_format_text_coverage_partial_low() {
+fn check_format_text_coverage_partial(
+    relevance: f32,
+    expected_line_coverage_pct: f32,
+    expected_lines_covered: u32,
+    part: &str,
+    message: &str,
+) {
     let entry = create_test_entry("partial_fn", 5, 88.0);
-    let mut result = QueryResult::from_entry(&entry, 0.1, false);
+    let mut result = QueryResult::from_entry(&entry, relevance, false);
     result.coverage_status = "partial".to_string();
-    result.line_coverage_pct = 30.0;
-    result.lines_covered = 6;
+    result.line_coverage_pct = expected_line_coverage_pct;
+    result.lines_covered = expected_lines_covered;
     result.lines_total = 20;
     let text = format_text(&[result]);
-    assert!(text.contains("Cov: 30%"), "missing partial low coverage");
+    assert!(text.contains(part), "{message}");
+}
+
+#[test]
+fn test_format_text_coverage_partial_low() {
+    check_format_text_coverage_partial(0.1, 30.0, 6, "Cov: 30%", "missing partial low coverage");
 }
 
 #[test]
 fn test_format_text_coverage_partial_mid() {
-    let entry = create_test_entry("partial_fn", 5, 88.0);
-    let mut result = QueryResult::from_entry(&entry, 0.5, false);
-    result.coverage_status = "partial".to_string();
-    result.line_coverage_pct = 65.0;
-    result.lines_covered = 13;
-    result.lines_total = 20;
-    let text = format_text(&[result]);
-    assert!(text.contains("Cov: 65%"), "missing partial mid coverage");
+    check_format_text_coverage_partial(0.5, 65.0, 13, "Cov: 65%", "missing partial mid coverage");
 }
 
 #[test]

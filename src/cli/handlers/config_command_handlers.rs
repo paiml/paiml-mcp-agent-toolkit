@@ -676,31 +676,30 @@ request_timeout_seconds = 30
         assert_eq!(config.system.project_name, "pmat-project");
     }
 
-    #[test]
-    fn test_apply_single_fix_max_concurrent_only_when_zero() {
-        // PIN: guard clause `if == 0` means a non-zero value is NOT overwritten.
+    fn check_apply_single_fix_max_concurrent_when_zero(
+        expected_max_concurrent_operations: usize,
+        expected: usize,
+    ) {
         let mut config = make_default_config();
-        config.system.max_concurrent_operations = 16;
+        config.system.max_concurrent_operations = expected_max_concurrent_operations;
         let fix = ConfigFixInfo {
             field_name: "system.max_concurrent_operations".to_string(),
             _new_value: String::new(),
             description: String::new(),
         };
         apply_single_fix(&fix, &mut config);
-        assert_eq!(config.system.max_concurrent_operations, 16);
+        assert_eq!(config.system.max_concurrent_operations, expected);
+    }
+
+    #[test]
+    fn test_apply_single_fix_max_concurrent_only_when_zero() {
+        // PIN: guard clause `if == 0` means a non-zero value is NOT overwritten.
+        check_apply_single_fix_max_concurrent_when_zero(16, 16);
     }
 
     #[test]
     fn test_apply_single_fix_max_concurrent_set_when_zero() {
-        let mut config = make_default_config();
-        config.system.max_concurrent_operations = 0;
-        let fix = ConfigFixInfo {
-            field_name: "system.max_concurrent_operations".to_string(),
-            _new_value: String::new(),
-            description: String::new(),
-        };
-        apply_single_fix(&fix, &mut config);
-        assert_eq!(config.system.max_concurrent_operations, 4);
+        check_apply_single_fix_max_concurrent_when_zero(0, 4);
     }
 
     #[test]

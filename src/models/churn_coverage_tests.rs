@@ -54,30 +54,30 @@ mod file_churn_metrics_tests {
         assert!((metrics.churn_score - 0.3).abs() < 0.001);
     }
 
-    #[test]
-    fn test_calculate_churn_score_exact_max() {
+    fn check_calculate_churn_score(expected_commit_count: usize, expected_additions: usize) {
         let mut metrics = create_default_metrics();
-        metrics.commit_count = 100;
-        metrics.additions = 500;
-        metrics.deletions = 500;
+        metrics.commit_count = expected_commit_count;
+        metrics.additions = expected_additions;
+        metrics.deletions = expected_additions;
         metrics.calculate_churn_score(100, 1000);
-        // commit_factor = 1.0, change_factor = 1.0
-        // score = 1.0 * 0.6 + 1.0 * 0.4 = 1.0
         assert_eq!(metrics.churn_score, 1.0);
     }
 
     #[test]
+    fn test_calculate_churn_score_exact_max() {
+        // commit_factor = 1.0, change_factor = 1.0
+        // score = 1.0 * 0.6 + 1.0 * 0.4 = 1.0
+        check_calculate_churn_score(100, 500);
+    }
+
+    #[test]
     fn test_calculate_churn_score_exceeds_max_capped() {
-        let mut metrics = create_default_metrics();
-        metrics.commit_count = 200; // Exceeds max
-        metrics.additions = 2000;
-        metrics.deletions = 2000;
-        metrics.calculate_churn_score(100, 1000);
+        // Exceeds max
         // commit_factor = 200/100 = 2.0
         // change_factor = 4000/1000 = 4.0
         // raw_score = 2.0 * 0.6 + 4.0 * 0.4 = 1.2 + 1.6 = 2.8
         // capped to 1.0
-        assert_eq!(metrics.churn_score, 1.0);
+        check_calculate_churn_score(200, 2000);
     }
 
     #[test]

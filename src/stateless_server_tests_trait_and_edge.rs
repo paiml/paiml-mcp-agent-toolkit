@@ -182,42 +182,33 @@
     // Template Content Verification Tests
     // ============================================================================
 
-    #[tokio::test]
-    async fn test_makefile_content_structure() {
+    async fn check_content_structure(message: &str, part: char, why: &str) {
         let server = create_test_server();
 
         for toolchain in &["rust", "python-uv", "deno"] {
-            let uri = format!("template://makefile/{}/cli", toolchain);
+            let uri = format!("template://{message}/{}/cli", toolchain);
             let result = server.get_template_content(&uri).await;
-            assert!(result.is_ok(), "Should get makefile for {}", toolchain);
+            assert!(result.is_ok(), "Should get {message} for {}", toolchain);
 
             let content = result.unwrap();
-            // Makefiles should have targets or handlebars syntax
             assert!(
-                content.contains(':') || content.contains("{{"),
-                "Makefile should have target syntax or templates for {}",
+                content.contains(part) || content.contains("{{"),
+                "{why} or templates for {}",
                 toolchain
             );
         }
     }
 
     #[tokio::test]
+    async fn test_makefile_content_structure() {
+        // Makefiles should have targets or handlebars syntax
+        check_content_structure("makefile", ':', "Makefile should have target syntax").await;
+    }
+
+    #[tokio::test]
     async fn test_readme_content_structure() {
-        let server = create_test_server();
-
-        for toolchain in &["rust", "python-uv", "deno"] {
-            let uri = format!("template://readme/{}/cli", toolchain);
-            let result = server.get_template_content(&uri).await;
-            assert!(result.is_ok(), "Should get readme for {}", toolchain);
-
-            let content = result.unwrap();
-            // READMEs should have markdown headers or handlebars syntax
-            assert!(
-                content.contains('#') || content.contains("{{"),
-                "README should have markdown headers or templates for {}",
-                toolchain
-            );
-        }
+        // READMEs should have markdown headers or handlebars syntax
+        check_content_structure("readme", '#', "README should have markdown headers").await;
     }
 
     #[tokio::test]

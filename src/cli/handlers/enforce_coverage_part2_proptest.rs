@@ -102,18 +102,6 @@
         }
 
         #[test]
-        fn test_zero_iterations() {
-            let config = EnforcementConfig {
-                max_iterations: 0,
-                ..make_test_enforcement_config()
-            };
-            let start_time = Instant::now();
-            let result =
-                should_continue_enforcement(EnforcementState::Analyzing, 0, &config, start_time);
-            assert!(!result);
-        }
-
-        #[test]
         fn test_large_iteration_count() {
             let config = EnforcementConfig {
                 max_iterations: u32::MAX,

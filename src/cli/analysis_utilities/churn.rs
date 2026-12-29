@@ -249,18 +249,8 @@ fn write_markdown_summary_table(
     output: &mut String,
     summary: &crate::models::churn::ChurnSummary,
 ) -> Result<()> {
-    write_markdown_table_header(output)?;
+    output.push_str("## Summary Statistics\n\n| Metric | Value |\n|--------|-------|\n");
     write_summary_data_rows(output, summary)?;
-    Ok(())
-}
-
-/// Write the markdown table header for summary statistics
-fn write_markdown_table_header(output: &mut String) -> Result<()> {
-    use std::fmt::Write;
-
-    writeln!(output, "## Summary Statistics\n")?;
-    writeln!(output, "| Metric | Value |")?;
-    writeln!(output, "|--------|-------|")?;
     Ok(())
 }
 

@@ -227,59 +227,40 @@ mod coverage_tests {
 
     #[test]
     fn test_suggest_module_name() {
-        let detector = ViolationDetector::new(EntropyConfig::default());
+        check_names(0);
+    }
 
-        assert_eq!(
-            detector.suggest_module_name(PatternType::ErrorHandling),
-            "error_handler"
-        );
-        assert_eq!(
-            detector.suggest_module_name(PatternType::DataValidation),
-            "validators"
-        );
-        assert_eq!(
-            detector.suggest_module_name(PatternType::ResourceManagement),
-            "resource_guards"
-        );
-        assert_eq!(
-            detector.suggest_module_name(PatternType::ControlFlow),
-            "control_flow"
-        );
-        assert_eq!(
-            detector.suggest_module_name(PatternType::DataTransformation),
-            "transformers"
-        );
-        assert_eq!(
-            detector.suggest_module_name(PatternType::ApiCall),
-            "api_client"
-        );
+    /// `column` 0 is the module, 1 the pattern.
+    fn check_names(column: usize) {
+        let table = [
+            (
+                "error_handler",
+                "error handling",
+                PatternType::ErrorHandling,
+            ),
+            ("validators", "validation", PatternType::DataValidation),
+            (
+                "resource_guards",
+                "resource management",
+                PatternType::ResourceManagement,
+            ),
+            ("control_flow", "control flow", PatternType::ControlFlow),
+            (
+                "transformers",
+                "data transformation",
+                PatternType::DataTransformation,
+            ),
+            ("api_client", "API call", PatternType::ApiCall),
+        ];
+        for (module, plain, pattern) in table {
+            let found: [&str; 2] = names_of(pattern).into();
+            assert_eq!(found[column], [module, plain][column]);
+        }
     }
 
     #[test]
     fn test_pattern_name() {
-        let detector = ViolationDetector::new(EntropyConfig::default());
-
-        assert_eq!(
-            detector.pattern_name(PatternType::ErrorHandling),
-            "error handling"
-        );
-        assert_eq!(
-            detector.pattern_name(PatternType::DataValidation),
-            "validation"
-        );
-        assert_eq!(
-            detector.pattern_name(PatternType::ResourceManagement),
-            "resource management"
-        );
-        assert_eq!(
-            detector.pattern_name(PatternType::ControlFlow),
-            "control flow"
-        );
-        assert_eq!(
-            detector.pattern_name(PatternType::DataTransformation),
-            "data transformation"
-        );
-        assert_eq!(detector.pattern_name(PatternType::ApiCall), "API call");
+        check_names(1);
     }
 
     #[test]

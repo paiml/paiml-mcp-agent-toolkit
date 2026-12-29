@@ -397,52 +397,35 @@ mod tests {
 
     // === Handler tests ===
 
-    #[tokio::test]
-    async fn test_handle_cache_command_table_format() {
+    async fn check_handle_cache_command(detailed: bool, format: &str, history: bool) {
         let cmd = CacheCommand::Stats {
-            detailed: false,
-            format: "table".to_string(),
-            history: false,
+            detailed,
+            format: format.to_string(),
+            history,
         };
 
         let result = handle_cache_command(&cmd).await;
         assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_handle_cache_command_table_format() {
+        check_handle_cache_command(false, "table", false).await;
     }
 
     #[tokio::test]
     async fn test_handle_cache_command_json_format() {
-        let cmd = CacheCommand::Stats {
-            detailed: false,
-            format: "json".to_string(),
-            history: false,
-        };
-
-        let result = handle_cache_command(&cmd).await;
-        assert!(result.is_ok());
+        check_handle_cache_command(false, "json", false).await;
     }
 
     #[tokio::test]
     async fn test_handle_cache_command_detailed() {
-        let cmd = CacheCommand::Stats {
-            detailed: true,
-            format: "table".to_string(),
-            history: false,
-        };
-
-        let result = handle_cache_command(&cmd).await;
-        assert!(result.is_ok());
+        check_handle_cache_command(true, "table", false).await;
     }
 
     #[tokio::test]
     async fn test_handle_cache_command_with_history() {
-        let cmd = CacheCommand::Stats {
-            detailed: false,
-            format: "table".to_string(),
-            history: true,
-        };
-
-        let result = handle_cache_command(&cmd).await;
-        assert!(result.is_ok());
+        check_handle_cache_command(false, "table", true).await;
     }
 
     #[tokio::test]

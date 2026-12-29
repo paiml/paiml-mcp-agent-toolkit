@@ -122,41 +122,46 @@ fn test_variable_substitution_empty_vars() {
     assert_eq!(rendered, "Test ${VAR}");
 }
 
+fn check_variable_substitution(yaml: &str, text: &str, text_2: &str, expected_rendered: &str) {
+    let prompt = WorkflowPrompt::from_yaml(yaml).expect("internal error");
+    let mut vars = HashMap::new();
+    vars.insert(text.to_string(), text_2.to_string());
+
+    let rendered = prompt.render(&vars);
+    assert_eq!(rendered, expected_rendered);
+}
+
 #[test]
 fn test_variable_substitution_partial() {
-    let yaml = r#"
+    // VAR2 not provided
+    check_variable_substitution(
+        r#"
 name: test
 description: Test
 category: test
 priority: high
 prompt: "Test ${VAR1} and ${VAR2}"
-"#;
-
-    let prompt = WorkflowPrompt::from_yaml(yaml).expect("internal error");
-    let mut vars = HashMap::new();
-    vars.insert("VAR1".to_string(), "value1".to_string());
-    // VAR2 not provided
-
-    let rendered = prompt.render(&vars);
-    assert_eq!(rendered, "Test value1 and ${VAR2}");
+"#,
+        "VAR1",
+        "value1",
+        "Test value1 and ${VAR2}",
+    );
 }
 
 #[test]
 fn test_variable_substitution_no_vars_in_prompt() {
-    let yaml = r#"
+    check_variable_substitution(
+        r#"
 name: test
 description: Test
 category: test
 priority: high
 prompt: "No variables here"
-"#;
-
-    let prompt = WorkflowPrompt::from_yaml(yaml).expect("internal error");
-    let mut vars = HashMap::new();
-    vars.insert("UNUSED".to_string(), "value".to_string());
-
-    let rendered = prompt.render(&vars);
-    assert_eq!(rendered, "No variables here");
+"#,
+        "UNUSED",
+        "value",
+        "No variables here",
+    );
 }
 
 #[test]

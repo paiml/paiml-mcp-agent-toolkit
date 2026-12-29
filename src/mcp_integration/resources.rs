@@ -1,5 +1,24 @@
 use super::*;
 
+fn json_template(uri_template: &str, name: &str, description: &str) -> ResourceTemplate {
+    ResourceTemplate {
+        uri_template: uri_template.to_string(),
+        name: name.to_string(),
+        description: Some(description.to_string()),
+        mime_type: Some("application/json".to_string()),
+    }
+}
+
+fn empty_json(uri: &str) -> ResourceContent {
+    ResourceContent {
+        uri: uri.to_string(),
+        mime_type: Some("application/json".to_string()),
+        content: ResourceContentType::Text {
+            text: "{}".to_string(),
+        },
+    }
+}
+
 // Agent state resource
 /// Agent state resource.
 pub struct AgentStateResource;
@@ -15,22 +34,15 @@ impl AgentStateResource {
 #[async_trait]
 impl McpResource for AgentStateResource {
     fn template(&self) -> ResourceTemplate {
-        ResourceTemplate {
-            uri_template: "agent://state/{agent_id}".to_string(),
-            name: "Agent State".to_string(),
-            description: Some("Current state of an agent".to_string()),
-            mime_type: Some("application/json".to_string()),
-        }
+        json_template(
+            "agent://state/{agent_id}",
+            "Agent State",
+            "Current state of an agent",
+        )
     }
 
     async fn read(&self, uri: &str) -> Result<ResourceContent, McpError> {
-        Ok(ResourceContent {
-            uri: uri.to_string(),
-            mime_type: Some("application/json".to_string()),
-            content: ResourceContentType::Text {
-                text: "{}".to_string(),
-            },
-        })
+        Ok(empty_json(uri))
     }
 
     fn subscribe(&self, _uri: &str) -> Option<tokio::sync::watch::Receiver<ResourceContent>> {
@@ -53,22 +65,15 @@ impl MetricsResource {
 #[async_trait]
 impl McpResource for MetricsResource {
     fn template(&self) -> ResourceTemplate {
-        ResourceTemplate {
-            uri_template: "metrics://{type}".to_string(),
-            name: "System Metrics".to_string(),
-            description: Some("System and agent metrics".to_string()),
-            mime_type: Some("application/json".to_string()),
-        }
+        json_template(
+            "metrics://{type}",
+            "System Metrics",
+            "System and agent metrics",
+        )
     }
 
     async fn read(&self, uri: &str) -> Result<ResourceContent, McpError> {
-        Ok(ResourceContent {
-            uri: uri.to_string(),
-            mime_type: Some("application/json".to_string()),
-            content: ResourceContentType::Text {
-                text: "{}".to_string(),
-            },
-        })
+        Ok(empty_json(uri))
     }
 
     fn subscribe(&self, _uri: &str) -> Option<tokio::sync::watch::Receiver<ResourceContent>> {
@@ -97,22 +102,15 @@ impl QualityReportResource {
 #[async_trait]
 impl McpResource for QualityReportResource {
     fn template(&self) -> ResourceTemplate {
-        ResourceTemplate {
-            uri_template: "quality://report/{id}".to_string(),
-            name: "Quality Report".to_string(),
-            description: Some("Code quality analysis report".to_string()),
-            mime_type: Some("application/json".to_string()),
-        }
+        json_template(
+            "quality://report/{id}",
+            "Quality Report",
+            "Code quality analysis report",
+        )
     }
 
     async fn read(&self, uri: &str) -> Result<ResourceContent, McpError> {
-        Ok(ResourceContent {
-            uri: uri.to_string(),
-            mime_type: Some("application/json".to_string()),
-            content: ResourceContentType::Text {
-                text: "{}".to_string(),
-            },
-        })
+        Ok(empty_json(uri))
     }
 
     fn subscribe(&self, _uri: &str) -> Option<tokio::sync::watch::Receiver<ResourceContent>> {

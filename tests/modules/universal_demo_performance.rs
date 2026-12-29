@@ -151,9 +151,13 @@ mod universal_demo_performance_tests {
         assert!(result.qa_verification.is_some());
     }
 
-    #[tokio::test]
-    async fn test_medium_repo_performance() {
-        let temp_dir = create_test_repo(100, 200);
+    async fn check_repo_performance(
+        num_files: usize,
+        lines_per_file: usize,
+        value: u64,
+        message: &str,
+    ) {
+        let temp_dir = create_test_repo(num_files, lines_per_file);
         let start = Instant::now();
 
         let config = pmat::services::deep_context::DeepContextConfig::default();
@@ -165,10 +169,9 @@ mod universal_demo_performance_tests {
 
         let duration = start.elapsed();
 
-        // Medium repo should still be reasonably fast
         assert!(
-            duration < Duration::from_secs(30),
-            "Medium repo (100 files) should analyze in <30 seconds, took {:?}",
+            duration < Duration::from_secs(value),
+            "{message}, took {:?}",
             duration
         );
 
@@ -176,28 +179,28 @@ mod universal_demo_performance_tests {
     }
 
     #[tokio::test]
+    async fn test_medium_repo_performance() {
+        // Medium repo should still be reasonably fast
+        check_repo_performance(
+            100,
+            200,
+            30,
+            "Medium repo (100 files) should analyze in <30 seconds",
+        )
+        .await;
+    }
+
+    #[tokio::test]
     #[ignore] // Ignore by default as it takes longer
     async fn test_large_repo_performance() {
-        let temp_dir = create_test_repo(500, 500);
-        let start = Instant::now();
-
-        let config = pmat::services::deep_context::DeepContextConfig::default();
-        let analyzer = pmat::services::deep_context::DeepContextAnalyzer::new(config);
-        let result = analyzer
-            .analyze_project(&temp_dir.path().to_path_buf())
-            .await
-            .unwrap();
-
-        let duration = start.elapsed();
-
         // Large repo should complete in reasonable time
-        assert!(
-            duration < Duration::from_secs(120),
-            "Large repo (500 files) should analyze in <2 minutes, took {:?}",
-            duration
-        );
-
-        assert!(result.qa_verification.is_some());
+        check_repo_performance(
+            500,
+            500,
+            120,
+            "Large repo (500 files) should analyze in <2 minutes",
+        )
+        .await;
     }
 
     #[test]

@@ -218,13 +218,17 @@ fn create_mock_result() -> GraphMetricsResult {
     }
 }
 
+fn check_filter_results(top_k: usize, expected: usize) {
+    let result = create_mock_result();
+    let filtered = filter_results(result, top_k, 0.0);
+
+    assert_eq!(filtered.nodes.len(), expected);
+    assert_eq!(filtered.nodes[0].name, "high");
+}
+
 #[test]
 fn test_filter_results_top_k() {
-    let result = create_mock_result();
-    let filtered = filter_results(result, 2, 0.0);
-
-    assert_eq!(filtered.nodes.len(), 2);
-    assert_eq!(filtered.nodes[0].name, "high");
+    check_filter_results(2, 2);
 }
 
 #[test]
@@ -240,11 +244,7 @@ fn test_filter_results_min_centrality() {
 
 #[test]
 fn test_filter_results_combined() {
-    let result = create_mock_result();
-    let filtered = filter_results(result, 1, 0.0);
-
-    assert_eq!(filtered.nodes.len(), 1);
-    assert_eq!(filtered.nodes[0].name, "high");
+    check_filter_results(1, 1);
 }
 
 #[test]

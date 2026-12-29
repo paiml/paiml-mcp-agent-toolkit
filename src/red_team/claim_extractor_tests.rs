@@ -201,15 +201,24 @@ mod tests {
     // Extract Tests - Migration
     // ============================================================================
 
-    #[test]
-    fn test_extract_migration() {
+    fn check_extract_migration(text: &str) {
         let extractor = ClaimExtractor::new();
-        let claims = extractor.extract("complete migration to async");
+        let claims = extractor.extract(text);
 
         let migration_claim = claims
             .iter()
             .find(|c| c.category == ClaimCategory::Migration);
         assert!(migration_claim.is_some());
+    }
+
+    #[test]
+    fn test_extract_migration() {
+        check_extract_migration("complete migration to async");
+    }
+
+    #[test]
+    fn test_ci_migration_deprecated_removed() {
+        check_extract_migration("deprecated callbacks removed");
     }
 
     #[test]
@@ -224,14 +233,23 @@ mod tests {
     // Extract Tests - BugFix
     // ============================================================================
 
-    #[test]
-    fn test_extract_bugfix_with_issue() {
+    fn check_extract_bugfix_with_issue(text: &str, expected_issue_number: u32) {
         let extractor = ClaimExtractor::new();
-        let claims = extractor.extract("fixes bug #42");
+        let claims = extractor.extract(text);
 
         let bugfix_claim = claims.iter().find(|c| c.category == ClaimCategory::BugFix);
         assert!(bugfix_claim.is_some());
-        assert_eq!(bugfix_claim.unwrap().issue_number, Some(42));
+        assert_eq!(bugfix_claim.unwrap().issue_number, Some(expected_issue_number));
+    }
+
+    #[test]
+    fn test_extract_bugfix_with_issue() {
+        check_extract_bugfix_with_issue("fixes bug #42", 42);
+    }
+
+    #[test]
+    fn test_ci_bugfix_resolved_issue_hash() {
+        check_extract_bugfix_with_issue("resolved #77", 77);
     }
 
     #[test]
@@ -246,16 +264,25 @@ mod tests {
     // Extract Tests - Performance
     // ============================================================================
 
-    #[test]
-    fn test_extract_performance_improvement() {
+    fn check_extract_performance_improvement(text: &str, expected_numeric_value: f64) {
         let extractor = ClaimExtractor::new();
-        let claims = extractor.extract("50% faster parsing");
+        let claims = extractor.extract(text);
 
         let perf_claim = claims
             .iter()
             .find(|c| c.category == ClaimCategory::Performance);
         assert!(perf_claim.is_some());
-        assert_eq!(perf_claim.unwrap().numeric_value, Some(50.0));
+        assert_eq!(perf_claim.unwrap().numeric_value, Some(expected_numeric_value));
+    }
+
+    #[test]
+    fn test_extract_performance_improvement() {
+        check_extract_performance_improvement("50% faster parsing", 50.0);
+    }
+
+    #[test]
+    fn test_ci_performance_reduced_memory() {
+        check_extract_performance_improvement("reduced memory by 30%", 30.0);
     }
 
     #[test]
@@ -270,16 +297,26 @@ mod tests {
     // Extract Tests - Security
     // ============================================================================
 
-    #[test]
-    fn test_extract_security_zero_vulnerabilities() {
+    fn check_extract_security_zero_vulnerabilities(text: &str) {
         let extractor = ClaimExtractor::new();
-        let claims = extractor.extract("zero vulnerabilities detected");
+        let claims = extractor.extract(text);
 
         let sec_claim = claims
             .iter()
             .find(|c| c.category == ClaimCategory::Security);
         assert!(sec_claim.is_some());
         assert!(sec_claim.unwrap().is_absolute);
+    }
+
+    #[test]
+    fn test_extract_security_zero_vulnerabilities() {
+        check_extract_security_zero_vulnerabilities("zero vulnerabilities detected");
+    }
+
+    #[test]
+    fn test_ci_security_all_deps_updated() {
+        // "all"
+        check_extract_security_zero_vulnerabilities("all deps updated");
     }
 
     #[test]

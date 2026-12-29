@@ -49,6 +49,36 @@ pub enum AnalysisError {
     Parse(String),
 }
 
+/// What one line of a script adds to its complexity.
+fn line_complexity(line: &str) -> u32 {
+    let has = |parts: &[&str]| parts.iter().any(|part| line.contains(part));
+    let starts = |words: &[&str]| words.iter().any(|word| line.starts_with(word));
+    let decisions = [
+        starts(&["if "]) || has(&[" if "]),
+        starts(&["elif "]),
+        starts(&["for ", "while "]),
+        starts(&["case "]),
+        has(&[" && ", " || "]),
+    ];
+    let pipes = if has(&["||"]) {
+        0
+    } else {
+        line.matches('|').count()
+    };
+    (decisions.into_iter().filter(|is_met| *is_met).count() + pipes) as u32
+}
+
+/// Both measures are the same here: nesting is not read.
+fn metrics_of(complexity: u32, lines: usize) -> ComplexityMetrics {
+    ComplexityMetrics {
+        cyclomatic: complexity as u16,
+        cognitive: complexity as u16,
+        nesting_max: 0,
+        lines: lines as u16,
+        halstead: None,
+    }
+}
+
 impl UnifiedBashAnalyzer {
     /// Create new analyzer for a file
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
@@ -103,150 +133,63 @@ impl UnifiedBashAnalyzer {
     /// GREEN PHASE: Minimal implementation using pattern matching.
     /// This will be enhanced in REFACTOR phase with proper AST-based complexity.
     fn extract_complexity_metrics(&self, content: &str) -> FileComplexityMetrics {
-        let mut functions = Vec::new();
-        let lines = content.lines().count();
-
-        // Simple function detection
-        let mut current_function: Option<String> = None;
-        let mut function_complexity = 1u32;
-        let mut line_start = 0;
-        let mut brace_depth = 0;
-
-        for (line_num, line) in content.lines().enumerate() {
-            let trimmed = line.trim();
-
-            // Function start patterns: "function name()" or "name()"
-            if (trimmed.contains("function ")
-                || trimmed.ends_with("() {")
-                || trimmed.contains("() {"))
-                && !trimmed.starts_with('#')
-            {
-                if let Some(func_name) = self.extract_function_name(trimmed) {
-                    current_function = Some(func_name);
-                    function_complexity = 1;
-                    line_start = line_num;
-                    brace_depth = 0;
-                }
-            }
-
-            // Count control flow keywords for complexity
-            if current_function.is_some() {
-                // Conditionals
-                if trimmed.starts_with("if ") || trimmed.contains(" if ") {
-                    function_complexity += 1;
-                }
-                if trimmed.starts_with("elif ") {
-                    function_complexity += 1;
-                }
-                // Loops
-                if trimmed.starts_with("for ") || trimmed.starts_with("while ") {
-                    function_complexity += 1;
-                }
-                // Case statements
-                if trimmed.starts_with("case ") {
-                    function_complexity += 1;
-                }
-                // Logical operators
-                if trimmed.contains(" && ") || trimmed.contains(" || ") {
-                    function_complexity += 1;
-                }
-                // Pipelines add complexity
-                if trimmed.contains('|') && !trimmed.contains("||") {
-                    function_complexity += trimmed.matches('|').count() as u32;
-                }
-            }
-
-            // Track braces
-            brace_depth += trimmed.chars().filter(|&c| c == '{').count() as i32;
-            brace_depth -= trimmed.chars().filter(|&c| c == '}').count() as i32;
-
-            // Function end (closing brace at function level)
-            if brace_depth == 0 && current_function.is_some() && trimmed == "}" {
-                let name = current_function
-                    .take()
-                    .expect("guarded by is_some() check above");
-                functions.push(FunctionComplexity {
-                    name,
-                    line_start: line_start as u32,
-                    line_end: line_num as u32,
-                    metrics: ComplexityMetrics {
-                        cyclomatic: function_complexity as u16,
-                        cognitive: function_complexity as u16, // Simplified for GREEN phase
-                        nesting_max: 0,
-                        lines: (line_num - line_start) as u16,
-                        halstead: None,
-                    },
-                });
-            }
-        }
-
-        // Calculate script-level complexity even if no functions
-        let script_complexity = self.calculate_script_complexity(content);
-
-        // Calculate file-level metrics
-        let total_cyclomatic: u32 = if functions.is_empty() {
-            script_complexity
+        let functions = self.function_metrics(content);
+        // Without functions the script as a whole
+        let cyclomatic = if functions.is_empty() {
+            self.calculate_script_complexity(content)
         } else {
-            functions.iter().map(|f| f.metrics.cyclomatic as u32).sum()
+            let sum: u32 = functions
+                .iter()
+                .map(|f| u32::from(f.metrics.cyclomatic))
+                .sum();
+            sum / functions.len() as u32
         };
-
-        let avg_cyclomatic = if functions.is_empty() {
-            script_complexity
-        } else {
-            total_cyclomatic / functions.len() as u32
-        };
-
         FileComplexityMetrics {
             path: self.file_path.display().to_string(),
-            total_complexity: ComplexityMetrics {
-                cyclomatic: avg_cyclomatic as u16,
-                cognitive: avg_cyclomatic as u16,
-                nesting_max: 0,
-                lines: lines as u16,
-                halstead: None,
-            },
+            total_complexity: metrics_of(cyclomatic, content.lines().count()),
             functions,
             classes: Vec::new(), // Shell doesn't have classes
         }
     }
 
+    /// Each function that is closed by a `}` on a line of its own.
+    fn function_metrics(&self, content: &str) -> Vec<FunctionComplexity> {
+        let mut functions = Vec::new();
+        // Name, first line and complexity of the function that is being read
+        let mut open: Option<(String, usize, u32)> = None;
+        let mut brace_depth = 0;
+        for (line_num, line) in content.lines().map(str::trim).enumerate() {
+            // "function name()" or "name() {"
+            let may_start = line.contains("function ") || line.contains("() {");
+            if may_start && !line.starts_with('#') {
+                if let Some(name) = self.extract_function_name(line) {
+                    open = Some((name, line_num, 1));
+                    brace_depth = 0;
+                }
+            }
+            if let Some((_, _, complexity)) = &mut open {
+                *complexity += line_complexity(line);
+            }
+            brace_depth += crate::utils::words::brace_balance(line);
+            let is_end = brace_depth == 0 && line == "}";
+            if let Some((name, start, complexity)) = open.take_if(|_| is_end) {
+                functions.push(FunctionComplexity {
+                    name,
+                    line_start: start as u32,
+                    line_end: line_num as u32,
+                    metrics: metrics_of(complexity, line_num - start),
+                });
+            }
+        }
+        functions
+    }
+
     /// Calculate script-level complexity (for scripts without functions)
     #[allow(clippy::cast_possible_truncation)]
     fn calculate_script_complexity(&self, content: &str) -> u32 {
-        let mut complexity = 1; // Base complexity
-
-        for line in content.lines() {
-            let trimmed = line.trim();
-            if trimmed.starts_with('#') || trimmed.is_empty() {
-                continue;
-            }
-
-            // Conditionals
-            if trimmed.starts_with("if ") || trimmed.contains(" if ") {
-                complexity += 1;
-            }
-            if trimmed.starts_with("elif ") {
-                complexity += 1;
-            }
-            // Loops
-            if trimmed.starts_with("for ") || trimmed.starts_with("while ") {
-                complexity += 1;
-            }
-            // Case statements
-            if trimmed.starts_with("case ") {
-                complexity += 1;
-            }
-            // Logical operators
-            if trimmed.contains(" && ") || trimmed.contains(" || ") {
-                complexity += 1;
-            }
-            // Pipelines
-            if trimmed.contains('|') && !trimmed.contains("||") {
-                complexity += trimmed.matches('|').count() as u32;
-            }
-        }
-
-        complexity
+        let lines = content.lines().map(str::trim);
+        let code = lines.filter(|line| !line.starts_with('#'));
+        1 + code.map(line_complexity).sum::<u32>()
     }
 
     /// Extract function name from shell line
@@ -288,30 +231,26 @@ mod tests {
         assert_eq!(analyzer.parse_count(), 1);
     }
 
-    #[test]
-    fn test_extract_function_name_function_keyword() {
+    fn check_extract_function_name(text: &str, text_2: &str, text_3: &str) {
         let analyzer = UnifiedBashAnalyzer::new(PathBuf::from("test.sh"));
         assert_eq!(
-            analyzer.extract_function_name("function my_func()"),
+            analyzer.extract_function_name(text),
             Some("my_func".to_string())
         );
         assert_eq!(
-            analyzer.extract_function_name("function my_func() {"),
-            Some("my_func".to_string())
+            analyzer.extract_function_name(text_2),
+            Some(text_3.to_string())
         );
     }
 
     #[test]
+    fn test_extract_function_name_function_keyword() {
+        check_extract_function_name("function my_func()", "function my_func() {", "my_func");
+    }
+
+    #[test]
     fn test_extract_function_name_parentheses_style() {
-        let analyzer = UnifiedBashAnalyzer::new(PathBuf::from("test.sh"));
-        assert_eq!(
-            analyzer.extract_function_name("my_func() {"),
-            Some("my_func".to_string())
-        );
-        assert_eq!(
-            analyzer.extract_function_name("setup() {"),
-            Some("setup".to_string())
-        );
+        check_extract_function_name("my_func() {", "setup() {", "setup");
     }
 
     #[test]

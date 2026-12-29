@@ -44,34 +44,28 @@ mod tests {
         assert!(files.is_empty());
     }
 
-    #[test]
-    fn test_find_scala_files_with_scala() {
+    fn check_find_scala_files_with(file: &str, content: &str) {
         use std::fs;
         use tempfile::tempdir;
 
         let dir = tempdir().unwrap();
-        let scala_file = dir.path().join("Test.scala");
-        fs::write(&scala_file, "object Test {}").unwrap();
+        let scala_file = dir.path().join(file);
+        fs::write(&scala_file, content).unwrap();
 
         let files = find_scala_files(dir.path(), 5).unwrap();
 
         assert_eq!(files.len(), 1);
-        assert!(files[0].ends_with("Test.scala"));
+        assert!(files[0].ends_with(file));
+    }
+
+    #[test]
+    fn test_find_scala_files_with_scala() {
+        check_find_scala_files_with("Test.scala", "object Test {}");
     }
 
     #[test]
     fn test_find_scala_files_with_sc_extension() {
-        use std::fs;
-        use tempfile::tempdir;
-
-        let dir = tempdir().unwrap();
-        let sc_file = dir.path().join("Script.sc");
-        fs::write(&sc_file, "println(\"Hello\")").unwrap();
-
-        let files = find_scala_files(dir.path(), 5).unwrap();
-
-        assert_eq!(files.len(), 1);
-        assert!(files[0].ends_with("Script.sc"));
+        check_find_scala_files_with("Script.sc", "println(\"Hello\")");
     }
 
     #[test]
@@ -197,18 +191,33 @@ mod tests {
         assert!(err.message.contains("path"));
     }
 
-    #[tokio::test]
-    async fn test_scala_analysis_tool_nonexistent_path() {
+    async fn check_scala_nonexistent_path(path: &str, part: &str, part_2: &str) {
         let tool = ScalaAnalysisTool::new();
 
         let params = json!({
-            "path": "/nonexistent/path/to/scala"
+            "path": path
         });
         let result = tool.execute(params).await;
 
         assert!(result.is_err());
         let err = result.unwrap_err();
-        assert!(err.message.contains("does not exist") || err.message.contains("Path"));
+        assert!(err.message.contains(part) || err.message.contains(part_2));
+    }
+
+    #[tokio::test]
+    async fn test_scala_analysis_tool_nonexistent_path() {
+        check_scala_nonexistent_path("/nonexistent/path/to/scala", "does not exist", "Path").await;
+    }
+
+    #[tokio::test]
+    async fn test_scala_nonexistent_path() {
+        // RED: Should error when path doesn't exist
+        check_scala_nonexistent_path(
+            "/nonexistent/path/to/scala/file.scala",
+            "exist",
+            "not found",
+        )
+        .await;
     }
 
     #[tokio::test]

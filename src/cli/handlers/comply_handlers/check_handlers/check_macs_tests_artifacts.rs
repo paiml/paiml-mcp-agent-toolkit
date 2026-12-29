@@ -3,13 +3,8 @@
 #[cfg(all(test, not(coverage_nightly)))]
 mod tests_macs_artifacts {
     use super::*;
+    use crate::test_support::write_file as write;
     use tempfile::tempdir;
-
-    fn write(project: &Path, rel: &str, body: &str) {
-        let path = project.join(rel);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, body).unwrap();
-    }
 
     #[test]
     fn cb1656_skips_without_manifest() {

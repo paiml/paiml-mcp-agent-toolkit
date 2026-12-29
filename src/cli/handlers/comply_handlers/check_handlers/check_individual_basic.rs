@@ -33,18 +33,11 @@ pub(crate) fn check_stale_paths(project_path: &Path) -> ComplianceCheck {
 /// confident wrong answer. The id prints for one minor version so it does not
 /// vanish silently; the detector is deleted.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub(crate) fn check_spec_work_traceability(project_path: &Path) -> ComplianceCheck {
-    debug_assert!(
-        project_path.exists(),
-        "project_path must exist: {}",
-        project_path.display()
-    );
-    ComplianceCheck {
-        name: "CB-148: RETIRED — superseded by CB-2110".into(),
-        status: CheckStatus::Skip,
-        message: "retired in 3.41.0 (goal-mode.md §11): its scope, predicate and severity were each wrong and it rendered as a pass; the spec ↔ work edge is CB-2110's (front-matter epic:, GitHub sub-issues) — this row is printed for one minor version and then removed".into(),
-        severity: Severity::Info,
-    }
+pub(crate) fn check_spec_work_traceability(_project_path: &Path) -> ComplianceCheck {
+    not_run(
+        "CB-148: RETIRED — superseded by CB-2110",
+        "retired in 3.41.0 (goal-mode.md §11): its scope, predicate and severity were each wrong and it rendered as a pass; the spec ↔ work edge is CB-2110's (front-matter epic:, GitHub sub-issues) — this row is printed for one minor version and then removed",
+    )
 }
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -274,15 +267,15 @@ pub(crate) fn check_quality_thresholds(project_path: &Path) -> ComplianceCheck {
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_deprecated_features(_project_path: &Path) -> ComplianceCheck {
-    debug_assert!(
-        _project_path.exists(),
-        "_project_path must exist: {}",
-        _project_path.display()
-    );
+    not_run("Deprecated Features", "Not implemented: nothing was checked")
+}
+
+/// The row of a check that looks at nothing.
+fn not_run(name: &str, why: &str) -> ComplianceCheck {
     ComplianceCheck {
-        name: "Deprecated Features".into(),
+        name: name.into(),
         status: CheckStatus::Skip,
-        message: "Not implemented: nothing was checked".into(),
+        message: why.into(),
         severity: Severity::Info,
     }
 }

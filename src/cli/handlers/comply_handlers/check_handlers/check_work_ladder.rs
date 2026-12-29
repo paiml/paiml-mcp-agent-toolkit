@@ -46,9 +46,11 @@
 //   check_work_ladder_monotonicity.rs      — CB-1618
 //   check_work_ladder_tests_<group>.rs     — grouped test partitions
 
+use super::active_contracts::{load_active_contracts, log_entries, text_of, ticket_file};
 use std::path::Path;
 
 use super::types::*;
+use super::yaml_lines;
 use crate::cli::handlers::work_contract::WorkContract;
 use crate::cli::handlers::work_verification_level::VerificationLevel;
 
@@ -61,33 +63,6 @@ fn skip_no_contracts(name: &str) -> ComplianceCheck {
         message: "No `.pmat-work/*/contract.json` tickets present".into(),
         severity: Severity::Info,
     }
-}
-
-/// Load every `.pmat-work/<ID>/contract.json` into a vector.
-fn load_active_contracts(project_path: &Path) -> Vec<WorkContract> {
-    let dir = project_path.join(".pmat-work");
-    if !dir.exists() {
-        return Vec::new();
-    }
-    let mut out = Vec::new();
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return out;
-    };
-    for entry in entries.flatten() {
-        if !entry.path().is_dir() {
-            continue;
-        }
-        let Some(id) = entry.file_name().to_str().map(|s| s.to_string()) else {
-            continue;
-        };
-        if id.starts_with('.') || id == "ledger" {
-            continue;
-        }
-        if let Ok(c) = WorkContract::load(project_path, &id) {
-            out.push(c);
-        }
-    }
-    out
 }
 
 /// Max attainable level across all YAML bindings on a ticket. Following
@@ -114,6 +89,31 @@ fn max_attainable_for_ticket(project_path: &Path, c: &WorkContract) -> Verificat
         }
     }
     weakest
+}
+
+/// How many of the tickets have the report `file`, and what `problem_of` finds in them.
+fn judged_reports<'a>(
+    project_path: &Path,
+    tickets: impl IntoIterator<Item = &'a WorkContract>,
+    file: &str,
+    problem_of: impl Fn(&serde_json::Value) -> Option<String>,
+) -> (usize, Vec<String>) {
+    let mut checked = 0usize;
+    let mut problems = Vec::new();
+    for ticket in tickets {
+        let id = &ticket.work_item_id;
+        let Some(report) = ticket_file(project_path, id, file) else {
+            continue; // work in progress
+        };
+        checked += 1;
+        let problem = match report.map(|text| serde_json::from_str(&text)) {
+            Err(_) => Some(format!("(unreadable {file})")),
+            Ok(Err(_)) => Some(format!("(malformed {file})")),
+            Ok(Ok(report)) => problem_of(&report),
+        };
+        problems.extend(problem.map(|problem| format!("  {id} {problem}")));
+    }
+    (checked, problems)
 }
 
 // ─── Shared test helpers ─────────────────────────────────────────────────────

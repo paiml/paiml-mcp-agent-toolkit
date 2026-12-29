@@ -22,10 +22,19 @@ mod tests {
         assert_eq!(defects[0].instances.len(), 1);
     }
 
+    fn check_excludes_doc_comments(code: &str, text: &str, expected: usize, message: &str) {
+        let detector = RustDefectDetector::new();
+
+        let path = PathBuf::from(text);
+        let defects = detector.detect(code, &path);
+
+        assert_eq!(defects.len(), expected, "{message}");
+    }
+
     #[test]
     fn test_excludes_doc_comments() {
-        let detector = RustDefectDetector::new();
-        let code = r#"
+        check_excludes_doc_comments(
+            r#"
             /// # Examples
             ///
             /// ```
@@ -37,22 +46,17 @@ mod tests {
 
             //! Module doc with example
             //! let x = foo.unwrap();
-        "#;
-
-        let path = PathBuf::from("src/lib.rs");
-        let defects = detector.detect(code, &path);
-
-        assert_eq!(
-            defects.len(),
+        "#,
+            "src/lib.rs",
             0,
-            "Doc comments should be excluded (issue #131)"
+            "Doc comments should be excluded (issue #131)",
         );
     }
 
     #[test]
     fn test_excludes_test_code() {
-        let detector = RustDefectDetector::new();
-        let code = r#"
+        check_excludes_doc_comments(
+            r#"
             #[cfg_attr(coverage_nightly, coverage(off))]
             #[cfg(test)]
             mod tests {
@@ -60,95 +64,88 @@ mod tests {
                     let x = Some(42).unwrap();
                 }
             }
-        "#;
-
-        let path = PathBuf::from("src/lib.rs");
-        let defects = detector.detect(code, &path);
-
-        assert_eq!(defects.len(), 0, "Test code should be excluded");
+        "#,
+            "src/lib.rs",
+            0,
+            "Test code should be excluded",
+        );
     }
 
     #[test]
     fn test_excludes_test_directory() {
-        let detector = RustDefectDetector::new();
-        let code = r#"
+        check_excludes_doc_comments(
+            r#"
             fn test_helper() {
                 let x = Some(42).expect("internal error");
             }
-        "#;
-
-        let path = PathBuf::from("tests/integration_test.rs");
-        let defects = detector.detect(code, &path);
-
-        assert_eq!(defects.len(), 0, "Tests directory should be excluded");
+        "#,
+            "tests/integration_test.rs",
+            0,
+            "Tests directory should be excluded",
+        );
     }
 
-    #[test]
-    fn test_excludes_examples_directory() {
+    fn check_excludes_directory(code: &str, text: &str, text_2: &str, text_3: &str, message: &str) {
         let detector = RustDefectDetector::new();
-        let code = r#"
-            fn main() {
-                let x = Some(42).expect("internal error");
-            }
-        "#;
 
-        // Test various examples path patterns
-        for path in &[
-            "examples/demo.rs",
-            "./examples/demo.rs",
-            "server/examples/demo.rs",
-        ] {
+        for path in &[text, text_2, text_3] {
             let path = PathBuf::from(path);
             let defects = detector.detect(code, &path);
             assert_eq!(
                 defects.len(),
                 0,
-                "Examples directory should be excluded: {}",
+                "{message} directory should be excluded: {}",
                 path.display()
             );
         }
     }
 
+    #[test]
+    fn test_excludes_examples_directory() {
+        // Test various examples path patterns
+        check_excludes_directory(
+            r#"
+            fn main() {
+                let x = Some(42).expect("internal error");
+            }
+        "#,
+            "examples/demo.rs",
+            "./examples/demo.rs",
+            "server/examples/demo.rs",
+            "Examples",
+        );
+    }
+
     // Issue #279: .unwrap() inside #[cfg(feature)] blocks should not be detected
     #[test]
     fn test_skips_unwrap_in_cfg_feature_block() {
-        let detector = RustDefectDetector::new();
-        let code = r#"
+        check_excludes_doc_comments(
+            r#"
             #[cfg(feature = "cuda")]
             impl GpuBackend {
                 fn init() {
                     let device = adapter.request_device().unwrap();
                 }
             }
-        "#;
-
-        let path = PathBuf::from("src/gpu/wgpu.rs");
-        let defects = detector.detect(code, &path);
-
-        assert_eq!(
-            defects.len(),
+        "#,
+            "src/gpu/wgpu.rs",
             0,
-            "unwrap() inside #[cfg(feature)] blocks should be skipped (issue #279)"
+            "unwrap() inside #[cfg(feature)] blocks should be skipped (issue #279)",
         );
     }
 
     #[test]
     fn test_skips_unwrap_in_cfg_target_block() {
-        let detector = RustDefectDetector::new();
-        let code = r#"
+        check_excludes_doc_comments(
+            r#"
             #[cfg(target_os = "linux")]
             fn platform_init() {
                 let fd = open_device().unwrap();
             }
-        "#;
-
-        let path = PathBuf::from("src/platform.rs");
-        let defects = detector.detect(code, &path);
-
-        assert_eq!(
-            defects.len(),
+        "#,
+            "src/platform.rs",
             0,
-            "unwrap() inside #[cfg(target_os)] should be skipped"
+            "unwrap() inside #[cfg(target_os)] should be skipped",
         );
     }
 
@@ -181,8 +178,8 @@ mod tests {
 
     #[test]
     fn test_skips_unwrap_in_nested_cfg_block() {
-        let detector = RustDefectDetector::new();
-        let code = r#"
+        check_excludes_doc_comments(
+            r#"
             #[cfg(feature = "cuda")]
             mod gpu {
                 fn inner() {
@@ -192,15 +189,10 @@ mod tests {
                     }
                 }
             }
-        "#;
-
-        let path = PathBuf::from("src/gpu.rs");
-        let defects = detector.detect(code, &path);
-
-        assert_eq!(
-            defects.len(),
+        "#,
+            "src/gpu.rs",
             0,
-            "unwrap() in nested scopes inside #[cfg] should be skipped"
+            "unwrap() in nested scopes inside #[cfg] should be skipped",
         );
     }
 
@@ -209,23 +201,18 @@ mod tests {
     // these unwraps out of the lint that owns this policy (mirrors clippy).
     #[test]
     fn test_skips_unwrap_with_file_level_allow() {
-        let detector = RustDefectDetector::new();
-        let code = r#"#![allow(clippy::unwrap_used)]
+        check_excludes_doc_comments(
+            r#"#![allow(clippy::unwrap_used)]
 
             fn compute(runs: &[i32]) -> i32 {
                 let last = runs.last().unwrap();
                 let first = runs.first().unwrap();
                 last + first
             }
-        "#;
-
-        let path = PathBuf::from("src/cli/profile/run.rs");
-        let defects = detector.detect(code, &path);
-
-        assert_eq!(
-            defects.len(),
+        "#,
+            "src/cli/profile/run.rs",
             0,
-            "file-level #![allow(clippy::unwrap_used)] must suppress unwrap auto-fail"
+            "file-level #![allow(clippy::unwrap_used)] must suppress unwrap auto-fail",
         );
     }
 
@@ -233,21 +220,16 @@ mod tests {
     // (#![allow(clippy::restriction)]) also suppresses the lint.
     #[test]
     fn test_skips_unwrap_with_file_level_allow_restriction_group() {
-        let detector = RustDefectDetector::new();
-        let code = r#"#![allow(clippy::restriction)]
+        check_excludes_doc_comments(
+            r#"#![allow(clippy::restriction)]
 
             fn f(x: Option<i32>) -> i32 {
                 x.unwrap()
             }
-        "#;
-
-        let path = PathBuf::from("src/lib.rs");
-        let defects = detector.detect(code, &path);
-
-        assert_eq!(
-            defects.len(),
+        "#,
+            "src/lib.rs",
             0,
-            "#![allow(clippy::restriction)] (group containing unwrap_used) must suppress"
+            "#![allow(clippy::restriction)] (group containing unwrap_used) must suppress",
         );
     }
 
@@ -287,21 +269,16 @@ mod tests {
     // group), so #![allow(clippy::all)] must NOT suppress the unwrap auto-fail.
     #[test]
     fn test_clippy_all_does_not_suppress_unwrap() {
-        let detector = RustDefectDetector::new();
-        let code = r#"#![allow(clippy::all, clippy::pedantic)]
+        check_excludes_doc_comments(
+            r#"#![allow(clippy::all, clippy::pedantic)]
 
             fn f(x: Option<i32>) -> i32 {
                 x.unwrap()
             }
-        "#;
-
-        let path = PathBuf::from("src/lib.rs");
-        let defects = detector.detect(code, &path);
-
-        assert_eq!(
-            defects.len(),
+        "#,
+            "src/lib.rs",
             1,
-            "#![allow(clippy::all)] must NOT suppress unwrap_used (different lint group)"
+            "#![allow(clippy::all)] must NOT suppress unwrap_used (different lint group)",
         );
     }
 
@@ -310,8 +287,7 @@ mod tests {
     // and contains real unwraps in non-cfg production code must NOT auto-fail.
     #[test]
     fn test_whisper_apr_profile_run_shape_not_failed() {
-        let detector = RustDefectDetector::new();
-        let code = r#"#![allow(clippy::unwrap_used)]
+        check_excludes_doc_comments(r#"#![allow(clippy::unwrap_used)]
             #![allow(dead_code)]
             #![allow(clippy::all, clippy::pedantic)]
 
@@ -327,76 +303,58 @@ mod tests {
                 let last = runs.last().unwrap();
                 Some(avg(|r| *r) + last)
             }
-        "#;
-
-        let path = PathBuf::from("src/cli/apr_commands/phase3/profile/run.rs");
-        let defects = detector.detect(code, &path);
-
-        assert_eq!(
-            defects.len(),
-            0,
-            "file with #![allow(clippy::unwrap_used)] must not be auto-failed (whisper.apr regression)"
-        );
+        "#, "src/cli/apr_commands/phase3/profile/run.rs", 0, "file with #![allow(clippy::unwrap_used)] must not be auto-failed (whisper.apr regression)");
     }
 
     #[test]
     fn test_excludes_fuzz_directory() {
-        let detector = RustDefectDetector::new();
-        let code = r#"
+        // Test various fuzz path patterns
+        check_excludes_directory(
+            r#"
             fn fuzz_target() {
                 let x = Some(42).expect("internal error");
             }
-        "#;
-
-        // Test various fuzz path patterns
-        for path in &[
+        "#,
             "fuzz/fuzz_targets/target.rs",
             "./fuzz/fuzz_targets/target.rs",
             "server/fuzz/target.rs",
-        ] {
-            let path = PathBuf::from(path);
-            let defects = detector.detect(code, &path);
-            assert_eq!(
-                defects.len(),
-                0,
-                "Fuzz directory should be excluded: {}",
-                path.display()
-            );
-        }
+            "Fuzz",
+        );
     }
 
     // ── LuaDefectDetector (Wave 39 PR11) ────────────────────────────────────
 
-    #[test]
-    fn test_lua_detect_implicit_global_assignment() {
+    fn check_lua_detect(code: &str, message: &str) {
         let detector = LuaDefectDetector::new();
         let path = PathBuf::from("script.lua");
-        let code = "x = 42\nlocal y = 99\nz = x + y\n";
         let defects = detector.detect(code, &path);
+        assert!(!defects.is_empty(), "{message}");
+    }
+
+    #[test]
+    fn test_lua_detect_implicit_global_assignment() {
         // PIN: implicit global assignments (x =, z =) flagged;
         // local y = ... should NOT be flagged.
-        assert!(!defects.is_empty(), "expected implicit-global defects");
+        check_lua_detect(
+            "x = 42\nlocal y = 99\nz = x + y\n",
+            "expected implicit-global defects",
+        );
     }
 
     #[test]
     fn test_lua_detect_dangerous_api_os_execute() {
-        let detector = LuaDefectDetector::new();
-        let path = PathBuf::from("script.lua");
-        let code = "local result = os.execute(\"rm -rf /\")\n";
-        let defects = detector.detect(code, &path);
-        assert!(
-            !defects.is_empty(),
-            "os.execute should trigger a dangerous-API defect"
+        check_lua_detect(
+            "local result = os.execute(\"rm -rf /\")\n",
+            "os.execute should trigger a dangerous-API defect",
         );
     }
 
     #[test]
     fn test_lua_detect_dangerous_api_loadstring() {
-        let detector = LuaDefectDetector::new();
-        let path = PathBuf::from("script.lua");
-        let code = "local f = loadstring(user_input)\n";
-        let defects = detector.detect(code, &path);
-        assert!(!defects.is_empty(), "loadstring should trigger a defect");
+        check_lua_detect(
+            "local f = loadstring(user_input)\n",
+            "loadstring should trigger a defect",
+        );
     }
 
     #[test]
@@ -605,13 +563,17 @@ mod tests {
         assert_eq!(found.instances[0].line, 3);
     }
 
+    fn check_python_is_not_a_defect(text: &str, limit: &str) {
+        let defects = PythonDefectDetector::new().detect(text, &PathBuf::from("src/app.py"));
+        assert!(defects.iter().all(|d| d.id != limit));
+    }
+
     #[test]
     fn test_python_typed_except_is_not_a_defect() {
-        let defects = PythonDefectDetector::new().detect(
+        check_python_is_not_a_defect(
             "try:\n    load()\nexcept OSError:\n    pass\n",
-            &PathBuf::from("src/app.py"),
+            "PY-EXCEPT-001",
         );
-        assert!(defects.iter().all(|d| d.id != "PY-EXCEPT-001"));
     }
 
     #[test]
@@ -629,11 +591,7 @@ mod tests {
 
     #[test]
     fn test_python_immutable_default_argument_is_not_a_defect() {
-        let defects = PythonDefectDetector::new().detect(
-            "def append(item, into=None):\n    pass\n",
-            &PathBuf::from("src/app.py"),
-        );
-        assert!(defects.iter().all(|d| d.id != "PY-MUTDEF-001"));
+        check_python_is_not_a_defect("def append(item, into=None):\n    pass\n", "PY-MUTDEF-001");
     }
 
     #[test]

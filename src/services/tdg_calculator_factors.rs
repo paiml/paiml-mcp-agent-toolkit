@@ -9,12 +9,8 @@ fn is_function_start(trimmed: &str) -> bool {
 }
 
 fn is_control_flow(trimmed: &str) -> bool {
-    trimmed.starts_with("if ")
-        || trimmed.starts_with("elif ")
-        || trimmed.starts_with("while ")
-        || trimmed.starts_with("for ")
-        || trimmed.starts_with("match ")
-        || trimmed.starts_with("case ")
+    let words = ["if ", "elif ", "while ", "for ", "match ", "case "];
+    words.iter().any(|word| trimmed.starts_with(word))
 }
 
 fn score_from_complexities(function_complexities: &[usize], line_count: usize) -> f64 {

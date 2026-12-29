@@ -694,21 +694,22 @@ mod tests {
         assert!(d[0].message.contains("80 registers"));
     }
 
-    #[test]
-    fn test_collect_register_diag_at_64_no_critical() {
-        // boundary: > 64 critical, == 64 falls through to else-if (> 32 → warning)
+    fn check_collect_register_diag(count: u32) {
         let mut d = Vec::new();
-        collect_register_diag(&mut d, 64);
+        collect_register_diag(&mut d, count);
         assert_eq!(d.len(), 1);
         assert_eq!(d[0].severity, PtxSeverity::Warning);
     }
 
     #[test]
+    fn test_collect_register_diag_at_64_no_critical() {
+        // boundary: > 64 critical, == 64 falls through to else-if (> 32 → warning)
+        check_collect_register_diag(64);
+    }
+
+    #[test]
     fn test_collect_register_diag_above_32_warning() {
-        let mut d = Vec::new();
-        collect_register_diag(&mut d, 50);
-        assert_eq!(d.len(), 1);
-        assert_eq!(d[0].severity, PtxSeverity::Warning);
+        check_collect_register_diag(50);
     }
 
     #[test]

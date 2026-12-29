@@ -46,122 +46,57 @@ impl<'a> LuaTreeSitterVisitor<'a> {
     fn visit_node(&mut self, node: &tree_sitter::Node, parent: Option<u32>) {
         let old_parent = self.current_parent;
         self.current_parent = parent;
+        let mut parent_of_children = parent;
 
         match node.kind() {
             "function_definition" | "function_declaration" => {
                 let key = self.add_node(AstKind::Function(FunctionKind::Regular));
-
                 self.current_parent = Some(key);
-                for child in node.children(&mut node.walk()) {
-                    self.visit_node(&child, Some(key));
-                }
+                parent_of_children = Some(key);
             }
             "variable_declaration" => {
-                let _key = self.add_node(AstKind::Variable(VarKind::Let));
-
-                // Visit children to capture nested function definitions
-                for child in node.children(&mut node.walk()) {
-                    self.visit_node(&child, parent);
-                }
-            }
-            "if_statement" => {
-                let mut n = UnifiedAstNode::new(AstKind::Statement(StmtKind::If), Language::Lua);
-                n.flags.set(NodeFlags::CONTROL_FLOW);
-                self.dag.add_node(n);
-
-                for child in node.children(&mut node.walk()) {
-                    self.visit_node(&child, parent);
-                }
-            }
-            "for_statement" => {
-                let mut n = UnifiedAstNode::new(AstKind::Statement(StmtKind::For), Language::Lua);
-                n.flags.set(NodeFlags::CONTROL_FLOW);
-                self.dag.add_node(n);
-
-                for child in node.children(&mut node.walk()) {
-                    self.visit_node(&child, parent);
-                }
-            }
-            "while_statement" => {
-                let mut n = UnifiedAstNode::new(AstKind::Statement(StmtKind::While), Language::Lua);
-                n.flags.set(NodeFlags::CONTROL_FLOW);
-                self.dag.add_node(n);
-
-                for child in node.children(&mut node.walk()) {
-                    self.visit_node(&child, parent);
-                }
-            }
-            "repeat_statement" => {
-                let mut n =
-                    UnifiedAstNode::new(AstKind::Statement(StmtKind::DoWhile), Language::Lua);
-                n.flags.set(NodeFlags::CONTROL_FLOW);
-                self.dag.add_node(n);
-
-                for child in node.children(&mut node.walk()) {
-                    self.visit_node(&child, parent);
-                }
+                self.add_node(AstKind::Variable(VarKind::Let));
             }
             "do_statement" => {
-                let _key = self.add_node(AstKind::Statement(StmtKind::Block));
-
-                for child in node.children(&mut node.walk()) {
-                    self.visit_node(&child, parent);
-                }
+                self.add_node(AstKind::Statement(StmtKind::Block));
             }
             "return_statement" => {
-                let _key = self.add_node(AstKind::Statement(StmtKind::Return));
-
-                for child in node.children(&mut node.walk()) {
-                    self.visit_node(&child, parent);
-                }
+                self.add_node(AstKind::Statement(StmtKind::Return));
             }
             "table_constructor" => {
-                let _key = self.add_node(AstKind::Class(ClassKind::Regular));
+                self.add_node(AstKind::Class(ClassKind::Regular));
+            }
+            "if_statement" | "elseif_statement" => self.add_branch(StmtKind::If),
+            "for_statement" => self.add_branch(StmtKind::For),
+            "while_statement" => self.add_branch(StmtKind::While),
+            "repeat_statement" => self.add_branch(StmtKind::DoWhile),
+            "function_call" if self.is_require_call(node) => {
+                self.add_flagged(AstKind::Import(ImportKind::Module), NodeFlags::IMPORT);
+            }
+            _ => {}
+        }
 
-                for child in node.children(&mut node.walk()) {
-                    self.visit_node(&child, parent);
-                }
+        let is_operation = node.kind() == "binary_expression";
+        for child in node.children(&mut node.walk()) {
+            // `and` and `or` add to the cyclomatic complexity.
+            if is_operation && matches!(child.kind(), "and" | "or") {
+                self.add_branch(StmtKind::Block);
             }
-            "function_call" => {
-                if self.is_require_call(node) {
-                    let mut n =
-                        UnifiedAstNode::new(AstKind::Import(ImportKind::Module), Language::Lua);
-                    n.flags.set(NodeFlags::IMPORT);
-                    self.dag.add_node(n);
-                }
-
-                for child in node.children(&mut node.walk()) {
-                    self.visit_node(&child, parent);
-                }
-            }
-            "elseif_statement" => {
-                let mut n = UnifiedAstNode::new(AstKind::Statement(StmtKind::If), Language::Lua);
-                n.flags.set(NodeFlags::CONTROL_FLOW);
-                self.dag.add_node(n);
-
-                for child in node.children(&mut node.walk()) {
-                    self.visit_node(&child, parent);
-                }
-            }
-            "binary_expression" => {
-                // Check for `and` / `or` operators which add to cyclomatic complexity
-                for child in node.children(&mut node.walk()) {
-                    if child.kind() == "and" || child.kind() == "or" {
-                        let mut n =
-                            UnifiedAstNode::new(AstKind::Statement(StmtKind::Block), Language::Lua);
-                        n.flags.set(NodeFlags::CONTROL_FLOW);
-                        self.dag.add_node(n);
-                    }
-                    self.visit_node(&child, parent);
-                }
-            }
-            _ => {
-                for child in node.children(&mut node.walk()) {
-                    self.visit_node(&child, parent);
-                }
-            }
+            self.visit_node(&child, parent_of_children);
         }
 
         self.current_parent = old_parent;
+    }
+
+    /// A statement that splits the control flow.
+    fn add_branch(&mut self, kind: StmtKind) {
+        self.add_flagged(AstKind::Statement(kind), NodeFlags::CONTROL_FLOW);
+    }
+
+    /// A node with one flag and no parent.
+    fn add_flagged(&mut self, kind: AstKind, flag: u8) {
+        let mut node = UnifiedAstNode::new(kind, Language::Lua);
+        node.flags.set(flag);
+        self.dag.add_node(node);
     }
 }

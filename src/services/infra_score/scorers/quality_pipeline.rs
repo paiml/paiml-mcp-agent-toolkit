@@ -157,7 +157,14 @@ impl InfraScorer for QualityPipelineScorer {
 
 /// QP-01: Test job exists (cargo test, npm test, pytest, etc.)
 fn check_test_job(content: &str) -> InfraCheck {
-    let test_patterns = [
+    InfraCheck::any_of(content, &TEST_JOB)
+}
+
+const TEST_JOB: AnySign = AnySign {
+    id: "QP-01",
+    name: "Test job",
+    points: 5.0,
+    patterns: &[
         "cargo test",
         "cargo nextest",
         "npm test",
@@ -165,26 +172,10 @@ fn check_test_job(content: &str) -> InfraCheck {
         "go test",
         "make test",
         "make check",
-    ];
-
-    for pattern in &test_patterns {
-        if content.contains(pattern) {
-            return InfraCheck::pass(
-                "QP-01",
-                "Test job",
-                5.0,
-                vec![format!("Found test command: {}", pattern)],
-            );
-        }
-    }
-
-    InfraCheck::fail(
-        "QP-01",
-        "Test job",
-        5.0,
-        vec!["No test command found in workflows".to_string()],
-    )
-}
+    ],
+    found: "Found test command",
+    missing: "No test command found in workflows",
+};
 
 /// QP-02: Lint job (cargo clippy -- -D warnings)
 fn check_lint_job(content: &str) -> InfraCheck {
@@ -224,7 +215,14 @@ fn check_lint_job(content: &str) -> InfraCheck {
 
 /// QP-03: Coverage reporting (llvm-cov, codecov, coveralls)
 fn check_coverage(content: &str) -> InfraCheck {
-    let coverage_patterns = [
+    InfraCheck::any_of(content, &COVERAGE)
+}
+
+const COVERAGE: AnySign = AnySign {
+    id: "QP-03",
+    name: "Coverage reporting",
+    points: 4.0,
+    patterns: &[
         "llvm-cov",
         "codecov",
         "coveralls",
@@ -232,26 +230,10 @@ fn check_coverage(content: &str) -> InfraCheck {
         "tarpaulin",
         "cargo-llvm-cov",
         "lcov",
-    ];
-
-    for pattern in &coverage_patterns {
-        if content.contains(pattern) {
-            return InfraCheck::pass(
-                "QP-03",
-                "Coverage reporting",
-                4.0,
-                vec![format!("Found coverage tool: {}", pattern)],
-            );
-        }
-    }
-
-    InfraCheck::fail(
-        "QP-03",
-        "Coverage reporting",
-        4.0,
-        vec!["No coverage reporting found in workflows".to_string()],
-    )
-}
+    ],
+    found: "Found coverage tool",
+    missing: "No coverage reporting found in workflows",
+};
 
 /// QP-04: Security audit (cargo audit, dependabot, CodeQL)
 fn check_security_audit(content: &str, repo_path: &Path) -> InfraCheck {

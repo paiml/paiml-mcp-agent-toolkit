@@ -108,22 +108,6 @@ fn check_ci_configured(project_path: &Path) -> DiagnosticCheck {
 // Helper Functions
 // ============================================================================
 
-fn dir_size(path: &Path) -> std::io::Result<u64> {
-    let mut total = 0u64;
-    if path.is_dir() {
-        for entry in std::fs::read_dir(path)? {
-            let entry = entry?;
-            let path = entry.path();
-            if path.is_dir() {
-                total += dir_size(&path).unwrap_or(0);
-            } else {
-                total += entry.metadata().map(|m| m.len()).unwrap_or(0);
-            }
-        }
-    }
-    Ok(total)
-}
-
 fn file_has_test_markers(path: &Path) -> bool {
     let is_rs = path.extension().map(|e| e == "rs").unwrap_or(false);
     if !is_rs {

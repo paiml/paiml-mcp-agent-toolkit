@@ -65,14 +65,7 @@ impl DocGenerator {
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub(crate) fn generate_example_value(&self, param_type: &str) -> String {
-        match param_type {
-            "u32" | "i32" => "42".to_string(),
-            "f32" | "f64" => "3.14".to_string(),
-            "String" => "\"example\".to_string()".to_string(),
-            "&str" => "\"example\"".to_string(),
-            "bool" => "true".to_string(),
-            _ => "Default::default()".to_string(),
-        }
+        super::ast_builder::example_value(param_type, "example")
     }
 
     /// Generate documentation for any code
@@ -125,7 +118,8 @@ impl DocGenerator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::qdd::{CodeType, CreateSpec, Parameter};
+
+    use crate::qdd::generator::ast_builder::tests::create_multi_param_spec;
 
     #[test]
     fn test_doc_generator_for_function() {
@@ -221,37 +215,6 @@ mod tests {
         // Should still have structure but no Functions section content
         assert!(docs.contains("# Generated Code Documentation"));
         assert!(!docs.contains("## Functions")); // No functions detected
-    }
-
-    // Test helpers
-    fn create_multi_param_spec(name: &str) -> CreateSpec {
-        CreateSpec {
-            code_type: CodeType::Function,
-            name: name.to_string(),
-            purpose: "Multi-parameter function".to_string(),
-            inputs: vec![
-                Parameter {
-                    name: "x".to_string(),
-                    param_type: "u32".to_string(),
-                    description: Some("First parameter".to_string()),
-                },
-                Parameter {
-                    name: "y".to_string(),
-                    param_type: "i32".to_string(),
-                    description: Some("Second parameter".to_string()),
-                },
-                Parameter {
-                    name: "z".to_string(),
-                    param_type: "f64".to_string(),
-                    description: None,
-                },
-            ],
-            outputs: Parameter {
-                name: "result".to_string(),
-                param_type: "String".to_string(),
-                description: Some("Computed result".to_string()),
-            },
-        }
     }
 }
 

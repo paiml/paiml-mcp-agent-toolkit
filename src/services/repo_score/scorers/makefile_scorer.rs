@@ -348,8 +348,11 @@ test:
         assert!(result.score <= 2.0);
     }
 
-    #[tokio::test]
-    async fn test_makefile_present_subcategory() {
+    async fn check_makefile_subcategory(
+        expected_id: &str,
+        expected_name: &str,
+        expected_score: f64,
+    ) {
         let temp_dir = create_temp_repo();
         let repo_path = temp_dir.path();
         create_makefile(repo_path, PERFECT_MAKEFILE);
@@ -359,41 +362,28 @@ test:
 
         let result = scorer.score(repo_path, &config).await.unwrap();
 
-        let d1 = result.subcategories.iter().find(|s| s.id == "D1").unwrap();
-        assert_eq!(d1.name, "Makefile Present");
-        assert_eq!(d1.score, 5.0);
+        let d1 = result
+            .subcategories
+            .iter()
+            .find(|s| s.id == expected_id)
+            .unwrap();
+        assert_eq!(d1.name, expected_name);
+        assert_eq!(d1.score, expected_score);
+    }
+
+    #[tokio::test]
+    async fn test_makefile_present_subcategory() {
+        check_makefile_subcategory("D1", "Makefile Present", 5.0).await;
     }
 
     #[tokio::test]
     async fn test_makefile_required_targets_subcategory() {
-        let temp_dir = create_temp_repo();
-        let repo_path = temp_dir.path();
-        create_makefile(repo_path, PERFECT_MAKEFILE);
-
-        let scorer = MakefileScorer::new();
-        let config = ScorerConfig::default();
-
-        let result = scorer.score(repo_path, &config).await.unwrap();
-
-        let d2 = result.subcategories.iter().find(|s| s.id == "D2").unwrap();
-        assert_eq!(d2.name, "Required Targets Present");
-        assert_eq!(d2.score, 15.0);
+        check_makefile_subcategory("D2", "Required Targets Present", 15.0).await;
     }
 
     #[tokio::test]
     async fn test_makefile_performance_subcategory() {
-        let temp_dir = create_temp_repo();
-        let repo_path = temp_dir.path();
-        create_makefile(repo_path, PERFECT_MAKEFILE);
-
-        let scorer = MakefileScorer::new();
-        let config = ScorerConfig::default();
-
-        let result = scorer.score(repo_path, &config).await.unwrap();
-
-        let d3 = result.subcategories.iter().find(|s| s.id == "D3").unwrap();
-        assert_eq!(d3.name, "Target Performance");
-        assert_eq!(d3.score, 5.0);
+        check_makefile_subcategory("D3", "Target Performance", 5.0).await;
     }
 
     #[tokio::test]

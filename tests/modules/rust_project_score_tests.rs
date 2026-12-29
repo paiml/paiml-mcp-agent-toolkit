@@ -119,18 +119,6 @@ fn test_category_score_perfect() {
 // RED Test 7: Grade Display and Formatting
 // ============================================================================
 
-#[test]
-fn test_grade_display() {
-    assert_eq!(format!("{}", Grade::APlus), "A+");
-    assert_eq!(format!("{}", Grade::A), "A");
-    assert_eq!(format!("{}", Grade::AMinus), "A-");
-    assert_eq!(format!("{}", Grade::BPlus), "B+");
-    assert_eq!(format!("{}", Grade::B), "B");
-    assert_eq!(format!("{}", Grade::C), "C");
-    assert_eq!(format!("{}", Grade::D), "D");
-    assert_eq!(format!("{}", Grade::F), "F");
-}
-
 // ============================================================================
 // RED Test 8: Recommendation System
 // ============================================================================

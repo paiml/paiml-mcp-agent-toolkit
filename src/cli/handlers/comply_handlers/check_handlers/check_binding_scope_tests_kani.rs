@@ -5,85 +5,73 @@
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tests_kani {
+    use super::tests_cross_consistency::write_contract;
     use super::*;
     use std::path::PathBuf;
     use tempfile::tempdir;
 
-    fn write_contract(project: &Path, ticket: &str, yaml_file: &Path, equation: &str, sha: &str) {
-        let mut c = WorkContract::new(ticket.to_string(), "deadbeef".to_string());
-        c.implements.push(ContractBinding {
-            contract: "k".to_string(),
-            equation: equation.to_string(),
-            file: yaml_file.to_path_buf(),
-            sha: sha.to_string(),
-            bound_at: chrono::Utc::now(),
-        });
-        c.save(project).unwrap();
-    }
-
-    fn write_yaml(project: &Path, name: &str, body: &str) -> PathBuf {
-        let dir = project.join("contracts");
-        std::fs::create_dir_all(&dir).unwrap();
-        let p = dir.join(format!("{}.yaml", name));
-        std::fs::write(&p, body).unwrap();
-        p
+    fn write_yaml(project: &Path, name: &str, text: &str) -> PathBuf {
+        crate::test_support::write_file(project, &format!("contracts/{name}.yaml"), text)
     }
 
     // ── CB-1605 Kani harness execution tests ─────────────────────────────
 
-    fn write_kani_report(project: &Path, ticket: &str, body: &str) {
-        let dir = project.join(".pmat-work").join(ticket);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("kani-report.json"), body).unwrap();
+    fn write_kani_report(project: &Path, ticket: &str, text: &str) {
+        crate::test_support::write_work_file(project, ticket, "kani-report.json", text);
     }
 
     #[test]
     fn yaml_kani_harnesses_parses_block_style() {
         let s = "equations:\n  rope: {}\nkani_harnesses:\n- verify_a\n- verify_b\n";
-        let names = yaml_kani_harness_names(s).unwrap();
+        let names = yaml_lines::kani_harness_names(s).unwrap();
         assert_eq!(names, vec!["verify_a".to_string(), "verify_b".to_string()]);
     }
 
     #[test]
     fn yaml_kani_harnesses_parses_indented_style() {
         let s = "kani_harnesses:\n  - verify_a\n  - verify_b\n";
-        let names = yaml_kani_harness_names(s).unwrap();
+        let names = yaml_lines::kani_harness_names(s).unwrap();
         assert_eq!(names, vec!["verify_a".to_string(), "verify_b".to_string()]);
     }
 
     #[test]
     fn yaml_kani_harnesses_parses_object_form() {
         let s = "kani_harnesses:\n- name: verify_a\n- name: verify_b\n";
-        let names = yaml_kani_harness_names(s).unwrap();
+        let names = yaml_lines::kani_harness_names(s).unwrap();
         assert_eq!(names, vec!["verify_a".to_string(), "verify_b".to_string()]);
     }
 
     #[test]
     fn yaml_kani_harnesses_flow_empty_returns_none() {
         let s = "kani_harnesses: []\n";
-        assert!(yaml_kani_harness_names(s).is_none());
+        assert!(yaml_lines::kani_harness_names(s).is_none());
     }
 
     #[test]
     fn yaml_kani_harnesses_missing_returns_none() {
         let s = "equations:\n  rope: {}\n";
-        assert!(yaml_kani_harness_names(s).is_none());
+        assert!(yaml_lines::kani_harness_names(s).is_none());
     }
 
     #[test]
     fn yaml_kani_harnesses_ignores_comments_and_blanks() {
         let s = "kani_harnesses:\n# comment\n- verify_a\n\n- verify_b\n";
-        let names = yaml_kani_harness_names(s).unwrap();
+        let names = yaml_lines::kani_harness_names(s).unwrap();
         assert_eq!(names, vec!["verify_a".to_string(), "verify_b".to_string()]);
     }
 
-    #[test]
-    fn parse_kani_report_canonical_shape() {
-        let r = r#"{"harnesses":[{"name":"h1","success":true},{"name":"h2","success":false}]}"#;
+    fn check_parse_kani_report(r: &str) {
         let out = parse_kani_harness_results(r).unwrap();
         assert_eq!(
             out,
             vec![("h1".to_string(), true), ("h2".to_string(), false)]
+        );
+    }
+
+    #[test]
+    fn parse_kani_report_canonical_shape() {
+        check_parse_kani_report(
+            r#"{"harnesses":[{"name":"h1","success":true},{"name":"h2","success":false}]}"#,
         );
     }
 
@@ -96,12 +84,8 @@ mod tests_kani {
 
     #[test]
     fn parse_kani_report_status_string_coerces() {
-        let r =
-            r#"{"harnesses":[{"name":"h1","status":"proved"},{"name":"h2","status":"failed"}]}"#;
-        let out = parse_kani_harness_results(r).unwrap();
-        assert_eq!(
-            out,
-            vec![("h1".to_string(), true), ("h2".to_string(), false)]
+        check_parse_kani_report(
+            r#"{"harnesses":[{"name":"h1","status":"proved"},{"name":"h2","status":"failed"}]}"#,
         );
     }
 
@@ -174,14 +158,9 @@ mod tests_kani {
         assert!(r.message.contains("succeeded"));
     }
 
-    #[test]
-    fn kani_harnesses_fails_when_declared_harness_missing() {
+    fn check_kani_harnesses_fails_when(body: &str, text: &str, parts: [&str; 2]) {
         let tmp = tempdir().unwrap();
-        write_yaml(
-            tmp.path(),
-            "k",
-            "equations:\n  rope: {}\nkani_harnesses:\n- verify_a\n- verify_b\n",
-        );
+        write_yaml(tmp.path(), "k", body);
         write_contract(
             tmp.path(),
             "T-1",
@@ -189,42 +168,31 @@ mod tests_kani {
             "rope",
             "deadbeef",
         );
-        // Report only covers verify_a — verify_b is missing
-        write_kani_report(
-            tmp.path(),
-            "T-1",
-            r#"{"harnesses":[{"name":"verify_a","success":true}]}"#,
-        );
+        write_kani_report(tmp.path(), "T-1", text);
         let r = check_binding_kani_harnesses(tmp.path());
         assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("verify_b"));
-        assert!(r.message.contains("T-1"));
+        for part in parts {
+            assert!(r.message.contains(part));
+        }
+    }
+
+    #[test]
+    fn kani_harnesses_fails_when_declared_harness_missing() {
+        // Report only covers verify_a — verify_b is missing
+        check_kani_harnesses_fails_when(
+            "equations:\n  rope: {}\nkani_harnesses:\n- verify_a\n- verify_b\n",
+            r#"{"harnesses":[{"name":"verify_a","success":true}]}"#,
+            ["verify_b", "T-1"],
+        );
     }
 
     #[test]
     fn kani_harnesses_fails_when_harness_failed() {
-        let tmp = tempdir().unwrap();
-        write_yaml(
-            tmp.path(),
-            "k",
+        check_kani_harnesses_fails_when(
             "equations:\n  rope: {}\nkani_harnesses:\n- verify_a\n",
-        );
-        write_contract(
-            tmp.path(),
-            "T-1",
-            &PathBuf::from("contracts/k.yaml"),
-            "rope",
-            "deadbeef",
-        );
-        write_kani_report(
-            tmp.path(),
-            "T-1",
             r#"{"harnesses":[{"name":"verify_a","success":false}]}"#,
+            ["verify_a", "success=false"],
         );
-        let r = check_binding_kani_harnesses(tmp.path());
-        assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("verify_a"));
-        assert!(r.message.contains("success=false"));
     }
 
     #[test]

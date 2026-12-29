@@ -177,11 +177,22 @@ fn create_rust_file_with_functions(count: usize) -> TempDir {
     temp_dir
 }
 
-fn create_rust_file_no_functions() -> TempDir {
-    use std::fs;
+/// A package with the file `name` beside its manifest.
+fn package_with(name: &str, code: &str) -> TempDir {
+    let package = TempDir::new().unwrap();
+    std::fs::write(package.path().join(name), code).unwrap();
+    std::fs::write(
+        package.path().join("Cargo.toml"),
+        "[package]\nname = \"test\"\n",
+    )
+    .unwrap();
+    package
+}
 
-    let temp_dir = TempDir::new().unwrap();
-    let code = r#"
+fn create_rust_file_no_functions() -> TempDir {
+    package_with(
+        "constants.rs",
+        r#"
         // File with no functions
         const VALUE: i32 = 42;
         static NAME: &str = "test";
@@ -189,16 +200,8 @@ fn create_rust_file_no_functions() -> TempDir {
         struct MyStruct {
             field: i32,
         }
-    "#;
-
-    fs::write(temp_dir.path().join("constants.rs"), code).unwrap();
-    fs::write(
-        temp_dir.path().join("Cargo.toml"),
-        "[package]\nname = \"test\"\n",
+    "#,
     )
-    .unwrap();
-
-    temp_dir
 }
 
 fn create_multi_file_project() -> TempDir {
@@ -234,10 +237,9 @@ fn create_multi_file_project() -> TempDir {
 }
 
 fn create_rust_file_with_various_functions() -> TempDir {
-    use std::fs;
-
-    let temp_dir = TempDir::new().unwrap();
-    let code = r#"
+    package_with(
+        "main.rs",
+        r#"
         // Standalone function
         pub fn standalone_fn() { }
 
@@ -257,16 +259,8 @@ fn create_rust_file_with_various_functions() -> TempDir {
 
         // Async function
         pub async fn async_fn() { }
-    "#;
-
-    fs::write(temp_dir.path().join("main.rs"), code).unwrap();
-    fs::write(
-        temp_dir.path().join("Cargo.toml"),
-        "[package]\nname = \"test\"\n",
+    "#,
     )
-    .unwrap();
-
-    temp_dir
 }
 
 fn generate_context_markdown(path: &std::path::Path) -> Result<String, String> {

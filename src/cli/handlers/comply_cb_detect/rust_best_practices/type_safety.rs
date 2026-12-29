@@ -8,7 +8,7 @@
 //! - CB-515: Catch-All Match Default
 //! - CB-516: Hardcoded Magic Numbers
 
-use super::utilities::{is_cast_allowed, DOT_EXPECT_QUOTE, DOT_UNWRAP};
+use super::utilities::{flag_lines, is_cast_allowed, is_comment, DOT_EXPECT_QUOTE, DOT_UNWRAP};
 use crate::cli::handlers::comply_cb_detect::types::*;
 use std::fs;
 use std::path::Path;
@@ -73,12 +73,6 @@ pub fn detect_cb501_unwrap_density(project_path: &Path) -> Vec<CbPatternViolatio
 /// CB-502: Expect Quality - lazy or empty .expect() messages
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn detect_cb502_expect_quality(project_path: &Path) -> Vec<CbPatternViolation> {
-    let src_dir = project_path.join("src");
-    let entries = match walkdir_rs_files(&src_dir) {
-        Ok(e) => e,
-        Err(_) => return Vec::new(),
-    };
-
     let lazy_messages = [
         "\"\")",
         "\"failed\")",
@@ -90,99 +84,26 @@ pub fn detect_cb502_expect_quality(project_path: &Path) -> Vec<CbPatternViolatio
         "\"impossible\")",
     ];
 
-    let mut violations = Vec::new();
-
-    for entry in &entries {
-        if is_test_file(entry) {
-            continue;
-        }
-        let content = match fs::read_to_string(entry) {
-            Ok(c) => c,
-            Err(_) => continue,
-        };
-        let lines: Vec<&str> = content.lines().collect();
-        let test_lines = compute_test_code_lines(&lines);
-        let file = entry
-            .strip_prefix(project_path)
-            .unwrap_or(entry)
-            .display()
-            .to_string();
-
-        for (i, line) in lines.iter().enumerate() {
-            if test_lines.contains(&i) {
-                continue;
-            }
-            if !line.contains(DOT_EXPECT_QUOTE) {
-                continue;
-            }
-            for lazy in &lazy_messages {
-                if line.contains(&format!(
-                    "{DOT_EXPECT_QUOTE}{}",
-                    lazy.get(1..).unwrap_or_default()
-                )) {
-                    violations.push(CbPatternViolation {
-                        pattern_id: "CB-502".to_string(),
-                        file: file.clone(),
-                        line: i + 1,
-                        description: format!("Lazy .expect() message: {lazy}"),
-                        severity: Severity::Warning,
-                    });
-                    break;
-                }
-            }
-        }
-    }
-
-    violations
+    flag_lines(project_path, "CB-502", Severity::Warning, |lines, i| {
+        let lazy = lazy_messages.iter().find(|lazy| {
+            let message = lazy.get(1..).unwrap_or_default();
+            lines[i].contains(&format!("{DOT_EXPECT_QUOTE}{message}"))
+        })?;
+        Some(format!("Lazy .expect() message: {lazy}"))
+    })
 }
 
 /// CB-506: String Byte Indexing - &str[n..m] can panic on non-ASCII
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn detect_cb506_string_byte_indexing(project_path: &Path) -> Vec<CbPatternViolation> {
-    let src_dir = project_path.join("src");
-    let entries = match walkdir_rs_files(&src_dir) {
-        Ok(e) => e,
-        Err(_) => return Vec::new(),
-    };
-
-    let mut violations = Vec::new();
     // Match patterns like &foo[n..m], &s[..n], &name[1..] on string-like variables
     let index_pattern = regex::Regex::new(r"&\w+\[\d*\.\.\d*\]").expect("valid regex");
 
-    for entry in &entries {
-        if is_test_file(entry) {
-            continue;
-        }
-        let content = match fs::read_to_string(entry) {
-            Ok(c) => c,
-            Err(_) => continue,
-        };
-        let lines: Vec<&str> = content.lines().collect();
-        let test_lines = compute_test_code_lines(&lines);
-        let file = entry
-            .strip_prefix(project_path)
-            .unwrap_or(entry)
-            .display()
-            .to_string();
-
-        for (i, line) in lines.iter().enumerate() {
-            if test_lines.contains(&i) {
-                continue;
-            }
-            if index_pattern.is_match(line) && !line.trim().starts_with("//") {
-                violations.push(CbPatternViolation {
-                    pattern_id: "CB-506".to_string(),
-                    file: file.clone(),
-                    line: i + 1,
-                    description: "String byte indexing (&str[n..m]) can panic on non-ASCII input"
-                        .to_string(),
-                    severity: Severity::Warning,
-                });
-            }
-        }
-    }
-
-    violations
+    flag_lines(project_path, "CB-506", Severity::Warning, |lines, i| {
+        let is_code = !lines[i].trim().starts_with("//");
+        (is_code && index_pattern.is_match(lines[i]))
+            .then(|| "String byte indexing (&str[n..m]) can panic on non-ASCII input".to_string())
+    })
 }
 
 /// CB-508: Lossy Numeric Casts - `as u8`, `as i32`, etc. without bounds checking
@@ -244,16 +165,19 @@ pub fn detect_cb508_lossy_numeric_casts(project_path: &Path) -> Vec<CbPatternVio
 /// CB-515: Catch-All Match Default - `_ =>` returning concrete values instead of errors
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn detect_cb515_catch_all_match_default(project_path: &Path) -> Vec<CbPatternViolation> {
-    let src_dir = project_path.join("src");
-    let entries = match walkdir_rs_files(&src_dir) {
-        Ok(e) => e,
-        Err(_) => return Vec::new(),
-    };
+    flag_lines(project_path, "CB-515", Severity::Warning, |lines, i| {
+        let value = value_of_catch_all(lines[i].trim())?;
+        Some(format!(
+            "Catch-all match arm `_ =>` returns concrete value: {}",
+            crate::utils::string_truncate::truncate_at_char_boundary(value, 60)
+        ))
+    })
+}
 
-    let mut violations = Vec::new();
-
+/// What a `_ =>` arm returns, if that is a concrete value on the same line.
+fn value_of_catch_all(trimmed: &str) -> Option<&str> {
     // These are safe catch-all patterns that indicate proper error handling
-    let safe_patterns = [
+    const SAFE_PATTERNS: [&str; 12] = [
         "Err(",
         "None",
         "unreachable!",
@@ -267,169 +191,66 @@ pub fn detect_cb515_catch_all_match_default(project_path: &Path) -> Vec<CbPatter
         "Default::default()",
         "default()",
     ];
+    // Nothing, a block that goes on below, a closing brace or a unit return.
+    const NO_VALUE: [&str; 7] = ["", "{", "}", "},", ",", "{}", "{},"];
 
-    for entry in &entries {
-        if is_test_file(entry) {
-            continue;
-        }
-        let content = match fs::read_to_string(entry) {
-            Ok(c) => c,
-            Err(_) => continue,
-        };
-        let lines: Vec<&str> = content.lines().collect();
-        let test_lines = compute_test_code_lines(&lines);
-        let file = entry
-            .strip_prefix(project_path)
-            .unwrap_or(entry)
-            .display()
-            .to_string();
-
-        for (i, line) in lines.iter().enumerate() {
-            if test_lines.contains(&i) {
-                continue;
-            }
-            let trimmed = line.trim();
-            if trimmed.starts_with("//") || trimmed.starts_with("*") {
-                continue;
-            }
-
-            // Match `_ =>` pattern
-            if !trimmed.starts_with("_ =>") && !trimmed.starts_with("_=>") {
-                continue;
-            }
-
-            // Extract what comes after `_ =>`
-            let after = trimmed
-                .trim_start_matches("_ =>")
-                .trim_start_matches("_=>")
-                .trim();
-
-            // Strip inline comments before pattern checks
-            let after = if let Some(pos) = after.find("//") {
-                after[..pos].trim()
-            } else {
-                after
-            };
-
-            // Skip empty arms (multi-line blocks)
-            if after.is_empty() || after == "{" {
-                continue;
-            }
-
-            // Skip safe patterns
-            if safe_patterns.iter().any(|p| after.contains(p)) {
-                continue;
-            }
-
-            // Skip if it's just a closing brace, comma, or empty block (unit return)
-            if after == "}" || after == "}," || after == "," || after == "{}" || after == "{}," {
-                continue;
-            }
-
-            violations.push(CbPatternViolation {
-                pattern_id: "CB-515".to_string(),
-                file: file.clone(),
-                line: i + 1,
-                description: format!(
-                    "Catch-all match arm `_ =>` returns concrete value: {}",
-                    crate::utils::string_truncate::truncate_at_char_boundary(after, 60)
-                ),
-                severity: Severity::Warning,
-            });
-        }
+    if !trimmed.starts_with("_ =>") && !trimmed.starts_with("_=>") {
+        return None;
     }
+    let after = trimmed
+        .trim_start_matches("_ =>")
+        .trim_start_matches("_=>")
+        .trim();
+    // Strip inline comments before pattern checks
+    let value = after
+        .split_once("//")
+        .map_or(after, |(code, _)| code.trim());
 
-    violations
+    let is_safe = SAFE_PATTERNS.iter().any(|p| value.contains(p));
+    (!is_safe && !NO_VALUE.contains(&value)).then_some(value)
 }
 
 /// CB-516: Hardcoded Magic Numbers - large numeric literals in configuration contexts
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn detect_cb516_hardcoded_magic_numbers(project_path: &Path) -> Vec<CbPatternViolation> {
-    let src_dir = project_path.join("src");
-    let entries = match walkdir_rs_files(&src_dir) {
-        Ok(e) => e,
-        Err(_) => return Vec::new(),
-    };
-
     let magic_number_re =
         regex::Regex::new(r"(?:Some\(|:\s*)(\d{3,}(?:\.\d+)?)\s*[,\)]").expect("valid regex");
 
     // Common non-magic constants to exclude
-    let common_values: std::collections::HashSet<&str> = [
-        "100", "128", "256", "512", "1024", "2048", "4096", "8192", "1000", "1024", "65535",
-        "65536",
-    ]
-    .iter()
-    .copied()
-    .collect();
+    let common_values = [
+        "100", "128", "256", "512", "1024", "2048", "4096", "8192", "1000", "65535", "65536",
+    ];
+    // Only flag numbers > 100 (to reduce noise)
+    let is_magic = |number: &str| {
+        !common_values.contains(&number) && number.parse::<f64>().is_ok_and(|value| value > 100.0)
+    };
 
-    let mut violations = Vec::new();
-
-    for entry in &entries {
-        if is_test_file(entry) {
-            continue;
-        }
-        let content = match fs::read_to_string(entry) {
-            Ok(c) => c,
-            Err(_) => continue,
+    flag_lines(project_path, "CB-516", Severity::Info, |lines, i| {
+        let trimmed = lines[i].trim();
+        // Skip const/static declarations (intentional named constants)
+        let is_named = trimmed.starts_with("const ") || trimmed.starts_with("static ");
+        let text = if is_named || is_comment(trimmed) {
+            ""
+        } else {
+            trimmed
         };
-        let lines: Vec<&str> = content.lines().collect();
-        let test_lines = compute_test_code_lines(&lines);
-        let file = entry
-            .strip_prefix(project_path)
-            .unwrap_or(entry)
-            .display()
-            .to_string();
-
-        for (i, line) in lines.iter().enumerate() {
-            if test_lines.contains(&i) {
-                continue;
-            }
-            let trimmed = line.trim();
-            if trimmed.starts_with("//") || trimmed.starts_with("*") {
-                continue;
-            }
-            // Skip const/static declarations (intentional named constants)
-            if trimmed.starts_with("const ") || trimmed.starts_with("static ") {
-                continue;
-            }
-
-            for cap in magic_number_re.captures_iter(trimmed) {
-                let num_str = cap.get(1).map(|m| m.as_str()).unwrap_or("");
-                if common_values.contains(num_str) {
-                    continue;
-                }
-                // Only flag numbers > 100 (to reduce noise)
-                if let Ok(val) = num_str.parse::<f64>() {
-                    if val > 100.0 {
-                        violations.push(CbPatternViolation {
-                            pattern_id: "CB-516".to_string(),
-                            file: file.clone(),
-                            line: i + 1,
-                            description: format!(
-                                "Hardcoded magic number {num_str} — consider a named constant"
-                            ),
-                            severity: Severity::Info,
-                        });
-                    }
-                }
-            }
-        }
-    }
-
-    violations
+        let numbers = magic_number_re.captures_iter(text).filter_map(|c| c.get(1));
+        numbers
+            .map(|number| number.as_str())
+            .filter(|number| is_magic(number))
+            .map(|number| format!("Hardcoded magic number {number} — consider a named constant"))
+            .collect::<Vec<_>>()
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
+
     use tempfile::TempDir;
 
-    fn write_rs(dir: &Path, name: &str, content: &str) {
-        let src_dir = dir.join("src");
-        fs::create_dir_all(&src_dir).unwrap();
-        fs::write(src_dir.join(name), content).unwrap();
+    fn write_rs(dir: &Path, name: &str, text: &str) {
+        crate::test_support::write_file(dir, &format!("src/{name}"), text);
     }
 
     fn unwrap_calls(n: usize) -> String {
@@ -621,38 +442,30 @@ mod tests {
         assert_eq!(v[0].pattern_id, "CB-515");
     }
 
+    fn check_cb515_skipped(content: &str) {
+        let tmp = TempDir::new().unwrap();
+        write_rs(tmp.path(), "lib.rs", content);
+        assert!(detect_cb515_catch_all_match_default(tmp.path()).is_empty());
+    }
+
     #[test]
     fn test_cb515_safe_pattern_returning_err_skipped() {
-        let tmp = TempDir::new().unwrap();
-        write_rs(
-            tmp.path(),
-            "lib.rs",
+        // `_ => Err(...)` — safe pattern → no violation
+        check_cb515_skipped(
             "fn f() {\n  match x {\n    1 => Ok(()),\n    _ => Err(\"x\"),\n  };\n}\n",
         );
-        // `_ => Err(...)` — safe pattern → no violation
-        assert!(detect_cb515_catch_all_match_default(tmp.path()).is_empty());
     }
 
     #[test]
     fn test_cb515_safe_panic_skipped() {
-        let tmp = TempDir::new().unwrap();
-        write_rs(
-            tmp.path(),
-            "lib.rs",
+        check_cb515_skipped(
             "fn f() {\n  match x {\n    1 => 1,\n    _ => panic!(\"bad\"),\n  };\n}\n",
         );
-        assert!(detect_cb515_catch_all_match_default(tmp.path()).is_empty());
     }
 
     #[test]
     fn test_cb515_empty_block_arm_skipped() {
-        let tmp = TempDir::new().unwrap();
-        write_rs(
-            tmp.path(),
-            "lib.rs",
-            "fn f() {\n  match x {\n    1 => 1,\n    _ => {},\n  };\n}\n",
-        );
-        assert!(detect_cb515_catch_all_match_default(tmp.path()).is_empty());
+        check_cb515_skipped("fn f() {\n  match x {\n    1 => 1,\n    _ => {},\n  };\n}\n");
     }
 
     // ── CB-516 ──────────────────────────────────────────────────────────────
@@ -663,28 +476,22 @@ mod tests {
         assert!(detect_cb516_hardcoded_magic_numbers(tmp.path()).is_empty());
     }
 
-    #[test]
-    fn test_cb516_small_number_clean() {
+    fn check_cb516(content: &str) {
         let tmp = TempDir::new().unwrap();
-        write_rs(
-            tmp.path(),
-            "lib.rs",
-            "fn f(timeout: u32) { x(timeout: 50); }\n",
-        );
-        // 50 doesn't match the regex (\d{3,}) — needs ≥3 digits
+        write_rs(tmp.path(), "lib.rs", content);
         assert!(detect_cb516_hardcoded_magic_numbers(tmp.path()).is_empty());
     }
 
     #[test]
+    fn test_cb516_small_number_clean() {
+        // 50 doesn't match the regex (\d{3,}) — needs ≥3 digits
+        check_cb516("fn f(timeout: u32) { x(timeout: 50); }\n");
+    }
+
+    #[test]
     fn test_cb516_common_value_skipped() {
-        let tmp = TempDir::new().unwrap();
-        write_rs(
-            tmp.path(),
-            "lib.rs",
-            "fn f() { Config { capacity: 1024, threshold: 256 }; }\n",
-        );
         // 1024 and 256 are in the common_values set → skipped
-        assert!(detect_cb516_hardcoded_magic_numbers(tmp.path()).is_empty());
+        check_cb516("fn f() { Config { capacity: 1024, threshold: 256 }; }\n");
     }
 
     #[test]

@@ -10,22 +10,16 @@ fn generate_unified_context(_project_name: &str) -> String {
 
 #[cfg(test)]
 fn generate_context_with_n_functions(n: u32) -> String {
-    let mut context = String::new();
-    context.push_str("# Project Context\n\n## Big-O Complexity Analysis\n");
-    for i in 0..n {
-        context.push_str(&format!("- `function_{}`: O(n)\n", i));
-    }
-    context
+    let lines: String = (0..n)
+        .map(|i| format!("- `function_{i}`: O(n)\n"))
+        .collect();
+    format!("# Project Context\n\n## Big-O Complexity Analysis\n{lines}")
 }
 
 #[cfg(test)]
 fn generate_context_with_n_files(n: u32) -> String {
-    let mut context = String::new();
-    context.push_str("# Project Context\n\n## Technical Debt Gradient (TDG)\n");
-    for i in 0..n {
-        context.push_str(&format!("- `file_{}.rs`: 2.5\n", i));
-    }
-    context
+    let lines: String = (0..n).map(|i| format!("- `file_{i}.rs`: 2.5\n")).collect();
+    format!("# Project Context\n\n## Technical Debt Gradient (TDG)\n{lines}")
 }
 
 #[cfg(test)]
@@ -80,32 +74,39 @@ mod advanced_annotation_tests {
         assert!(context.contains("- `nested_loops`: O(n²)"));
     }
 
-    // Test 2: Entropy annotations should be included
-    #[test]
-    fn test_entropy_annotations_included() {
+    fn check_annotations_included(parts: [&str; 5]) {
         // RED: This will fail initially
         let context = generate_unified_context("test_project");
 
+        for part in parts {
+            assert!(context.contains(part));
+        }
+    }
+
+    // Test 2: Entropy annotations should be included
+    #[test]
+    fn test_entropy_annotations_included() {
         // Should include entropy metrics
-        assert!(context.contains("## Entropy Analysis"));
-        assert!(context.contains("- Pattern Entropy: "));
-        assert!(context.contains("- Code Duplication: "));
-        assert!(context.contains("- Structural Entropy: "));
-        assert!(context.contains("- Actionable Improvements:"));
+        check_annotations_included([
+            "## Entropy Analysis",
+            "- Pattern Entropy: ",
+            "- Code Duplication: ",
+            "- Structural Entropy: ",
+            "- Actionable Improvements:",
+        ]);
     }
 
     // Test 3: Provability annotations should be included
     #[test]
     fn test_provability_annotations_included() {
-        // RED: This will fail initially
-        let context = generate_unified_context("test_project");
-
         // Should include provability properties
-        assert!(context.contains("## Provability Analysis"));
-        assert!(context.contains("### Invariants"));
-        assert!(context.contains("### Pre-conditions"));
-        assert!(context.contains("### Post-conditions"));
-        assert!(context.contains("### Abstract Interpretation Results"));
+        check_annotations_included([
+            "## Provability Analysis",
+            "### Invariants",
+            "### Pre-conditions",
+            "### Post-conditions",
+            "### Abstract Interpretation Results",
+        ]);
     }
 
     // Test 4: Graph metrics annotations should be included
@@ -124,48 +125,54 @@ mod advanced_annotation_tests {
         assert!(context.contains("### Call Graph Analysis"));
     }
 
-    // Test 5: TDG (Technical Debt Gradient) annotations should be included
-    #[test]
-    fn test_tdg_annotations_included() {
+    fn check_tdg_annotations_included(parts: [&str; 6]) {
         // RED: This will fail initially
         let context = generate_unified_context("test_project");
 
+        for part in parts {
+            assert!(context.contains(part));
+        }
+    }
+
+    // Test 5: TDG (Technical Debt Gradient) annotations should be included
+    #[test]
+    fn test_tdg_annotations_included() {
         // Should include TDG scores
-        assert!(context.contains("## Technical Debt Gradient (TDG)"));
-        assert!(context.contains("### Overall TDG Score:"));
-        assert!(context.contains("### File-level TDG:"));
-        assert!(context.contains("### Function-level TDG:"));
-        assert!(context.contains("### Debt Hotspots:"));
-        assert!(context.contains("### Refactoring Priority:"));
+        check_tdg_annotations_included([
+            "## Technical Debt Gradient (TDG)",
+            "### Overall TDG Score:",
+            "### File-level TDG:",
+            "### Function-level TDG:",
+            "### Debt Hotspots:",
+            "### Refactoring Priority:",
+        ]);
     }
 
     // Test 6: Dead code annotations should be included
     #[test]
     fn test_dead_code_annotations_included() {
-        // RED: This will fail initially
-        let context = generate_unified_context("test_project");
-
         // Should include dead code detection
-        assert!(context.contains("## Dead Code Analysis"));
-        assert!(context.contains("### Unreachable Functions:"));
-        assert!(context.contains("### Unused Variables:"));
-        assert!(context.contains("### Unused Imports:"));
-        assert!(context.contains("### Dead Branches:"));
+        check_annotations_included([
+            "## Dead Code Analysis",
+            "### Unreachable Functions:",
+            "### Unused Variables:",
+            "### Unused Imports:",
+            "### Dead Branches:",
+        ]);
     }
 
     // Test 7: SATD (Self-Admitted Technical Debt) annotations should be included
     #[test]
     fn test_satd_annotations_included() {
-        // RED: This will fail initially
-        let context = generate_unified_context("test_project");
-
         // Should include SATD detection
-        assert!(context.contains("## Self-Admitted Technical Debt (SATD)"));
-        assert!(context.contains("### TODO Comments:"));
-        assert!(context.contains("### FIXME Comments:"));
-        assert!(context.contains("### HACK Comments:"));
-        assert!(context.contains("### Technical Debt Comments:"));
-        assert!(context.contains("### Debt Categories:"));
+        check_tdg_annotations_included([
+            "## Self-Admitted Technical Debt (SATD)",
+            "### TODO Comments:",
+            "### FIXME Comments:",
+            "### HACK Comments:",
+            "### Technical Debt Comments:",
+            "### Debt Categories:",
+        ]);
     }
 
     // Test 8: All annotations should be integrated into a single unified output
@@ -198,31 +205,29 @@ mod advanced_annotation_tests {
     // Test 9: Function-level annotations should be properly integrated
     #[test]
     fn test_function_level_annotations_integrated() {
-        // RED: This will fail initially
-        let context = generate_unified_context("test_project");
-
         // Each function should have multiple annotations
-        assert!(context.contains("### Function: `calculate_metrics`"));
-        assert!(context.contains("  - Complexity: O(n)"));
-        assert!(context.contains("  - Cyclomatic: 5"));
-        assert!(context.contains("  - TDG Score: 3.2"));
-        assert!(context.contains("  - Dead Code: No"));
-        assert!(context.contains("  - SATD: 2 TODOs"));
+        check_tdg_annotations_included([
+            "### Function: `calculate_metrics`",
+            "  - Complexity: O(n)",
+            "  - Cyclomatic: 5",
+            "  - TDG Score: 3.2",
+            "  - Dead Code: No",
+            "  - SATD: 2 TODOs",
+        ]);
     }
 
     // Test 10: File-level aggregations should be correct
     #[test]
     fn test_file_level_aggregations() {
-        // RED: This will fail initially
-        let context = generate_unified_context("test_project");
-
         // File-level metrics should aggregate function metrics
-        assert!(context.contains("### File: `main.rs`"));
-        assert!(context.contains("  - Functions: 10"));
-        assert!(context.contains("  - Average Complexity: O(n)"));
-        assert!(context.contains("  - Total TDG: 15.3"));
-        assert!(context.contains("  - Dead Functions: 2"));
-        assert!(context.contains("  - SATD Count: 5"));
+        check_tdg_annotations_included([
+            "### File: `main.rs`",
+            "  - Functions: 10",
+            "  - Average Complexity: O(n)",
+            "  - Total TDG: 15.3",
+            "  - Dead Functions: 2",
+            "  - SATD Count: 5",
+        ]);
     }
 }
 

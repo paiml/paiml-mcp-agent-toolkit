@@ -9,7 +9,13 @@ mod tests_cross_consistency {
     use std::path::PathBuf;
     use tempfile::tempdir;
 
-    fn write_contract(project: &Path, ticket: &str, yaml_file: &Path, equation: &str, sha: &str) {
+    pub(crate) fn write_contract(
+        project: &Path,
+        ticket: &str,
+        yaml_file: &Path,
+        equation: &str,
+        sha: &str,
+    ) {
         let mut c = WorkContract::new(ticket.to_string(), "deadbeef".to_string());
         c.implements.push(ContractBinding {
             contract: "k".to_string(),

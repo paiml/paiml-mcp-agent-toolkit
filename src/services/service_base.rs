@@ -180,20 +180,21 @@ mod tests {
         assert_eq!(metrics.success_rate(), 0.0);
     }
 
+    fn check_service_metrics_success_rate_all(success: bool, expected_success_rate: f64) {
+        let mut metrics = ServiceMetrics::default();
+        metrics.record_request(Duration::from_millis(10), success);
+        metrics.record_request(Duration::from_millis(10), success);
+        assert_eq!(metrics.success_rate(), expected_success_rate);
+    }
+
     #[test]
     fn test_service_metrics_success_rate_all_success() {
-        let mut metrics = ServiceMetrics::default();
-        metrics.record_request(Duration::from_millis(10), true);
-        metrics.record_request(Duration::from_millis(10), true);
-        assert_eq!(metrics.success_rate(), 1.0);
+        check_service_metrics_success_rate_all(true, 1.0);
     }
 
     #[test]
     fn test_service_metrics_success_rate_all_failure() {
-        let mut metrics = ServiceMetrics::default();
-        metrics.record_request(Duration::from_millis(10), false);
-        metrics.record_request(Duration::from_millis(10), false);
-        assert_eq!(metrics.success_rate(), 0.0);
+        check_service_metrics_success_rate_all(false, 0.0);
     }
 
     #[test]

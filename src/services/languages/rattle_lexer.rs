@@ -10,6 +10,7 @@
 use std::path::Path;
 
 pub use super::antt_lexer::{is_bidi_control, lex_antt_mask, MaskKind, MaskSpan};
+use super::antt_lexer::{push_span, scan_nested};
 
 const RATTLE_CONTRACT_KEYWORDS: &[&str] = &[
     "requires",
@@ -21,38 +22,6 @@ const RATTLE_CONTRACT_KEYWORDS: &[&str] = &[
     "ghost",
     "always",
 ];
-
-fn push_span(spans: &mut Vec<MaskSpan>, start: usize, end: usize, kind: MaskKind) {
-    if start >= end {
-        return;
-    }
-    if let Some(last) = spans.last_mut() {
-        if last.kind == kind && last.end == start {
-            last.end = end;
-            return;
-        }
-    }
-    spans.push(MaskSpan { start, end, kind });
-}
-
-fn scan_rust_block_comment(src: &str, start: usize) -> usize {
-    let bytes = src.as_bytes();
-    let mut i = start + 2;
-    let mut depth = 1usize;
-    while i < bytes.len() && depth > 0 {
-        if bytes[i..].starts_with(b"/*") {
-            depth += 1;
-            i += 2;
-        } else if bytes[i..].starts_with(b"*/") {
-            depth -= 1;
-            i += 2;
-        } else {
-            let ch = src[i..].chars().next().map_or(1, char::len_utf8);
-            i += ch;
-        }
-    }
-    i
-}
 
 fn scan_rust_string(src: &str, start: usize) -> usize {
     let bytes = src.as_bytes();
@@ -188,7 +157,7 @@ fn try_scan_rattle_trivia(src: &str, i: usize, ch: char) -> Option<(usize, MaskK
         return Some((end, MaskKind::Comment));
     }
     if rest.starts_with("/*") {
-        return Some((scan_rust_block_comment(src, i), MaskKind::Comment));
+        return Some((scan_nested(src, i, b"/*", b"*/"), MaskKind::Comment));
     }
     if let Some(end) = try_scan_raw_string(src, i) {
         return Some((end, MaskKind::String));
@@ -329,23 +298,7 @@ pub fn is_rattle_project(project_path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn assert_total_partition(src: &str, spans: &[MaskSpan]) {
-        if src.is_empty() {
-            assert!(spans.is_empty());
-            return;
-        }
-        assert_eq!(spans[0].start, 0);
-        assert_eq!(spans[spans.len() - 1].end, src.len());
-        for w in spans.windows(2) {
-            assert_eq!(w[0].end, w[1].start);
-        }
-        for s in spans {
-            assert!(src.is_char_boundary(s.start));
-            assert!(src.is_char_boundary(s.end));
-            assert!(s.start < s.end);
-        }
-    }
+    use crate::services::languages::antt_lexer::tests::assert_total_partition;
 
     #[test]
     fn test_rattle_contract_brace_mode_switch_with_primes_and_comments() {

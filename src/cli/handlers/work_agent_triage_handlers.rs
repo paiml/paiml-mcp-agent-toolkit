@@ -17,7 +17,7 @@ pub async fn handle_work_triage_record(
     format: QaOutputFormat,
     path: Option<PathBuf>,
 ) -> Result<()> {
-    let project_path = claim_project_path(path)?;
+    let project_path = existing_project(path, "claim")?;
     let now = chrono::Utc::now();
     let mut record = new_triage_record(&agent, &scope, examined, acted, now);
     record.deferred = deferred
@@ -53,7 +53,7 @@ pub async fn handle_work_triage_verify(
     format: QaOutputFormat,
     path: Option<PathBuf>,
 ) -> Result<()> {
-    let project_path = claim_project_path(path)?;
+    let project_path = existing_project(path, "claim")?;
     let ledger = TriageLedger::new(&project_path);
     let all = ledger.load_records()?;
     let selected: Vec<TriageRecord> = all

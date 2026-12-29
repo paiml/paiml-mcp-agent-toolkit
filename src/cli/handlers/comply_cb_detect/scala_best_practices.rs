@@ -6,6 +6,7 @@
 //! Scala style guide conventions.
 
 use super::types::*;
+use crate::utils::words::positions_of_word;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -33,32 +34,7 @@ const SKIP_DIRS: &[&str] = &[
 /// Walk directory recursively for `.scala` and `.sc` files.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn walkdir_scala_files(dir: &Path) -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    walk_scala_recursive(dir, &mut files);
-    files
-}
-
-fn walk_scala_recursive(dir: &Path, files: &mut Vec<PathBuf>) {
-    let entries = match fs::read_dir(dir) {
-        Ok(e) => e,
-        Err(_) => return,
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            let dir_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if !SKIP_DIRS.contains(&dir_name) {
-                walk_scala_recursive(&path, files);
-            }
-        } else if path
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(|e| matches!(e, "scala" | "sc"))
-            .unwrap_or(false)
-        {
-            files.push(path);
-        }
-    }
+    source_files(dir, SKIP_DIRS, &["scala", "sc"])
 }
 
 /// Check if a Scala file is a test file.
@@ -81,48 +57,45 @@ pub fn is_scala_test_file(path: &Path) -> bool {
 /// Compute production lines (strip Scala comments).
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "score_range")]
 pub fn compute_scala_production_lines(content: &str) -> Vec<(usize, String)> {
-    let mut result = Vec::new();
-    let mut in_block_comment = false;
+    lines_outside_comments(content, "//", |line| match line.find("//") {
+        // Avoid stripping URLs (http://) and string literals
+        Some(pos) if !line[..pos].ends_with(':') => line[..pos].trim(),
+        _ => line,
+    })
+}
 
-    for (i, line) in content.lines().enumerate() {
-        let trimmed = line.trim();
+/// Path and text of each Scala file that is not a test and can be read.
+fn scala_sources(project_path: &Path) -> impl Iterator<Item = (String, String)> + '_ {
+    walkdir_scala_files(project_path)
+        .into_iter()
+        .filter(|path| !is_scala_test_file(path))
+        .filter_map(move |path| {
+            let content = fs::read_to_string(&path).ok()?;
+            let relative = path.strip_prefix(project_path).unwrap_or(&path);
+            Some((relative.display().to_string(), content))
+        })
+}
 
-        if in_block_comment {
-            if trimmed.contains("*/") {
-                in_block_comment = false;
-            }
-            continue;
-        }
-
-        if trimmed.starts_with("/*") {
-            if !trimmed.contains("*/") {
-                in_block_comment = true;
-            }
-            continue;
-        }
-
-        if trimmed.starts_with("//") || trimmed.is_empty() {
-            continue;
-        }
-
-        // Strip inline comments
-        let line_content = if let Some(pos) = trimmed.find("//") {
-            // Avoid stripping URLs (http://) and string literals
-            if pos > 0 && &trimmed[pos - 1..pos] == ":" {
-                trimmed
-            } else {
-                trimmed[..pos].trim()
-            }
-        } else {
-            trimmed
-        };
-
-        if !line_content.is_empty() {
-            result.push((i + 1, line_content.to_string()));
+/// One violation for each production line that `judge` describes.
+fn flag_scala_lines(
+    project_path: &Path,
+    pattern_id: &str,
+    severity: Severity,
+    judge: impl Fn(&str) -> Option<String>,
+) -> Vec<CbPatternViolation> {
+    let mut violations = Vec::new();
+    for (file, content) in scala_sources(project_path) {
+        for (line, code) in compute_scala_production_lines(&content) {
+            violations.extend(judge(&code).map(|description| CbPatternViolation {
+                pattern_id: pattern_id.to_string(),
+                file: file.clone(),
+                line,
+                description,
+                severity,
+            }));
         }
     }
-
-    result
+    violations
 }
 
 // =============================================================================

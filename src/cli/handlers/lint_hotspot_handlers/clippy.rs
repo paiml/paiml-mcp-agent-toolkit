@@ -329,6 +329,22 @@ mod lint_hotspot_measurement_tests {
 
     // ── #698: `--file <bare name>` matched files in other directories ───────
 
+    fn check_bare_filename_does_not_claim_a_file_in_another_directory(
+        text: &str,
+        text_2: &str,
+        text_3: &str,
+        diagnostic_file: &str,
+    ) {
+        let base = Path::new(text);
+        let abs = Path::new(text_2);
+        let rel = Path::new(text_3);
+        let resolved = resolve_diagnostic_path(diagnostic_file, base);
+        assert!(
+            !is_target_file(&resolved, abs, rel),
+            "a diagnostic in {resolved:?} must not be attributed to {abs:?}"
+        );
+    }
+
     #[test]
     fn test_bare_filename_does_not_claim_a_file_in_another_directory() {
         // PRE-FIX `is_target_file` ended with `diagnostic_path.ends_with(file_path)`,
@@ -337,13 +353,11 @@ mod lint_hotspot_measurement_tests {
         // `--file main.rs` reported total_violations 22 / sloc 3 /
         // defect_density 7.33 and exited 1, with every violation labelled
         // `"file": "main.rs"` but carrying `src/main.rs` line numbers.
-        let base = Path::new("/tmp/fx2");
-        let abs = Path::new("/tmp/fx2/main.rs");
-        let rel = Path::new("main.rs");
-        let resolved = resolve_diagnostic_path("src/main.rs", base);
-        assert!(
-            !is_target_file(&resolved, abs, rel),
-            "a diagnostic in {resolved:?} must not be attributed to {abs:?}"
+        check_bare_filename_does_not_claim_a_file_in_another_directory(
+            "/tmp/fx2",
+            "/tmp/fx2/main.rs",
+            "main.rs",
+            "src/main.rs",
         );
     }
 
@@ -352,13 +366,11 @@ mod lint_hotspot_measurement_tests {
         // Same defect, the shape that bites every cargo workspace:
         // `--file src/lib.rs` swallowed `crates/<member>/src/lib.rs` too, so
         // one file's report carried several crates' violations.
-        let base = Path::new("/repo");
-        let abs = Path::new("/repo/src/lib.rs");
-        let rel = Path::new("src/lib.rs");
-        let resolved = resolve_diagnostic_path("crates/dashboard/src/lib.rs", base);
-        assert!(
-            !is_target_file(&resolved, abs, rel),
-            "a diagnostic in {resolved:?} must not be attributed to {abs:?}"
+        check_bare_filename_does_not_claim_a_file_in_another_directory(
+            "/repo",
+            "/repo/src/lib.rs",
+            "src/lib.rs",
+            "crates/dashboard/src/lib.rs",
         );
     }
 

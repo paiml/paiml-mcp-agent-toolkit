@@ -130,23 +130,31 @@ fn without_strict_the_hook_warns_and_lets_the_commit_through() {
     );
 }
 
-/// The pre-commit SATD block blocks under strict: the generated text must
-/// carry an `exit 1` on the over-threshold branch when strict is on, and the
-/// success banner must not be reachable from it.
-#[test]
-fn the_pre_commit_satd_block_exits_1_under_strict() {
+fn check_the_pre_commit_satd_block_exits_1_under_strict(
+    part: &str,
+    message: &str,
+    part_2: &str,
+    why: &str,
+) {
     let cmd = HooksCommand::new(
         std::path::PathBuf::from("/tmp"),
         std::path::PathBuf::from("/tmp"),
     );
     let hook = cmd.generate_quality_checks();
-    assert!(
-        hook.contains("PMAT_HOOKS_STRICT"),
-        "the SATD block must consult the strict switch"
-    );
-    assert!(
-        hook.contains("SATD comments exceed the threshold and [hooks] strict is on"),
-        "the strict branch must refuse with a reason, not a warning glyph"
+    assert!(hook.contains(part), "{message}");
+    assert!(hook.contains(part_2), "{why}");
+}
+
+/// The pre-commit SATD block blocks under strict: the generated text must
+/// carry an `exit 1` on the over-threshold branch when strict is on, and the
+/// success banner must not be reachable from it.
+#[test]
+fn the_pre_commit_satd_block_exits_1_under_strict() {
+    check_the_pre_commit_satd_block_exits_1_under_strict(
+        "PMAT_HOOKS_STRICT",
+        "the SATD block must consult the strict switch",
+        "SATD comments exceed the threshold and [hooks] strict is on",
+        "the strict branch must refuse with a reason, not a warning glyph",
     );
 }
 
@@ -455,18 +463,11 @@ fn a_fragment_status_supersedes_the_base_row_and_a_named_ticket_gets_no_auto_tra
 /// that `pmat work` writes.
 #[test]
 fn the_complexity_gate_warns_unless_strict_and_the_doc_check_knows_roadmap_yaml() {
-    let cmd = HooksCommand::new(
-        std::path::PathBuf::from("/tmp"),
-        std::path::PathBuf::from("/tmp"),
-    );
-    let hook = cmd.generate_quality_checks();
-    assert!(
-        hook.contains("warning only: CI enforces complexity at the gate"),
-        "complexity must warn outside strict"
-    );
-    assert!(
-        hook.contains(r#"[ -f "docs/roadmaps/roadmap.yaml" ]"#),
-        "the documentation check must accept the roadmap pmat work writes"
+    check_the_pre_commit_satd_block_exits_1_under_strict(
+        "warning only: CI enforces complexity at the gate",
+        "complexity must warn outside strict",
+        r#"[ -f "docs/roadmaps/roadmap.yaml" ]"#,
+        "the documentation check must accept the roadmap pmat work writes",
     );
 }
 

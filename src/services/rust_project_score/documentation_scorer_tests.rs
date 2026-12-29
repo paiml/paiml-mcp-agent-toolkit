@@ -55,8 +55,7 @@ mod tests {
         assert_eq!(result, 0.0);
     }
 
-    #[test]
-    fn test_rustdoc_no_public_items() {
+    fn check_rustdoc(content: &str, expected_result: f64) {
         let temp_dir = TempDir::new().unwrap();
         fs::create_dir_all(temp_dir.path().join("src")).unwrap();
         fs::write(
@@ -66,29 +65,26 @@ mod tests {
         .unwrap();
         fs::write(
             temp_dir.path().join("src/lib.rs"),
-            "fn private_function() {}",
+            content,
         )
         .unwrap();
 
         let scorer = DocumentationScorer::new();
         let result = scorer.score_rustdoc(temp_dir.path(), None).unwrap();
 
+        assert_eq!(result, expected_result);
+    }
+
+    #[test]
+    fn test_rustdoc_no_public_items() {
         // No public API = moderate score
-        assert_eq!(result, 3.5);
+        check_rustdoc("fn private_function() {}", 3.5);
     }
 
     #[test]
     fn test_rustdoc_fully_documented() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::create_dir_all(temp_dir.path().join("src")).unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"",
-        )
-        .unwrap();
-        fs::write(
-            temp_dir.path().join("src/lib.rs"),
-            r#"
+        // 100% documented = full points
+        check_rustdoc(r#"
 /// This is a documented function
 pub fn documented_fn() {}
 
@@ -97,15 +93,7 @@ pub struct DocumentedStruct;
 
 /// This is a documented enum
 pub enum DocumentedEnum { A, B }
-"#,
-        )
-        .unwrap();
-
-        let scorer = DocumentationScorer::new();
-        let result = scorer.score_rustdoc(temp_dir.path(), None).unwrap();
-
-        // 100% documented = full points
-        assert_eq!(result, 7.0);
+"#, 7.0);
     }
 
     #[test]
@@ -292,15 +280,11 @@ MIT
         assert_eq!(result, 1.0, "a stray neighbour outranked the project's own CHANGELOG.md");
     }
 
-    /// The monorepo fallback this scoping must NOT delete: a real workspace root
-    /// above the crate still supplies the changelog. Without this, "scope it to a
-    /// workspace" and "delete the feature" are indistinguishable.
-    #[test]
-    fn a_real_workspace_root_above_the_crate_still_supplies_its_changelog() {
+    fn check_a_real_workspace_root_above_the_crate_still_supplies_its_changelog(content: &str, expected_result: f64, message: &str) {
         let temp_dir = TempDir::new().expect("fixture temp dir");
         fs::write(
             temp_dir.path().join("Cargo.toml"),
-            "[workspace]\nmembers = [\"proj\"]\n",
+            content,
         )
         .expect("parent manifest");
         let project = project_with_polluted_parent(temp_dir.path());
@@ -308,25 +292,22 @@ MIT
         let scorer = DocumentationScorer::new();
         let result = scorer.score_changelog(&project, None).expect("scorer must not error");
 
-        assert_eq!(result, 3.0, "the monorepo workspace-root fallback was lost");
+        assert_eq!(result, expected_result, "{message}");
+    }
+
+    /// The monorepo fallback this scoping must NOT delete: a real workspace root
+    /// above the crate still supplies the changelog. Without this, "scope it to a
+    /// workspace" and "delete the feature" are indistinguishable.
+    #[test]
+    fn a_real_workspace_root_above_the_crate_still_supplies_its_changelog() {
+        check_a_real_workspace_root_above_the_crate_still_supplies_its_changelog("[workspace]\nmembers = [\"proj\"]\n", 3.0, "the monorepo workspace-root fallback was lost");
     }
 
     /// A parent that has a Cargo.toml but is a plain package, not a workspace,
     /// is still not a workspace root.
     #[test]
     fn a_parent_package_that_declares_no_workspace_is_not_a_workspace_root() {
-        let temp_dir = TempDir::new().expect("fixture temp dir");
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"outer\"\nversion = \"0.1.0\"\n",
-        )
-        .expect("parent manifest");
-        let project = project_with_polluted_parent(temp_dir.path());
-
-        let scorer = DocumentationScorer::new();
-        let result = scorer.score_changelog(&project, None).expect("scorer must not error");
-
-        assert_eq!(result, 0.0, "a non-workspace parent package was treated as a workspace root");
+        check_a_real_workspace_root_above_the_crate_still_supplies_its_changelog("[package]\nname = \"outer\"\nversion = \"0.1.0\"\n", 0.0, "a non-workspace parent package was treated as a workspace root");
     }
 
     /// The three shapes a line-oriented `[workspace]` scan gets wrong. All are

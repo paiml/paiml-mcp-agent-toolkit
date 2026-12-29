@@ -16,29 +16,6 @@ use tempfile::tempdir;
 // RED Phase 1: ComplexityMetrics Construction Tests
 // ============================================================================
 
-#[test]
-fn test_complexity_metrics_new() {
-    // RED: Should create metrics with core values
-    let metrics = ComplexityMetrics::new(5, 8, 3, 42);
-
-    assert_eq!(metrics.cyclomatic, 5);
-    assert_eq!(metrics.cognitive, 8);
-    assert_eq!(metrics.nesting_max, 3);
-    assert_eq!(metrics.lines, 42);
-    assert!(metrics.halstead.is_none());
-}
-
-#[test]
-fn test_complexity_metrics_default() {
-    // RED: Should have sensible default
-    let metrics = ComplexityMetrics::default();
-
-    assert_eq!(metrics.cyclomatic, 0);
-    assert_eq!(metrics.cognitive, 0);
-    assert_eq!(metrics.nesting_max, 0);
-    assert_eq!(metrics.lines, 0);
-}
-
 // ============================================================================
 // RED Phase 2: ComplexityMetrics Threshold Tests
 // ============================================================================

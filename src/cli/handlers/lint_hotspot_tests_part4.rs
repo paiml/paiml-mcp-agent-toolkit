@@ -182,8 +182,7 @@
 
     // generate_enforcement_metadata_if_needed Tests
 
-    #[test]
-    fn test_generate_enforcement_metadata_when_requested() {
+    fn check_generate_enforcement_metadata_when(enforce: bool, enforcement_metadata: bool) {
         let hotspot = create_test_hotspot("src/main.rs", 10, 100, 5, 5);
         let params = LintHotspotParams {
             project_path: PathBuf::from("/test"),
@@ -191,9 +190,9 @@
             format: LintHotspotOutputFormat::Summary,
             max_density: 5.0,
             min_confidence: 0.7,
-            enforce: false,
+            enforce,
             dry_run: false,
-            enforcement_metadata: true, // Explicitly requested
+            enforcement_metadata,
             output: None,
             perf: false,
             clippy_flags: String::new(),
@@ -207,27 +206,15 @@
     }
 
     #[test]
-    fn test_generate_enforcement_metadata_when_enforce() {
-        let hotspot = create_test_hotspot("src/main.rs", 10, 100, 5, 5);
-        let params = LintHotspotParams {
-            project_path: PathBuf::from("/test"),
-            file: None,
-            format: LintHotspotOutputFormat::Summary,
-            max_density: 5.0,
-            min_confidence: 0.7,
-            enforce: true, // Enforce flag set
-            dry_run: false,
-            enforcement_metadata: false,
-            output: None,
-            perf: false,
-            clippy_flags: String::new(),
-            top_files: 10,
-            include: vec![],
-            exclude: vec![],
-        };
+    fn test_generate_enforcement_metadata_when_requested() {
+        // Explicitly requested
+        check_generate_enforcement_metadata_when(false, true);
+    }
 
-        let metadata = generate_enforcement_metadata_if_needed(&hotspot, &params);
-        assert!(metadata.is_some());
+    #[test]
+    fn test_generate_enforcement_metadata_when_enforce() {
+        // Enforce flag set
+        check_generate_enforcement_metadata_when(true, false);
     }
 
     #[test]

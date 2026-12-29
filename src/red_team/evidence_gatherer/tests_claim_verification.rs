@@ -98,8 +98,7 @@
         assert!(test_evidence.details.contains("All tests passing"));
     }
 
-    #[test]
-    fn test_gather_test_status_evidence_with_ignored_tests_absolute_claim() {
+    fn check_gather_status_evidence_with(passing: bool, ignored: usize, part: &str) {
         let gatherer = EvidenceGatherer::new();
         let claim = Claim {
             category: ClaimCategory::TestStatus,
@@ -110,16 +109,22 @@
             has_scope_qualifier: false,
             scope: None,
         };
-        let context = RepositoryContext::new_mock().with_test_results(true, 5); // 5 ignored tests
+        let context = RepositoryContext::new_mock().with_test_results(passing, ignored);
         let evidence = gatherer.gather_evidence(&claim, &context);
 
         let test_evidence = evidence
             .iter()
             .find(|e| e.source == EvidenceSource::TestExecution)
             .expect("Should have test execution evidence");
-        // Absolute claim should not be supported if tests are ignored
         assert!(!test_evidence.supports_claim);
-        assert!(test_evidence.details.contains("5 tests ignored"));
+        assert!(test_evidence.details.contains(part));
+    }
+
+    #[test]
+    fn test_gather_test_status_evidence_with_ignored_tests_absolute_claim() {
+        // 5 ignored tests
+        // Absolute claim should not be supported if tests are ignored
+        check_gather_status_evidence_with(true, 5, "5 tests ignored");
     }
 
     #[test]
@@ -147,25 +152,7 @@
 
     #[test]
     fn test_gather_test_status_evidence_with_failing_tests() {
-        let gatherer = EvidenceGatherer::new();
-        let claim = Claim {
-            category: ClaimCategory::TestStatus,
-            text: "all tests passing".to_string(),
-            is_absolute: true,
-            numeric_value: None,
-            issue_number: None,
-            has_scope_qualifier: false,
-            scope: None,
-        };
-        let context = RepositoryContext::new_mock().with_test_results(false, 0);
-        let evidence = gatherer.gather_evidence(&claim, &context);
-
-        let test_evidence = evidence
-            .iter()
-            .find(|e| e.source == EvidenceSource::TestExecution)
-            .expect("Should have test execution evidence");
-        assert!(!test_evidence.supports_claim);
-        assert!(test_evidence.details.contains("Tests failing"));
+        check_gather_status_evidence_with(false, 0, "Tests failing");
     }
 
     // ==================== Documentation Evidence Tests ====================

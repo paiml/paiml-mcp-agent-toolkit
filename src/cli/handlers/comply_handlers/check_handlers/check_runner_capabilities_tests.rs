@@ -151,42 +151,25 @@ fn warns_closed_when_workflows_path_is_not_readable_dir() {
     assert!(res.message.contains(".github/workflows"), "{}", res.message);
 }
 
-#[test]
-fn warns_on_matrix_scalar_object_and_dynamic_expr() {
-    let dir = mk_repo(
-        "ci.yml",
-        "name: ci\non: [push]\njobs:\n  mat:\n    strategy:\n      matrix:\n        runner:\n          - [self-hosted, build-box-01]\n    runs-on: ${{ matrix.runner }}\n  mat_scalar:\n    strategy:\n      matrix:\n        runner: [scalar-box-02]\n    runs-on: ${{ matrix.runner }}\n  mat_obj:\n    strategy:\n      matrix:\n        runner: [{ os: build-box-03 }]\n    runs-on: ${{ matrix.runner }}\n  dyn:\n    runs-on: [self-hosted, ${{ matrix.host }}]\n",
-    );
+fn check_warns_on(body: &str, part: &str, part_2: &str, part_3: &str, part_4: &str) {
+    let dir = mk_repo("ci.yml", body);
     let res = check_cb2163_runner_capabilities(dir.path());
     assert_eq!(res.status, CheckStatus::Warn);
     assert!(res.message.contains("build-box-01"), "{}", res.message);
-    assert!(res.message.contains("scalar-box-02"), "{}", res.message);
-    assert!(
-        res.message.contains("unsupported runs-on"),
-        "{}",
-        res.message
-    );
-    assert!(
-        res.message.contains("non-capability label"),
-        "{}",
-        res.message
-    );
-    assert!(res.message.contains("job 'dyn'"), "{}", res.message);
+    assert!(res.message.contains(part), "{}", res.message);
+    assert!(res.message.contains(part_2), "{}", res.message);
+    assert!(res.message.contains(part_3), "{}", res.message);
+    assert!(res.message.contains(part_4), "{}", res.message);
+}
+
+#[test]
+fn warns_on_matrix_scalar_object_and_dynamic_expr() {
+    check_warns_on("name: ci\non: [push]\njobs:\n  mat:\n    strategy:\n      matrix:\n        runner:\n          - [self-hosted, build-box-01]\n    runs-on: ${{ matrix.runner }}\n  mat_scalar:\n    strategy:\n      matrix:\n        runner: [scalar-box-02]\n    runs-on: ${{ matrix.runner }}\n  mat_obj:\n    strategy:\n      matrix:\n        runner: [{ os: build-box-03 }]\n    runs-on: ${{ matrix.runner }}\n  dyn:\n    runs-on: [self-hosted, ${{ matrix.host }}]\n", "scalar-box-02", "unsupported runs-on", "non-capability label", "job 'dyn'");
 }
 
 #[test]
 fn warns_on_plain_string_list_without_sh_object_group_and_reusable_uses() {
-    let dir = mk_repo(
-        "ci.yml",
-        "name: ci\non: [push]\njobs:\n  scalar:\n    runs-on: build-box-01\n  no_sh:\n    runs-on: [linux, build-box-02]\n  grp_only:\n    runs-on: { group: build-box-03 }\n  grp_and_ci:\n    runs-on: { group: pool-a, labels: [ci] }\n  reusable:\n    uses: org/repo/.github/workflows/ci.yml@main\n",
-    );
-    let res = check_cb2163_runner_capabilities(dir.path());
-    assert_eq!(res.status, CheckStatus::Warn);
-    assert!(res.message.contains("build-box-01"), "{}", res.message);
-    assert!(res.message.contains("build-box-02"), "{}", res.message);
-    assert!(res.message.contains("pins runner group"), "{}", res.message);
-    assert!(res.message.contains("missing labels"), "{}", res.message);
-    assert!(res.message.contains("reusable uses:"), "{}", res.message);
+    check_warns_on("name: ci\non: [push]\njobs:\n  scalar:\n    runs-on: build-box-01\n  no_sh:\n    runs-on: [linux, build-box-02]\n  grp_only:\n    runs-on: { group: build-box-03 }\n  grp_and_ci:\n    runs-on: { group: pool-a, labels: [ci] }\n  reusable:\n    uses: org/repo/.github/workflows/ci.yml@main\n", "build-box-02", "pins runner group", "missing labels", "reusable uses:");
 }
 
 #[test]

@@ -44,18 +44,13 @@ decoded
     assert_eq!(violations.len(), 1);
 }
 
-#[test]
-fn test_cb519_allows_single_direction() {
+fn check_cb519(file: &str, content: &str) {
     let temp = TempDir::new().unwrap();
     let src = temp.path().join("src");
     fs::create_dir_all(&src).unwrap();
     fs::write(
-        src.join("quant.rs"),
-        r#"
-fn compress(data: &[f32]) -> Vec<u8> {
-quantize_q4(data)
-}
-"#,
+        src.join(file),
+        content,
     )
     .unwrap();
 
@@ -64,13 +59,17 @@ quantize_q4(data)
 }
 
 #[test]
+fn test_cb519_allows_single_direction() {
+    check_cb519("quant.rs", r#"
+fn compress(data: &[f32]) -> Vec<u8> {
+quantize_q4(data)
+}
+"#);
+}
+
+#[test]
 fn test_cb519_skips_test_code() {
-    let temp = TempDir::new().unwrap();
-    let src = temp.path().join("src");
-    fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("lib.rs"),
-        r#"
+    check_cb519("lib.rs", r#"
 #[cfg(test)]
 mod tests {
 #[test]
@@ -80,12 +79,7 @@ fn test_roundtrip() {
     assert_eq!(data, d);
 }
 }
-"#,
-    )
-    .unwrap();
-
-    let violations = detect_cb519_lossy_data_pipeline(temp.path());
-    assert!(violations.is_empty());
+"#);
 }
 
 // ---- CB-520: Expensive Init in Hot Path ----
@@ -114,21 +108,13 @@ for item in items {
     assert_eq!(violations[0].pattern_id, "CB-520");
 }
 
-#[test]
-fn test_cb520_allows_single_init() {
+fn check_cb520(file: &str, content: &str) {
     let temp = TempDir::new().unwrap();
     let src = temp.path().join("src");
     fs::create_dir_all(&src).unwrap();
     fs::write(
-        src.join("simple.rs"),
-        r#"
-fn process(items: &[Item]) {
-for item in items {
-    let result = String::new();
-    process_item(item, &result);
-}
-}
-"#,
+        src.join(file),
+        content,
     )
     .unwrap();
 
@@ -137,13 +123,20 @@ for item in items {
 }
 
 #[test]
+fn test_cb520_allows_single_init() {
+    check_cb520("simple.rs", r#"
+fn process(items: &[Item]) {
+for item in items {
+    let result = String::new();
+    process_item(item, &result);
+}
+}
+"#);
+}
+
+#[test]
 fn test_cb520_skips_test_code() {
-    let temp = TempDir::new().unwrap();
-    let src = temp.path().join("src");
-    fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("lib.rs"),
-        r#"
+    check_cb520("lib.rs", r#"
 #[cfg(test)]
 mod tests {
 #[test]
@@ -155,12 +148,7 @@ fn t() {
     }
 }
 }
-"#,
-    )
-    .unwrap();
-
-    let violations = detect_cb520_expensive_init_in_loop(temp.path());
-    assert!(violations.is_empty());
+"#);
 }
 
 // ---- CB-521: Format Detection Without Magic Bytes ----
@@ -190,14 +178,23 @@ Ok(Header { data })
     assert_eq!(violations[0].pattern_id, "CB-521");
 }
 
-#[test]
-fn test_cb521_allows_with_magic_check() {
+fn check_cb521(file: &str, content: &str) {
     let temp = TempDir::new().unwrap();
     let src = temp.path().join("src");
     fs::create_dir_all(&src).unwrap();
     fs::write(
-        src.join("safe_parser.rs"),
-        r#"
+        src.join(file),
+        content,
+    )
+    .unwrap();
+
+    let violations = detect_cb521_format_without_magic_bytes(temp.path());
+    assert!(violations.is_empty());
+}
+
+#[test]
+fn test_cb521_allows_with_magic_check() {
+    check_cb521("safe_parser.rs", r#"
 fn parse_file(reader: &mut impl Read) -> Result<Header, Error> {
 let mut magic = [0u8; 4];
 reader.read_exact(&mut magic)?;
@@ -208,22 +205,12 @@ let mut buf = [0u8; 8];
 reader.read_exact(&mut buf)?;
 Ok(Header { size: u64::from_le_bytes(buf) })
 }
-"#,
-    )
-    .unwrap();
-
-    let violations = detect_cb521_format_without_magic_bytes(temp.path());
-    assert!(violations.is_empty());
+"#);
 }
 
 #[test]
 fn test_cb521_skips_test_code() {
-    let temp = TempDir::new().unwrap();
-    let src = temp.path().join("src");
-    fs::create_dir_all(&src).unwrap();
-    fs::write(
-        src.join("lib.rs"),
-        r#"
+    check_cb521("lib.rs", r#"
 #[cfg(test)]
 mod tests {
 #[test]
@@ -233,12 +220,7 @@ fn t() {
     let val = u64::from_le_bytes(buf);
 }
 }
-"#,
-    )
-    .unwrap();
-
-    let violations = detect_cb521_format_without_magic_bytes(temp.path());
-    assert!(violations.is_empty());
+"#);
 }
 
 // ---- CB-522: Untested Path Normalization ----

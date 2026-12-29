@@ -89,33 +89,33 @@
         assert!(result.is_ok());
     }
 
-    #[tokio::test]
-    async fn test_handle_spec_comply_missing_issue_refs() {
+    async fn check_handle_spec_comply_missing(file: &str, content: &str) {
         let temp_dir = TempDir::new().unwrap();
-        let spec_path = temp_dir.path().join("no-issues.md");
+        let spec_path = temp_dir.path().join(file);
 
-        let content = r#"---
-title: No Issues Spec
----
-# No Issues Spec
-
-## Requirements
-- [ ] AC-001: First
-"#;
         fs::write(&spec_path, content).unwrap();
 
-        // The function should succeed but report the missing issue refs
         let result =
             handle_spec_comply(&spec_path, true, SpecOutputFormat::Text).await;
         assert!(result.is_ok());
     }
 
     #[tokio::test]
-    async fn test_handle_spec_comply_missing_code_examples() {
-        let temp_dir = TempDir::new().unwrap();
-        let spec_path = temp_dir.path().join("no-code.md");
+    async fn test_handle_spec_comply_missing_issue_refs() {
+        // The function should succeed but report the missing issue refs
+        check_handle_spec_comply_missing("no-issues.md", r#"---
+title: No Issues Spec
+---
+# No Issues Spec
 
-        let content = r##"---
+## Requirements
+- [ ] AC-001: First
+"#).await;
+    }
+
+    #[tokio::test]
+    async fn test_handle_spec_comply_missing_code_examples() {
+        check_handle_spec_comply_missing("no-code.md", r##"---
 title: No Code Spec
 issue_refs: ["#123"]
 ---
@@ -123,12 +123,7 @@ issue_refs: ["#123"]
 
 ## Requirements
 - [ ] AC-001: First
-"##;
-        fs::write(&spec_path, content).unwrap();
-
-        let result =
-            handle_spec_comply(&spec_path, true, SpecOutputFormat::Text).await;
-        assert!(result.is_ok());
+"##).await;
     }
 
     #[tokio::test]
@@ -305,9 +300,7 @@ title: Dry Run Spec
     // Edge case tests
     // ============================================================================
 
-    #[test]
-    fn test_calculate_spec_score_boundary_at_95() {
-        // Test score exactly at passing threshold
+    fn check_calculate_spec_score_95(value: usize, message: &str) {
         let mut spec = create_empty_spec();
         spec.title = "Test".to_string(); // 5 pts
         spec.issue_refs = vec!["#1".to_string()]; // 10 pts
@@ -326,7 +319,7 @@ title: Dry Run Spec
                 line: i,
             })
             .collect(); // 30 pts
-        spec.claims = (0..20)
+        spec.claims = (0..value)
             .map(|i| ValidationClaim {
                 id: format!("C-{}", i),
                 text: format!("Claim {}", i),
@@ -346,55 +339,24 @@ title: Dry Run Spec
             .collect(); // 15 pts
 
         let score = calculate_spec_score(&spec);
+        assert!(score >= 80.0, "{message} spec scored {score}");
+    }
+
+    #[test]
+    fn test_calculate_spec_score_boundary_at_95() {
+        // Test score exactly at passing threshold
         // Maxed-out spec should be high-quality. The exact numerator
         // depends on the scoring formula (which has been revised since
         // this test was written); pin only the >=80 floor.
-        assert!(score >= 80.0, "fully-populated spec scored {score}");
+        check_calculate_spec_score_95(20, "fully-populated");
     }
 
     #[test]
     fn test_calculate_spec_score_just_below_95() {
-        let mut spec = create_empty_spec();
-        spec.title = "Test".to_string(); // 5 pts
-        spec.issue_refs = vec!["#1".to_string()]; // 10 pts
-        spec.code_examples = (0..5)
-            .map(|i| CodeExample {
-                language: "rust".to_string(),
-                code: format!("fn f{}() {{}}", i),
-                line: i,
-                executable: true,
-            })
-            .collect(); // 20 pts
-        spec.acceptance_criteria = (0..10)
-            .map(|i| AcceptanceCriterion {
-                text: format!("AC-{}", i),
-                complete: false,
-                line: i,
-            })
-            .collect(); // 30 pts
-        spec.claims = (0..19)
-            .map(|i| ValidationClaim {
-                id: format!("C-{}", i),
-                text: format!("Claim {}", i),
-                line: i,
-                category: ClaimCategory::Implementation,
-                automatable: false,
-                validation_cmd: None,
-                expected_pattern: None,
-            })
-            .collect(); // 19 pts (one less)
-        spec.test_requirements = (0..5)
-            .map(|i| TestRequirement {
-                text: format!("Test {}", i),
-                test_type: "unit".to_string(),
-                code_path: None,
-            })
-            .collect(); // 15 pts
-
-        let score = calculate_spec_score(&spec);
+        // 19 pts (one less)
         // One-claim-short spec should still score high. Pin the >=80
         // floor; exact numerator depends on the (revised) scoring formula.
-        assert!(score >= 80.0, "near-max spec scored {score}");
+        check_calculate_spec_score_95(19, "near-max");
     }
 
     #[test]

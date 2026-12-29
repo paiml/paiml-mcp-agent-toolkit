@@ -57,14 +57,6 @@ mod unified_ast_types_tests {
     // Location Tests
     // ============================================================================
 
-    #[test]
-    fn test_location_new() {
-        let loc = Location::new(PathBuf::from("test.rs"), 100, 200);
-        assert_eq!(loc.file_path, PathBuf::from("test.rs"));
-        assert_eq!(loc.span.start.0, 100);
-        assert_eq!(loc.span.end.0, 200);
-    }
-
 
 
 

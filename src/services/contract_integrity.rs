@@ -33,7 +33,7 @@
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     fn repo_root() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -60,19 +60,8 @@ mod tests {
     /// and several handlers document the macro's usage with placeholder names
     /// like `"yaml-name"`. A citation inside `///` is prose, not a binding.
     fn citations() -> Vec<(PathBuf, usize, String, String)> {
-        fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-            let Ok(entries) = std::fs::read_dir(dir) else {
-                return;
-            };
-            for e in entries.flatten() {
-                let p = e.path();
-                if p.is_dir() {
-                    walk(&p, out);
-                } else if p.extension().is_some_and(|x| x == "rs") {
-                    out.push(p);
-                }
-            }
-        }
+        use crate::test_support::rust_files_below as walk;
+
         let mut files = Vec::new();
         walk(&repo_root().join("src"), &mut files);
 

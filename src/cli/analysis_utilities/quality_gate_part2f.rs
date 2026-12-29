@@ -33,20 +33,23 @@ provability_min = 0.60
         );
     }
 
-    #[test]
-    fn test_load_provability_threshold_missing_key() {
+    fn check_load_provability_threshold(config_content: &str, message: &str) {
         let temp_dir = tempfile::TempDir::new().unwrap();
-        let config_content = r#"
-[thresholds]
-lint_max_ms = 150000
-"#;
         std::fs::write(temp_dir.path().join(".pmat-metrics.toml"), config_content).unwrap();
 
         let threshold = load_provability_threshold(temp_dir.path());
         assert!(
             (threshold - DEFAULT_PROVABILITY_THRESHOLD).abs() < f64::EPSILON,
-            "Should fall back to default when key is missing"
+            "{message}"
         );
+    }
+
+    #[test]
+    fn test_load_provability_threshold_missing_key() {
+        check_load_provability_threshold(r#"
+[thresholds]
+lint_max_ms = 150000
+"#, "Should fall back to default when key is missing");
     }
 
     #[test]
@@ -67,18 +70,10 @@ lint_max_ms = 150000
 
     #[test]
     fn test_load_provability_threshold_no_thresholds_section() {
-        let temp_dir = tempfile::TempDir::new().unwrap();
-        let config_content = r#"
+        check_load_provability_threshold(r#"
 [quality_gates]
 min_coverage_pct = 85.0
-"#;
-        std::fs::write(temp_dir.path().join(".pmat-metrics.toml"), config_content).unwrap();
-
-        let threshold = load_provability_threshold(temp_dir.path());
-        assert!(
-            (threshold - DEFAULT_PROVABILITY_THRESHOLD).abs() < f64::EPSILON,
-            "Should fall back to default when [thresholds] section is missing"
-        );
+"#, "Should fall back to default when [thresholds] section is missing");
     }
 
     // --- Entropy threshold tests (#194) ---

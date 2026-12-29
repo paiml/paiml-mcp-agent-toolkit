@@ -124,43 +124,30 @@ fn update_brace_depth(trimmed: &str, mut depth: i32, cfg_depth: &mut Option<i32>
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_is_cfg_gated_direct_cfg() {
+    fn check_is_cfg_gated(content: &str, fn_line: u32) {
         use tempfile::TempDir;
         let temp_dir = TempDir::new().unwrap();
         let test_file = temp_dir.path().join("test.rs");
-        std::fs::write(
-            &test_file,
-            "#[cfg(target_arch = \"x86_64\")]\nfn simd_func() {}\n",
-        )
-        .unwrap();
-        assert!(is_cfg_gated(&test_file.to_string_lossy(), 2));
+        std::fs::write(&test_file, content).unwrap();
+        assert!(is_cfg_gated(&test_file.to_string_lossy(), fn_line));
+    }
+
+    #[test]
+    fn test_is_cfg_gated_direct_cfg() {
+        check_is_cfg_gated("#[cfg(target_arch = \"x86_64\")]\nfn simd_func() {}\n", 2);
     }
 
     #[test]
     fn test_is_cfg_gated_target_feature() {
-        use tempfile::TempDir;
-        let temp_dir = TempDir::new().unwrap();
-        let test_file = temp_dir.path().join("test.rs");
-        std::fs::write(
-            &test_file,
+        check_is_cfg_gated(
             "#[target_feature(enable = \"avx2\")]\nunsafe fn avx2_func() {}\n",
-        )
-        .unwrap();
-        assert!(is_cfg_gated(&test_file.to_string_lossy(), 2));
+            2,
+        );
     }
 
     #[test]
     fn test_is_cfg_gated_cfg_attr() {
-        use tempfile::TempDir;
-        let temp_dir = TempDir::new().unwrap();
-        let test_file = temp_dir.path().join("test.rs");
-        std::fs::write(
-            &test_file,
-            "#[cfg_attr(feature = \"simd\", target_feature(enable = \"sse4.1\"))]\nfn conditional_simd() {}\n",
-        )
-        .unwrap();
-        assert!(is_cfg_gated(&test_file.to_string_lossy(), 2));
+        check_is_cfg_gated("#[cfg_attr(feature = \"simd\", target_feature(enable = \"sse4.1\"))]\nfn conditional_simd() {}\n", 2);
     }
 
     #[test]
@@ -174,16 +161,11 @@ mod tests {
 
     #[test]
     fn test_is_cfg_gated_module_level() {
-        use tempfile::TempDir;
-        let temp_dir = TempDir::new().unwrap();
-        let test_file = temp_dir.path().join("test.rs");
-        std::fs::write(
-            &test_file,
-            "#[cfg(target_arch = \"x86_64\")]\nmod simd {\n    fn inner_func() {}\n}\n",
-        )
-        .unwrap();
         // inner_func is at line 3, inside a cfg-gated module
-        assert!(is_cfg_gated(&test_file.to_string_lossy(), 3));
+        check_is_cfg_gated(
+            "#[cfg(target_arch = \"x86_64\")]\nmod simd {\n    fn inner_func() {}\n}\n",
+            3,
+        );
     }
 
     #[test]

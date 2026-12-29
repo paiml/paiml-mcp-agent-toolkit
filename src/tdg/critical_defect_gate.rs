@@ -20,6 +20,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::services::defect_detector::{LuaDefectDetector, RustDefectDetector, Severity};
+use crate::services::lean_text::strip_lean_block_comments;
 use crate::tdg::language_simple::Language;
 use crate::tdg::score::TdgScore;
 
@@ -225,61 +226,10 @@ pub(crate) fn count_lean_sorry(source: &str) -> usize {
             continue;
         }
 
-        if contains_lean_sorry_word(&cleaned) {
+        if crate::services::lean_text::contains_sorry_word(&cleaned) {
             count += 1;
         }
     }
 
     count
-}
-
-/// Strips Lean block comment content (`/- ... -/`) from a line.
-fn strip_lean_block_comments(line: &str, depth: &mut i32) -> String {
-    let bytes = line.as_bytes();
-    let mut result = String::with_capacity(line.len());
-    let mut i = 0;
-
-    while i < bytes.len() {
-        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'-' {
-            *depth += 1;
-            i += 2;
-            continue;
-        }
-        if i + 1 < bytes.len() && bytes[i] == b'-' && bytes[i + 1] == b'/' && *depth > 0 {
-            *depth -= 1;
-            i += 2;
-            continue;
-        }
-        if *depth == 0 {
-            result.push(bytes[i] as char);
-        }
-        i += 1;
-    }
-
-    result
-}
-
-/// Checks if a line contains "sorry" as a standalone word.
-fn contains_lean_sorry_word(line: &str) -> bool {
-    let bytes = line.as_bytes();
-    let sorry = b"sorry";
-
-    let mut pos = 0;
-    while pos + sorry.len() <= bytes.len() {
-        if let Some(idx) = line[pos..].find("sorry") {
-            let abs_idx = pos + idx;
-            let before_ok = abs_idx == 0
-                || (!bytes[abs_idx - 1].is_ascii_alphanumeric() && bytes[abs_idx - 1] != b'_');
-            let after_ok = abs_idx + sorry.len() >= bytes.len()
-                || (!bytes[abs_idx + sorry.len()].is_ascii_alphanumeric()
-                    && bytes[abs_idx + sorry.len()] != b'_');
-            if before_ok && after_ok {
-                return true;
-            }
-            pos = abs_idx + 1;
-        } else {
-            break;
-        }
-    }
-    false
 }

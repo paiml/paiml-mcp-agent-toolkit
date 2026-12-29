@@ -246,25 +246,12 @@ Supported languages:
     assert_eq!(result.unwrap(), ExitCode::SUCCESS);
 }
 
-#[test]
-fn test_execute_fails_on_contradiction() {
-    // Create deep context
+fn check_execute_fails_on(message: &str, why: &str) {
     let mut deep_context_file = NamedTempFile::new().unwrap();
-    writeln!(
-        deep_context_file,
-        r#"
-Functions:
-- analyze()
+    writeln!(deep_context_file, "{message}").unwrap();
 
-Supported languages:
-- Rust
-        "#
-    )
-    .unwrap();
-
-    // Create target README with contradiction (PMAT can compile)
     let mut readme_file = NamedTempFile::new().unwrap();
-    writeln!(readme_file, "PMAT can compile Rust code.").unwrap();
+    writeln!(readme_file, "{why}").unwrap();
 
     let cmd = ValidateReadmeCmd {
         targets: vec![readme_file.path().to_path_buf()],
@@ -284,73 +271,147 @@ Supported languages:
 }
 
 #[test]
-fn test_execute_fails_on_unverified_when_enabled() {
-    // Create deep context without certain language support
-    let mut deep_context_file = NamedTempFile::new().unwrap();
-    writeln!(
-        deep_context_file,
+fn test_execute_fails_on_contradiction() {
+    // Create deep context
+    // Create target README with contradiction (PMAT can compile)
+    check_execute_fails_on(
         r#"
 Functions:
 - analyze()
 
 Supported languages:
 - Rust
-        "#
-    )
-    .unwrap();
+        "#,
+        "PMAT can compile Rust code.",
+    );
+}
 
-    // Create target README with unverified claim about unsupported language
+/// REGRESSION (blocker: `pmat validate-readme` certified fabricated docs).
+///
+/// A document citing a file that does not exist must fail the gate. Before the
+/// fix the extractor recognised only three "PMAT can/cannot/supports" phrases,
+/// so this document yielded zero claims and printed
+/// "All documentation claims are verified!" with exit 0.
+#[test]
+fn test_execute_fails_on_fabricated_file_reference() {
+    check_execute_fails_on(
+        r#"
+Functions:
+- main()
+
+Supported languages:
+- Rust
+        "#,
+        "The entry point lives in `src/totally/made/up/nonexistent_module.rs` today.",
+    );
+}
+
+fn check_execute_fails_on_unverified_when_enabled(
+    message: &str,
+    why: &str,
+    fail_on_contradiction: bool,
+    fail_on_unverified: bool,
+    verbose: bool,
+) {
+    let mut deep_context_file = NamedTempFile::new().unwrap();
+    writeln!(deep_context_file, "{message}").unwrap();
+
     let mut readme_file = NamedTempFile::new().unwrap();
-    writeln!(readme_file, "PMAT can analyze COBOL code.").unwrap();
+    writeln!(readme_file, "{why}").unwrap();
 
     let cmd = ValidateReadmeCmd {
         targets: vec![readme_file.path().to_path_buf()],
         deep_context: deep_context_file.path().to_path_buf(),
         verified_threshold: 0.9,
         contradiction_threshold: 0.3,
-        fail_on_contradiction: false,
-        fail_on_unverified: true,
+        fail_on_contradiction,
+        fail_on_unverified,
         output: OutputFormat::Text,
         failures_only: false,
-        verbose: false,
+        verbose,
     };
 
     let result = cmd.execute();
     assert!(result.is_ok());
+}
+
+#[test]
+fn test_execute_fails_on_unverified_when_enabled() {
+    // Create deep context without certain language support
+    // Create target README with unverified claim about unsupported language
     // Since COBOL is not in known_languages, it won't create an Entity::Language
     // So it might be Inconclusive instead of Unverified
     // Let's test with a known language that's not in the deep context
+    check_execute_fails_on_unverified_when_enabled(
+        r#"
+Functions:
+- analyze()
+
+Supported languages:
+- Rust
+        "#,
+        "PMAT can analyze COBOL code.",
+        false,
+        true,
+        false,
+    );
+}
+
+#[test]
+fn test_negative_claim_handling() {
+    // Negative claim (PMAT cannot compile)
+    // Negative claims about compile should be fine (it's correct that PMAT cannot compile)
+    check_execute_fails_on_unverified_when_enabled(
+        r#"
+Supported languages:
+- Rust
+        "#,
+        "PMAT cannot compile Rust code.",
+        true,
+        false,
+        false,
+    );
+}
+
+#[test]
+fn test_supports_pattern() {
+    // Using "supports" pattern
+    check_execute_fails_on_unverified_when_enabled(
+        r#"
+Supported languages:
+- Rust
+- TypeScript
+        "#,
+        "PMAT supports Rust and TypeScript analysis.",
+        true,
+        false,
+        false,
+    );
+}
+
+#[test]
+fn test_empty_deep_context() {
+    check_execute_fails_on_unverified_when_enabled(
+        "# Empty context",
+        "PMAT can analyze Rust code.",
+        true,
+        false,
+        false,
+    );
 }
 
 #[test]
 fn test_execute_with_verbose_output() {
-    let mut deep_context_file = NamedTempFile::new().unwrap();
-    writeln!(
-        deep_context_file,
+    check_execute_fails_on_unverified_when_enabled(
         r#"
 Supported languages:
 - Rust
-        "#
-    )
-    .unwrap();
-
-    let mut readme_file = NamedTempFile::new().unwrap();
-    writeln!(readme_file, "PMAT can analyze Rust code.").unwrap();
-
-    let cmd = ValidateReadmeCmd {
-        targets: vec![readme_file.path().to_path_buf()],
-        deep_context: deep_context_file.path().to_path_buf(),
-        verified_threshold: 0.9,
-        contradiction_threshold: 0.3,
-        fail_on_contradiction: true,
-        fail_on_unverified: false,
-        output: OutputFormat::Text,
-        failures_only: false,
-        verbose: true,
-    };
-
-    let result = cmd.execute();
-    assert!(result.is_ok());
+        "#,
+        "PMAT can analyze Rust code.",
+        true,
+        false,
+        true,
+    );
 }
 
 #[test]

@@ -9,6 +9,7 @@
 //! CB-1053: Missing doc comments on public theorems
 
 use super::types::*;
+use crate::services::lean_text::{contains_sorry_word, strip_lean_block_comments};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -27,78 +28,55 @@ const SKIP_DIRS: &[&str] = &[
 /// Walk directory recursively for `.lean` files, skipping common non-source dirs.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn walkdir_lean_files(dir: &Path) -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    walk_lean_recursive(dir, &mut files);
+    let mut files = source_files(dir, SKIP_DIRS, &["lean"]);
+    files.retain(|file| file.file_name().is_none_or(|name| name != "lakefile.lean"));
     files
-}
-
-fn walk_lean_recursive(dir: &Path, files: &mut Vec<PathBuf>) {
-    let entries = match fs::read_dir(dir) {
-        Ok(e) => e,
-        Err(_) => return,
-    };
-    for entry in entries {
-        let entry = match entry {
-            Ok(e) => e,
-            Err(_) => continue,
-        };
-        let path = entry.path();
-        if path.is_dir() {
-            let dir_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if !SKIP_DIRS.contains(&dir_name) {
-                walk_lean_recursive(&path, files);
-            }
-        } else if path.extension().is_some_and(|e| e == "lean") {
-            // Skip lakefile.lean and lean-toolchain
-            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if name != "lakefile.lean" {
-                files.push(path);
-            }
-        }
-    }
 }
 
 /// CB-1050: Detect sorry usage (incomplete proofs).
 /// Sorry is Lean's escape hatch for unfinished proofs — it should be zero in production.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn detect_cb1050_sorry_usage(project_path: &Path) -> Vec<CbPatternViolation> {
-    let files = walkdir_lean_files(project_path);
     let mut violations = Vec::new();
-
-    for file_path in &files {
-        let content = match fs::read_to_string(file_path) {
-            Ok(c) => c,
-            Err(_) => continue,
-        };
-        let file = file_path.display().to_string();
-        let mut in_block_comment = 0i32;
-
-        for (i, line) in content.lines().enumerate() {
-            let trimmed = line.trim();
-
-            if trimmed.starts_with("--") {
-                continue;
-            }
-
-            // Track block comments
-            let cleaned = strip_lean_block_comments(trimmed, &mut in_block_comment);
-            if in_block_comment > 0 {
-                continue;
-            }
-
-            if contains_sorry_word(&cleaned) {
-                violations.push(CbPatternViolation {
-                    pattern_id: "CB-1050".to_string(),
-                    file: file.clone(),
-                    line: i + 1,
-                    description: "Incomplete proof: sorry used".to_string(),
-                    severity: Severity::Error,
-                });
-            }
-        }
+    for (file, content) in lean_sources(project_path) {
+        let incomplete = lean_code_lines(&content).filter(|(_, code)| contains_sorry_word(code));
+        violations.extend(incomplete.map(|(i, _)| CbPatternViolation {
+            pattern_id: "CB-1050".to_string(),
+            file: file.clone(),
+            line: i + 1,
+            description: "Incomplete proof: sorry used".to_string(),
+            severity: Severity::Error,
+        }));
     }
-
     violations
+}
+
+/// Path and text of each Lean file that can be read.
+fn lean_sources(project_path: &Path) -> impl Iterator<Item = (String, String)> {
+    walkdir_lean_files(project_path)
+        .into_iter()
+        .filter_map(|path| {
+            let content = fs::read_to_string(&path).ok()?;
+            Some((path.display().to_string(), content))
+        })
+}
+
+/// The lines outside comments: their index, and their text without block comments.
+fn lean_code_lines(content: &str) -> impl Iterator<Item = (usize, String)> + '_ {
+    let mut depth = 0i32;
+    content.lines().enumerate().filter_map(move |(i, line)| {
+        let trimmed = line.trim();
+        if trimmed.starts_with("--") {
+            return None;
+        }
+        let code = strip_lean_block_comments(trimmed, &mut depth);
+        (depth <= 0).then_some((i, code))
+    })
+}
+
+fn states_a_theorem(code: &str) -> bool {
+    let code = code.trim_start();
+    code.starts_with("theorem ") || code.starts_with("lemma ")
 }
 
 /// CB-1051: Detect non-standard axiom usage.
@@ -136,34 +114,13 @@ pub fn detect_cb1051_axiom_usage(project_path: &Path) -> Vec<CbPatternViolation>
 /// Warns if sorry/theorem ratio exceeds 20% (more than 1 in 5 theorems incomplete).
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn detect_cb1052_theorem_coverage(project_path: &Path) -> Vec<CbPatternViolation> {
-    let files = walkdir_lean_files(project_path);
     let mut total_theorems = 0usize;
     let mut total_sorrys = 0usize;
 
-    for file_path in &files {
-        let content = match fs::read_to_string(file_path) {
-            Ok(c) => c,
-            Err(_) => continue,
-        };
-
-        let mut in_block_comment = 0i32;
-        for line in content.lines() {
-            let trimmed = line.trim();
-            if trimmed.starts_with("--") {
-                continue;
-            }
-            let cleaned = strip_lean_block_comments(trimmed, &mut in_block_comment);
-            if in_block_comment > 0 {
-                continue;
-            }
-            if cleaned.trim_start().starts_with("theorem ")
-                || cleaned.trim_start().starts_with("lemma ")
-            {
-                total_theorems += 1;
-            }
-            if contains_sorry_word(&cleaned) {
-                total_sorrys += 1;
-            }
+    for (_, content) in lean_sources(project_path) {
+        for (_, code) in lean_code_lines(&content) {
+            total_theorems += usize::from(states_a_theorem(&code));
+            total_sorrys += usize::from(contains_sorry_word(&code));
         }
     }
 
@@ -192,110 +149,34 @@ pub fn detect_cb1052_theorem_coverage(project_path: &Path) -> Vec<CbPatternViola
 /// Public theorems should have doc comments (`/-- ... -/`) for maintainability.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn detect_cb1053_undocumented_theorems(project_path: &Path) -> Vec<CbPatternViolation> {
-    let files = walkdir_lean_files(project_path);
     let mut violations = Vec::new();
 
-    for file_path in &files {
-        let content = match fs::read_to_string(file_path) {
-            Ok(c) => c,
-            Err(_) => continue,
-        };
-        let file = file_path.display().to_string();
+    for (file, content) in lean_sources(project_path) {
         let lines: Vec<&str> = content.lines().collect();
-        let mut in_block_comment = 0i32;
-
-        for (i, line) in lines.iter().enumerate() {
-            let trimmed = line.trim();
-
-            // Skip line comments
-            if trimmed.starts_with("--") {
+        for (i, code) in lean_code_lines(&content) {
+            if !states_a_theorem(&code) || has_comment_above(&lines[..i]) {
                 continue;
             }
-
-            // Track block comments (including /- and /-! doc blocks)
-            let cleaned = strip_lean_block_comments(trimmed, &mut in_block_comment);
-            if in_block_comment > 0 {
-                continue;
-            }
-
-            let cleaned_trimmed = cleaned.trim();
-            if cleaned_trimmed.starts_with("theorem ") || cleaned_trimmed.starts_with("lemma ") {
-                // Check if preceding non-empty line is a doc comment
-                let has_doc = (0..i).rev().any(|j| {
-                    let prev = lines[j].trim();
-                    if prev.is_empty() {
-                        return false; // skip blanks, keep looking
-                    }
-                    prev.ends_with("-/") || prev.starts_with("/--") || prev.starts_with("--")
-                });
-                if !has_doc {
-                    let name = cleaned_trimmed
-                        .split_whitespace()
-                        .nth(1)
-                        .unwrap_or("unknown");
-                    violations.push(CbPatternViolation {
-                        pattern_id: "CB-1053".to_string(),
-                        file: file.clone(),
-                        line: i + 1,
-                        description: format!("Public theorem '{}' missing doc comment", name),
-                        severity: Severity::Info,
-                    });
-                }
-            }
+            let name = code.split_whitespace().nth(1).unwrap_or("unknown");
+            violations.push(CbPatternViolation {
+                pattern_id: "CB-1053".to_string(),
+                file: file.clone(),
+                line: i + 1,
+                description: format!("Public theorem '{}' missing doc comment", name),
+                severity: Severity::Info,
+            });
         }
     }
 
     violations
 }
 
-/// Strip block comment content from a line, updating nesting depth.
-fn strip_lean_block_comments(line: &str, depth: &mut i32) -> String {
-    let bytes = line.as_bytes();
-    let mut result = String::with_capacity(line.len());
-    let mut i = 0;
-
-    while i < bytes.len() {
-        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'-' {
-            *depth += 1;
-            i += 2;
-            continue;
-        }
-        if i + 1 < bytes.len() && bytes[i] == b'-' && bytes[i + 1] == b'/' && *depth > 0 {
-            *depth -= 1;
-            i += 2;
-            continue;
-        }
-        if *depth == 0 {
-            result.push(bytes[i] as char);
-        }
-        i += 1;
-    }
-
-    result
-}
-
-/// Check if line contains "sorry" as a standalone word.
-fn contains_sorry_word(line: &str) -> bool {
-    let bytes = line.as_bytes();
-    let sorry = b"sorry";
-    let mut pos = 0;
-    while pos + sorry.len() <= bytes.len() {
-        if let Some(idx) = line[pos..].find("sorry") {
-            let abs_idx = pos + idx;
-            let before_ok = abs_idx == 0
-                || !(bytes[abs_idx - 1].is_ascii_alphanumeric() || bytes[abs_idx - 1] == b'_');
-            let after_ok = abs_idx + sorry.len() >= bytes.len()
-                || !(bytes[abs_idx + sorry.len()].is_ascii_alphanumeric()
-                    || bytes[abs_idx + sorry.len()] == b'_');
-            if before_ok && after_ok {
-                return true;
-            }
-            pos = abs_idx + 1;
-        } else {
-            break;
-        }
-    }
-    false
+/// Whether any line above is a comment, or the start or end of one.
+fn has_comment_above(above: &[&str]) -> bool {
+    above.iter().any(|line| {
+        let line = line.trim();
+        line.ends_with("-/") || line.starts_with("--") || line.starts_with("/--")
+    })
 }
 
 #[cfg(test)]

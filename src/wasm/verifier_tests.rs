@@ -2,36 +2,13 @@
 #[cfg(test)]
 mod coverage_tests {
     use super::*;
+    use crate::test_support::simple_function_wasm;
 
     // Minimal valid WASM module (empty module with proper header)
     fn minimal_wasm_module() -> Vec<u8> {
         vec![
             0x00, 0x61, 0x73, 0x6d, // WASM magic number
             0x01, 0x00, 0x00, 0x00, // WASM version 1
-        ]
-    }
-
-    // WASM module with a simple function that does i32.const + i32.add
-    fn simple_function_wasm() -> Vec<u8> {
-        vec![
-            0x00, 0x61, 0x73, 0x6d, // magic
-            0x01, 0x00, 0x00, 0x00, // version
-            // Type section
-            0x01, 0x05, // section id 1, size 5
-            0x01, // 1 type
-            0x60, 0x00, 0x01, 0x7f, // func type: () -> i32
-            // Function section
-            0x03, 0x02, // section id 3, size 2
-            0x01, 0x00, // 1 function, type 0
-            // Code section
-            0x0a, 0x09, // section id 10, size 9
-            0x01, // 1 function body
-            0x07, // body size 7
-            0x00, // 0 locals
-            0x41, 0x01, // i32.const 1
-            0x41, 0x02, // i32.const 2
-            0x6a, // i32.add
-            0x0b, // end
         ]
     }
 

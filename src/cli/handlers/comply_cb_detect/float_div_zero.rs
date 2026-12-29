@@ -11,13 +11,14 @@
 //!   guards, and `for _ in &items` loop-invariant non-empty collections.
 //! - Does NOT alter `CB-528` (no double-reporting or `CB-1226` rate shift).
 
+use super::production_rust::{collect_prod_rs, has_test_attr, pat_binding_name};
 use super::types::{CbPatternViolation, Severity};
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use syn::{
-    Attribute, BinOp, Block, Expr, ExprBinary, ExprCast, ExprIf, ExprMacro, ExprMethodCall,
-    ImplItem, Item, Pat, Stmt, UnOp,
+    BinOp, Block, Expr, ExprBinary, ExprCast, ExprIf, ExprMacro, ExprMethodCall, ImplItem, Item,
+    Stmt, UnOp,
 };
 
 /// Denominator zero-guard classification matching `Theorems.Comply.DeadlockDivZero.DivGuard`.
@@ -262,7 +263,7 @@ fn handle_local_binding(
         return;
     };
     check_expr(&init.expr, state, file, source, out);
-    let Some(var) = pat_ident(&local.pat) else {
+    let Some(var) = pat_binding_name(&local.pat) else {
         return;
     };
     if is_max_one_guard(&init.expr) {
@@ -676,14 +677,6 @@ fn extract_named_member(member: &syn::Member) -> Option<String> {
     }
 }
 
-fn pat_ident(pat: &Pat) -> Option<String> {
-    match pat {
-        Pat::Ident(id) => Some(id.ident.to_string()),
-        Pat::Type(pt) => pat_ident(&pt.pat),
-        _ => None,
-    }
-}
-
 fn collect_nonzero_checked_idents(cond: &Expr, out: &mut Vec<String>) {
     match cond {
         Expr::Paren(p) => collect_nonzero_checked_idents(&p.expr, out),
@@ -864,58 +857,6 @@ fn starts_with_word(denominator: &str, word: &str) -> bool {
         .split(|c: char| !c.is_alphanumeric() && c != '_')
         .next()
         == Some(word)
-}
-
-fn has_test_attr(attrs: &[Attribute]) -> bool {
-    attrs.iter().any(|attr| {
-        if attr.path().is_ident("test") {
-            return true;
-        }
-        if attr.path().is_ident("cfg") {
-            let mut found = false;
-            let _ = attr.parse_nested_meta(|meta| {
-                if meta.path.is_ident("test") {
-                    found = true;
-                }
-                Ok(())
-            });
-            return found;
-        }
-        false
-    })
-}
-
-fn is_ignored_dir(path: &Path) -> bool {
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    matches!(
-        name,
-        ".git" | "target" | "tests" | "benches" | "examples" | "fixtures" | ".pmat"
-    )
-}
-
-fn is_prod_rs_file(path: &Path) -> bool {
-    if path.extension().and_then(|e| e.to_str()) != Some("rs") {
-        return false;
-    }
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    !name.ends_with("_tests.rs")
-        && !name.ends_with("_test.rs")
-        && !name.starts_with("tests_")
-        && name != "tests.rs"
-}
-
-fn collect_prod_rs(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() && !is_ignored_dir(&path) {
-            collect_prod_rs(&path, out);
-        } else if is_prod_rs_file(&path) {
-            out.push(path);
-        }
-    }
 }
 
 #[cfg(test)]

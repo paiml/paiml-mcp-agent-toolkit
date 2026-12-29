@@ -304,22 +304,6 @@ pub(super) fn detect_fault_patterns(functions: &[FunctionEntry]) -> HashMap<usiz
     result
 }
 
-/// Skip a Lean double-quoted string literal starting at `chars[start] == '"'`.
-fn skip_lean_string_literal(chars: &[char], start: usize) -> usize {
-    let mut i = start + 1;
-    while i < chars.len() {
-        if chars[i] == '\\' && i + 1 < chars.len() {
-            i += 2;
-            continue;
-        }
-        if chars[i] == '"' {
-            return i + 1;
-        }
-        i += 1;
-    }
-    i
-}
-
 fn chars_pair(chars: &[char], i: usize, a: char, b: char) -> bool {
     chars.get(i) == Some(&a) && chars.get(i + 1) == Some(&b)
 }
@@ -341,7 +325,7 @@ fn strip_lean_comments(source: &str) -> String {
     while i < chars.len() {
         if depth == 0 && chars[i] == '"' {
             out.push(' ');
-            i = skip_lean_string_literal(&chars, i);
+            i = crate::services::lean_text::skip_lean_string_literal(&chars, i);
         } else if depth == 0 && chars_pair(&chars, i, '-', '-') {
             i = skip_lean_line_comment(&chars, i);
         } else if chars_pair(&chars, i, '/', '-') {
@@ -627,19 +611,11 @@ fn detect_ptx_empty_loop(source: &str, faults: &mut Vec<String>) {
     if !source.contains("__global__") && !source.contains("__device__") {
         return;
     }
-    // Use peekable iterator instead of collecting all lines into a Vec
-    let mut lines = source.lines().peekable();
-    while let Some(line) = lines.next() {
-        let t = line.trim();
-        if t.starts_with("for") || t.starts_with("while") {
-            if let Some(&next) = lines.peek() {
-                let next = next.trim();
-                if next == "{}" || next == "{ }" || next == ";" {
-                    faults.push("PTX_EMPTY_LOOP".to_string());
-                    return;
-                }
-            }
-        }
+    let lines = source.lines().map(str::trim);
+    let mut pairs = lines.clone().zip(lines.skip(1));
+    let is_loop = |line: &str| line.starts_with("for") || line.starts_with("while");
+    if pairs.any(|(line, next)| is_loop(line) && matches!(next, "{}" | "{ }" | ";")) {
+        faults.push("PTX_EMPTY_LOOP".to_string());
     }
 }
 

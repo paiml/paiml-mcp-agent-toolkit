@@ -22,14 +22,9 @@ use crate::mcp_pmcp::tool_functions::{
     analyze_deep_context, check_quality_gate_file, check_quality_gates, quality_gate_baseline,
     quality_gate_summary,
 };
+use crate::test_support::write_file as write;
 use serde_json::Value;
-use std::path::{Path, PathBuf};
-
-fn write(dir: &Path, name: &str, body: &str) -> PathBuf {
-    let path = dir.join(name);
-    std::fs::write(&path, body).expect("write fixture");
-    path
-}
+use std::path::Path;
 
 /// A documented function with a bare `TODO:` — the SATD detector classifies it
 /// `severity:"info"`, and TDG grades the file in the 90s.
