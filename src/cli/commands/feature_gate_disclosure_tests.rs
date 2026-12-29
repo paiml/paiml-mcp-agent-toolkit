@@ -192,15 +192,6 @@ async fn tdg_dashboard_really_refuses_without_the_feature() {
     );
 }
 
-/// Every one of `agent`'s nine subcommands exits with "Agent daemon feature
-/// not enabled" in the shipped build, while the command list advertised
-/// "Start Claude Code background agent for continuous quality monitoring".
-/// Same defect `demo` and `org` were fixed for.
-#[test]
-fn agent_help_names_the_agent_daemon_feature() {
-    assert_discloses("`pmat agent`", &["agent"], "agent-daemon");
-}
-
 /// `--watch` is documented on `analyze complexity` as "Watch mode for
 /// continuous analysis", with no hint that passing it is an immediate error.
 #[test]

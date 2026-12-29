@@ -39,11 +39,6 @@ pub const REASONS: &[(&str, &str)] = &[
          repaired or deleted, which is #1023's remaining work.",
     ),
     (
-        "agent-daemon",
-        "reachable from neither `default` nor `full`; orphan-ledger excludes it \
-         as 'clippy state unremeasured since the mcp-integration fix'.",
-    ),
-    (
         "csharp-ast",
         "Sprint 46 removed the dependency and kept the flag so the surviving \
          `#[cfg]` guards compile; `csharp-ast` is in neither `default` nor `full`.",
