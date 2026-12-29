@@ -31,15 +31,30 @@ const SKIP_DIRS: &[&str] = &[
 /// Return true if `dir` is a Lean 4 workspace (`lakefile.toml`, `lakefile.lean`, or `.lean` files).
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn has_lean_project(dir: &Path) -> bool {
-    dir.join("lakefile.toml").exists()
-        || dir.join("lakefile.lean").exists()
+    crate::services::lean_workspace::LeanWorkspace::discover(dir).has_lean_packages()
         || !walkdir_lean_files(dir).is_empty()
 }
 
-/// Walk directory recursively for `.lean` files, skipping common non-source dirs.
+/// Walk directory recursively for `.lean` files across discovered Lake `srcDir`
+/// roots (or the workspace root if no Lake manifest is present), skipping
+/// build/cache dirs.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn walkdir_lean_files(dir: &Path) -> Vec<PathBuf> {
-    let mut files = source_files(dir, SKIP_DIRS, &["lean"]);
+    let ws = crate::services::lean_workspace::LeanWorkspace::discover(dir);
+    let mut files = if ws.has_lean_packages() {
+        let mut seen = std::collections::BTreeSet::new();
+        for src_dir in ws.source_dirs() {
+            for f in source_files(&src_dir, SKIP_DIRS, &["lean"]) {
+                seen.insert(f);
+            }
+        }
+        for f in source_files(dir, SKIP_DIRS, &["lean"]) {
+            seen.insert(f);
+        }
+        seen.into_iter().collect()
+    } else {
+        source_files(dir, SKIP_DIRS, &["lean"])
+    };
     files.retain(|file| file.file_name().is_none_or(|name| name != "lakefile.lean"));
     files
 }

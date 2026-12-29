@@ -64,6 +64,7 @@ pub mod hex;
 pub mod language_registry;
 pub mod languages;
 pub(crate) mod lean_text;
+pub mod lean_workspace;
 pub mod loop_comply; // GH #2065: `pmat comply loop` rules LC01-LC10
 pub mod memory_manager;
 pub mod metric_trends;

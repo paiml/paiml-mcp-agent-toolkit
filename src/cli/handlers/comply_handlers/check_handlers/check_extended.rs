@@ -377,20 +377,30 @@ pub(crate) fn discover_source_files(
     project_path: &Path,
 ) -> Result<Vec<std::path::PathBuf>, String> {
     let is_rust = project_path.join("Cargo.toml").exists();
-    let is_lean = project_path.join("lakefile.lean").exists()
+    let lean_ws = crate::services::lean_workspace::LeanWorkspace::discover(project_path);
+    let is_lean = lean_ws.has_lean_packages()
         || project_path.join("lean-toolchain").exists()
-        || project_path.join("lean").join("lakefile.lean").exists()
         || project_path.join("lean").join("lean-toolchain").exists();
     if !is_rust && !is_lean {
-        return Err("No Cargo.toml or lakefile.lean found".into());
+        return Err("No Cargo.toml or lakefile.toml/lakefile.lean found".into());
     }
-    let source_dirs: Vec<std::path::PathBuf> = ["src", "crates", "lean", "lib"]
-        .iter()
-        .map(|d| project_path.join(d))
-        .filter(|d| d.exists() && d.is_dir())
-        .collect();
+    let mut dir_set: std::collections::BTreeSet<std::path::PathBuf> =
+        ["src", "crates", "lean", "lib"]
+            .iter()
+            .map(|d| project_path.join(d))
+            .filter(|d| d.exists() && d.is_dir())
+            .collect();
+    for lean_dir in lean_ws.source_dirs() {
+        if lean_dir.exists() && lean_dir.is_dir() {
+            dir_set.insert(lean_dir);
+        }
+    }
+    let source_dirs: Vec<std::path::PathBuf> = dir_set.into_iter().collect();
     if source_dirs.is_empty() {
-        return Err("No source directory found (checked src/, crates/, lean/, lib/)".into());
+        return Err(
+            "No source directory found (checked src/, crates/, lean/, lib/, and Lake srcDir)"
+                .into(),
+        );
     }
     let extensions: &[&str] = if is_lean && !is_rust {
         &["lean"]

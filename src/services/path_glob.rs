@@ -31,7 +31,7 @@ use std::path::{Path, PathBuf};
 /// `src/mcp_pmcp/tool_functions/analysis_tools.rs` (R17-2 / R21-4).
 const SOURCE_EXTENSIONS: &[&str] = &[
     "rs", "py", "js", "ts", "tsx", "jsx", "java", "cpp", "cc", "cxx", "c", "h", "hpp", "go", "rb",
-    "php", "swift", "kt", "lua", "sh",
+    "php", "swift", "kt", "lua", "sh", "lean",
 ];
 
 /// Returns `true` when `p` contains glob metacharacters (`*`, `?`, `[`).
@@ -299,6 +299,23 @@ mod parity_tests {
             "a minified vendor asset under book/ must not be analysed as source \
              — this is what made MCP report 27 files where the CLI reported 11. \
              got {names:?}"
+        );
+    }
+
+    #[test]
+    fn source_extensions_includes_lean_for_mcp_parity() {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("core")).expect("mkdir core");
+        std::fs::write(
+            root.join("core/Proof.lean"),
+            "theorem t : True := trivial\n",
+        )
+        .expect("Proof.lean");
+        let found = expand_paths_to_source_files(&[root.to_path_buf()]);
+        assert!(
+            found.iter().any(|p| p.ends_with("core/Proof.lean")),
+            "MCP expand_paths_to_source_files must discover .lean files (GH-2859), got {found:?}"
         );
     }
 
