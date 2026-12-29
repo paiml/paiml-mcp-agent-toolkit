@@ -62,6 +62,9 @@ fn advance_lean_token(
         return Some(skip_lean_string_literal(chars, i));
     }
     if chars[i] == '/' && next == Some('-') {
+        if *depth == 0 {
+            out.push(' ');
+        }
         *depth += 1;
         return Some(i + 2);
     }
@@ -95,6 +98,24 @@ pub(crate) fn strip_lean_comments_and_strings(line: &str, depth: &mut i32) -> St
 const LEAN_ESCAPE_WORDS: &[&str] = &["sorry", "admit", "sorryAx", "native_decide", "unsafe"];
 const LEAN_ESCAPE_ATTRS: &[&str] = &["implemented_by", "extern"];
 
+/// Find the byte index of the `]` matching an opening `[` (with `s` starting right after `[`).
+pub(crate) fn find_matching_bracket(s: &str) -> Option<usize> {
+    let mut depth = 1usize;
+    for (idx, b) in s.bytes().enumerate() {
+        match b {
+            b'[' => depth += 1,
+            b']' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(idx);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 /// Return the first Lean proof escape hatch present in comment/string-stripped code.
 pub(crate) fn find_lean_escape_hatch(code: &str) -> Option<&'static str> {
     use crate::utils::words::positions_of_word;
@@ -107,14 +128,15 @@ pub(crate) fn find_lean_escape_hatch(code: &str) -> Option<&'static str> {
     let mut rest = code;
     while let Some(idx) = rest.find("@[") {
         let after = &rest[idx + 2..];
-        let body = after.split(']').next().unwrap_or(after);
+        let end = find_matching_bracket(after).unwrap_or(after.len());
+        let body = &after[..end];
         if let Some(&a) = LEAN_ESCAPE_ATTRS
             .iter()
             .find(|&&a| positions_of_word(body, a).next().is_some())
         {
             return Some(a);
         }
-        rest = after;
+        rest = &after[end..];
     }
     None
 }

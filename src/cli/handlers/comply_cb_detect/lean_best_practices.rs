@@ -10,7 +10,8 @@
 
 use super::types::*;
 use crate::services::lean_text::{
-    contains_sorry_word, find_lean_escape_hatch, strip_lean_comments_and_strings,
+    contains_sorry_word, find_lean_escape_hatch, find_matching_bracket,
+    strip_lean_comments_and_strings,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -94,7 +95,7 @@ const LEAN_DECL_MODIFIERS: &[&str] = &[
 
 fn strip_one_lean_prefix(code: &str) -> Option<&str> {
     if let Some(after) = code.strip_prefix("@[") {
-        if let Some(end) = after.find(']') {
+        if let Some(end) = find_matching_bracket(after) {
             return Some(&after[end + 1..]);
         }
     }
@@ -235,6 +236,9 @@ pub fn detect_cb1053_undocumented_theorems(project_path: &Path) -> Vec<CbPattern
 fn is_multiline_doc_comment(above: &[&str], end_idx: usize) -> bool {
     for line in above[..end_idx].iter().rev() {
         let prev = line.trim();
+        if prev.contains("-/") {
+            return false;
+        }
         if prev.starts_with("/--") {
             return true;
         }
@@ -255,7 +259,13 @@ fn has_doc_comment_above(above: &[&str]) -> bool {
         if !t.ends_with("-/") {
             return false;
         }
-        return t.starts_with("/--") || is_multiline_doc_comment(above, idx);
+        if t.starts_with("/--") {
+            return true;
+        }
+        if t.contains("/-") {
+            return false;
+        }
+        return is_multiline_doc_comment(above, idx);
     }
     false
 }
@@ -454,5 +464,30 @@ mod tests {
         )
         .expect("write gates");
         assert!(detect_cb1052_theorem_coverage(dir.path()).is_empty());
+    }
+
+    #[test]
+    fn test_cb1050_cb1051_cb1053_parser_edge_cases() {
+        // Block-comment token pasting must preserve word boundaries.
+        let dir = TempDir::new().expect("tempdir");
+        fs::write(
+            dir.path().join("edge.lean"),
+            "theorem t : True := by/- -/sorry\naxiom/- -/bad1 : False\n@[simp [a], implemented_by foo] def e : Nat := 0\n@[simp [a]] axiom bad2 : False\n",
+        )
+        .expect("write edge.lean");
+        assert_eq!(detect_cb1050_sorry_usage(dir.path()).len(), 2);
+        assert_eq!(detect_cb1051_axiom_usage(dir.path()).len(), 2);
+
+        // Self-contained non-doc block comment above an undocumented theorem must not
+        // scan back to an earlier doc comment.
+        let doc_dir = TempDir::new().expect("tempdir");
+        fs::write(
+            doc_dir.path().join("doc.lean"),
+            "/-- Doc for a -/\ntheorem a : True := by trivial\n\n/- regular note -/\ntheorem b : True := by trivial\n",
+        )
+        .expect("write doc.lean");
+        let undoc = detect_cb1053_undocumented_theorems(doc_dir.path());
+        assert_eq!(undoc.len(), 1);
+        assert!(undoc[0].description.contains("b"));
     }
 }
