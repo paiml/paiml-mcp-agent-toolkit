@@ -352,11 +352,33 @@ struct Hop {
     extra: Vec<String>,
 }
 
+fn join_line_continuations(script: &str) -> Vec<(usize, String)> {
+    let mut joined = Vec::new();
+    let mut cur = String::new();
+    let mut start_line = 0usize;
+    for (n, line) in script.lines().enumerate() {
+        if cur.is_empty() {
+            start_line = n;
+        }
+        if let Some(prefix) = line.trim_end().strip_suffix('\\') {
+            cur.push_str(prefix);
+            cur.push(' ');
+        } else {
+            cur.push_str(line);
+            joined.push((start_line, std::mem::take(&mut cur)));
+        }
+    }
+    if !cur.is_empty() {
+        joined.push((start_line, cur));
+    }
+    joined
+}
+
 /// Bodies reachable one hop from `script`: Makefile recipes and shell scripts.
 fn indirect_targets(project_path: &Path, script: &str) -> Vec<Hop> {
     let mut out = Vec::new();
     let makefile = load_makefile(project_path);
-    for (n, line) in script.lines().enumerate() {
+    for (n, line) in join_line_continuations(script) {
         let code = line.split('#').next().unwrap_or("");
         for call in make_calls(code) {
             if let Some(recipe) = makefile.get(&call.target) {
@@ -455,11 +477,50 @@ struct ScriptCall {
     extra: Vec<String>,
 }
 
+fn is_script_executor(tok: &str) -> bool {
+    let base = tok.rsplit('/').next().unwrap_or(tok);
+    matches!(
+        base,
+        "sh" | "bash"
+            | "dash"
+            | "zsh"
+            | "env"
+            | "exec"
+            | "timeout"
+            | "nice"
+            | "time"
+            | "source"
+            | "."
+    )
+}
+
+fn is_noexec_flag(tok: &str) -> bool {
+    matches!(tok, "-n" | "--noexec")
+}
+
+fn is_ignorable_prefix(tok: &str) -> bool {
+    tok.is_empty() || tok.contains('=') || tok.starts_with('-')
+}
+
+fn segment_executes_script(before: &[&str]) -> bool {
+    if before.iter().any(|t| is_noexec_flag(t)) {
+        return false;
+    }
+    let first_cmd = before
+        .iter()
+        .map(|t| t.trim_start_matches(['@', '{', '(']))
+        .find(|t| !is_ignorable_prefix(t));
+    first_cmd.is_none_or(is_script_executor)
+}
+
 fn script_call_in_segment(seg: &str) -> Option<ScriptCall> {
     let toks = words(seg);
     let idx = toks
         .iter()
         .position(|t| t.trim_start_matches("./").ends_with(".sh") && !t.starts_with('-'))?;
+    if !segment_executes_script(&toks[..idx]) {
+        return None;
+    }
     let path = toks[idx].trim_start_matches("./").to_string();
     let extra = toks[idx + 1..]
         .iter()
@@ -474,9 +535,33 @@ fn script_call_in_segment(seg: &str) -> Option<ScriptCall> {
     Some(ScriptCall { path, extra })
 }
 
+fn split_shell_segments_unquoted(code: &str) -> Vec<String> {
+    let mut segs = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    for ch in code.chars() {
+        if let Some(q) = quote {
+            cur.push(ch);
+            if ch == q {
+                quote = None;
+            }
+        } else if matches!(ch, '\'' | '"') {
+            quote = Some(ch);
+            cur.push(ch);
+        } else if matches!(ch, ';' | '|' | '&') {
+            segs.push(std::mem::take(&mut cur));
+        } else {
+            cur.push(ch);
+        }
+    }
+    segs.push(cur);
+    segs
+}
+
 fn script_calls(code: &str) -> Vec<ScriptCall> {
-    code.split([';', '|', '&'])
-        .filter_map(script_call_in_segment)
+    split_shell_segments_unquoted(code)
+        .iter()
+        .filter_map(|seg| script_call_in_segment(seg))
         .collect()
 }
 

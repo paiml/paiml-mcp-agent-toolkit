@@ -1128,3 +1128,41 @@ try "comply check" 1 "check(s) failed -> exit 1" "$pmat" comply check
         why(&report)
     );
 }
+
+#[test]
+fn gh_2847_wrappers_flags_and_makefile_vars_still_count_as_enforcing() {
+    let wf = r#"
+name: CI
+jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    steps:
+      - run: timeout 60 env -i pmat comply check
+"#;
+    let dir = fixture(&[(".github/workflows/ci.yml", wf)]);
+    let report = run(&dir, &["quality"]);
+    assert!(report.passed(), "{}", why(&report));
+    assert_eq!(report.enforcing().count(), 1, "{}", why(&report));
+}
+
+#[test]
+fn gh_2847_bash_n_lint_plus_self_test_and_quoted_pipe_stay_neutered() {
+    let wf = r#"
+name: CI
+jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    steps:
+      - run: bash -n scripts/clean-room-install.sh && bash scripts/clean-room-install.sh --filter "a|b" --self-test
+"#;
+    let script = "#!/usr/bin/env bash\nset -euo pipefail\npmat comply check\n";
+    let dir = fixture(&[
+        (".github/workflows/ci.yml", wf),
+        ("scripts/clean-room-install.sh", script),
+    ]);
+    let report = run(&dir, &["quality"]);
+    assert!(!report.passed(), "{}", why(&report));
+    assert_eq!(report.enforcing().count(), 0, "{}", why(&report));
+}
