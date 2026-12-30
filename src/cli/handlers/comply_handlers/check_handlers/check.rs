@@ -512,6 +512,7 @@ const GROUP_IDS_PROVABLE_CONTRACTS: &[RuleDecl] = &[
         "Unguarded Collection-Length Division-by-Zero (LAB)",
     ),
     ("cb-2118", "contracts-armed-gates-monotone"),
+    ("cb-2200", "SHACL Static Safety (DX-3)"),
 ];
 const GROUP_IDS_CONTRACT_SURFACES: &[RuleDecl] = &[
     ("cb-1300", "CLI Arg Contracts"),
