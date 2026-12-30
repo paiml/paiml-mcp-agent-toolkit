@@ -229,7 +229,7 @@ fn is_scope_reset_line(trimmed: &str) -> bool {
     if trimmed.starts_with("@[") {
         return true;
     }
-    let rest = strip_attrs_and_modifiers(trimmed);
+    let rest = strip_attrs_and_modifiers(strip_scoped_in_prefix(trimmed));
     if is_scoped_open_expr(rest) {
         return false;
     }
@@ -344,7 +344,7 @@ fn leading_indent(raw_line: &str) -> usize {
 }
 
 fn is_value_bearing_top_level(trimmed: &str) -> bool {
-    let rest = strip_attrs_and_modifiers(trimmed);
+    let rest = strip_attrs_and_modifiers(strip_scoped_in_prefix(trimmed));
     matches!(rest, "instance" | "initialize" | "builtin_initialize")
         || [
             "instance ",
@@ -354,6 +354,13 @@ fn is_value_bearing_top_level(trimmed: &str) -> bool {
             "initialize ",
             "builtin_initialize ",
             "attribute ",
+            "infix",
+            "prefix",
+            "postfix",
+            "notation ",
+            "macro",
+            "elab",
+            "deriving ",
             "#eval",
             "#check",
             "#reduce",
@@ -368,6 +375,7 @@ struct LeanScanState {
     in_str: bool,
     attr_depth: usize,
     pending_hook: bool,
+    in_value_block: bool,
     current_def: Option<(usize, usize)>,
 }
 
@@ -412,6 +420,29 @@ fn step_lean_line_with_str(line: &str, depth: &mut i32, in_str: &mut bool) -> St
     out
 }
 
+fn skip_char_lit_if_any(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, out: &str) -> bool {
+    if out
+        .chars()
+        .last()
+        .is_some_and(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '\'' | '$'))
+    {
+        return false;
+    }
+    let mut probe = chars.clone();
+    let Some(first) = probe.next() else {
+        return false;
+    };
+    if first == '\\' && probe.next().is_some() && probe.next() == Some('\'') {
+        *chars = probe;
+        return true;
+    }
+    if first != '\'' && probe.next() == Some('\'') {
+        *chars = probe;
+        return true;
+    }
+    false
+}
+
 fn step_lean_code_char(
     c: char,
     chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
@@ -425,6 +456,10 @@ fn step_lean_code_char(
     if c == '/' && chars.peek() == Some(&'-') {
         chars.next();
         *depth += 1;
+        return true;
+    }
+    if c == '\'' && skip_char_lit_if_any(chars, out) {
+        out.push(' ');
         return true;
     }
     if c == '"' {
@@ -473,10 +508,19 @@ fn try_start_lean_decl(
         return false;
     };
     header.is_implicit_hook |= std::mem::take(&mut st.pending_hook);
+    st.in_value_block = false;
     let mut prev_idx = st.current_def.map(|(i, _)| i);
     push_lean_decl(file, header, line_no, trimmed, &mut prev_idx);
     st.current_def = prev_idx.map(|i| (i, indent));
     true
+}
+
+fn update_value_block_state(trimmed: &str, indent: usize, st: &mut LeanScanState) {
+    if is_value_bearing_top_level(trimmed) {
+        st.in_value_block = true;
+    } else if indent == 0 && is_scope_reset_line(trimmed) {
+        st.in_value_block = false;
+    }
 }
 
 fn record_lean_line_refs(
@@ -494,7 +538,10 @@ fn record_lean_line_refs(
         st.current_def = None;
     }
     let cur_idx = st.current_def.map(|(i, _)| i);
-    if cur_idx.is_some() || is_value_bearing_top_level(trimmed) {
+    if cur_idx.is_none() {
+        update_value_block_state(trimmed, indent, st);
+    }
+    if cur_idx.is_some() || st.in_value_block {
         extract_ident_refs(trimmed, cur_idx, None, &mut file.references);
     }
     if let Some(cur) = cur_idx {
@@ -544,6 +591,7 @@ fn read_lean_source(root: &Path, path: &Path) -> Option<(SourceFile, Strings)> {
         in_str: false,
         attr_depth: 0,
         pending_hook: false,
+        in_value_block: false,
         current_def: None,
     };
 
@@ -597,7 +645,8 @@ fn parse_dsl_root_rhs(s: &str) -> Option<String> {
 }
 
 fn parse_dsl_exe_header(trimmed: &str) -> Option<(String, Option<String>)> {
-    let after = trimmed.strip_prefix("lean_exe ")?.trim_start();
+    let clean = strip_leading_attrs(trimmed);
+    let after = clean.strip_prefix("lean_exe ")?.trim_start();
     let raw_name = after
         .split(|c: char| c.is_whitespace() || matches!(c, '{' | '('))
         .next()
@@ -606,9 +655,10 @@ fn parse_dsl_exe_header(trimmed: &str) -> Option<(String, Option<String>)> {
     if raw_name.is_empty() {
         return None;
     }
-    let inline_root = after
+    let rest = &after[raw_name.len().min(after.len())..];
+    let inline_root = rest
         .find("root")
-        .and_then(|pos| parse_dsl_root_rhs(&after[pos..]));
+        .and_then(|pos| parse_dsl_root_rhs(&rest[pos..]));
     Some((raw_name.to_string(), inline_root))
 }
 
@@ -641,25 +691,70 @@ fn extra_dsl_exe_roots(text: &str) -> Vec<String> {
     roots
 }
 
-fn extra_toml_glob_prefixes(text: &str) -> Vec<String> {
+fn extra_toml_globs(text: &str) -> (Vec<String>, Vec<String>) {
+    let (mut exact, mut prefixes) = (Vec::new(), Vec::new());
     let Ok(val) = toml::from_str::<toml::Value>(text) else {
-        return Vec::new();
+        return (exact, prefixes);
     };
-    let mut out = Vec::new();
     let Some(libs) = val.get("lean_lib").and_then(toml::Value::as_array) else {
-        return out;
+        return (exact, prefixes);
     };
-    for lib in libs {
-        let Some(globs) = lib.get("globs").and_then(toml::Value::as_array) else {
-            continue;
-        };
-        for g in globs.iter().filter_map(toml::Value::as_str) {
-            if let Some(base) = g.strip_suffix(".+").or_else(|| g.strip_suffix(".*")) {
-                out.push(format!("{base}."));
-            }
+    for g in libs
+        .iter()
+        .filter_map(|l| l.get("globs").and_then(toml::Value::as_array))
+        .flatten()
+        .filter_map(toml::Value::as_str)
+    {
+        if let Some(base) = g.strip_suffix(".+") {
+            exact.push(base.to_string());
+            prefixes.push(format!("{base}."));
+        } else if let Some(base) = g.strip_suffix(".*") {
+            prefixes.push(format!("{base}."));
+        } else if !g.is_empty() {
+            exact.push(g.to_string());
         }
     }
-    out
+    (exact, prefixes)
+}
+
+fn collect_dsl_glob_kind(
+    text: &str,
+    marker: &str,
+    include_exact: bool,
+    exact: &mut Vec<String>,
+    prefixes: &mut Vec<String>,
+) {
+    let mut rest = text;
+    while let Some(pos) = rest.find(marker) {
+        rest = &rest[pos + marker.len()..];
+        let tok = rest.trim_start().trim_start_matches('`');
+        let name = tok
+            .split(|c: char| c.is_whitespace() || matches!(c, ',' | ']' | '}' | ')'))
+            .next()
+            .unwrap_or("");
+        if !name.is_empty() {
+            if include_exact {
+                exact.push(name.to_string());
+            }
+            prefixes.push(format!("{name}."));
+        }
+    }
+}
+
+fn extra_pkg_globs(pkg: Option<&LeanPackage>) -> (Vec<String>, Vec<String>) {
+    let Some(p) = pkg else {
+        return (Vec::new(), Vec::new());
+    };
+    let Ok(text) = std::fs::read_to_string(&p.manifest_path) else {
+        return (Vec::new(), Vec::new());
+    };
+    if p.is_toml {
+        return extra_toml_globs(&text);
+    }
+    let (mut exact, mut prefixes) = (Vec::new(), Vec::new());
+    collect_dsl_glob_kind(&text, ".andSubmodules", true, &mut exact, &mut prefixes);
+    collect_dsl_glob_kind(&text, ".submodules", false, &mut exact, &mut prefixes);
+    (exact, prefixes)
 }
 
 fn extra_exe_roots(pkg: &LeanPackage) -> Vec<String> {
@@ -719,7 +814,7 @@ fn find_group_roots(
     if group_indices.len() <= 1 {
         return group_indices.to_vec();
     }
-    let (has_libs, declared, glob_candidates) = declared_roots_for(pkg);
+    let (has_libs, mut declared, glob_candidates) = declared_roots_for(pkg);
     let min_dots = group_indices
         .iter()
         .map(|&i| logical_mods[i].matches('.').count())
@@ -734,11 +829,9 @@ fn find_group_roots(
         .filter(|name| !present.contains(name.as_str()))
         .map(|name| format!("{name}."))
         .collect();
-    if let Some(p) = pkg.filter(|p| p.is_toml) {
-        if let Ok(text) = std::fs::read_to_string(&p.manifest_path) {
-            glob_prefixes.extend(extra_toml_glob_prefixes(&text));
-        }
-    }
+    let (extra_exact, extra_prefixes) = extra_pkg_globs(pkg);
+    declared.extend(extra_exact);
+    glob_prefixes.extend(extra_prefixes);
     group_indices
         .iter()
         .copied()
@@ -984,7 +1077,7 @@ mod tests {
         let dir = TempDir::new().expect("tempdir");
         std::fs::write(
             dir.path().join("lakefile.lean"),
-            "import Lake\nopen Lake DSL\npackage demo\nlean_lib Demo\nlean_exe DemoCli\n",
+            "import Lake\nopen Lake DSL\npackage demo\nlean_lib Demo\n@[default_target] lean_exe DemoCli\n",
         )
         .expect("lakefile");
         std::fs::write(
@@ -992,9 +1085,12 @@ mod tests {
             "@[\n  simp,\n  ext\n]\nprivate lemma mySimp : True := trivial\n\
              private def «end» : Nat := 1\n\
              private def usedByOpenIn : Nat := 2\n\
+             private def usedByMultiInst (n : Nat) : String := Nat.repr n\n\
+             private def isQuote (c : Char) : Bool := c == '\"'\n\
              private def deadVar : Nat := 3\n\
              variable (deadVar : Nat)\n\
-             open Nat in theorem main : Nat := usedByOpenIn + «end»\n",
+             instance : ToString Nat where\n  toString n := usedByMultiInst n\n\
+             open Nat in theorem main : Bool := isQuote 'a' && (usedByOpenIn + «end» > 0)\n",
         )
         .expect("demo");
         std::fs::write(
@@ -1010,7 +1106,14 @@ mod tests {
 
         let report = analyze(dir.path());
         let dead_names: Vec<&str> = report.dead.iter().map(|f| f.name.as_str()).collect();
-        for live in ["mySimp", "end", "usedByOpenIn", "main"] {
+        for live in [
+            "mySimp",
+            "end",
+            "usedByOpenIn",
+            "usedByMultiInst",
+            "isQuote",
+            "main",
+        ] {
             assert!(
                 !dead_names.contains(&live),
                 "live `{live}` flagged dead: {dead_names:?}"
