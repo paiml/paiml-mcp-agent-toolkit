@@ -209,7 +209,8 @@ fn step_code_char(
     in_str: &mut bool,
     out: &mut String,
 ) -> bool {
-    if bytes[*i] == b'\'' {
+    let prev_is_ident = out.chars().last().is_some_and(is_lean_ident_cont);
+    if bytes[*i] == b'\'' && !prev_is_ident {
         if let Some(len) = char_lit_byte_len(&line[*i..]) {
             out.push_str(&line[*i..*i + len]);
             *i += len;
@@ -265,8 +266,20 @@ fn consume_string_literal(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) 
     lit
 }
 
-fn is_lean_ident_char(ch: char) -> bool {
+fn is_lean_ident_start(ch: char) -> bool {
+    ch.is_alphanumeric() || matches!(ch, '_' | '$')
+}
+
+fn is_lean_ident_cont(ch: char) -> bool {
     ch.is_alphanumeric() || matches!(ch, '_' | '\'' | '$' | '?' | '!')
+}
+
+fn is_ident_char_for(ch: char, cur_empty: bool) -> bool {
+    if cur_empty {
+        is_lean_ident_start(ch)
+    } else {
+        is_lean_ident_cont(ch)
+    }
 }
 
 fn step_body_token(
@@ -290,7 +303,7 @@ fn step_body_token(
         tokens.push((true, lit));
         return len;
     }
-    if is_lean_ident_char(ch) {
+    if is_ident_char_for(ch, cur.is_empty()) {
         cur.push(ch);
     } else {
         flush_ident_token(cur, own_short, tokens);
@@ -384,6 +397,8 @@ fn is_top_level_boundary(trimmed: &str) -> bool {
         "example",
         "set_option ",
         "attribute ",
+        "initialize ",
+        "builtin_initialize ",
         "deriving ",
         "export ",
         "notation ",

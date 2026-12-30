@@ -128,8 +128,21 @@ fn strip_one_modifier(rest: &str) -> Option<(bool, &str)> {
 struct DeclHeader {
     name: String,
     is_private: bool,
-    is_instance: bool,
+    is_implicit_hook: bool,
     kind: Kind,
+}
+
+fn has_implicit_attr(trimmed: &str) -> bool {
+    if !trimmed.starts_with("@[") {
+        return false;
+    }
+    let Some(close) = find_matching_bracket(&trimmed[1..]) else {
+        return false;
+    };
+    let inside = &trimmed[2..close + 1];
+    ["simp", "csimp", "ext", "instance", "aesop", "norm_cast"]
+        .iter()
+        .any(|kw| inside.contains(kw))
 }
 
 fn extract_decl_keyword(rest: &str) -> Option<(&'static str, Kind)> {
@@ -153,6 +166,7 @@ fn extract_decl_keyword(rest: &str) -> Option<(&'static str, Kind)> {
 }
 
 fn parse_decl_header(trimmed: &str) -> Option<DeclHeader> {
+    let inline_hook = has_implicit_attr(trimmed);
     let mut rest = strip_leading_attrs(trimmed);
     let mut is_private = false;
     while let Some((priv_flag, next)) = strip_one_modifier(rest) {
@@ -170,7 +184,7 @@ fn parse_decl_header(trimmed: &str) -> Option<DeclHeader> {
     (!short_name.is_empty()).then(|| DeclHeader {
         name: short_name.to_string(),
         is_private,
-        is_instance: kw == "instance ",
+        is_implicit_hook: inline_hook || kw == "instance ",
         kind,
     })
 }
@@ -210,6 +224,8 @@ fn is_scope_reset_line(trimmed: &str) -> bool {
         "instance ",
         "instance:",
         "attribute ",
+        "initialize ",
+        "builtin_initialize ",
         "infix",
         "prefix",
         "postfix",
@@ -245,7 +261,8 @@ fn extract_ident_refs(
     skip_name: Option<&str>,
     out: &mut Vec<Reference>,
 ) {
-    for tok in line.split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '\'' | '?' | '!')) {
+    for raw in line.split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '\'' | '?' | '!')) {
+        let tok = raw.trim_start_matches(['!', '?']);
         if tok.is_empty() || tok.starts_with(|c: char| c.is_ascii_digit()) {
             continue;
         }
@@ -279,7 +296,7 @@ fn push_lean_decl(
         end_line: line_no,
         parent: None,
         bases: Vec::new(),
-        public: !header.is_private || header.is_instance,
+        public: !header.is_private || header.is_implicit_hook,
         hook: None,
         implicit: false,
         picks_methods: None,
@@ -298,6 +315,14 @@ fn leading_indent(raw_line: &str) -> usize {
     raw_line.len() - raw_line.trim_start().len()
 }
 
+fn update_pending_hook(raw_line: &str, trimmed: &str, pending_hook: &mut bool) {
+    if trimmed.starts_with("@[") {
+        *pending_hook |= has_implicit_attr(trimmed);
+    } else if !raw_line.starts_with(char::is_whitespace) {
+        *pending_hook = false;
+    }
+}
+
 fn process_lean_source_line(
     raw_line: &str,
     trimmed: &str,
@@ -305,6 +330,7 @@ fn process_lean_source_line(
     file: &mut SourceFile,
     strings: &mut Strings,
     current_def: &mut Option<(usize, usize)>,
+    pending_hook: &mut bool,
 ) {
     if trimmed.is_empty() {
         return;
@@ -314,12 +340,14 @@ fn process_lean_source_line(
         return;
     }
     let indent = leading_indent(raw_line);
-    if let Some(header) = parse_decl_header(trimmed) {
+    if let Some(mut header) = parse_decl_header(trimmed) {
+        header.is_implicit_hook |= std::mem::take(pending_hook);
         let mut prev_idx = current_def.map(|(i, _)| i);
         push_lean_decl(file, header, line_no, trimmed, &mut prev_idx);
         *current_def = prev_idx.map(|i| (i, indent));
         return;
     }
+    update_pending_hook(raw_line, trimmed, pending_hook);
     if current_def.is_some_and(|(_, def_indent)| indent <= def_indent)
         && is_scope_reset_line(trimmed)
     {
@@ -348,6 +376,7 @@ fn read_lean_source(root: &Path, path: &Path) -> Option<(SourceFile, Strings)> {
     let mut strings = Strings::default();
     let mut depth = 0i32;
     let mut current_def: Option<(usize, usize)> = None;
+    let mut pending_hook = false;
 
     for (idx, raw_line) in source.lines().enumerate() {
         let code = strip_lean_comments_and_strings(raw_line, &mut depth);
@@ -358,6 +387,7 @@ fn read_lean_source(root: &Path, path: &Path) -> Option<(SourceFile, Strings)> {
             &mut file,
             &mut strings,
             &mut current_def,
+            &mut pending_hook,
         );
     }
     Some((file, strings))
@@ -388,21 +418,49 @@ fn logical_module_for(path: &Path, root: &Path, pkg: Option<&LeanPackage>) -> St
     module_name_of(rel)
 }
 
-fn declared_roots_for(pkg: Option<&LeanPackage>) -> (bool, HashSet<String>) {
-    let mut roots = HashSet::new();
+fn extra_exe_roots(pkg: &LeanPackage) -> Vec<String> {
+    if !pkg.is_toml {
+        return Vec::new();
+    }
+    let Ok(text) = std::fs::read_to_string(&pkg.manifest_path) else {
+        return Vec::new();
+    };
+    let Ok(val) = toml::from_str::<toml::Value>(&text) else {
+        return Vec::new();
+    };
+    val.get("lean_exe")
+        .and_then(toml::Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|t| t.get("root").and_then(toml::Value::as_str))
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn declared_roots_for(pkg: Option<&LeanPackage>) -> (bool, HashSet<String>, Vec<String>) {
+    let mut exact = HashSet::new();
+    let mut glob_candidates = Vec::new();
+    exact.insert("Main".to_string());
     let Some(p) = pkg else {
-        roots.insert("Main".to_string());
-        return (false, roots);
+        return (false, exact, glob_candidates);
     };
     let has_libs = !p.lean_libs.is_empty();
     for lib in &p.lean_libs {
-        roots.insert(lib.name.clone());
-        for r in &lib.roots {
-            roots.insert(r.clone());
+        if lib.roots.is_empty() {
+            exact.insert(lib.name.clone());
+            glob_candidates.push(lib.name.clone());
+        } else {
+            for r in &lib.roots {
+                exact.insert(r.clone());
+            }
         }
     }
-    roots.insert("Main".to_string());
-    (has_libs, roots)
+    for exe_root in extra_exe_roots(p) {
+        exact.insert(exe_root);
+    }
+    (has_libs, exact, glob_candidates)
 }
 
 fn find_group_roots(
@@ -413,7 +471,7 @@ fn find_group_roots(
     if group_indices.len() <= 1 {
         return group_indices.to_vec();
     }
-    let (has_libs, declared) = declared_roots_for(pkg);
+    let (has_libs, declared, glob_candidates) = declared_roots_for(pkg);
     let min_dots = group_indices
         .iter()
         .map(|&i| logical_mods[i].matches('.').count())
@@ -423,7 +481,7 @@ fn find_group_roots(
         .iter()
         .map(|&i| logical_mods[i].as_str())
         .collect();
-    let glob_prefixes: Vec<String> = declared
+    let glob_prefixes: Vec<String> = glob_candidates
         .iter()
         .filter(|name| !present.contains(name.as_str()))
         .map(|name| format!("{name}."))

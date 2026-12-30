@@ -50,9 +50,19 @@ fn pop_one_scope_segment(scopes: &mut Vec<LeanScopeEntry>, seg: &str) {
     }
 }
 
+fn pop_anonymous_scope(scopes: &mut Vec<LeanScopeEntry>) {
+    if let Some(LeanScopeEntry::Namespace(ns)) = scopes.last_mut() {
+        if let Some((prefix, _)) = ns.rsplit_once('.') {
+            *ns = prefix.to_string();
+            return;
+        }
+    }
+    scopes.pop();
+}
+
 fn pop_lean_scope(scopes: &mut Vec<LeanScopeEntry>, target: Option<&str>) {
     let Some(name) = target else {
-        scopes.pop();
+        pop_anonymous_scope(scopes);
         return;
     };
     for seg in name.rsplit('.') {
@@ -71,6 +81,16 @@ fn strip_section_modifiers(mut s: &str) -> &str {
         } else {
             return s;
         }
+    }
+}
+
+fn push_section_scopes(sec: &str, scopes: &mut Vec<LeanScopeEntry>) {
+    if let Some(name) = sec.split_whitespace().nth(1) {
+        for seg in name.split('.').filter(|s| !s.is_empty()) {
+            scopes.push(LeanScopeEntry::Block(Some(seg.to_string())));
+        }
+    } else {
+        scopes.push(LeanScopeEntry::Block(None));
     }
 }
 
@@ -108,13 +128,7 @@ impl LeanAstVisitor {
         }
         let sec = strip_section_modifiers(trimmed);
         if sec == "section" || sec.starts_with("section ") {
-            if let Some(name) = sec.split_whitespace().nth(1) {
-                for seg in name.split('.').filter(|s| !s.is_empty()) {
-                    scopes.push(LeanScopeEntry::Block(Some(seg.to_string())));
-                }
-            } else {
-                scopes.push(LeanScopeEntry::Block(None));
-            }
+            push_section_scopes(sec, scopes);
             return true;
         }
         if trimmed == "mutual" {
