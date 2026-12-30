@@ -158,7 +158,7 @@ fn is_lake_subpath(pat: &str) -> bool {
 }
 
 fn is_global_unignore(neg: &str) -> bool {
-    let norm = strip_lake_prefix(neg).trim_end_matches('/');
+    let norm = strip_lake_prefix(neg.trim_end_matches('/'));
     matches!(norm, "*" | "**" | "**/*" | ".*" | ".lake*")
 }
 
