@@ -374,6 +374,23 @@ fn join_line_continuations(script: &str) -> Vec<(usize, String)> {
     joined
 }
 
+fn step_inside_quote(
+    q: char,
+    ch: char,
+    chars: &mut std::str::Chars<'_>,
+    quote: &mut Option<char>,
+    out: &mut String,
+) {
+    out.push(ch);
+    if q == '"' && ch == '\\' {
+        if let Some(esc) = chars.next() {
+            out.push(esc);
+        }
+    } else if ch == q {
+        *quote = None;
+    }
+}
+
 fn step_quoted_or_escape(
     ch: char,
     chars: &mut std::str::Chars<'_>,
@@ -381,14 +398,7 @@ fn step_quoted_or_escape(
     out: &mut String,
 ) -> bool {
     if let Some(q) = *quote {
-        out.push(ch);
-        if q == '"' && ch == '\\' {
-            if let Some(esc) = chars.next() {
-                out.push(esc);
-            }
-        } else if ch == q {
-            *quote = None;
-        }
+        step_inside_quote(q, ch, chars, quote, out);
         return true;
     }
     if ch == '\\' {
