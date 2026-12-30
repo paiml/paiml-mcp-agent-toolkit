@@ -259,6 +259,45 @@ fn budgets_strict_severity_empty_data_and_determinism() {
         ShaclVerdict::Malformed
     );
 
+    // Nested .ttl (sh:node) and nested YAML (node:) shapes exceed max_depth: 1, pass at max_depth: 2.
+    let dir = tempfile::tempdir().expect("tempdir");
+    let nested_ttl = dir.path().join("nested.shapes.ttl");
+    let nt_path = dir.path().join("data.nt");
+    std::fs::write(
+        &nested_ttl,
+        "@prefix sh: <http://www.w3.org/ns/shacl#> .\n@prefix pmat: <https://paiml.com/ns/pmat#> .\npmat:S a sh:NodeShape ; sh:targetClass pmat:Contract ; sh:node [ sh:property [ sh:path pmat:version ; sh:minCount 1 ] ] .\n",
+    )
+    .expect("write nested ttl");
+    std::fs::write(&nt_path, CONFORMING_DATA_NT).expect("write nt");
+    let d1 = OntologyShaclEngine::new(ShaclBudgets {
+        max_depth: 1,
+        ..Default::default()
+    });
+    let d2 = OntologyShaclEngine::new(ShaclBudgets {
+        max_depth: 2,
+        ..Default::default()
+    });
+    assert_eq!(
+        d1.validate_pair(&nested_ttl, &nt_path, false).verdict,
+        ShaclVerdict::Malformed
+    );
+    assert_eq!(
+        d2.validate_pair(&nested_ttl, &nt_path, false).verdict,
+        ShaclVerdict::Conforms
+    );
+
+    let nested_yaml = "shapes:\n  - id: Outer\n    targetClass: \"https://paiml.com/ns/pmat#Contract\"\n    properties:\n      - path: \"https://paiml.com/ns/pmat#child\"\n        node:\n          properties:\n            - path: \"https://paiml.com/ns/pmat#version\"\n              minCount: 1\n";
+    assert_eq!(
+        d1.validate_strings("n", nested_yaml, CONFORMING_DATA_NT, false)
+            .verdict,
+        ShaclVerdict::Malformed
+    );
+    assert_eq!(
+        d2.validate_strings("n", nested_yaml, CONFORMING_DATA_NT, false)
+            .verdict,
+        ShaclVerdict::Conforms
+    );
+
     let warn_shape = "shapes:\n  - id: W\n    targetClass: \"https://paiml.com/ns/pmat#Contract\"\n    properties:\n      - path: \"https://paiml.com/ns/pmat#version\"\n        minCount: 1\n        severity: warning\n";
     assert_eq!(
         engine

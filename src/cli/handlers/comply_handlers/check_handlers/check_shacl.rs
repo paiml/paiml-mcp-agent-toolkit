@@ -1,15 +1,11 @@
-//! SHACL & in-process ontology compliance checks (CB-2200..CB-2203, PMAT-SHACL-001).
+//! SHACL compliance checks (CB-2200..CB-2202, PMAT-SHACL-001).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use provable_contracts::ontology::readme;
-
 use super::types::*;
 use crate::services::shacl::engine_ontology::OntologyShaclEngine;
-use crate::services::shacl::{
-    ShaclBudgets, ShaclEngine, ShaclFinding, ShaclValidationReport, ShaclVerdict,
-};
+use crate::services::shacl::{ShaclBudgets, ShaclEngine, ShaclValidationReport, ShaclVerdict};
 
 fn is_shape_name(name: &str, ttl_only: bool) -> bool {
     if ttl_only {
@@ -57,11 +53,20 @@ fn companion_nt(root: &Path, shapes: &Path) -> Option<PathBuf> {
     .find(|p| p.is_file())
 }
 
-fn discover_paired_shapes(root: &Path, files: &[PathBuf]) -> Vec<(PathBuf, PathBuf)> {
-    files
+fn load_pairs(project_path: &Path, name: &str) -> Result<Vec<(PathBuf, PathBuf)>, ComplianceCheck> {
+    let files = discover_shape_files(project_path);
+    if files.is_empty() {
+        return Err(empty_shapes_check(project_path, name));
+    }
+    let paired: Vec<_> = files
         .iter()
-        .filter_map(|s| companion_nt(root, s).map(|d| (s.clone(), d)))
-        .collect()
+        .filter_map(|s| companion_nt(project_path, s).map(|d| (s.clone(), d)))
+        .collect();
+    if paired.is_empty() {
+        let msg = format!("{} shape file(s) have no companion .nt graphs", files.len());
+        return Err(skip_check(name, &msg));
+    }
+    Ok(paired)
 }
 
 fn shacl_required(root: &Path) -> bool {
@@ -89,36 +94,35 @@ fn empty_shapes_check(project_path: &Path, name: &str) -> ComplianceCheck {
     }
 }
 
-fn pass_or_fail(name: &str, ok: bool, msg: String) -> ComplianceCheck {
+fn pass_or_fail(name: &str, ok: bool, message: String) -> ComplianceCheck {
+    let (status, severity) = if ok {
+        (CheckStatus::Pass, Severity::Info)
+    } else {
+        (CheckStatus::Fail, Severity::Error)
+    };
     ComplianceCheck {
         name: name.into(),
-        status: if ok {
-            CheckStatus::Pass
-        } else {
-            CheckStatus::Fail
-        },
-        message: msg,
-        severity: if ok { Severity::Info } else { Severity::Error },
+        status,
+        message,
+        severity,
     }
-}
-
-fn format_finding(f: &ShaclFinding) -> String {
-    let p = f.path.as_deref().unwrap_or("-");
-    format!(
-        "{:?} {} {} {} [{}]: {}",
-        f.severity, f.shape, f.focus, p, f.component, f.message
-    )
 }
 
 fn format_validation_detail(rep: &ShaclValidationReport) -> String {
     if let Some(d) = &rep.diagnostic {
         return d.clone();
     }
-    let first = rep.findings.first().map(format_finding).unwrap_or_default();
+    let top = rep.findings.last().map_or_else(String::new, |f| {
+        let p = f.path.as_deref().unwrap_or("-");
+        format!(
+            "{:?} {} {} {p} [{}]: {}",
+            f.severity, f.shape, f.focus, f.component, f.message
+        )
+    });
     let s = &rep.stats;
     let sha = &s.nt_sha256[..8.min(s.nt_sha256.len())];
     format!(
-        "v={} w={} i={} t={} sh={} f={} sha={} ({first})",
+        "v={} w={} i={} t={} sh={} f={} sha={} ({top})",
         s.violations, s.warnings, s.infos, s.triples, s.shapes, s.focus_nodes, sha
     )
 }
@@ -156,78 +160,100 @@ pub(crate) fn check_shacl_static_safety(project_path: &Path) -> ComplianceCheck 
     pass_or_fail(name, ok, msg)
 }
 
-/// CB-2201: Validate discovered `(shapes, data)` pairs using the 4-level fail-closed lattice.
-pub(crate) fn check_shacl_artifact_validation(project_path: &Path) -> ComplianceCheck {
-    let name = "CB-2201: Repo SHACL Artifact Validation";
-    let files = discover_shape_files(project_path);
-    if files.is_empty() {
-        return empty_shapes_check(project_path, name);
-    }
-    let paired = discover_paired_shapes(project_path, &files);
-    if paired.is_empty() {
-        return skip_check(
-            name,
-            &format!("{} shape file(s) have no companion .nt graphs", files.len()),
-        );
-    }
-    let engine = OntologyShaclEngine::new(ShaclBudgets::default());
-    let (mut worst, mut issues) = (ShaclVerdict::Conforms, Vec::new());
-    for (shapes, data) in &paired {
+fn eval_pairs(
+    engine: &OntologyShaclEngine,
+    paired: &[(PathBuf, PathBuf)],
+) -> (ShaclVerdict, Vec<String>, Vec<String>) {
+    let (mut worst, mut fails, mut warns) = (ShaclVerdict::Conforms, Vec::new(), Vec::new());
+    for (shapes, data) in paired {
         let rep = engine.validate_pair(shapes, data, false);
         worst = worst.worst(rep.verdict);
         if rep.verdict != ShaclVerdict::Conforms {
-            issues.push(format!(
+            fails.push(format!(
                 "{} (exit {}): {}",
                 shapes.display(),
                 rep.verdict.exit_code(),
                 format_validation_detail(&rep)
             ));
+        } else if rep.stats.warnings + rep.stats.infos > 0 {
+            warns.push(format!(
+                "{}: {}",
+                shapes.display(),
+                format_validation_detail(&rep)
+            ));
         }
     }
-    let ok = worst == ShaclVerdict::Conforms;
-    let msg = if ok {
-        format!("{} SHACL pair(s) conformed (exit 0)", paired.len())
-    } else {
-        format!(
+    (worst, fails, warns)
+}
+
+/// CB-2201: Validate discovered `(shapes, data)` pairs using the 4-level fail-closed lattice.
+pub(crate) fn check_shacl_artifact_validation(project_path: &Path) -> ComplianceCheck {
+    let name = "CB-2201: Repo SHACL Artifact Validation";
+    let paired = match load_pairs(project_path, name) {
+        Ok(p) => p,
+        Err(c) => return c,
+    };
+    let engine = OntologyShaclEngine::default();
+    let (worst, fails, warns) = eval_pairs(&engine, &paired);
+    if worst != ShaclVerdict::Conforms {
+        let msg = format!(
             "SHACL failed (exit {}): {}",
             worst.exit_code(),
-            issues.join("; ")
-        )
-    };
-    pass_or_fail(name, ok, msg)
+            fails.join("; ")
+        );
+        return pass_or_fail(name, false, msg);
+    }
+    if !warns.is_empty() {
+        return ComplianceCheck {
+            name: name.into(),
+            status: CheckStatus::Warn,
+            message: format!("SHACL warnings/infos: {}", warns.join("; ")),
+            severity: Severity::Warning,
+        };
+    }
+    pass_or_fail(
+        name,
+        true,
+        format!("{} SHACL pair(s) conformed (exit 0)", paired.len()),
+    )
+}
+
+fn check_pair_determinism(eng: &OntologyShaclEngine, s: &Path, d: &Path) -> Option<String> {
+    let (r1, r2) = (
+        eng.validate_pair(s, d, false),
+        eng.validate_pair(s, d, false),
+    );
+    if r1 != r2 {
+        return Some(format!("{}: non-deterministic SHACL output", s.display()));
+    }
+    if matches!(r1.verdict, ShaclVerdict::Malformed | ShaclVerdict::Refused)
+        || r1.stats.nt_sha256.is_empty()
+    {
+        let code = r1.verdict.exit_code();
+        return Some(format!(
+            "{} (exit {code}): {}",
+            s.display(),
+            format_validation_detail(&r1)
+        ));
+    }
+    if r1.verdict == ShaclVerdict::Conforms && r1.stats.focus_nodes == 0 {
+        return Some(format!("{}: vacuous shape (focus_nodes == 0)", s.display()));
+    }
+    None
 }
 
 /// CB-2202: Enforce non-vacuous focus-node coverage (`focus_nodes > 0`) and dual-run determinism.
 pub(crate) fn check_shacl_anti_vacuity_determinism(project_path: &Path) -> ComplianceCheck {
     let name = "CB-2202: SHACL Anti-Vacuity & Determinism";
-    let files = discover_shape_files(project_path);
-    if files.is_empty() {
-        return empty_shapes_check(project_path, name);
-    }
-    let paired = discover_paired_shapes(project_path, &files);
-    if paired.is_empty() {
-        return skip_check(
-            name,
-            "No paired (shapes, .nt) graphs to check for vacuity/determinism",
-        );
-    }
-    let engine = OntologyShaclEngine::new(ShaclBudgets::default());
-    let mut issues = Vec::new();
-    for (shapes, data) in &paired {
-        let r1 = engine.validate_pair(shapes, data, false);
-        let r2 = engine.validate_pair(shapes, data, false);
-        if r1.stats.nt_sha256 != r2.stats.nt_sha256 || r1.findings != r2.findings {
-            issues.push(format!(
-                "{}: non-deterministic SHACL output",
-                shapes.display()
-            ));
-        } else if r1.verdict == ShaclVerdict::Conforms && r1.stats.focus_nodes == 0 {
-            issues.push(format!(
-                "{}: vacuous shape (focus_nodes == 0)",
-                shapes.display()
-            ));
-        }
-    }
+    let paired = match load_pairs(project_path, name) {
+        Ok(p) => p,
+        Err(c) => return c,
+    };
+    let engine = OntologyShaclEngine::default();
+    let issues: Vec<String> = paired
+        .iter()
+        .filter_map(|(s, d)| check_pair_determinism(&engine, s, d))
+        .collect();
     let ok = issues.is_empty();
     let msg = if ok {
         format!(
@@ -238,34 +264,6 @@ pub(crate) fn check_shacl_anti_vacuity_determinism(project_path: &Path) -> Compl
         issues.join("; ")
     };
     pass_or_fail(name, ok, msg)
-}
-
-/// CB-2203: In-process `provable_contracts::ontology::readme::audit_tree` check (zero `pv` subprocess).
-pub(crate) fn check_shacl_in_process_ontology(project_path: &Path) -> ComplianceCheck {
-    let name = "CB-2203: In-Process Ontology Parity";
-    if !project_path.join("Cargo.toml").is_file() {
-        return skip_check(name, "No Cargo.toml found at project root");
-    }
-    let audit = readme::audit_tree(project_path);
-    let scanned = audit.readmes.len() + audit.manifests.len();
-    if audit.findings.is_empty() {
-        ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Pass,
-            message: format!("In-process ontology audit clean ({scanned} file(s), 0 violations)"),
-            severity: Severity::Info,
-        }
-    } else {
-        ComplianceCheck {
-            name: name.into(),
-            status: CheckStatus::Warn,
-            message: format!(
-                "In-process ontology audit found {} finding(s)",
-                audit.findings.len()
-            ),
-            severity: Severity::Warning,
-        }
-    }
 }
 
 #[cfg(test)]
@@ -285,10 +283,6 @@ mod tests {
         );
         assert_eq!(
             check_shacl_anti_vacuity_determinism(dir.path()).status,
-            CheckStatus::Skip
-        );
-        assert_eq!(
-            check_shacl_in_process_ontology(dir.path()).status,
             CheckStatus::Skip
         );
 
@@ -344,6 +338,18 @@ mod tests {
             CheckStatus::Fail
         );
 
+        // CB-2202 must fail closed on empty (Refused) and malformed (Malformed) .nt graphs.
+        std::fs::write(c.join("demo.nt"), "").expect("write empty nt");
+        assert_eq!(
+            check_shacl_anti_vacuity_determinism(dir.path()).status,
+            CheckStatus::Fail
+        );
+        std::fs::write(c.join("demo.nt"), "not valid ntriples").expect("write malformed nt");
+        assert_eq!(
+            check_shacl_anti_vacuity_determinism(dir.path()).status,
+            CheckStatus::Fail
+        );
+
         std::fs::write(
             c.join("evil.shapes.ttl"),
             "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n<https://paiml.com/g> owl:imports <https://evil.example/a.ttl> .\n",
@@ -352,6 +358,25 @@ mod tests {
         assert_eq!(
             check_shacl_static_safety(dir.path()).status,
             CheckStatus::Fail
+        );
+    }
+
+    #[test]
+    fn cb2201_emits_warn_on_shacl_warning_severity() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let c = dir.path().join("contracts");
+        std::fs::create_dir_all(&c).expect("mkdir");
+        let warn_shape = "shapes:\n  - id: W\n    targetClass: \"https://paiml.com/ns/pmat#C\"\n    properties:\n      - path: \"https://paiml.com/ns/pmat#v\"\n        minCount: 1\n        severity: Warning\n";
+        let missing_v = "<https://paiml.com/id/1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://paiml.com/ns/pmat#C> .\n";
+        std::fs::write(c.join("warn.shapes.yaml"), warn_shape).expect("write shape");
+        std::fs::write(c.join("warn.nt"), missing_v).expect("write nt");
+
+        let chk = check_shacl_artifact_validation(dir.path());
+        assert_eq!(chk.status, CheckStatus::Warn);
+        assert_eq!(chk.severity, Severity::Warning);
+        assert_eq!(
+            check_shacl_anti_vacuity_determinism(dir.path()).status,
+            CheckStatus::Pass
         );
     }
 }
