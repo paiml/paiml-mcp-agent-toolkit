@@ -222,7 +222,8 @@ fn strip_attrs_and_modifiers(trimmed: &str) -> &str {
 }
 
 fn is_scoped_open_expr(rest: &str) -> bool {
-    rest.starts_with("open ") && (rest.ends_with(" in") || rest.contains(" in "))
+    (rest.starts_with("open ") || rest.starts_with("set_option "))
+        && (rest.ends_with(" in") || rest.contains(" in "))
 }
 
 fn is_scope_reset_line(trimmed: &str) -> bool {
@@ -257,7 +258,7 @@ fn is_scope_reset_line(trimmed: &str) -> bool {
         "infix",
         "prefix",
         "postfix",
-        "notation ",
+        "notation",
         "macro",
         "elab",
         "deriving ",
@@ -283,12 +284,36 @@ fn parse_lean_import(trimmed: &str) -> Option<&str> {
     }
 }
 
+fn push_guillemet_refs(
+    line: &str,
+    def_idx: Option<usize>,
+    skip_name: Option<&str>,
+    out: &mut Vec<Reference>,
+) {
+    let mut rest = line;
+    while let Some(open) = rest.find('«') {
+        let after = &rest[open + '«'.len_utf8()..];
+        let Some(close) = after.find('»') else {
+            break;
+        };
+        let name = &after[..close];
+        if !name.is_empty() && skip_name != Some(name) {
+            out.push(Reference {
+                by: def_idx,
+                to: Target::Name(name.to_string()),
+            });
+        }
+        rest = &after[close + '»'.len_utf8()..];
+    }
+}
+
 fn extract_ident_refs(
     line: &str,
     def_idx: Option<usize>,
     skip_name: Option<&str>,
     out: &mut Vec<Reference>,
 ) {
+    push_guillemet_refs(line, def_idx, skip_name, out);
     for raw in line.split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '\'' | '?' | '!')) {
         let tok = raw.trim_start_matches(['!', '?']);
         if tok.is_empty() || tok.starts_with(|c: char| c.is_ascii_digit()) {
@@ -482,8 +507,16 @@ fn update_attr_brackets(trimmed: &str, attr_depth: &mut usize) {
 }
 
 fn update_pending_hook(raw_line: &str, trimmed: &str, st: &mut LeanScanState) {
-    if st.attr_depth > 0 || trimmed.starts_with("@[") {
+    if st.attr_depth > 0 {
         if attr_body_is_implicit_hook(trimmed) {
+            st.pending_hook = true;
+        }
+        update_attr_brackets(trimmed, &mut st.attr_depth);
+        return;
+    }
+    if trimmed.starts_with("@[") {
+        let standalone = !trimmed.contains(']') || strip_leading_attrs(trimmed).is_empty();
+        if standalone && has_implicit_attr(trimmed) {
             st.pending_hook = true;
         }
         update_attr_brackets(trimmed, &mut st.attr_depth);
@@ -541,7 +574,8 @@ fn record_lean_line_refs(
     if cur_idx.is_none() {
         update_value_block_state(trimmed, indent, st);
     }
-    if cur_idx.is_some() || st.in_value_block {
+    let is_attr = st.attr_depth > 0 || trimmed.starts_with("@[");
+    if cur_idx.is_some() || st.in_value_block || is_attr {
         extract_ident_refs(trimmed, cur_idx, None, &mut file.references);
     }
     if let Some(cur) = cur_idx {
@@ -647,15 +681,15 @@ fn parse_dsl_root_rhs(s: &str) -> Option<String> {
 fn parse_dsl_exe_header(trimmed: &str) -> Option<(String, Option<String>)> {
     let clean = strip_leading_attrs(trimmed);
     let after = clean.strip_prefix("lean_exe ")?.trim_start();
-    let raw_name = after
+    let raw_tok = after
         .split(|c: char| c.is_whitespace() || matches!(c, '{' | '('))
         .next()
-        .unwrap_or("")
-        .trim_matches(['«', '»']);
+        .unwrap_or("");
+    let raw_name = raw_tok.trim_matches(['«', '»']);
     if raw_name.is_empty() {
         return None;
     }
-    let rest = &after[raw_name.len().min(after.len())..];
+    let rest = &after[raw_tok.len()..];
     let inline_root = rest
         .find("root")
         .and_then(|pos| parse_dsl_root_rhs(&rest[pos..]));

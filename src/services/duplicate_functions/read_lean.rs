@@ -413,7 +413,7 @@ fn is_top_level_boundary(trimmed: &str) -> bool {
         "builtin_initialize ",
         "deriving ",
         "export ",
-        "notation ",
+        "notation",
         "macro",
         "syntax ",
         "elab",
