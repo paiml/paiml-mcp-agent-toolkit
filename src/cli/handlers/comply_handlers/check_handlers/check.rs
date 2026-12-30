@@ -1513,13 +1513,13 @@ fn try_pv_lint_sarif(project_path: &Path) -> Option<String> {
         project_path.display()
     );
     let contracts_dir = resolve_contracts_dir(project_path)?;
-    let mut cfg = provable_contracts::lint::LintConfig::new(&contracts_dir, None, 0.0);
-    cfg.no_cache = true;
-    let report = provable_contracts::lint::run_lint(&cfg);
-    let log = provable_contracts::lint::sarif::findings_to_sarif(
-        &report.findings,
-        env!("CARGO_PKG_VERSION"),
-    );
+    let provable_contracts::lint::NamedGateOutcome::Ran { findings, .. } =
+        provable_contracts::lint::run_named_gate(&contracts_dir, "validate")
+    else {
+        return None;
+    };
+    let log =
+        provable_contracts::lint::sarif::findings_to_sarif(&findings, env!("CARGO_PKG_VERSION"));
     let sarif = provable_contracts::lint::sarif::sarif_to_json(&log, true);
     (!sarif.is_empty()).then_some(sarif)
 }

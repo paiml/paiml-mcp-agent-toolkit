@@ -1,7 +1,7 @@
 // Provable Contracts compliance checks (CB-1200)
 //
 // Detects if a project uses provable-contracts YAML contract files
-// and validates them in-process via `provable_contracts::lint::run_lint`.
+// and validates them in-process via read-only `provable_contracts` APIs.
 // Integrates contract quality scoring into pmat comply quality gates.
 
 /// Quick check if a directory contains any contract YAML files (not just binding.yaml).
@@ -65,8 +65,13 @@ fn resolve_contracts_dir(project_path: &Path) -> Option<std::path::PathBuf> {
 
 use std::path::Path;
 
-use provable_contracts::lint::{run_lint, GateDetail, GateResult, LintConfig};
-use provable_contracts::scoring::Grade;
+use provable_contracts::binding::parse_binding;
+use provable_contracts::lint::finding::LintFinding;
+use provable_contracts::lint::{
+    collect_yaml_files, run_named_gate, GateDetail, GateResult, NamedGateOutcome,
+};
+use provable_contracts::schema::parse_contract;
+use provable_contracts::scoring::{score_contract, Grade};
 
 use super::types::*;
 
@@ -154,66 +159,106 @@ fn is_binding_file(path: &Path) -> bool {
         .is_some_and(|n| n.to_string_lossy().contains("binding"))
 }
 
-fn extract_lint_result(gates: &[GateResult]) -> PvLintResult {
-    for gate in gates {
-        if let GateDetail::Validate {
-            errors,
-            warnings,
-            error_messages,
-            ..
-        } = &gate.detail
-        {
-            return PvLintResult {
-                passed: *errors == 0,
-                errors: *errors,
-                warnings: *warnings,
-                error_details: error_messages.iter().take(5).cloned().collect(),
-            };
-        }
-    }
+fn fail_lint(warnings: usize, details: Vec<String>) -> PvLintResult {
     PvLintResult {
         passed: false,
         errors: 1,
-        warnings: 0,
-        error_details: vec!["in-process validate gate did not run".into()],
+        warnings,
+        error_details: details,
     }
 }
 
-fn extract_score_result(gates: &[GateResult]) -> PvScoreResult {
-    for gate in gates {
-        if let GateDetail::Score {
-            contracts,
-            mean_score,
-            ..
-        } = &gate.detail
-        {
-            if *contracts > 0 && *mean_score > 0.0 {
-                return PvScoreResult {
-                    overall_score: *mean_score,
-                    grade: Grade::from_score(*mean_score).to_string(),
-                    error: None,
-                };
-            }
+fn extract_validate_result(gate: &GateResult, findings: &[LintFinding]) -> PvLintResult {
+    if gate.name != "validate" {
+        return fail_lint(0, vec!["in-process validate gate did not run".into()]);
+    }
+    let GateDetail::Validate {
+        contracts,
+        errors,
+        warnings,
+        error_messages,
+    } = &gate.detail
+    else {
+        return fail_lint(
+            0,
+            vec!["in-process validate gate returned unexpected detail".into()],
+        );
+    };
+    if *contracts == 0 {
+        return fail_lint(
+            *warnings,
+            vec![
+                "0 contracts validated in-process (use .yaml extension outside excluded subdirs)"
+                    .into(),
+            ],
+        );
+    }
+    if !gate.passed && *errors == 0 {
+        let mut details: Vec<String> = findings.iter().take(5).map(|f| f.message.clone()).collect();
+        if details.is_empty() {
+            details.push("in-process validate gate reported failure".into());
+        }
+        return fail_lint(*warnings, details);
+    }
+    PvLintResult {
+        passed: gate.passed && *errors == 0,
+        errors: *errors,
+        warnings: *warnings,
+        error_details: error_messages.iter().take(5).cloned().collect(),
+    }
+}
+
+fn score_contracts_read_only(contracts_dir: &Path) -> PvScoreResult {
+    let mut paths = Vec::new();
+    collect_yaml_files(contracts_dir, &mut paths);
+    paths.sort();
+    let binding_path = contracts_dir.join("binding.yaml");
+    let binding = binding_path
+        .is_file()
+        .then(|| parse_binding(&binding_path).ok())
+        .flatten();
+    let (mut total, mut count) = (0.0f64, 0usize);
+    for path in &paths {
+        if let Ok(contract) = parse_contract(path) {
+            let stem = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("contract");
+            total += score_contract(&contract, binding.as_ref(), stem).composite;
+            count += 1;
         }
     }
+    if count == 0 {
+        return PvScoreResult {
+            overall_score: 0.0,
+            grade: "?".into(),
+            error: Some("No contract score computed".into()),
+        };
+    }
+    let mean = total / count as f64;
     PvScoreResult {
-        overall_score: 0.0,
-        grade: "?".into(),
-        error: Some("No contract score computed".into()),
+        overall_score: mean,
+        grade: Grade::from_score(mean).to_string(),
+        error: None,
     }
 }
 
-/// Run in-process `provable_contracts::lint::run_lint` (read-only, zero subprocesses).
+/// Run read-only in-process validation and scoring (zero disk writes, zero subprocesses).
 fn run_in_process_lint_and_score(contracts_dir: &Path) -> (PvLintResult, PvScoreResult) {
-    let binding = contracts_dir.join("binding.yaml");
-    let binding_opt = binding.is_file().then_some(binding.as_path());
-    let mut cfg = LintConfig::new(contracts_dir, binding_opt, 0.0);
-    cfg.no_cache = true;
-    let report = run_lint(&cfg);
-    (
-        extract_lint_result(&report.gates),
-        extract_score_result(&report.gates),
-    )
+    match run_named_gate(contracts_dir, "validate") {
+        NamedGateOutcome::Ran { result, findings } => (
+            extract_validate_result(&result, &findings),
+            score_contracts_read_only(contracts_dir),
+        ),
+        _ => (
+            fail_lint(0, vec!["in-process validate gate unavailable".into()]),
+            PvScoreResult {
+                overall_score: 0.0,
+                grade: "?".into(),
+                error: Some("No contract score computed".into()),
+            },
+        ),
+    }
 }
 
 /// Check binding.yaml coverage for the project
@@ -460,24 +505,26 @@ mod tests {
 
     #[test]
     fn test_in_process_lint_and_score_catches_malformed_contract() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = tempfile::tempdir().expect("tempdir");
         let contracts_dir = temp.path().join("contracts");
-        std::fs::create_dir(&contracts_dir).unwrap();
+        std::fs::create_dir(&contracts_dir).expect("mkdir contracts");
         std::fs::write(
             contracts_dir.join("broken-v1.yaml"),
             "equations:\n  eq1: not_a_map\n",
         )
-        .unwrap();
+        .expect("write broken yaml");
         let check = check_provable_contracts(temp.path());
         assert_eq!(check.status, CheckStatus::Fail);
         assert_eq!(check.severity, Severity::Error);
+        assert!(!temp.path().join(".pv").exists());
+        assert!(!contracts_dir.join(".pv").exists());
     }
 
     #[test]
     fn test_in_process_lint_and_score_evaluates_valid_contract() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = tempfile::tempdir().expect("tempdir");
         let contracts_dir = temp.path().join("contracts");
-        std::fs::create_dir(&contracts_dir).unwrap();
+        std::fs::create_dir(&contracts_dir).expect("mkdir contracts");
         std::fs::write(
             contracts_dir.join("demo-v1.yaml"),
             r#"metadata:
@@ -503,7 +550,7 @@ falsification_tests:
     if_fails: "Identity violated"
 "#,
         )
-        .unwrap();
+        .expect("write demo yaml");
         let (lint, score) = run_in_process_lint_and_score(&contracts_dir);
         assert!(
             lint.passed,
@@ -513,6 +560,52 @@ falsification_tests:
         assert_eq!(lint.errors, 0);
         assert!(score.error.is_none());
         assert!(score.overall_score > 0.0);
+        assert!(!temp.path().join(".pv").exists());
+        assert!(!contracts_dir.join(".pv").exists());
+    }
+
+    #[test]
+    fn test_in_process_yml_vacuity_fails_closed() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let contracts_dir = temp.path().join("contracts");
+        std::fs::create_dir(&contracts_dir).expect("mkdir contracts");
+        std::fs::write(
+            contracts_dir.join("broken.yml"),
+            "equations:\n  eq1: not_a_map\n",
+        )
+        .expect("write broken yml");
+        let check = check_provable_contracts(temp.path());
+        assert_eq!(check.status, CheckStatus::Fail);
+        assert_eq!(check.severity, Severity::Error);
+        assert!(!temp.path().join(".pv").exists());
+    }
+
+    #[test]
+    fn test_extract_validate_result_fails_closed_when_gate_failed_with_zero_errors() {
+        let gate = GateResult {
+            name: "validate".into(),
+            passed: false,
+            skipped: false,
+            verdict: provable_contracts::ontology::verdict::Verdict::Fail,
+            duration_ms: 0,
+            detail: GateDetail::Validate {
+                contracts: 1,
+                errors: 0,
+                warnings: 0,
+                error_messages: vec![],
+            },
+            extra: None,
+        };
+        let finding = LintFinding::new(
+            "PV-ENT-002",
+            provable_contracts::lint::rules::RuleSeverity::Error,
+            "entity style violation",
+            "demo.yaml",
+        );
+        let res = extract_validate_result(&gate, &[finding]);
+        assert!(!res.passed);
+        assert_eq!(res.errors, 1);
+        assert!(res.error_details.iter().any(|d| d.contains("entity style")));
     }
 
     #[test]
