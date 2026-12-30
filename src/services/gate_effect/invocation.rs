@@ -431,15 +431,12 @@ fn step_comment_char(
 fn strip_shell_comment_with_state(line: &str, quote: &mut Option<(char, bool)>) -> String {
     let mut out = String::with_capacity(line.len());
     let mut chars = line.chars().peekable();
-    if let Some((q, allow_bs)) = *quote {
+    if quote.is_some() {
         out.push_str("__QSTR__");
-        while let Some(ch) = chars.next() {
-            if allow_bs && ch == '\\' {
-                chars.next();
-            } else if ch == q {
-                *quote = None;
-                break;
-            }
+        let mut discard = String::new();
+        while let Some((q, allow_bs)) = *quote {
+            let Some(ch) = chars.next() else { break };
+            step_inside_quote(q, allow_bs, ch, &mut chars, quote, &mut discard);
         }
     }
     while let Some(ch) = chars.next() {
@@ -579,9 +576,32 @@ fn parse_make_call(after: &[&str]) -> Option<MakeCall> {
     None
 }
 
+fn strip_quoted_for_make(code: &str) -> String {
+    let mut out = String::with_capacity(code.len());
+    let mut quote: Option<(char, bool)> = None;
+    let mut chars = code.chars().peekable();
+    let mut discard = String::new();
+    while let Some(ch) = chars.next() {
+        if let Some((q, allow_bs)) = quote {
+            step_inside_quote(q, allow_bs, ch, &mut chars, &mut quote, &mut discard);
+            continue;
+        }
+        if ch == '\'' || ch == '"' {
+            quote = Some((ch, ch == '"'));
+            out.push_str("__QSTR__");
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
 fn make_calls(code: &str) -> Vec<MakeCall> {
     // Normalise before tokenising: `$(MAKE)` must survive the split on `(`.
-    let normalized = code.replace("$(MAKE)", "make").replace("${MAKE}", "make");
+    let unquoted = strip_quoted_for_make(code);
+    let normalized = unquoted
+        .replace("$(MAKE)", "make")
+        .replace("${MAKE}", "make");
     let toks = words(&normalized);
     toks.iter()
         .enumerate()
@@ -738,7 +758,7 @@ fn is_word_delim(ch: char, cur: &str, next: Option<&char>) -> bool {
     let is_array_open = ch == '(' && cur.ends_with('=');
     !is_redir_amp
         && !is_array_open
-        && (ch.is_whitespace() || matches!(ch, ';' | '&' | '|' | '(' | ')' | '`'))
+        && (ch.is_whitespace() || matches!(ch, ';' | '&' | '|' | '(' | '`'))
 }
 
 fn step_word_char(
@@ -749,6 +769,11 @@ fn step_word_char(
     out: &mut Vec<String>,
 ) {
     if step_quoted_or_escape(ch, chars, quote, cur) {
+        return;
+    }
+    if ch == '$' && cur.ends_with('=') && chars.peek() == Some(&'(') {
+        cur.push(ch);
+        effect::consume_nested_cmdsub(chars, cur);
         return;
     }
     if matches!(ch, '\'' | '"') {
@@ -764,11 +789,11 @@ fn step_word_char(
 }
 
 fn quote_aware_words(seg: &str) -> Vec<String> {
-    let normalized = effect::replace_closed_cmdsubs(seg);
+    let collapsed = effect::collapse_gha_exprs(seg);
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut quote: Option<(char, bool)> = None;
-    let mut chars = normalized.chars().peekable();
+    let mut chars = collapsed.chars().peekable();
     while let Some(ch) = chars.next() {
         step_word_char(ch, &mut chars, &mut quote, &mut cur, &mut out);
     }
@@ -778,11 +803,15 @@ fn quote_aware_words(seg: &str) -> Vec<String> {
     out
 }
 
+fn clean_script_tok(t: &str) -> &str {
+    t.trim_end_matches(')').trim_matches(['"', '\''])
+}
+
 fn script_call_in_segment(seg: &str) -> Option<ScriptCall> {
     let owned = quote_aware_words(seg);
     let toks: Vec<&str> = owned.iter().map(String::as_str).collect();
     let idx = toks.iter().position(|t| {
-        let bare = t.trim_matches(['"', '\'']);
+        let bare = clean_script_tok(t);
         !bare.starts_with('-')
             && !bare.contains('=')
             && bare.trim_start_matches("./").ends_with(".sh")
@@ -790,14 +819,13 @@ fn script_call_in_segment(seg: &str) -> Option<ScriptCall> {
     if !segment_executes_script(&toks[..idx]) {
         return None;
     }
-    let path = toks[idx]
-        .trim_matches(['"', '\''])
+    let path = clean_script_tok(toks[idx])
         .trim_start_matches("./")
         .to_string();
     let extra = toks[idx + 1..]
         .iter()
         .filter_map(|arg| {
-            let bare = arg.trim_matches(['"', '\'']);
+            let bare = clean_script_tok(arg);
             SCRIPT_SELF_TEST_FLAGS.contains(&bare).then_some(bare)
         })
         .map(|arg| {

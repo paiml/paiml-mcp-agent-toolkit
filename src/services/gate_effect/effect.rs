@@ -270,12 +270,43 @@ fn is_comment_boundary(out: &str) -> bool {
         || out.ends_with(|c: char| c.is_whitespace() || matches!(c, ';' | '&' | '|' | '('))
 }
 
+fn step_cmdsub_byte(bytes: &[u8], i: &mut usize, inner_q: &mut Option<u8>, depth: &mut usize) {
+    let b = bytes[*i];
+    *i += 1;
+    if let Some(iq) = *inner_q {
+        if iq == b'"' && b == b'\\' && *i < bytes.len() {
+            *i += 1;
+        } else if b == iq {
+            *inner_q = None;
+        }
+        return;
+    }
+    if b == b'\'' || b == b'"' {
+        *inner_q = Some(b);
+    } else if b == b'(' {
+        *depth += 1;
+    } else if b == b')' {
+        *depth -= 1;
+    }
+}
+
+fn skip_nested_cmdsub_bytes(bytes: &[u8], i: &mut usize) {
+    *i += 1;
+    let mut depth = 1usize;
+    let mut inner_q: Option<u8> = None;
+    while *i < bytes.len() && depth > 0 {
+        step_cmdsub_byte(bytes, i, &mut inner_q, &mut depth);
+    }
+}
+
 fn skip_quoted_body(bytes: &[u8], i: &mut usize, q: u8, allow_bs: bool) {
     while *i < bytes.len() {
         let b = bytes[*i];
         *i += 1;
         if allow_bs && b == b'\\' && *i < bytes.len() {
             *i += 1;
+        } else if q == b'"' && b == b'$' && bytes.get(*i) == Some(&b'(') {
+            skip_nested_cmdsub_bytes(bytes, i);
         } else if b == q {
             break;
         }
@@ -495,13 +526,24 @@ pub fn find_line(script: &str, needle: &str) -> Option<usize> {
     None
 }
 
+fn is_single_cmdsub(t: &str) -> bool {
+    if !t.starts_with("$(") || !t.ends_with(')') {
+        return false;
+    }
+    let bytes = t.as_bytes();
+    let mut i = 1usize;
+    skip_nested_cmdsub_bytes(bytes, &mut i);
+    i == bytes.len()
+}
+
 fn quoted_placeholder(inner: &str, quote_char: char) -> String {
     if quote_char == '\'' {
         return "__QSTR__".to_string();
     }
     let t = inner.trim();
-    if t.starts_with("$(") && t.ends_with(')') {
-        return t.to_string();
+    if is_single_cmdsub(t) {
+        let inner_code = unquoted_code_with_state(&t[2..t.len() - 1], &mut None);
+        return format!("$({inner_code})");
     }
     if is_pmat_or_cargo_head(t) {
         let base = t.rsplit('/').next().unwrap_or(t);
@@ -721,25 +763,45 @@ fn scan_prefix_token<'a>(raw: &'a str, st: &mut PrefixScan) -> Option<&'a str> {
     scan_wrapper_or_cmd(tok, st)
 }
 
-pub(super) fn replace_closed_cmdsubs(prefix: &str) -> String {
+fn replace_closed_cmdsubs(prefix: &str) -> String {
     let mut out = String::with_capacity(prefix.len());
     let mut rest = prefix;
     while let Some(pos) = rest.find("=$(") {
         out.push_str(&rest[..pos + 1]);
-        let after = &rest[pos + 3..];
-        let Some(close) = after.find(')') else {
+        let bytes = rest.as_bytes();
+        let mut i = pos + 2;
+        skip_nested_cmdsub_bytes(bytes, &mut i);
+        if i <= pos + 3 || bytes.get(i - 1) != Some(&b')') {
             out.push_str(&rest[pos + 1..]);
             return out;
-        };
+        }
         out.push_str("__SUB__");
-        rest = &after[close + 1..];
+        rest = &rest[i..];
+    }
+    out.push_str(rest);
+    out
+}
+
+pub(super) fn collapse_gha_exprs(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(pos) = rest.find("${{") {
+        out.push_str(&rest[..pos]);
+        let after = &rest[pos + 3..];
+        let Some(close) = after.find("}}") else {
+            out.push_str(&rest[pos..]);
+            return out;
+        };
+        out.push_str("__GHA__");
+        rest = &after[close + 2..];
     }
     out.push_str(rest);
     out
 }
 
 fn first_command_head(prefix: &str) -> Option<String> {
-    let normalized = replace_closed_cmdsubs(prefix);
+    let collapsed = collapse_gha_exprs(prefix);
+    let normalized = replace_closed_cmdsubs(&collapsed);
     let mut st = PrefixScan {
         skip_next: false,
         in_timeout: false,
@@ -755,6 +817,7 @@ fn first_command_head(prefix: &str) -> Option<String> {
 
 fn is_pmat_or_cargo_head(h: &str) -> bool {
     if h.starts_with("${PMAT:-")
+        || h.starts_with("${PMAT_BIN:-")
         || h.starts_with("${pmat:-")
         || h.starts_with("${CARGO:-")
         || h.starts_with("${cargo:-")
@@ -775,6 +838,7 @@ fn is_pmat_or_cargo_head(h: &str) -> bool {
             | "$(PMAT)"
             | "$PMAT_BIN"
             | "${PMAT_BIN}"
+            | "$(PMAT_BIN)"
             | "$cargo"
             | "${cargo}"
             | "$(cargo)"
