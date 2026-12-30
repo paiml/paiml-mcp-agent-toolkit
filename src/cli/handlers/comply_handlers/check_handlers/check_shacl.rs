@@ -1,7 +1,9 @@
-//! SHACL compliance checks (CB-2200..CB-2202, PMAT-SHACL-001).
+//! SHACL & in-process ontology compliance checks (CB-2200..CB-2203, PMAT-SHACL-001).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+
+use provable_contracts::ontology::readme;
 
 use super::types::*;
 use crate::services::shacl::engine_ontology::OntologyShaclEngine;
@@ -266,6 +268,38 @@ pub(crate) fn check_shacl_anti_vacuity_determinism(project_path: &Path) -> Compl
     pass_or_fail(name, ok, msg)
 }
 
+/// CB-2203: In-process `provable_contracts::ontology::readme::audit_tree` check (zero `pv` subprocess).
+pub(crate) fn check_shacl_in_process_ontology(project_path: &Path) -> ComplianceCheck {
+    let name = "CB-2203: In-Process Ontology Parity";
+    if !project_path.join("Cargo.toml").is_file() {
+        return skip_check(name, "No Cargo.toml found at project root");
+    }
+    let audit = readme::audit_tree(project_path);
+    let scanned = audit.readmes.len() + audit.manifests.len();
+    if audit.findings.is_empty() {
+        return ComplianceCheck {
+            name: name.into(),
+            status: CheckStatus::Pass,
+            message: format!("In-process ontology audit clean ({scanned} file(s), 0 violations)"),
+            severity: Severity::Info,
+        };
+    }
+    let first = audit
+        .findings
+        .first()
+        .map(|(p, v)| format!("{}:{} [{}]: {}", p.display(), v.line, v.rule, v.message))
+        .unwrap_or_default();
+    ComplianceCheck {
+        name: name.into(),
+        status: CheckStatus::Warn,
+        message: format!(
+            "In-process ontology audit found {} finding(s) ({first})",
+            audit.findings.len()
+        ),
+        severity: Severity::Warning,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -283,6 +317,10 @@ mod tests {
         );
         assert_eq!(
             check_shacl_anti_vacuity_determinism(dir.path()).status,
+            CheckStatus::Skip
+        );
+        assert_eq!(
+            check_shacl_in_process_ontology(dir.path()).status,
             CheckStatus::Skip
         );
 
@@ -378,5 +416,32 @@ mod tests {
             check_shacl_anti_vacuity_determinism(dir.path()).status,
             CheckStatus::Pass
         );
+    }
+
+    #[test]
+    fn cb2203_passes_clean_crate_and_catches_planted_archived_repo_link() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            dir.path().join("Cargo.toml"),
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n",
+        )
+        .expect("write Cargo.toml");
+        std::fs::write(dir.path().join("README.md"), "# demo\n\nClean docs.\n")
+            .expect("write clean README");
+
+        let clean = check_shacl_in_process_ontology(dir.path());
+        assert_eq!(clean.status, CheckStatus::Pass);
+
+        std::fs::write(
+            dir.path().join("README.md"),
+            "# demo\n\nSee https://github.com/paiml/trueno for details.\n",
+        )
+        .expect("write planted README");
+
+        let planted = check_shacl_in_process_ontology(dir.path());
+        assert_eq!(planted.status, CheckStatus::Warn);
+        assert_eq!(planted.severity, Severity::Warning);
+        assert!(planted.message.contains("README.md"));
+        assert!(planted.message.contains("readme-archived-repo"));
     }
 }

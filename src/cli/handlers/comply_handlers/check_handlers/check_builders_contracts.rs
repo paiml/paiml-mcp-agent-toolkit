@@ -30,6 +30,7 @@ fn build_provable_contract_checks(
         ("cb-2200", Box::new(|| super::check_shacl::check_shacl_static_safety(project_path))),
         ("cb-2201", Box::new(|| super::check_shacl::check_shacl_artifact_validation(project_path))),
         ("cb-2202", Box::new(|| super::check_shacl::check_shacl_anti_vacuity_determinism(project_path))),
+        ("cb-2203", Box::new(|| super::check_shacl::check_shacl_in_process_ontology(project_path))),
     ];
     tasks
         .into_par_iter()

@@ -515,6 +515,7 @@ const GROUP_IDS_PROVABLE_CONTRACTS: &[RuleDecl] = &[
     ("cb-2200", "SHACL Static Safety (DX-3)"),
     ("cb-2201", "Repo SHACL Artifact Validation"),
     ("cb-2202", "SHACL Anti-Vacuity & Determinism"),
+    ("cb-2203", "In-Process Ontology Parity"),
 ];
 const GROUP_IDS_CONTRACT_SURFACES: &[RuleDecl] = &[
     ("cb-1300", "CLI Arg Contracts"),
@@ -1512,23 +1513,15 @@ fn try_pv_lint_sarif(project_path: &Path) -> Option<String> {
         project_path.display()
     );
     let contracts_dir = resolve_contracts_dir(project_path)?;
-    let output = std::process::Command::new("pv")
-        .args([
-            "lint",
-            &contracts_dir.display().to_string(),
-            "--format",
-            "sarif",
-        ])
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()?;
-    let sarif = String::from_utf8(output.stdout).ok()?;
-    if sarif.is_empty() {
-        None
-    } else {
-        Some(sarif)
-    }
+    let provable_contracts::lint::NamedGateOutcome::Ran { findings, .. } =
+        provable_contracts::lint::run_named_gate(&contracts_dir, "validate")
+    else {
+        return None;
+    };
+    let log =
+        provable_contracts::lint::sarif::findings_to_sarif(&findings, env!("CARGO_PKG_VERSION"));
+    let sarif = provable_contracts::lint::sarif::sarif_to_json(&log, true);
+    (!sarif.is_empty()).then_some(sarif)
 }
 
 #[cfg(test)]

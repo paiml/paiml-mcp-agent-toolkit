@@ -1,8 +1,8 @@
 // Provable Contracts compliance checks (CB-1200)
 //
 // Detects if a project uses provable-contracts YAML contract files
-// and validates them via `pv lint`. Integrates contract quality scoring
-// into pmat comply quality gates.
+// and validates them in-process via read-only `provable_contracts` APIs.
+// Integrates contract quality scoring into pmat comply quality gates.
 
 /// Quick check if a directory contains any contract YAML files (not just binding.yaml).
 pub(super) fn has_contract_yamls(dir: &Path) -> bool {
@@ -65,6 +65,14 @@ fn resolve_contracts_dir(project_path: &Path) -> Option<std::path::PathBuf> {
 
 use std::path::Path;
 
+use provable_contracts::binding::parse_binding;
+use provable_contracts::lint::finding::LintFinding;
+use provable_contracts::lint::{
+    collect_yaml_files, run_named_gate, GateDetail, GateResult, NamedGateOutcome,
+};
+use provable_contracts::schema::parse_contract;
+use provable_contracts::scoring::{score_contract, Grade};
+
 use super::types::*;
 
 /// Check if project uses provable-contracts and validate contract quality (CB-1200)
@@ -72,7 +80,8 @@ use super::types::*;
 /// Detection: looks for `contracts/` directory containing YAML files with
 /// `proof_obligations` or `equations` keys (provable-contracts schema markers).
 ///
-/// If detected, runs `pv lint` to validate contracts and reports:
+/// If detected, runs read-only in-process `provable_contracts::lint::run_named_gate(..., "validate")`
+/// and in-memory contract scoring (zero `pv` subprocess, zero disk writes) and reports:
 /// - Contract count and coverage
 /// - Proof obligation status
 /// - Quality score (A-F grade)
@@ -98,33 +107,11 @@ pub(crate) fn check_provable_contracts(project_path: &Path) -> ComplianceCheck {
         );
     }
 
-    // Phase 2: Check if `pv` CLI is available
-    let pv_available = std::process::Command::new("pv")
-        .arg("--version")
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false);
+    // Phase 2: Run read-only in-process validation + score (zero external `pv` binary)
+    let (lint_result, score_result) =
+        run_in_process_lint_and_score(&contracts_dir, &contract_files);
 
-    if !pv_available {
-        return ComplianceCheck {
-            name: "CB-1200: Provable Contracts".into(),
-            status: CheckStatus::Warn,
-            message: format!(
-                "Found {} contract file(s) but `pv` CLI not installed. \
-                 Install: cargo install aprender-contracts-cli",
-                contract_files.len()
-            ),
-            severity: Severity::Warning,
-        };
-    }
-
-    // Phase 3: Run `pv lint` for validation + scoring
-    let lint_result = run_pv_lint(project_path);
-
-    // Phase 4: Run `pv score` for quality grading
-    let score_result = run_pv_score(&contracts_dir);
-
-    // Phase 5: Check binding coverage
+    // Phase 3: Check binding coverage
     let binding_result = check_binding_coverage(project_path);
 
     // Build composite result
@@ -173,77 +160,147 @@ fn is_binding_file(path: &Path) -> bool {
         .is_some_and(|n| n.to_string_lossy().contains("binding"))
 }
 
-/// Run `pv lint` and parse the result
-fn run_pv_lint(project_path: &Path) -> PvLintResult {
-    let contracts_dir =
-        resolve_contracts_dir(project_path).unwrap_or_else(|| project_path.join("contracts"));
-
-    let output = std::process::Command::new("pv")
-        .args([
-            "lint",
-            &contracts_dir.display().to_string(),
-            "--format",
-            "json",
-        ])
-        .current_dir(project_path)
-        .output();
-
-    match output {
-        Ok(out) if out.status.success() => {
-            // Parse JSON output for details
-            let stdout = String::from_utf8_lossy(&out.stdout);
-            parse_pv_lint_json(&stdout)
-        }
-        Ok(out) => {
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            let stdout = String::from_utf8_lossy(&out.stdout);
-            // pv lint returns non-zero on violations — parse them
-            let mut result = parse_pv_lint_json(&stdout);
-            if result.errors == 0 && result.warnings == 0 {
-                // Couldn't parse JSON, use stderr
-                result.errors = 1;
-                result.error_details.push(stderr.trim().to_string());
-            }
-            result
-        }
-        Err(e) => PvLintResult {
-            passed: false,
-            errors: 1,
-            warnings: 0,
-            error_details: vec![format!("Failed to run pv lint: {e}")],
-        },
+fn fail_lint(warnings: usize, details: Vec<String>) -> PvLintResult {
+    PvLintResult {
+        passed: false,
+        errors: 1,
+        warnings,
+        error_details: details,
     }
 }
 
-/// Run `pv score` and extract the grade
-fn run_pv_score(contracts_dir: &Path) -> PvScoreResult {
-    let output = std::process::Command::new("pv")
-        .args([
-            "score",
-            &contracts_dir.display().to_string(),
-            "--format",
-            "json",
-        ])
-        .output();
-
-    match output {
-        Ok(out) if out.status.success() => {
-            let stdout = String::from_utf8_lossy(&out.stdout);
-            parse_pv_score_json(&stdout)
+fn extract_validate_result(gate: &GateResult, findings: &[LintFinding]) -> PvLintResult {
+    if gate.name != "validate" {
+        return fail_lint(0, vec!["in-process validate gate did not run".into()]);
+    }
+    let GateDetail::Validate {
+        contracts,
+        errors,
+        warnings,
+        error_messages,
+    } = &gate.detail
+    else {
+        return fail_lint(
+            0,
+            vec!["in-process validate gate returned unexpected detail".into()],
+        );
+    };
+    if *contracts == 0 {
+        return fail_lint(
+            *warnings,
+            vec![
+                "0 contracts validated in-process (use .yaml extension outside excluded subdirs)"
+                    .into(),
+            ],
+        );
+    }
+    if !gate.passed && *errors == 0 {
+        let mut details: Vec<String> = findings.iter().take(5).map(|f| f.message.clone()).collect();
+        if details.is_empty() {
+            details.push("in-process validate gate reported failure".into());
         }
-        Ok(out) => {
-            let stderr = String::from_utf8_lossy(&out.stderr);
+        return fail_lint(*warnings, details);
+    }
+    PvLintResult {
+        passed: gate.passed && *errors == 0,
+        errors: *errors,
+        warnings: *warnings,
+        error_details: error_messages.iter().take(5).cloned().collect(),
+    }
+}
+
+fn score_contracts_read_only(contracts_dir: &Path) -> PvScoreResult {
+    let mut paths = Vec::new();
+    collect_yaml_files(contracts_dir, &mut paths);
+    paths.sort();
+    let binding_path = contracts_dir.join("binding.yaml");
+    let binding = binding_path
+        .is_file()
+        .then(|| parse_binding(&binding_path).ok())
+        .flatten();
+    let (mut total, mut count) = (0.0f64, 0usize);
+    for path in &paths {
+        if let Ok(contract) = parse_contract(path) {
+            let stem = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("contract");
+            total += score_contract(&contract, binding.as_ref(), stem).composite;
+            count += 1;
+        }
+    }
+    if count == 0 {
+        return PvScoreResult {
+            overall_score: 0.0,
+            grade: "?".into(),
+            error: Some("No contract score computed".into()),
+        };
+    }
+    let mean = total / count as f64;
+    PvScoreResult {
+        overall_score: mean,
+        grade: Grade::from_score(mean).to_string(),
+        error: None,
+    }
+}
+
+fn unvalidated_contract_files(contracts_dir: &Path, discovered: &[String]) -> Vec<String> {
+    let mut walked = Vec::new();
+    collect_yaml_files(contracts_dir, &mut walked);
+    let walked_rel: std::collections::BTreeSet<String> = walked
+        .iter()
+        .map(|p| {
+            p.strip_prefix(contracts_dir)
+                .unwrap_or(p)
+                .display()
+                .to_string()
+        })
+        .collect();
+    let mut skipped: Vec<String> = discovered
+        .iter()
+        .filter(|f| !walked_rel.contains(f.as_str()))
+        .cloned()
+        .collect();
+    skipped.sort();
+    skipped
+}
+
+fn merge_unvalidated(mut lint: PvLintResult, unvalidated: &[String]) -> PvLintResult {
+    if unvalidated.is_empty() {
+        return lint;
+    }
+    lint.passed = false;
+    lint.errors = lint.errors.saturating_add(unvalidated.len());
+    let mut details: Vec<String> = unvalidated
+        .iter()
+        .take(5)
+        .map(|u| format!("unvalidated contract skipped by linter: {u}"))
+        .collect();
+    details.extend(lint.error_details);
+    details.truncate(5);
+    lint.error_details = details;
+    lint
+}
+
+/// Run read-only in-process validation and scoring (zero disk writes, zero subprocesses).
+fn run_in_process_lint_and_score(
+    contracts_dir: &Path,
+    discovered: &[String],
+) -> (PvLintResult, PvScoreResult) {
+    let unvalidated = unvalidated_contract_files(contracts_dir, discovered);
+    match run_named_gate(contracts_dir, "validate") {
+        NamedGateOutcome::Ran { result, findings } => (
+            merge_unvalidated(extract_validate_result(&result, &findings), &unvalidated),
+            score_contracts_read_only(contracts_dir),
+        ),
+        _ => (
+            fail_lint(0, vec!["in-process validate gate unavailable".into()]),
             PvScoreResult {
                 overall_score: 0.0,
                 grade: "?".into(),
-                error: Some(stderr.trim().to_string()),
-            }
-        }
-        Err(e) => PvScoreResult {
-            overall_score: 0.0,
-            grade: "?".into(),
-            error: Some(format!("Failed to run pv score: {e}")),
-        },
+                error: Some("No contract score computed".into()),
+            },
+        ),
     }
 }
 
@@ -312,93 +369,6 @@ impl BindingResult {
             self.partial += 1;
         } else if not_implemented {
             self.not_implemented += 1;
-        }
-    }
-}
-
-// --- JSON parsing ---
-
-fn parse_pv_lint_json(json_str: &str) -> PvLintResult {
-    // Try to parse as JSON; fall back to text analysis
-    if let Ok(value) = serde_json::from_str::<serde_json::Value>(json_str) {
-        let errors = value
-            .get("errors")
-            .or_else(|| value.get("error_count"))
-            .and_then(|v| v.as_u64())
-            .unwrap_or(0) as usize;
-        let warnings = value
-            .get("warnings")
-            .or_else(|| value.get("warning_count"))
-            .and_then(|v| v.as_u64())
-            .unwrap_or(0) as usize;
-
-        let mut details = Vec::new();
-        if let Some(violations) = value.get("violations").and_then(|v| v.as_array()) {
-            for v in violations.iter().take(5) {
-                if let Some(msg) = v.get("message").and_then(|m| m.as_str()) {
-                    details.push(msg.to_string());
-                }
-            }
-        }
-
-        PvLintResult {
-            passed: errors == 0,
-            errors,
-            warnings,
-            error_details: details,
-        }
-    } else {
-        // Text fallback: count lines with "error" or "warning"
-        let error_count = json_str
-            .lines()
-            .filter(|l| l.to_lowercase().contains("error"))
-            .count();
-        let warn_count = json_str
-            .lines()
-            .filter(|l| l.to_lowercase().contains("warning"))
-            .count();
-
-        PvLintResult {
-            passed: error_count == 0,
-            errors: error_count,
-            warnings: warn_count,
-            error_details: Vec::new(),
-        }
-    }
-}
-
-fn parse_pv_score_json(json_str: &str) -> PvScoreResult {
-    if let Ok(value) = serde_json::from_str::<serde_json::Value>(json_str) {
-        let score = value
-            .get("overall_score")
-            .or_else(|| value.get("score"))
-            .and_then(|v| v.as_f64())
-            .unwrap_or(0.0);
-        let grade = value
-            .get("grade")
-            .and_then(|v| v.as_str())
-            .unwrap_or("?")
-            .to_string();
-
-        let mut dims = Vec::new();
-        if let Some(dimensions) = value.get("dimensions").and_then(|v| v.as_object()) {
-            for (key, val) in dimensions {
-                if let Some(s) = val.as_f64() {
-                    dims.push((key.clone(), s));
-                }
-            }
-        }
-
-        PvScoreResult {
-            overall_score: score,
-            grade,
-            error: None,
-        }
-    } else {
-        PvScoreResult {
-            overall_score: 0.0,
-            grade: "?".into(),
-            error: Some("Could not parse pv score output".into()),
         }
     }
 }
@@ -577,40 +547,170 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_pv_lint_json_success() {
-        let json = r#"{"errors": 0, "warnings": 2, "contracts_checked": 10}"#;
-        let result = parse_pv_lint_json(json);
-        assert!(result.passed);
-        assert_eq!(result.warnings, 2);
+    fn test_in_process_lint_and_score_catches_malformed_contract() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let contracts_dir = temp.path().join("contracts");
+        std::fs::create_dir(&contracts_dir).expect("mkdir contracts");
+        std::fs::write(
+            contracts_dir.join("broken-v1.yaml"),
+            "equations:\n  eq1: not_a_map\n",
+        )
+        .expect("write broken yaml");
+        let check = check_provable_contracts(temp.path());
+        assert_eq!(check.status, CheckStatus::Fail);
+        assert_eq!(check.severity, Severity::Error);
+        assert!(!temp.path().join(".pv").exists());
+        assert!(!contracts_dir.join(".pv").exists());
     }
 
     #[test]
-    fn test_parse_pv_lint_json_failure() {
-        let json = r#"{"errors": 3, "warnings": 1, "contracts_checked": 5}"#;
-        let result = parse_pv_lint_json(json);
-        assert!(!result.passed);
-        assert_eq!(result.errors, 3);
+    fn test_in_process_lint_and_score_evaluates_valid_contract() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let contracts_dir = temp.path().join("contracts");
+        std::fs::create_dir(&contracts_dir).expect("mkdir contracts");
+        std::fs::write(
+            contracts_dir.join("demo-v1.yaml"),
+            r#"metadata:
+  version: "1.0.0"
+  kind: pattern
+  description: "Demo contract for in-process lint verification"
+  references:
+    - "Internal specification"
+equations:
+  identity:
+    formula: "f(x) = x"
+    domain: "x in R"
+    invariants:
+      - "f(x) == x"
+proof_obligations:
+  - type: invariant
+    property: "Identity preservation"
+    formal: "forall x, f(x) = x"
+falsification_tests:
+  - id: FALSIFY-DEMO-001
+    rule: "Identity preservation"
+    prediction: "f(1) == 1"
+    if_fails: "Identity violated"
+"#,
+        )
+        .expect("write demo yaml");
+        let discovered = find_contract_files(&contracts_dir);
+        let (lint, score) = run_in_process_lint_and_score(&contracts_dir, &discovered);
+        assert!(
+            lint.passed,
+            "expected valid contract to pass lint: {:?}",
+            lint.error_details
+        );
+        assert_eq!(lint.errors, 0);
+        assert!(score.error.is_none());
+        assert!(score.overall_score > 0.0);
+        assert!(!temp.path().join(".pv").exists());
+        assert!(!contracts_dir.join(".pv").exists());
     }
 
     #[test]
-    fn test_parse_pv_lint_json_invalid() {
-        let result = parse_pv_lint_json("not json at all");
-        assert!(result.passed); // No "error" substring in the text
+    fn test_in_process_yml_vacuity_fails_closed() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let contracts_dir = temp.path().join("contracts");
+        std::fs::create_dir(&contracts_dir).expect("mkdir contracts");
+        std::fs::write(
+            contracts_dir.join("broken.yml"),
+            "equations:\n  eq1: not_a_map\n",
+        )
+        .expect("write broken yml");
+        let check = check_provable_contracts(temp.path());
+        assert_eq!(check.status, CheckStatus::Fail);
+        assert_eq!(check.severity, Severity::Error);
+        assert!(!temp.path().join(".pv").exists());
     }
 
     #[test]
-    fn test_parse_pv_score_json() {
-        let json = r#"{"overall_score": 0.85, "grade": "B", "dimensions": {"D1": 0.9, "D2": 0.8}}"#;
-        let result = parse_pv_score_json(json);
-        assert!((result.overall_score - 0.85).abs() < 0.01);
-        assert_eq!(result.grade, "B");
+    fn test_extract_validate_result_fails_closed_when_gate_failed_with_zero_errors() {
+        let gate = GateResult {
+            name: "validate".into(),
+            passed: false,
+            skipped: false,
+            verdict: provable_contracts::ontology::verdict::Verdict::Fail,
+            duration_ms: 0,
+            detail: GateDetail::Validate {
+                contracts: 1,
+                errors: 0,
+                warnings: 0,
+                error_messages: vec![],
+            },
+            extra: None,
+        };
+        let finding = LintFinding::new(
+            "PV-ENT-002",
+            provable_contracts::lint::rules::RuleSeverity::Error,
+            "entity style violation",
+            "demo.yaml",
+        );
+        let res = extract_validate_result(&gate, &[finding]);
+        assert!(!res.passed);
+        assert_eq!(res.errors, 1);
+        assert!(res.error_details.iter().any(|d| d.contains("entity style")));
     }
 
     #[test]
-    fn test_parse_pv_score_json_invalid() {
-        let result = parse_pv_score_json("garbage");
-        assert_eq!(result.grade, "?");
-        assert!(result.error.is_some());
+    fn test_in_process_partial_vacuity_fails_closed() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let contracts_dir = temp.path().join("contracts");
+        std::fs::create_dir(&contracts_dir).expect("mkdir contracts");
+        let valid_yaml = r#"metadata:
+  version: "1.0.0"
+  kind: pattern
+  description: "Valid contract for partial-vacuity test"
+  references:
+    - "Internal specification"
+equations:
+  identity:
+    formula: "f(x) = x"
+    domain: "x in R"
+    invariants:
+      - "f(x) == x"
+proof_obligations:
+  - type: invariant
+    property: "Identity preservation"
+    formal: "forall x, f(x) = x"
+falsification_tests:
+  - id: FALSIFY-DEMO-001
+    rule: "Identity preservation"
+    prediction: "f(1) == 1"
+    if_fails: "Identity violated"
+"#;
+        std::fs::write(contracts_dir.join("good-v1.yaml"), valid_yaml).expect("write good yaml");
+
+        // Counterexample A: malformed .yml alongside valid .yaml
+        let yml = contracts_dir.join("broken.yml");
+        std::fs::write(&yml, "equations:\n  eq1: not_a_map\n").expect("write broken yml");
+        let check = check_provable_contracts(temp.path());
+        assert_eq!(check.status, CheckStatus::Fail);
+        assert_eq!(check.severity, Severity::Error);
+        assert!(check.message.contains("broken.yml"));
+        assert!(!temp.path().join(".pv").exists());
+        std::fs::remove_file(&yml).expect("remove broken yml");
+
+        // Counterexample B: malformed contract in UNWALKED_DIRS (legacy/) alongside valid .yaml
+        let legacy = contracts_dir.join("legacy");
+        std::fs::create_dir(&legacy).expect("mkdir legacy");
+        let legacy_file = legacy.join("broken.yaml");
+        std::fs::write(&legacy_file, "equations:\n  eq1: not_a_map\n").expect("write legacy yaml");
+        let check = check_provable_contracts(temp.path());
+        assert_eq!(check.status, CheckStatus::Fail);
+        assert_eq!(check.severity, Severity::Error);
+        assert!(check.message.contains("legacy/broken.yaml"));
+        assert!(!temp.path().join(".pv").exists());
+        std::fs::remove_file(&legacy_file).expect("remove legacy yaml");
+
+        // Counterexample C: malformed dotfile alongside valid .yaml
+        let dotfile = contracts_dir.join(".broken.yaml");
+        std::fs::write(&dotfile, "equations:\n  eq1: not_a_map\n").expect("write dotfile yaml");
+        let check = check_provable_contracts(temp.path());
+        assert_eq!(check.status, CheckStatus::Fail);
+        assert_eq!(check.severity, Severity::Error);
+        assert!(check.message.contains(".broken.yaml"));
+        assert!(!temp.path().join(".pv").exists());
     }
 
     #[test]
