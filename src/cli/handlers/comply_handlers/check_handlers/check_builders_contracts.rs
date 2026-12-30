@@ -27,6 +27,7 @@ fn build_provable_contract_checks(
         ("cb-1226", Box::new(|| crate::cli::handlers::comply_handlers::rule_actionability::check_cb1226_rule_actionability(project_path, comply_config))),
         ("cb-1227", Box::new(|| check_cb1227_same_lock_deadlock_with_config(project_path, Some(comply_config)))),
         ("cb-1228", Box::new(|| check_cb1228_float_div_zero_with_config(project_path, Some(comply_config)))),
+        ("cb-2200", Box::new(|| super::check_shacl::check_shacl_static_safety(project_path))),
     ];
     tasks
         .into_par_iter()

@@ -34,6 +34,7 @@ pub(crate) mod check_provable_contracts;
 pub(crate) mod check_review_audit;
 pub(crate) mod check_runner_capabilities;
 pub(crate) mod check_rust_perf;
+pub(crate) mod check_shacl;
 pub(crate) mod check_sovereign;
 pub(crate) mod check_stack_names;
 pub(crate) mod check_tarantula_faults;
