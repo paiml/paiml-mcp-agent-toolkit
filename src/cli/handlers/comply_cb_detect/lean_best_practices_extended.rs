@@ -157,15 +157,25 @@ fn is_lake_subpath(pat: &str) -> bool {
     p == ".lake" || p.starts_with(".lake/")
 }
 
+fn is_global_unignore(neg: &str) -> bool {
+    matches!(
+        neg,
+        "*" | "/*" | "**" | "/**" | "**/*" | "/**/*" | ".*" | "/.*" | ".lake*" | "/.lake*"
+    )
+}
+
 fn clears_lake_ignore(neg: &str, state: LakeIgnoreState) -> bool {
-    if classify_lake_pattern(neg).is_some() || matches!(neg, "*" | "/*" | "**" | "/**") {
+    if classify_lake_pattern(neg).is_some() || is_global_unignore(neg) {
         return true;
     }
-    state == LakeIgnoreState::Glob && (is_lake_subpath(neg) || neg.ends_with(".olean"))
+    state == LakeIgnoreState::Glob
+        && (is_lake_subpath(neg)
+            || neg.ends_with(".olean")
+            || matches!(neg.trim_end_matches('/'), "build" | "packages"))
 }
 
 fn apply_gitignore_line(line: &str, state: LakeIgnoreState) -> LakeIgnoreState {
-    let t = line.trim_end();
+    let t = line.trim_end_matches([' ', '\r']);
     if t.is_empty() || t.starts_with('#') {
         return state;
     }
@@ -176,7 +186,11 @@ fn apply_gitignore_line(line: &str, state: LakeIgnoreState) -> LakeIgnoreState {
             state
         };
     }
-    classify_lake_pattern(t).unwrap_or(state)
+    match classify_lake_pattern(t) {
+        Some(LakeIgnoreState::Dir) => LakeIgnoreState::Dir,
+        Some(LakeIgnoreState::Glob) if state != LakeIgnoreState::Dir => LakeIgnoreState::Glob,
+        _ => state,
+    }
 }
 
 fn gitignore_ignores_lake(content: &str) -> bool {
@@ -216,24 +230,39 @@ fn flush_cur_tok(cur: &mut String, line_no: usize, tokens: &mut Vec<(usize, Stri
     }
 }
 
+fn step_lean_token_char(
+    ch: char,
+    line_no: usize,
+    in_guil: &mut bool,
+    cur: &mut String,
+    tokens: &mut Vec<(usize, String)>,
+) {
+    if *in_guil {
+        cur.push(ch);
+        *in_guil = ch != '»';
+        return;
+    }
+    if ch == '«' {
+        if !cur.ends_with('.') {
+            flush_cur_tok(cur, line_no, tokens);
+        }
+        *in_guil = true;
+        cur.push(ch);
+    } else if ch.is_whitespace() || ch == ';' {
+        flush_cur_tok(cur, line_no, tokens);
+    } else if ch == ']' {
+        cur.push(ch);
+        flush_cur_tok(cur, line_no, tokens);
+    } else {
+        cur.push(ch);
+    }
+}
+
 fn push_lean_tokens_from_line(code: &str, line_no: usize, tokens: &mut Vec<(usize, String)>) {
     let mut cur = String::new();
     let mut in_guil = false;
     for ch in code.chars() {
-        if in_guil {
-            cur.push(ch);
-            in_guil = ch != '»';
-        } else if ch == '«' {
-            in_guil = true;
-            cur.push(ch);
-        } else if ch.is_whitespace() {
-            flush_cur_tok(&mut cur, line_no, tokens);
-        } else if ch == ']' {
-            cur.push(ch);
-            flush_cur_tok(&mut cur, line_no, tokens);
-        } else {
-            cur.push(ch);
-        }
+        step_lean_token_char(ch, line_no, &mut in_guil, &mut cur, tokens);
     }
     flush_cur_tok(&mut cur, line_no, tokens);
 }
@@ -320,19 +349,43 @@ fn is_axioms_header_directive(trimmed: &str) -> bool {
     matches!(first, Some("import" | "open" | "namespace"))
 }
 
+fn axioms_line_body<'a>(trimmed: &'a str, skip_next: &mut bool) -> Option<&'a str> {
+    if trimmed.is_empty() {
+        return None;
+    }
+    if *skip_next {
+        *skip_next = false;
+        return None;
+    }
+    if !is_axioms_header_directive(trimmed) {
+        return Some(trimmed);
+    }
+    if let Some((_, after_in)) = trimmed.split_once(" in ") {
+        return Some(after_in);
+    }
+    if let Some((_, after_semi)) = trimmed.split_once(';') {
+        return Some(after_semi);
+    }
+    if trimmed.split_whitespace().count() == 1 {
+        *skip_next = true;
+    }
+    None
+}
+
 fn extract_words_from_axioms_file(path: &Path, words: &mut BTreeSet<String>) {
     let Ok(content) = fs::read_to_string(path) else {
         return;
     };
     let mut depth = 0i32;
+    let mut skip_next = false;
     for line in content.lines() {
         let code = strip_lean_comments_and_strings(line, &mut depth);
-        if is_axioms_header_directive(code.trim()) {
+        let Some(body) = axioms_line_body(code.trim(), &mut skip_next) else {
             continue;
-        }
-        insert_guillemet_idents(&code, words);
+        };
+        insert_guillemet_idents(body, words);
         for tok in
-            code.split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '\'' | '?' | '!' | '′'))
+            body.split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '\'' | '?' | '!' | '′'))
         {
             if !tok.is_empty() {
                 words.insert(tok.to_string());

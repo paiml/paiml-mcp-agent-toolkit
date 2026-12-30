@@ -73,6 +73,17 @@ pub(crate) async fn handle_check(
     .await
 }
 
+fn effective_selected_checks(selected: &[String], verify_lean: bool) -> Vec<String> {
+    if !verify_lean || selected.is_empty() {
+        return selected.to_vec();
+    }
+    let mut s = selected.to_vec();
+    if !s.iter().any(|id| id.eq_ignore_ascii_case("CB-1059-VERIFY")) {
+        s.push("CB-1059-VERIFY".to_string());
+    }
+    s
+}
+
 pub(crate) async fn handle_check_with_options(
     project_path: &Path,
     strict: bool,
@@ -90,15 +101,7 @@ pub(crate) async fn handle_check_with_options(
     let mut report = compute_compliance_report_with(project_path, &overrides)?;
     // PMAT-718: before `failures_only`, so a deselected rule cannot be retained
     // as a failure, and before the summary is re-tallied.
-    let effective_selected: Vec<String> = if verify_lean && !selected.is_empty() {
-        let mut s = selected.to_vec();
-        if !s.iter().any(|id| id == "CB-1059-VERIFY") {
-            s.push("CB-1059-VERIFY".to_string());
-        }
-        s
-    } else {
-        selected.to_vec()
-    };
+    let effective_selected = effective_selected_checks(selected, verify_lean);
     select_checks(&mut report.checks, &effective_selected)?;
     report.summary = CheckSummary::tally(&report.checks);
     report.is_compliant = report.checks.iter().all(|c| c.status != CheckStatus::Fail);
