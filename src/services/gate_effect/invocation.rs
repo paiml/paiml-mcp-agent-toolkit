@@ -352,32 +352,194 @@ struct Hop {
     extra: Vec<String>,
 }
 
+fn has_odd_trailing_backslashes(s: &str) -> bool {
+    s.chars().rev().take_while(|&c| c == '\\').count() % 2 == 1
+}
+
+fn step_inside_quote(
+    q: char,
+    allow_bs: bool,
+    ch: char,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    quote: &mut Option<(char, bool)>,
+    out: &mut String,
+) {
+    out.push(ch);
+    if allow_bs && ch == '\\' {
+        if let Some(esc) = chars.next() {
+            out.push(esc);
+        }
+    } else if q == '"' && ch == '$' && chars.peek() == Some(&'(') {
+        effect::consume_nested_cmdsub(chars, out);
+    } else if ch == q {
+        *quote = None;
+    }
+}
+
+fn step_quoted_or_escape(
+    ch: char,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    quote: &mut Option<(char, bool)>,
+    out: &mut String,
+) -> bool {
+    if let Some((q, allow_bs)) = *quote {
+        step_inside_quote(q, allow_bs, ch, chars, quote, out);
+        return true;
+    }
+    if ch == '\\' {
+        out.push(ch);
+        if let Some(esc) = chars.next() {
+            out.push(esc);
+        }
+        return true;
+    }
+    if ch == '$' && chars.peek() == Some(&'\'') {
+        out.push(ch);
+        if let Some(q) = chars.next() {
+            out.push(q);
+        }
+        *quote = Some(('\'', true));
+        return true;
+    }
+    false
+}
+
+fn is_comment_start(out: &str) -> bool {
+    out.is_empty()
+        || out.ends_with(|c: char| c.is_whitespace() || matches!(c, ';' | '&' | '|' | '('))
+}
+
+fn step_comment_char(
+    ch: char,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    quote: &mut Option<(char, bool)>,
+    out: &mut String,
+) -> bool {
+    if step_quoted_or_escape(ch, chars, quote, out) {
+        return true;
+    }
+    if ch == '#' && is_comment_start(out) {
+        return false;
+    }
+    if matches!(ch, '\'' | '"') {
+        *quote = Some((ch, ch == '"'));
+    }
+    out.push(ch);
+    true
+}
+
+fn strip_shell_comment_with_state(line: &str, quote: &mut Option<(char, bool)>) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut chars = line.chars().peekable();
+    if quote.is_some() {
+        out.push_str("__QSTR__");
+        let mut discard = String::new();
+        while let Some((q, allow_bs)) = *quote {
+            let Some(ch) = chars.next() else { break };
+            step_inside_quote(q, allow_bs, ch, &mut chars, quote, &mut discard);
+        }
+    }
+    while let Some(ch) = chars.next() {
+        if !step_comment_char(ch, &mut chars, quote, &mut out) {
+            break;
+        }
+    }
+    out
+}
+
+fn push_indirect_line(
+    raw: &str,
+    idx: usize,
+    open_quote: Option<(char, bool)>,
+    start: &mut usize,
+    cur: &mut String,
+) -> Option<(usize, String)> {
+    if cur.is_empty() {
+        *start = idx;
+    }
+    let has_comment = if cur.is_empty() {
+        effect::line_has_unquoted_comment(raw, open_quote)
+    } else {
+        let mut combined = String::with_capacity(cur.len() + raw.len());
+        combined.push_str(cur);
+        combined.push_str(raw);
+        effect::line_has_unquoted_comment(&combined, open_quote)
+    };
+    let trimmed = raw.trim_end();
+    if !has_comment && has_odd_trailing_backslashes(trimmed) {
+        cur.push_str(&trimmed[..trimmed.len() - 1]);
+        cur.push(' ');
+        return None;
+    }
+    cur.push_str(raw);
+    Some((*start, std::mem::take(cur)))
+}
+
+fn is_safe_repo_rel_path(path: &str) -> bool {
+    let p = Path::new(path);
+    !p.is_absolute() && !p.components().any(|c| c == std::path::Component::ParentDir)
+}
+
+fn collect_hops_on_line(
+    project_path: &Path,
+    makefile: &HashMap<String, String>,
+    n: usize,
+    code: &str,
+    out: &mut Vec<Hop>,
+) {
+    for call in make_calls(code) {
+        if let Some(recipe) = makefile.get(&call.target) {
+            out.push(Hop {
+                line: n,
+                label: format!("make {}", call.target),
+                body: recipe.clone(),
+                extra: call.extra,
+            });
+        }
+    }
+    for call in script_calls(code) {
+        if !is_safe_repo_rel_path(&call.path) {
+            continue;
+        }
+        if let Ok(body) = std::fs::read_to_string(project_path.join(&call.path)) {
+            out.push(Hop {
+                line: n,
+                label: call.path,
+                body,
+                extra: call.extra,
+            });
+        }
+    }
+}
+
 /// Bodies reachable one hop from `script`: Makefile recipes and shell scripts.
 fn indirect_targets(project_path: &Path, script: &str) -> Vec<Hop> {
     let mut out = Vec::new();
     let makefile = load_makefile(project_path);
-    for (n, line) in script.lines().enumerate() {
-        let code = line.split('#').next().unwrap_or("");
-        for call in make_calls(code) {
-            if let Some(recipe) = makefile.get(&call.target) {
-                out.push(Hop {
-                    line: n,
-                    label: format!("make {}", call.target),
-                    body: recipe.clone(),
-                    extra: call.extra,
-                });
+    let mut heredoc: Option<(String, bool)> = None;
+    let mut open_quote: Option<(char, bool)> = None;
+    let mut cur = String::new();
+    let mut start = 0usize;
+    for (idx, raw) in script.lines().enumerate() {
+        if let Some((ref delim, strip_tabs)) = heredoc {
+            if effect::matches_heredoc_end(raw, delim, strip_tabs) {
+                heredoc = None;
             }
+            continue;
         }
-        if let Some(path) = script_path(code) {
-            if let Ok(body) = std::fs::read_to_string(project_path.join(&path)) {
-                out.push(Hop {
-                    line: n,
-                    label: path,
-                    body,
-                    extra: Vec::new(),
-                });
-            }
+        let Some((n, line)) = push_indirect_line(raw, idx, open_quote, &mut start, &mut cur) else {
+            continue;
+        };
+        let open_before = open_quote;
+        let code = strip_shell_comment_with_state(&line, &mut open_quote);
+        collect_hops_on_line(project_path, &makefile, n, &code, &mut out);
+        if open_quote.is_none() {
+            heredoc = effect::raw_heredoc_delimiter(&line, open_before);
         }
+    }
+    if !cur.is_empty() {
+        let code = strip_shell_comment_with_state(&cur, &mut open_quote);
+        collect_hops_on_line(project_path, &makefile, start, &code, &mut out);
     }
     out
 }
@@ -396,35 +558,72 @@ struct MakeCall {
 /// false positive here would call a working gate broken.
 const MAKE_DRY_RUN_FLAGS: &[&str] = &["-n", "--just-print", "--recon"];
 
-fn make_calls(code: &str) -> Vec<MakeCall> {
-    // Normalise before tokenising: `$(MAKE)` must survive the split on `(`.
-    let normalized = code.replace("$(MAKE)", "make").replace("${MAKE}", "make");
-    let toks = words(&normalized);
-    let mut out = Vec::new();
-    for (i, t) in toks.iter().enumerate() {
-        if !is_make(t) {
-            continue;
-        }
-        let mut extra = Vec::new();
-        for cand in toks.iter().skip(i + 1) {
-            if MAKE_DRY_RUN_FLAGS.contains(cand) {
-                extra.push(format!(
-                    "`make {cand}` prints the recipe instead of running it, so the hop is not \
-                     evidence that the rule ran"
-                ));
-                continue;
-            }
-            if cand.starts_with('-') || cand.contains('=') {
-                continue;
-            }
-            out.push(MakeCall {
+fn parse_make_call(after: &[&str]) -> Option<MakeCall> {
+    let mut extra = Vec::new();
+    for cand in after {
+        if MAKE_DRY_RUN_FLAGS.contains(cand) {
+            extra.push(format!(
+                "`make {cand}` prints the recipe instead of running it, so the hop is not \
+                 evidence that the rule ran"
+            ));
+        } else if !cand.starts_with('-') && !cand.contains('=') {
+            return Some(MakeCall {
                 target: (*cand).to_string(),
                 extra,
             });
-            break;
         }
     }
+    None
+}
+
+fn step_make_unquoted_char(
+    ch: char,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    quote: &mut Option<(char, bool)>,
+    out: &mut String,
+) {
+    if ch == '\\' {
+        chars.next();
+        out.push(' ');
+    } else if ch == '$' && chars.peek() == Some(&'\'') {
+        chars.next();
+        *quote = Some(('\'', true));
+        out.push_str("__QSTR__");
+    } else if ch == '\'' || ch == '"' {
+        *quote = Some((ch, ch == '"'));
+        out.push_str("__QSTR__");
+    } else {
+        out.push(ch);
+    }
+}
+
+fn strip_quoted_for_make(code: &str) -> String {
+    let mut out = String::with_capacity(code.len());
+    let mut quote: Option<(char, bool)> = None;
+    let mut chars = code.chars().peekable();
+    let mut discard = String::new();
+    while let Some(ch) = chars.next() {
+        if let Some((q, allow_bs)) = quote {
+            step_inside_quote(q, allow_bs, ch, &mut chars, &mut quote, &mut discard);
+            continue;
+        }
+        step_make_unquoted_char(ch, &mut chars, &mut quote, &mut out);
+    }
     out
+}
+
+fn make_calls(code: &str) -> Vec<MakeCall> {
+    // Normalise before tokenising: `$(MAKE)` must survive the split on `(`.
+    let unquoted = strip_quoted_for_make(code);
+    let normalized = unquoted
+        .replace("$(MAKE)", "make")
+        .replace("${MAKE}", "make");
+    let toks = words(&normalized);
+    toks.iter()
+        .enumerate()
+        .filter(|(_, t)| is_make(t))
+        .filter_map(|(i, _)| parse_make_call(&toks[i + 1..]))
+        .collect()
 }
 
 /// A leading `-` is a Makefile recipe prefix, not part of the command name.
@@ -448,12 +647,286 @@ fn words(code: &str) -> Vec<&str> {
         .collect()
 }
 
-fn script_path(code: &str) -> Option<String> {
-    words(code)
-        .into_iter()
-        .map(|t| t.trim_start_matches("./"))
-        .find(|t| t.ends_with(".sh") && !t.starts_with('-'))
-        .map(str::to_string)
+/// Flags that invoke a script's own fixture self-test rather than checking the
+/// repository itself (GH-2847).
+const SCRIPT_SELF_TEST_FLAGS: &[&str] = &["--self-test", "--selftest"];
+
+struct ScriptCall {
+    path: String,
+    extra: Vec<String>,
+}
+
+fn is_shell_binary(tok: &str) -> bool {
+    let base = tok.rsplit('/').next().unwrap_or(tok);
+    matches!(base, "sh" | "bash" | "dash" | "zsh" | "source" | ".")
+}
+
+fn is_shell_prefix_wrapper(tok: &str) -> bool {
+    let base = tok.rsplit('/').next().unwrap_or(tok);
+    matches!(
+        base,
+        "if" | "!"
+            | "then"
+            | "else"
+            | "elif"
+            | "do"
+            | "env"
+            | "exec"
+            | "nice"
+            | "time"
+            | "nohup"
+            | "command"
+    )
+}
+
+fn is_shell_noexec_flag(tok: &str) -> bool {
+    matches!(tok, "--noexec" | "-c" | "-onoexec" | "-o=noexec")
+        || (tok.starts_with('-')
+            && !tok.starts_with("--")
+            && tok[1..].chars().any(|c| matches!(c, 'n' | 'c')))
+}
+
+fn is_short_opt_o(tok: &str) -> bool {
+    tok == "-o" || (tok.starts_with('-') && !tok.starts_with("--") && tok.ends_with('o'))
+}
+
+fn shell_flags_allow_exec(flags: &[&str]) -> bool {
+    let mut prev_o = false;
+    for &t in flags {
+        if prev_o && t == "noexec" {
+            return false;
+        }
+        prev_o = is_short_opt_o(t);
+        if is_shell_noexec_flag(t) {
+            return false;
+        }
+    }
+    true
+}
+
+struct ExecPrefixState {
+    in_timeout: bool,
+    in_command: bool,
+    skip_next: bool,
+    saw_wrapper: bool,
+}
+
+fn advance_exec_cmd<'a>(tok: &'a str, st: &mut ExecPrefixState) -> Option<&'a str> {
+    if st.in_timeout {
+        st.in_timeout = false;
+        return None;
+    }
+    let base = tok.rsplit('/').next().unwrap_or(tok);
+    if base == "timeout" {
+        st.in_timeout = true;
+        st.saw_wrapper = true;
+        return None;
+    }
+    if is_shell_prefix_wrapper(tok) {
+        st.in_command = base == "command";
+        st.saw_wrapper = true;
+        return None;
+    }
+    Some(tok)
+}
+
+fn is_skippable_exec_tok(tok: &str) -> bool {
+    tok.is_empty()
+        || (tok.contains('=') && !tok.contains("=("))
+        || tok.contains('>')
+        || tok.contains('<')
+        || (tok.ends_with(')') && !tok.starts_with("$("))
+}
+
+fn advance_exec_prefix<'a>(raw: &'a str, st: &mut ExecPrefixState) -> Option<&'a str> {
+    if st.skip_next {
+        st.skip_next = false;
+        return None;
+    }
+    if (st.saw_wrapper || st.in_timeout) && raw.starts_with('-') {
+        if st.in_command && matches!(raw, "-v" | "-V") {
+            return Some("command-v");
+        }
+        st.skip_next = matches!(
+            raw,
+            "-n" | "-u" | "-C" | "-k" | "-s" | "--signal" | "--kill-after"
+        );
+        return None;
+    }
+    let tok = raw.trim_start_matches(['@', '-', '+', '{', '(']);
+    if is_skippable_exec_tok(tok) {
+        return None;
+    }
+    advance_exec_cmd(tok, st)
+}
+
+fn segment_executes_script(before: &[&str]) -> bool {
+    let mut st = ExecPrefixState {
+        in_timeout: false,
+        in_command: false,
+        skip_next: false,
+        saw_wrapper: false,
+    };
+    for (idx, raw) in before.iter().enumerate() {
+        if let Some(cmd) = advance_exec_prefix(raw, &mut st) {
+            return is_shell_binary(cmd) && shell_flags_allow_exec(&before[idx + 1..]);
+        }
+    }
+    true
+}
+
+fn is_word_delim(ch: char, cur: &str, next: Option<&char>) -> bool {
+    let is_redir_amp = ch == '&' && (cur.ends_with(['>', '<']) || next == Some(&'>'));
+    let is_array_open = ch == '(' && cur.ends_with('=');
+    !is_redir_amp
+        && !is_array_open
+        && (ch.is_whitespace() || matches!(ch, ';' | '&' | '|' | '(' | '`'))
+}
+
+fn step_word_char(
+    ch: char,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    quote: &mut Option<(char, bool)>,
+    cur: &mut String,
+    out: &mut Vec<String>,
+) {
+    if step_quoted_or_escape(ch, chars, quote, cur) {
+        return;
+    }
+    if ch == '$' && cur.ends_with('=') && chars.peek() == Some(&'(') {
+        cur.push(ch);
+        effect::consume_nested_cmdsub(chars, cur);
+        return;
+    }
+    if matches!(ch, '\'' | '"') {
+        *quote = Some((ch, ch == '"'));
+        cur.push(ch);
+    } else if is_word_delim(ch, cur, chars.peek()) {
+        if !cur.is_empty() {
+            out.push(std::mem::take(cur));
+        }
+    } else {
+        cur.push(ch);
+    }
+}
+
+fn quote_aware_words(seg: &str) -> Vec<String> {
+    let collapsed = effect::collapse_gha_exprs(seg);
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<(char, bool)> = None;
+    let mut chars = collapsed.chars().peekable();
+    while let Some(ch) = chars.next() {
+        step_word_char(ch, &mut chars, &mut quote, &mut cur, &mut out);
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+fn clean_script_tok(t: &str) -> &str {
+    t.trim_end_matches(')').trim_matches(['"', '\''])
+}
+
+fn unwrap_cmdsub_script_tok(tok: &str) -> Option<&str> {
+    let (_, rhs) = tok.split_once('=')?;
+    let trimmed = rhs.trim_matches('"');
+    if !effect::is_single_cmdsub(trimmed) {
+        return None;
+    }
+    let inner = &trimmed[2..trimmed.len() - 1];
+    inner.contains(".sh").then_some(inner)
+}
+
+fn outer_script_call(toks: &[&str]) -> Option<ScriptCall> {
+    let idx = toks.iter().position(|t| {
+        let bare = clean_script_tok(t);
+        !bare.starts_with('-')
+            && !bare.contains('=')
+            && bare.trim_start_matches("./").ends_with(".sh")
+    })?;
+    if !segment_executes_script(&toks[..idx]) {
+        return None;
+    }
+    let path = clean_script_tok(toks[idx])
+        .trim_start_matches("./")
+        .to_string();
+    let extra = toks[idx + 1..]
+        .iter()
+        .filter_map(|arg| {
+            let bare = clean_script_tok(arg);
+            SCRIPT_SELF_TEST_FLAGS.contains(&bare).then_some(bare)
+        })
+        .map(|arg| {
+            format!(
+                "`{path} {arg}` runs the script's self-test against fixtures, not the \
+                 repository, so the hop is not evidence that the rule ran"
+            )
+        })
+        .collect();
+    Some(ScriptCall { path, extra })
+}
+
+fn script_calls_in_segment(seg: &str) -> Vec<ScriptCall> {
+    let owned = quote_aware_words(seg);
+    let toks: Vec<&str> = owned.iter().map(String::as_str).collect();
+    let mut calls = Vec::new();
+    for tok in &toks {
+        if let Some(inner) = unwrap_cmdsub_script_tok(tok) {
+            calls.extend(script_calls(inner));
+        }
+    }
+    if let Some(outer) = outer_script_call(&toks) {
+        calls.push(outer);
+    }
+    calls
+}
+
+fn step_seg_char(
+    ch: char,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    quote: &mut Option<(char, bool)>,
+    cur: &mut String,
+    segs: &mut Vec<String>,
+) {
+    if step_quoted_or_escape(ch, chars, quote, cur) {
+        return;
+    }
+    if ch == '$' && cur.ends_with('=') && chars.peek() == Some(&'(') {
+        cur.push(ch);
+        effect::consume_nested_cmdsub(chars, cur);
+        return;
+    }
+    let is_redir_amp = ch == '&' && (cur.ends_with(['>', '<']) || chars.peek() == Some(&'>'));
+    if matches!(ch, '\'' | '"') {
+        *quote = Some((ch, ch == '"'));
+        cur.push(ch);
+    } else if !is_redir_amp && matches!(ch, ';' | '|' | '&') {
+        segs.push(std::mem::take(cur));
+    } else {
+        cur.push(ch);
+    }
+}
+
+fn split_shell_segments_unquoted(code: &str) -> Vec<String> {
+    let mut segs = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<(char, bool)> = None;
+    let mut chars = code.chars().peekable();
+    while let Some(ch) = chars.next() {
+        step_seg_char(ch, &mut chars, &mut quote, &mut cur, &mut segs);
+    }
+    segs.push(cur);
+    segs
+}
+
+fn script_calls(code: &str) -> Vec<ScriptCall> {
+    let collapsed = effect::collapse_gha_exprs(code);
+    split_shell_segments_unquoted(&collapsed)
+        .iter()
+        .flat_map(|seg| script_calls_in_segment(seg))
+        .collect()
 }
 
 /// Very small Makefile reader: target name → recipe body. Enough to follow a

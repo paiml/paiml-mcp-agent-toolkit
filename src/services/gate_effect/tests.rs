@@ -1059,3 +1059,177 @@ fn an_invocation_that_points_comply_at_another_tree_is_not_evidence_for_this_one
 fn a_line_judging_from_a_snapshot_file_is_not_evidence_for_the_repository() {
     check_an_invocation_that_points_comply_at_another_tree_is_not_evidence_for_this_one("#!/usr/bin/env bash\nset -uo pipefail\nrepo=$(mktemp -d)\nrc=0\npmat comply check --checks CB-2100 --github-snapshot fixtures/happy.json --path . || rc=$?\n[ \"$rc\" -eq 1 ] || exit 1\n", "snapshot file");
 }
+
+/// GH-2847: a workflow step running `scripts/x.sh --self-test` exercises the
+/// script's fixture self-tests, never the repository, so it must not be
+/// credited as enforcing the CB roster.
+#[test]
+fn gh_2847_script_self_test_hop_is_not_enforcement() {
+    let wf = r#"
+name: CI
+jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    steps:
+      - name: Self-test install script
+        run: bash scripts/clean-room-install.sh --self-test
+"#;
+    let script = "#!/usr/bin/env bash\nset -euo pipefail\npmat comply check\n";
+    let dir = fixture(&[
+        (".github/workflows/ci.yml", wf),
+        ("scripts/clean-room-install.sh", script),
+    ]);
+    let report = run(&dir, &["quality"]);
+    assert!(!report.passed(), "{}", why(&report));
+    assert_eq!(report.enforcing().count(), 0, "{}", why(&report));
+    assert!(
+        report
+            .neutered()
+            .flat_map(|i| i.suppressions.iter())
+            .any(|s| s.contains("--self-test")),
+        "must cite --self-test suppression: {}",
+        why(&report)
+    );
+}
+
+/// GH-2847: a script that mentions `pmat comply check` only inside quoted
+/// strings, `grep` patterns, or a test-harness helper (`try ...`) without
+/// executing `pmat comply check` must not count as an invocation at all.
+#[test]
+fn gh_2847_script_naming_comply_without_running_it_is_not_an_invocation() {
+    let wf = r#"
+name: CI
+jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check install script
+        run: bash scripts/helper.sh
+"#;
+    let script = r#"#!/usr/bin/env bash
+set -euo pipefail
+echo "pmat comply check"
+grep -q '^OK comply check\|^BAD' "$log"
+whole "a package that installs and works passes" 0 "OK comply check"
+try "comply check" 1 "check(s) failed -> exit 1" "$pmat" comply check
+"#;
+    let dir = fixture(&[
+        (".github/workflows/ci.yml", wf),
+        ("scripts/helper.sh", script),
+    ]);
+    let report = run(&dir, &["quality"]);
+    assert!(!report.passed(), "{}", why(&report));
+    assert_eq!(
+        report.invocations.len(),
+        0,
+        "mentions of comply in strings/grep/try must not register as invocations: {}",
+        why(&report)
+    );
+}
+
+#[test]
+fn gh_2847_wrappers_flags_and_makefile_vars_still_count_as_enforcing() {
+    let wf = r#"
+name: CI
+jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    steps:
+      - run: timeout 60 env -i pmat comply check
+"#;
+    let dir = fixture(&[(".github/workflows/ci.yml", wf)]);
+    let report = run(&dir, &["quality"]);
+    assert!(report.passed(), "{}", why(&report));
+    assert_eq!(report.enforcing().count(), 1, "{}", why(&report));
+}
+
+#[test]
+fn gh_2847_bash_n_lint_plus_self_test_and_quoted_pipe_stay_neutered() {
+    let wf = r#"
+name: CI
+jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    steps:
+      - run: bash -n scripts/clean-room-install.sh && bash scripts/clean-room-install.sh --filter "a|b" --self-test
+"#;
+    let script = "#!/usr/bin/env bash\nset -euo pipefail\npmat comply check\n";
+    let dir = fixture(&[
+        (".github/workflows/ci.yml", wf),
+        ("scripts/clean-room-install.sh", script),
+    ]);
+    let report = run(&dir, &["quality"]);
+    assert!(!report.passed(), "{}", why(&report));
+    assert_eq!(report.enforcing().count(), 0, "{}", why(&report));
+}
+
+#[test]
+fn gh_2847_quoted_heredoc_ansi_c_and_array_are_not_invocations() {
+    let wf = r#"
+name: CI
+jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo $'don\'t; pmat comply check'
+          cmd=(pmat comply check --strict)
+          cat <<'EOF' > /dev/null
+          pmat comply check
+          bash scripts/clean-room-install.sh
+          EOF
+          bash -eo noexec scripts/clean-room-install.sh
+          bash scripts/clean-room-install.sh 2>&1 --self-test
+"#;
+    let script = "#!/usr/bin/env bash\nset -euo pipefail\npmat comply check\n";
+    let dir = fixture(&[
+        (".github/workflows/ci.yml", wf),
+        ("scripts/clean-room-install.sh", script),
+    ]);
+    let report = run(&dir, &["quality"]);
+    assert!(!report.passed(), "{}", why(&report));
+    assert_eq!(report.enforcing().count(), 0, "{}", why(&report));
+}
+
+#[test]
+fn gh_2847_escaped_heredoc_arith_and_default_var_still_enforce() {
+    let wf = r#"
+name: CI
+jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo ok # Windows path C:\foo\
+          cat <<\EOF > /dev/null
+          banner \
+          EOF
+          mask=$(( 1 << shift ))
+          RUSTFLAGS="-D warnings" bash scripts/check.sh
+"#;
+    let script = "#!/usr/bin/env bash\nset -euo pipefail\n/usr/bin/timeout --signal TERM 60 \"${PMAT:-./target/release/pmat}\" comply check\n";
+    let dir = fixture(&[
+        (".github/workflows/ci.yml", wf),
+        ("scripts/check.sh", script),
+    ]);
+    let report = run(&dir, &["quality"]);
+    assert!(report.passed(), "{}", why(&report));
+    assert_eq!(report.enforcing().count(), 1, "{}", why(&report));
+}
+
+#[test]
+fn gh_2847_makefile_pmat_var_and_multiline_quote_heredoc_work() {
+    let dir = hop_fixture(
+        "          make comply",
+        "comply:\n\t@$(PMAT) comply check\n",
+    );
+    let report = run(&dir, &["quality"]);
+    assert!(report.passed(), "{}", why(&report));
+    assert_eq!(report.enforcing().count(), 1, "{}", why(&report));
+}
