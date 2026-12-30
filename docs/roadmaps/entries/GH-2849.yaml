@@ -1,12 +1,14 @@
 - id: GH-2849
   github_issue: 2849
   item_type: task
-  title: "analyze complexity counts a Rust match as one branch, while other languages count each case"
-  status: planned
+  title: >-
+    analyze complexity counts a Rust match as one branch, while other languages
+    count each case
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-28T13:47:56+00:00"
-  updated: "2026-12-28T17:10:00+00:00"
+  updated: "2026-12-30T10:07:04.135045610+00:00"
   spec: null
   acceptance_criteria: []
   phases: []

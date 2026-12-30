@@ -1,16 +1,20 @@
 - id: GH-2839
   github_issue: 2839
   item_type: task
-  title: "Update aprender from 0.80 to the newest published version"
-  status: planned
+  title: Update aprender from 0.80 to the newest published version
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-27T11:17:37+00:00"
-  updated: "2026-12-27T11:17:37+00:00"
+  updated: "2026-12-30T10:07:04.135045610+00:00"
   spec: null
   acceptance_criteria:
-  - "Both manifests name the newest published version, and the lock file has one version of each aprender crate"
-  - "The compiled page of pmat showcase is built from the same version, and its controls work in a browser"
+  - >-
+    Both manifests name the newest published version, and the lock file has one
+    version of each aprender crate
+  - >-
+    The compiled page of pmat showcase is built from the same version, and its
+    controls work in a browser
   phases: []
   subtasks: []
   estimated_effort: null

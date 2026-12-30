@@ -6,10 +6,12 @@
   priority: high
   assigned_to: null
   created: "2026-12-24T22:12:54+00:00"
-  updated: "2026-12-24T22:12:54+00:00"
+  updated: "2026-12-30T10:07:04.135045610+00:00"
   spec: null
   acceptance_criteria:
-  - pmat score, a required check, runs on our own machines and gives the same score as before
+  - >-
+    pmat score, a required check, runs on our own machines and gives the same score
+    as before
   - Every other job runs on our own machines, or its exception is written down
   - A pull request from a fork never runs its code on our own machines
   - A new job on a GitHub-hosted machine is refused, not only counted
@@ -18,4 +20,4 @@
   estimated_effort: null
   labels: []
   notes: null
-  release: v3.77.0 — Dead and Duplicate Code
+  release: lane-ci — Nightly Health
