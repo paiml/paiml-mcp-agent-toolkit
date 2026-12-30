@@ -445,8 +445,14 @@ fn push_logical_line(
     if cur.is_empty() {
         *start = idx;
     }
-    let has_comment =
-        line_has_unquoted_comment(raw, if cur.is_empty() { open_quote } else { None });
+    let has_comment = if cur.is_empty() {
+        line_has_unquoted_comment(raw, open_quote)
+    } else {
+        let mut combined = String::with_capacity(cur.len() + raw.len());
+        combined.push_str(cur);
+        combined.push_str(raw);
+        line_has_unquoted_comment(&combined, open_quote)
+    };
     let trimmed_end = raw.trim_end();
     if !has_comment && has_odd_trailing_backslashes(trimmed_end) {
         cur.push_str(&trimmed_end[..trimmed_end.len() - 1]);
@@ -489,19 +495,78 @@ pub fn find_line(script: &str, needle: &str) -> Option<usize> {
     None
 }
 
-fn quoted_placeholder(inner: &str, quote_char: char) -> &'static str {
+fn quoted_placeholder(inner: &str, quote_char: char) -> String {
     if quote_char == '\'' {
-        return "__QSTR__";
+        return "__QSTR__".to_string();
     }
     let t = inner.trim();
+    if t.starts_with("$(") && t.ends_with(')') {
+        return t.to_string();
+    }
     if is_pmat_or_cargo_head(t) {
-        return if t.to_ascii_lowercase().contains("cargo") {
-            "cargo"
+        let base = t.rsplit('/').next().unwrap_or(t);
+        return if base.to_ascii_lowercase().contains("cargo") {
+            "cargo".to_string()
         } else {
-            "pmat"
+            "pmat".to_string()
         };
     }
-    "__QSTR__"
+    "__QSTR__".to_string()
+}
+
+fn step_cmdsub_quoted(
+    iq: char,
+    c: char,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    inner_q: &mut Option<char>,
+    out: &mut String,
+) {
+    if iq == '"' && c == '\\' {
+        if let Some(esc) = chars.next() {
+            out.push(esc);
+        }
+    } else if c == iq {
+        *inner_q = None;
+    }
+}
+
+fn step_cmdsub_char(
+    c: char,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    inner_q: &mut Option<char>,
+    depth: &mut usize,
+    out: &mut String,
+) -> bool {
+    if let Some(iq) = *inner_q {
+        step_cmdsub_quoted(iq, c, chars, inner_q, out);
+        return true;
+    }
+    if c == '\'' || c == '"' {
+        *inner_q = Some(c);
+    } else if c == '(' {
+        *depth += 1;
+    } else if c == ')' {
+        *depth -= 1;
+        return *depth > 0;
+    }
+    true
+}
+
+pub(super) fn consume_nested_cmdsub(
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    out: &mut String,
+) {
+    if let Some(open) = chars.next() {
+        out.push(open);
+    }
+    let mut depth = 1usize;
+    let mut inner_q: Option<char> = None;
+    while let Some(c) = chars.next() {
+        out.push(c);
+        if !step_cmdsub_char(c, chars, &mut inner_q, &mut depth, out) {
+            return;
+        }
+    }
 }
 
 fn read_quoted_literal(
@@ -509,13 +574,16 @@ fn read_quoted_literal(
     allow_bs: bool,
     chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
     open_quote: &mut Option<(char, bool)>,
-) -> &'static str {
+) -> String {
     let mut inner = String::new();
     while let Some(c) = chars.next() {
         if allow_bs && c == '\\' {
             if let Some(esc) = chars.next() {
                 inner.push(esc);
             }
+        } else if q == '"' && c == '$' && chars.peek() == Some(&'(') {
+            inner.push('$');
+            consume_nested_cmdsub(chars, &mut inner);
         } else if c == q {
             *open_quote = None;
             return quoted_placeholder(&inner, q);
@@ -524,7 +592,7 @@ fn read_quoted_literal(
         }
     }
     *open_quote = Some((q, allow_bs));
-    "__QSTR__"
+    "__QSTR__".to_string()
 }
 
 fn step_unquoted_char(
@@ -540,11 +608,11 @@ fn step_unquoted_char(
     }
     if c == '$' && chars.peek() == Some(&'\'') {
         chars.next();
-        out.push_str(read_quoted_literal('\'', true, chars, open_quote));
+        out.push_str(&read_quoted_literal('\'', true, chars, open_quote));
         return true;
     }
     if c == '\'' || c == '"' {
-        out.push_str(read_quoted_literal(c, c == '"', chars, open_quote));
+        out.push_str(&read_quoted_literal(c, c == '"', chars, open_quote));
         return true;
     }
     if c == '#' && is_comment_boundary(out) {
@@ -567,12 +635,6 @@ fn unquoted_code_with_state(line: &str, open_quote: &mut Option<(char, bool)>) -
         }
     }
     out
-}
-
-/// Replace opaque single/double-quoted literals with `__QSTR__` (preserving
-/// quoted `$PMAT`/`$CARGO` binaries and paths) and drop trailing `#` comments.
-fn unquoted_code(line: &str) -> String {
-    unquoted_code_with_state(line, &mut None)
 }
 
 fn is_pure_env_assignment(tok: &str) -> bool {
@@ -659,7 +721,7 @@ fn scan_prefix_token<'a>(raw: &'a str, st: &mut PrefixScan) -> Option<&'a str> {
     scan_wrapper_or_cmd(tok, st)
 }
 
-fn replace_closed_cmdsubs(prefix: &str) -> String {
+pub(super) fn replace_closed_cmdsubs(prefix: &str) -> String {
     let mut out = String::with_capacity(prefix.len());
     let mut rest = prefix;
     while let Some(pos) = rest.find("=$(") {
@@ -767,13 +829,4 @@ fn code_invokes(code: &str, needle: &str) -> bool {
     split_code_stmts(code)
         .iter()
         .any(|stmt| stmt_head_runs_needle(stmt, needle))
-}
-
-/// A line invokes `needle` only when `needle` appears outside comments and
-/// quoted string literals, in a statement whose command executes `pmat` (or
-/// `cargo`), not a string-matching/logging/test-harness helper like `grep`,
-/// `echo`, or `try`.
-fn line_invokes(line: &str, needle: &str) -> bool {
-    let code = unquoted_code(line);
-    code_invokes(&code, needle)
 }

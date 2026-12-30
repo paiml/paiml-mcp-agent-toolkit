@@ -369,6 +369,8 @@ fn step_inside_quote(
         if let Some(esc) = chars.next() {
             out.push(esc);
         }
+    } else if q == '"' && ch == '$' && chars.peek() == Some(&'(') {
+        effect::consume_nested_cmdsub(chars, out);
     } else if ch == q {
         *quote = None;
     }
@@ -430,6 +432,7 @@ fn strip_shell_comment_with_state(line: &str, quote: &mut Option<(char, bool)>) 
     let mut out = String::with_capacity(line.len());
     let mut chars = line.chars().peekable();
     if let Some((q, allow_bs)) = *quote {
+        out.push_str("__QSTR__");
         while let Some(ch) = chars.next() {
             if allow_bs && ch == '\\' {
                 chars.next();
@@ -457,8 +460,14 @@ fn push_indirect_line(
     if cur.is_empty() {
         *start = idx;
     }
-    let has_comment =
-        effect::line_has_unquoted_comment(raw, if cur.is_empty() { open_quote } else { None });
+    let has_comment = if cur.is_empty() {
+        effect::line_has_unquoted_comment(raw, open_quote)
+    } else {
+        let mut combined = String::with_capacity(cur.len() + raw.len());
+        combined.push_str(cur);
+        combined.push_str(raw);
+        effect::line_has_unquoted_comment(&combined, open_quote)
+    };
     let trimmed = raw.trim_end();
     if !has_comment && has_odd_trailing_backslashes(trimmed) {
         cur.push_str(&trimmed[..trimmed.len() - 1]);
@@ -685,7 +694,7 @@ fn advance_exec_cmd<'a>(tok: &'a str, st: &mut ExecPrefixState) -> Option<&'a st
 
 fn is_skippable_exec_tok(tok: &str) -> bool {
     tok.is_empty()
-        || tok.contains('=')
+        || (tok.contains('=') && !tok.contains("=("))
         || tok.contains('>')
         || tok.contains('<')
         || (tok.ends_with(')') && !tok.starts_with("$("))
@@ -724,6 +733,14 @@ fn segment_executes_script(before: &[&str]) -> bool {
     true
 }
 
+fn is_word_delim(ch: char, cur: &str, next: Option<&char>) -> bool {
+    let is_redir_amp = ch == '&' && (cur.ends_with(['>', '<']) || next == Some(&'>'));
+    let is_array_open = ch == '(' && cur.ends_with('=');
+    !is_redir_amp
+        && !is_array_open
+        && (ch.is_whitespace() || matches!(ch, ';' | '&' | '|' | '(' | ')' | '`'))
+}
+
 fn step_word_char(
     ch: char,
     chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
@@ -737,7 +754,7 @@ fn step_word_char(
     if matches!(ch, '\'' | '"') {
         *quote = Some((ch, ch == '"'));
         cur.push(ch);
-    } else if ch.is_whitespace() || matches!(ch, ';' | '&' | '|' | '(' | '`') {
+    } else if is_word_delim(ch, cur, chars.peek()) {
         if !cur.is_empty() {
             out.push(std::mem::take(cur));
         }
@@ -747,10 +764,11 @@ fn step_word_char(
 }
 
 fn quote_aware_words(seg: &str) -> Vec<String> {
+    let normalized = effect::replace_closed_cmdsubs(seg);
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut quote: Option<(char, bool)> = None;
-    let mut chars = seg.chars().peekable();
+    let mut chars = normalized.chars().peekable();
     while let Some(ch) = chars.next() {
         step_word_char(ch, &mut chars, &mut quote, &mut cur, &mut out);
     }
@@ -778,7 +796,10 @@ fn script_call_in_segment(seg: &str) -> Option<ScriptCall> {
         .to_string();
     let extra = toks[idx + 1..]
         .iter()
-        .filter(|arg| SCRIPT_SELF_TEST_FLAGS.contains(arg))
+        .filter_map(|arg| {
+            let bare = arg.trim_matches(['"', '\'']);
+            SCRIPT_SELF_TEST_FLAGS.contains(&bare).then_some(bare)
+        })
         .map(|arg| {
             format!(
                 "`{path} {arg}` runs the script's self-test against fixtures, not the \
