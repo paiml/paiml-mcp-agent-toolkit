@@ -234,17 +234,16 @@ fn step_code_char(
     true
 }
 
-fn strip_lean_comments_preserve_strings(line: &str, depth: &mut i32) -> String {
+fn strip_lean_comments_preserve_strings(line: &str, depth: &mut i32, in_str: &mut bool) -> String {
     let bytes = line.as_bytes();
     let mut out = String::with_capacity(line.len());
     let mut i = 0;
-    let mut in_str = false;
     while i < bytes.len() {
         if *depth > 0 {
             step_block_comment(bytes, &mut i, depth);
-        } else if in_str {
-            step_string_literal(line, &mut i, &mut in_str, &mut out);
-        } else if !step_code_char(line, bytes, &mut i, depth, &mut in_str, &mut out) {
+        } else if *in_str {
+            step_string_literal(line, &mut i, in_str, &mut out);
+        } else if !step_code_char(line, bytes, &mut i, depth, in_str, &mut out) {
             break;
         }
     }
@@ -373,10 +372,10 @@ fn build_lean_function(
 }
 
 fn is_top_level_boundary(trimmed: &str) -> bool {
-    if trimmed == "end"
-        || trimmed.starts_with("end ")
-        || trimmed == "section"
-        || trimmed == "mutual"
+    if matches!(
+        trimmed,
+        "end" | "section" | "mutual" | "initialize" | "builtin_initialize"
+    ) || trimmed.starts_with("end ")
     {
         return true;
     }
@@ -464,6 +463,19 @@ fn process_lean_line(
     }
 }
 
+fn append_multiline_string_line(
+    code: &str,
+    line_no: usize,
+    blocks: &mut [LeanBlock],
+    active: Option<(usize, usize)>,
+) {
+    if let Some((b_idx, _)) = active {
+        blocks[b_idx].end_line = line_no;
+        blocks[b_idx].body.push('\n');
+        blocks[b_idx].body.push_str(code);
+    }
+}
+
 /// Extract Lean 4 proof/definition blocks from `source` for duplicate detection.
 pub(super) fn read_lean_file(
     file: &str,
@@ -472,12 +484,18 @@ pub(super) fn read_lean_file(
 ) -> (Vec<Function>, Option<&'static str>) {
     let test = is_lean_test_path(file);
     let mut depth = 0i32;
+    let mut in_str = false;
     let mut blocks: Vec<LeanBlock> = Vec::new();
     let mut active: Option<(usize, usize)> = None;
 
     for (idx, raw_line) in source.lines().enumerate() {
-        let code = strip_lean_comments_preserve_strings(raw_line, &mut depth);
-        process_lean_line(raw_line, code.trim(), idx + 1, &mut blocks, &mut active);
+        let was_in_str = in_str;
+        let code = strip_lean_comments_preserve_strings(raw_line, &mut depth, &mut in_str);
+        if was_in_str {
+            append_multiline_string_line(&code, idx + 1, &mut blocks, active);
+        } else {
+            process_lean_line(raw_line, code.trim(), idx + 1, &mut blocks, &mut active);
+        }
     }
 
     let found = blocks

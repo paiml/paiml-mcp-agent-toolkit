@@ -132,17 +132,25 @@ struct DeclHeader {
     kind: Kind,
 }
 
-fn has_implicit_attr(trimmed: &str) -> bool {
-    if !trimmed.starts_with("@[") {
-        return false;
-    }
-    let Some(close) = find_matching_bracket(&trimmed[1..]) else {
-        return false;
-    };
-    let inside = &trimmed[2..close + 1];
+fn attr_body_is_implicit_hook(body: &str) -> bool {
     ["simp", "csimp", "ext", "instance", "aesop", "norm_cast"]
         .iter()
-        .any(|kw| inside.contains(kw))
+        .any(|kw| body.contains(kw))
+}
+
+fn has_implicit_attr(mut rest: &str) -> bool {
+    while rest.starts_with("@[") {
+        match find_matching_bracket(&rest[1..]) {
+            Some(close) => {
+                if attr_body_is_implicit_hook(&rest[2..close + 1]) {
+                    return true;
+                }
+                rest = rest[close + 2..].trim_start();
+            }
+            None => return attr_body_is_implicit_hook(&rest[2..]),
+        }
+    }
+    false
 }
 
 fn extract_decl_keyword(rest: &str) -> Option<(&'static str, Kind)> {
@@ -209,7 +217,10 @@ fn is_scope_reset_line(trimmed: &str) -> bool {
     if is_scoped_open_expr(rest) {
         return false;
     }
-    if matches!(rest, "end" | "mutual" | "section" | "instance") {
+    if matches!(
+        rest,
+        "end" | "mutual" | "section" | "instance" | "initialize" | "builtin_initialize"
+    ) {
         return true;
     }
     const RESETS: &[&str] = &[
@@ -318,7 +329,7 @@ fn leading_indent(raw_line: &str) -> usize {
 fn update_pending_hook(raw_line: &str, trimmed: &str, pending_hook: &mut bool) {
     if trimmed.starts_with("@[") {
         *pending_hook |= has_implicit_attr(trimmed);
-    } else if !raw_line.starts_with(char::is_whitespace) {
+    } else if !raw_line.starts_with(char::is_whitespace) || is_scope_reset_line(trimmed) {
         *pending_hook = false;
     }
 }
@@ -418,13 +429,28 @@ fn logical_module_for(path: &Path, root: &Path, pkg: Option<&LeanPackage>) -> St
     module_name_of(rel)
 }
 
+fn extra_dsl_exe_roots(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|line| {
+            let t = line.trim();
+            let after = t.strip_prefix("root")?.trim_start().strip_prefix(":=")?;
+            let tok = after.trim_start().trim_start_matches('`');
+            let name = tok
+                .split(|c: char| c.is_whitespace() || matches!(c, ',' | '}' | ')'))
+                .next()
+                .unwrap_or("");
+            (!name.is_empty()).then(|| name.to_string())
+        })
+        .collect()
+}
+
 fn extra_exe_roots(pkg: &LeanPackage) -> Vec<String> {
-    if !pkg.is_toml {
-        return Vec::new();
-    }
     let Ok(text) = std::fs::read_to_string(&pkg.manifest_path) else {
         return Vec::new();
     };
+    if !pkg.is_toml {
+        return extra_dsl_exe_roots(&text);
+    }
     let Ok(val) = toml::from_str::<toml::Value>(&text) else {
         return Vec::new();
     };
@@ -432,7 +458,11 @@ fn extra_exe_roots(pkg: &LeanPackage) -> Vec<String> {
         .and_then(toml::Value::as_array)
         .map(|arr| {
             arr.iter()
-                .filter_map(|t| t.get("root").and_then(toml::Value::as_str))
+                .filter_map(|t| {
+                    t.get("root")
+                        .or_else(|| t.get("name"))
+                        .and_then(toml::Value::as_str)
+                })
                 .map(str::to_string)
                 .collect()
         })
@@ -446,7 +476,8 @@ fn declared_roots_for(pkg: Option<&LeanPackage>) -> (bool, HashSet<String>, Vec<
     let Some(p) = pkg else {
         return (false, exact, glob_candidates);
     };
-    let has_libs = !p.lean_libs.is_empty();
+    let exe_roots = extra_exe_roots(p);
+    let has_targets = !p.lean_libs.is_empty() || !exe_roots.is_empty();
     for lib in &p.lean_libs {
         if lib.roots.is_empty() {
             exact.insert(lib.name.clone());
@@ -454,13 +485,12 @@ fn declared_roots_for(pkg: Option<&LeanPackage>) -> (bool, HashSet<String>, Vec<
         } else {
             for r in &lib.roots {
                 exact.insert(r.clone());
+                glob_candidates.push(r.clone());
             }
         }
     }
-    for exe_root in extra_exe_roots(p) {
-        exact.insert(exe_root);
-    }
-    (has_libs, exact, glob_candidates)
+    exact.extend(exe_roots);
+    (has_targets, exact, glob_candidates)
 }
 
 fn find_group_roots(
