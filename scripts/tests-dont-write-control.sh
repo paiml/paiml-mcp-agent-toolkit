@@ -48,7 +48,10 @@ count_executed_tests() {
 
 judge_suite_log() { # judge_suite_log LOG RC -> echoes count on stdout when >0; returns 1 when 0
   local log="$1" rc="$2" executed
-  executed=$(count_executed_tests "$log")
+  executed=$(count_executed_tests "$log" 2>/dev/null || printf '0')
+  case "$executed" in
+    ''|*[!0-9]*) executed=0 ;;
+  esac
   if [ "$executed" -le 0 ]; then
     echo "NOT MEASURED: cargo test --lib ran 0 tests (exit $rc) — an unrun suite cannot prove the tree stays clean" >&2
     return 1
@@ -113,12 +116,22 @@ printf 'test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 22230 filter
 if judge_suite_log "$SUITE_LOG" 0 >/dev/null 2>&1; then
   fail_arm 2b "a 0-test summary log must be refused as NOT MEASURED"
 fi
+printf 'test foo ... ok\nfatal runtime error: stack overflow, aborting\n' > "$SUITE_LOG"
+PROBE_EXECUTED=0
+if ! PROBE_EXECUTED=$(judge_suite_log "$SUITE_LOG" 101 2>/dev/null); then
+  PROBE_EXECUTED=0
+else
+  fail_arm 2b "an aborted log without a test result summary must be refused as NOT MEASURED"
+fi
+if [ "${PROBE_EXECUTED:-0}" -gt 0 ]; then
+  fail_arm 2b "an aborted log must not report a positive executed test count"
+fi
 printf 'test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n' > "$SUITE_LOG"
 if ! judge_suite_log "$SUITE_LOG" 0 >/dev/null 2>&1; then
   fail_arm 2b "a log with 5 executed tests must be accepted by judge_suite_log"
 fi
 rm -f -- "$SUITE_LOG"; SUITE_LOG=""
-echo "tests-dont-write-control: arm 2b RED  — compile failure and 0-test runs are refused as NOT MEASURED"
+echo "tests-dont-write-control: arm 2b RED  — compile failure, aborted, and 0-test runs are refused as NOT MEASURED"
 
 # ── arm 3: the expensive one, LAST ─────────────────────────────────────────────────────────────────────
 # The FULL lib suite, as the criterion says. This is the expensive arm and it is
@@ -138,13 +151,14 @@ if [ "$SELF_TEST" = "1" ]; then
   :   # arm 3 did not run; saying GREEN here would be a claim about a suite nobody ran
 else
   if ! EXECUTED=$(judge_suite_log "$SUITE_LOG" "$SUITE_RC"); then
+    EXECUTED=0
     fail_arm 3 "NOT MEASURED: cargo test --lib ran 0 tests (exit $SUITE_RC) — an unrun suite cannot prove the tree stays clean"
     tail -n 10 "$SUITE_LOG" >&2
   fi
   if [ "$BEFORE" != "$AFTER" ]; then
     fail_arm 3 "the suite changed the working tree; diff of git status --porcelain:"
     diff <(printf '%s\n' "$BEFORE") <(printf '%s\n' "$AFTER") | head -10
-  elif [ "$EXECUTED" -gt 0 ]; then
+  elif [ "${EXECUTED:-0}" -gt 0 ]; then
     echo "tests-dont-write-control: arm 3 GREEN — the full lib suite ($EXECUTED tests) left the tree exactly as it found it"
   fi
 fi
