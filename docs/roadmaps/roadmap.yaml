@@ -9301,3 +9301,23 @@ roadmap:
   - p0
   - hotfix
   notes: "FS-2026-PMAT done: deadline #2161, index reuse #2164, mem caps #2170"
+- id: GH-2882
+  github_issue: 2882
+  item_type: task
+  title: "Fix tests-dont-write-control.sh empty EXECUTED count on aborted runs"
+  status: inprogress
+  priority: high
+  assigned_to: null
+  created: "2026-12-30T21:20:00Z"
+  updated: "2026-12-30T21:35:00Z"
+  spec: null
+  acceptance_criteria:
+  - "judge_suite_log sanitizes empty/non-numeric counts and fails closed as NOT MEASURED"
+  - "arm 3 resets EXECUTED to 0 on judge_suite_log failure without bash integer expression errors"
+  - "arm 2b --self-test covers aborted-without-summary logs"
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - ci
+  notes: null
