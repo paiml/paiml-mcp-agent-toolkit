@@ -374,7 +374,18 @@ fn build_lean_function(
 fn is_top_level_boundary(trimmed: &str) -> bool {
     if matches!(
         trimmed,
-        "end" | "section" | "mutual" | "initialize" | "builtin_initialize"
+        "end"
+            | "section"
+            | "mutual"
+            | "initialize"
+            | "builtin_initialize"
+            | "noncomputable"
+            | "partial"
+            | "unsafe"
+            | "private"
+            | "protected"
+            | "scoped"
+            | "local"
     ) || trimmed.starts_with("end ")
     {
         return true;
@@ -387,6 +398,8 @@ fn is_top_level_boundary(trimmed: &str) -> bool {
         "open ",
         "variable ",
         "universe ",
+        "universes ",
+        "alias ",
         "structure ",
         "inductive ",
         "class ",

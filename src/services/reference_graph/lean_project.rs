@@ -12,7 +12,6 @@
 use super::mentions::{self, Text};
 use super::project::{is_copied, is_generated, Language, Package, Report, Strings};
 use super::{Definition, Kind, Reference, SourceFile, Target};
-use crate::services::lean_text::strip_lean_comments_and_strings;
 use crate::services::lean_workspace::{LeanPackage, LeanWorkspace};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -173,9 +172,22 @@ fn extract_decl_keyword(rest: &str) -> Option<(&'static str, Kind)> {
         .find(|(kw, _)| rest.starts_with(kw))
 }
 
+fn strip_scoped_in_prefix(mut s: &str) -> &str {
+    loop {
+        if (s.starts_with("open ") || s.starts_with("set_option ")) && s.contains(" in ") {
+            if let Some((_, after)) = s.split_once(" in ") {
+                s = after.trim_start();
+                continue;
+            }
+        }
+        return s;
+    }
+}
+
 fn parse_decl_header(trimmed: &str) -> Option<DeclHeader> {
-    let inline_hook = has_implicit_attr(trimmed);
-    let mut rest = strip_leading_attrs(trimmed);
+    let base = strip_scoped_in_prefix(trimmed);
+    let inline_hook = has_implicit_attr(base);
+    let mut rest = strip_leading_attrs(base);
     let mut is_private = false;
     while let Some((priv_flag, next)) = strip_one_modifier(rest) {
         is_private |= priv_flag;
@@ -188,7 +200,11 @@ fn parse_decl_header(trimmed: &str) -> Option<DeclHeader> {
         .next()
         .unwrap_or("");
     let clean = raw_name.trim_end_matches('.');
-    let short_name = clean.rsplit('.').next().unwrap_or(clean);
+    let short_name = clean
+        .rsplit('.')
+        .next()
+        .unwrap_or(clean)
+        .trim_matches(['«', '»']);
     (!short_name.is_empty()).then(|| DeclHeader {
         name: short_name.to_string(),
         is_private,
@@ -235,6 +251,7 @@ fn is_scope_reset_line(trimmed: &str) -> bool {
         "instance ",
         "instance:",
         "attribute ",
+        "set_option ",
         "initialize ",
         "builtin_initialize ",
         "infix",
@@ -326,11 +343,162 @@ fn leading_indent(raw_line: &str) -> usize {
     raw_line.len() - raw_line.trim_start().len()
 }
 
-fn update_pending_hook(raw_line: &str, trimmed: &str, pending_hook: &mut bool) {
-    if trimmed.starts_with("@[") {
-        *pending_hook |= has_implicit_attr(trimmed);
-    } else if !raw_line.starts_with(char::is_whitespace) || is_scope_reset_line(trimmed) {
-        *pending_hook = false;
+fn is_value_bearing_top_level(trimmed: &str) -> bool {
+    let rest = strip_attrs_and_modifiers(trimmed);
+    matches!(rest, "instance" | "initialize" | "builtin_initialize")
+        || [
+            "instance ",
+            "instance:",
+            "instance.",
+            "example",
+            "initialize ",
+            "builtin_initialize ",
+            "attribute ",
+            "#eval",
+            "#check",
+            "#reduce",
+            "#print",
+        ]
+        .iter()
+        .any(|p| rest.starts_with(p))
+}
+
+struct LeanScanState {
+    depth: i32,
+    in_str: bool,
+    attr_depth: usize,
+    pending_hook: bool,
+    current_def: Option<(usize, usize)>,
+}
+
+fn step_in_str_or_comment(
+    c: char,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    depth: &mut i32,
+    in_str: &mut bool,
+) -> bool {
+    if *in_str {
+        if c == '\\' {
+            chars.next();
+        } else if c == '"' {
+            *in_str = false;
+        }
+        return true;
+    }
+    if *depth > 0 {
+        if c == '/' && chars.peek() == Some(&'-') {
+            chars.next();
+            *depth += 1;
+        } else if c == '-' && chars.peek() == Some(&'/') {
+            chars.next();
+            *depth -= 1;
+        }
+        return true;
+    }
+    false
+}
+
+fn step_lean_line_with_str(line: &str, depth: &mut i32, in_str: &mut bool) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if step_in_str_or_comment(c, &mut chars, depth, in_str) {
+            continue;
+        }
+        if !step_lean_code_char(c, &mut chars, depth, in_str, &mut out) {
+            break;
+        }
+    }
+    out
+}
+
+fn step_lean_code_char(
+    c: char,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    depth: &mut i32,
+    in_str: &mut bool,
+    out: &mut String,
+) -> bool {
+    if c == '-' && chars.peek() == Some(&'-') {
+        return false;
+    }
+    if c == '/' && chars.peek() == Some(&'-') {
+        chars.next();
+        *depth += 1;
+        return true;
+    }
+    if c == '"' {
+        *in_str = true;
+        out.push(' ');
+        return true;
+    }
+    out.push(c);
+    true
+}
+
+fn update_attr_brackets(trimmed: &str, attr_depth: &mut usize) {
+    for ch in trimmed.chars() {
+        if ch == '[' {
+            *attr_depth += 1;
+        } else if ch == ']' {
+            *attr_depth = attr_depth.saturating_sub(1);
+        }
+    }
+}
+
+fn update_pending_hook(raw_line: &str, trimmed: &str, st: &mut LeanScanState) {
+    if st.attr_depth > 0 || trimmed.starts_with("@[") {
+        if attr_body_is_implicit_hook(trimmed) {
+            st.pending_hook = true;
+        }
+        update_attr_brackets(trimmed, &mut st.attr_depth);
+        return;
+    }
+    if !raw_line.starts_with(char::is_whitespace) || is_scope_reset_line(trimmed) {
+        st.pending_hook = false;
+    }
+}
+
+fn try_start_lean_decl(
+    trimmed: &str,
+    indent: usize,
+    line_no: usize,
+    file: &mut SourceFile,
+    st: &mut LeanScanState,
+) -> bool {
+    if st.attr_depth > 0 {
+        return false;
+    }
+    let Some(mut header) = parse_decl_header(trimmed) else {
+        return false;
+    };
+    header.is_implicit_hook |= std::mem::take(&mut st.pending_hook);
+    let mut prev_idx = st.current_def.map(|(i, _)| i);
+    push_lean_decl(file, header, line_no, trimmed, &mut prev_idx);
+    st.current_def = prev_idx.map(|i| (i, indent));
+    true
+}
+
+fn record_lean_line_refs(
+    trimmed: &str,
+    indent: usize,
+    line_no: usize,
+    file: &mut SourceFile,
+    st: &mut LeanScanState,
+) {
+    if st
+        .current_def
+        .is_some_and(|(_, def_indent)| indent <= def_indent)
+        && is_scope_reset_line(trimmed)
+    {
+        st.current_def = None;
+    }
+    let cur_idx = st.current_def.map(|(i, _)| i);
+    if cur_idx.is_some() || is_value_bearing_top_level(trimmed) {
+        extract_ident_refs(trimmed, cur_idx, None, &mut file.references);
+    }
+    if let Some(cur) = cur_idx {
+        file.definitions[cur].end_line = line_no;
     }
 }
 
@@ -340,8 +508,7 @@ fn process_lean_source_line(
     line_no: usize,
     file: &mut SourceFile,
     strings: &mut Strings,
-    current_def: &mut Option<(usize, usize)>,
-    pending_hook: &mut bool,
+    st: &mut LeanScanState,
 ) {
     if trimmed.is_empty() {
         return;
@@ -351,24 +518,11 @@ fn process_lean_source_line(
         return;
     }
     let indent = leading_indent(raw_line);
-    if let Some(mut header) = parse_decl_header(trimmed) {
-        header.is_implicit_hook |= std::mem::take(pending_hook);
-        let mut prev_idx = current_def.map(|(i, _)| i);
-        push_lean_decl(file, header, line_no, trimmed, &mut prev_idx);
-        *current_def = prev_idx.map(|i| (i, indent));
+    if try_start_lean_decl(trimmed, indent, line_no, file, st) {
         return;
     }
-    update_pending_hook(raw_line, trimmed, pending_hook);
-    if current_def.is_some_and(|(_, def_indent)| indent <= def_indent)
-        && is_scope_reset_line(trimmed)
-    {
-        *current_def = None;
-    }
-    let cur_idx = current_def.map(|(i, _)| i);
-    extract_ident_refs(trimmed, cur_idx, None, &mut file.references);
-    if let Some(cur) = cur_idx {
-        file.definitions[cur].end_line = line_no;
-    }
+    update_pending_hook(raw_line, trimmed, st);
+    record_lean_line_refs(trimmed, indent, line_no, file, st);
 }
 
 fn read_lean_source(root: &Path, path: &Path) -> Option<(SourceFile, Strings)> {
@@ -385,20 +539,23 @@ fn read_lean_source(root: &Path, path: &Path) -> Option<(SourceFile, Strings)> {
         ..SourceFile::default()
     };
     let mut strings = Strings::default();
-    let mut depth = 0i32;
-    let mut current_def: Option<(usize, usize)> = None;
-    let mut pending_hook = false;
+    let mut st = LeanScanState {
+        depth: 0,
+        in_str: false,
+        attr_depth: 0,
+        pending_hook: false,
+        current_def: None,
+    };
 
     for (idx, raw_line) in source.lines().enumerate() {
-        let code = strip_lean_comments_and_strings(raw_line, &mut depth);
+        let code = step_lean_line_with_str(raw_line, &mut st.depth, &mut st.in_str);
         process_lean_source_line(
             raw_line,
             code.trim(),
             idx + 1,
             &mut file,
             &mut strings,
-            &mut current_def,
-            &mut pending_hook,
+            &mut st,
         );
     }
     Some((file, strings))
@@ -429,19 +586,80 @@ fn logical_module_for(path: &Path, root: &Path, pkg: Option<&LeanPackage>) -> St
     module_name_of(rel)
 }
 
+fn parse_dsl_root_rhs(s: &str) -> Option<String> {
+    let after = s.strip_prefix("root")?.trim_start().strip_prefix(":=")?;
+    let tok = after.trim_start().trim_start_matches('`');
+    let name = tok
+        .split(|c: char| c.is_whitespace() || matches!(c, ',' | '}' | ')'))
+        .next()
+        .unwrap_or("");
+    (!name.is_empty()).then(|| name.to_string())
+}
+
+fn parse_dsl_exe_header(trimmed: &str) -> Option<(String, Option<String>)> {
+    let after = trimmed.strip_prefix("lean_exe ")?.trim_start();
+    let raw_name = after
+        .split(|c: char| c.is_whitespace() || matches!(c, '{' | '('))
+        .next()
+        .unwrap_or("")
+        .trim_matches(['«', '»']);
+    if raw_name.is_empty() {
+        return None;
+    }
+    let inline_root = after
+        .find("root")
+        .and_then(|pos| parse_dsl_root_rhs(&after[pos..]));
+    Some((raw_name.to_string(), inline_root))
+}
+
+fn step_dsl_exe_line(line: &str, pending_exe: &mut Option<String>, roots: &mut Vec<String>) {
+    let t = line.trim();
+    if let Some((name, inline_root)) = parse_dsl_exe_header(t) {
+        roots.extend(pending_exe.take());
+        if let Some(r) = inline_root {
+            roots.push(r);
+        } else {
+            *pending_exe = Some(name);
+        }
+        return;
+    }
+    if let Some(r) = parse_dsl_root_rhs(t) {
+        roots.push(r);
+        *pending_exe = None;
+    } else if !line.starts_with(char::is_whitespace) && !t.is_empty() && !t.starts_with("--") {
+        roots.extend(pending_exe.take());
+    }
+}
+
 fn extra_dsl_exe_roots(text: &str) -> Vec<String> {
-    text.lines()
-        .filter_map(|line| {
-            let t = line.trim();
-            let after = t.strip_prefix("root")?.trim_start().strip_prefix(":=")?;
-            let tok = after.trim_start().trim_start_matches('`');
-            let name = tok
-                .split(|c: char| c.is_whitespace() || matches!(c, ',' | '}' | ')'))
-                .next()
-                .unwrap_or("");
-            (!name.is_empty()).then(|| name.to_string())
-        })
-        .collect()
+    let mut roots = Vec::new();
+    let mut pending_exe: Option<String> = None;
+    for line in text.lines() {
+        step_dsl_exe_line(line, &mut pending_exe, &mut roots);
+    }
+    roots.extend(pending_exe);
+    roots
+}
+
+fn extra_toml_glob_prefixes(text: &str) -> Vec<String> {
+    let Ok(val) = toml::from_str::<toml::Value>(text) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let Some(libs) = val.get("lean_lib").and_then(toml::Value::as_array) else {
+        return out;
+    };
+    for lib in libs {
+        let Some(globs) = lib.get("globs").and_then(toml::Value::as_array) else {
+            continue;
+        };
+        for g in globs.iter().filter_map(toml::Value::as_str) {
+            if let Some(base) = g.strip_suffix(".+").or_else(|| g.strip_suffix(".*")) {
+                out.push(format!("{base}."));
+            }
+        }
+    }
+    out
 }
 
 fn extra_exe_roots(pkg: &LeanPackage) -> Vec<String> {
@@ -511,11 +729,16 @@ fn find_group_roots(
         .iter()
         .map(|&i| logical_mods[i].as_str())
         .collect();
-    let glob_prefixes: Vec<String> = glob_candidates
+    let mut glob_prefixes: Vec<String> = glob_candidates
         .iter()
         .filter(|name| !present.contains(name.as_str()))
         .map(|name| format!("{name}."))
         .collect();
+    if let Some(p) = pkg.filter(|p| p.is_toml) {
+        if let Ok(text) = std::fs::read_to_string(&p.manifest_path) {
+            glob_prefixes.extend(extra_toml_glob_prefixes(&text));
+        }
+    }
     group_indices
         .iter()
         .copied()
@@ -546,22 +769,18 @@ fn enqueue_imported_files(
     }
 }
 
-fn reachable_in_group(
-    group_indices: &[usize],
+fn reachable_from_roots(
+    roots: Vec<usize>,
     logical_mods: &[String],
     strings: &[Strings],
-    pkg: Option<&LeanPackage>,
 ) -> HashSet<usize> {
     let mut mod_to_indices: HashMap<&str, Vec<usize>> = HashMap::new();
-    for &idx in group_indices {
-        mod_to_indices
-            .entry(logical_mods[idx].as_str())
-            .or_default()
-            .push(idx);
+    for (idx, m) in logical_mods.iter().enumerate() {
+        mod_to_indices.entry(m.as_str()).or_default().push(idx);
     }
     let mut reachable = HashSet::new();
     let mut queue = VecDeque::new();
-    for root_idx in find_group_roots(group_indices, logical_mods, pkg) {
+    for root_idx in roots {
         if reachable.insert(root_idx) {
             queue.push_back(root_idx);
         }
@@ -599,6 +818,7 @@ fn judge_lean(root: &Path, files: &mut [SourceFile], strings: &[Strings]) -> Vec
         .collect();
 
     let groups: BTreeSet<Option<usize>> = pkg_ids.iter().copied().collect();
+    let mut all_roots = Vec::new();
     for group in groups {
         let indices: Vec<usize> = pkg_ids
             .iter()
@@ -606,8 +826,14 @@ fn judge_lean(root: &Path, files: &mut [SourceFile], strings: &[Strings]) -> Vec
             .filter_map(|(i, &pid)| (pid == group).then_some(i))
             .collect();
         let pkg = group.map(|i| &ws.packages[i]);
-        for idx in reachable_in_group(&indices, &logical_mods, strings, pkg) {
-            export_public_decls(&mut files[idx]);
+        all_roots.extend(find_group_roots(&indices, &logical_mods, pkg));
+    }
+    let reachable = reachable_from_roots(all_roots, &logical_mods, strings);
+    for (idx, file) in files.iter_mut().enumerate() {
+        if reachable.contains(&idx) {
+            export_public_decls(file);
+        } else {
+            file.references.retain(|r| r.by.is_some());
         }
     }
 
@@ -751,5 +977,50 @@ mod tests {
         let dead_names: Vec<&str> = report.dead.iter().map(|f| f.name.as_str()).collect();
         assert!(!dead_names.contains(&"srcRootThm"));
         assert!(dead_names.contains(&"srcOrphanThm"));
+    }
+
+    #[test]
+    fn f_lean_12_multiline_attrs_dsl_exe_open_in_guillemet_and_orphan_ns() {
+        let dir = TempDir::new().expect("tempdir");
+        std::fs::write(
+            dir.path().join("lakefile.lean"),
+            "import Lake\nopen Lake DSL\npackage demo\nlean_lib Demo\nlean_exe DemoCli\n",
+        )
+        .expect("lakefile");
+        std::fs::write(
+            dir.path().join("Demo.lean"),
+            "@[\n  simp,\n  ext\n]\nprivate lemma mySimp : True := trivial\n\
+             private def «end» : Nat := 1\n\
+             private def usedByOpenIn : Nat := 2\n\
+             private def deadVar : Nat := 3\n\
+             variable (deadVar : Nat)\n\
+             open Nat in theorem main : Nat := usedByOpenIn + «end»\n",
+        )
+        .expect("demo");
+        std::fs::write(
+            dir.path().join("DemoCli.lean"),
+            "import Demo\ndef main : IO Unit := pure ()\n",
+        )
+        .expect("cli");
+        std::fs::write(
+            dir.path().join("Orphan.lean"),
+            "structure Point where\n  x : Nat\nnamespace Point\ndef norm (p : Point) : Nat := p.x\nend Point\n",
+        )
+        .expect("orphan");
+
+        let report = analyze(dir.path());
+        let dead_names: Vec<&str> = report.dead.iter().map(|f| f.name.as_str()).collect();
+        for live in ["mySimp", "end", "usedByOpenIn", "main"] {
+            assert!(
+                !dead_names.contains(&live),
+                "live `{live}` flagged dead: {dead_names:?}"
+            );
+        }
+        for dead in ["deadVar", "Point", "norm"] {
+            assert!(
+                dead_names.contains(&dead),
+                "dead `{dead}` missed: {dead_names:?}"
+            );
+        }
     }
 }
