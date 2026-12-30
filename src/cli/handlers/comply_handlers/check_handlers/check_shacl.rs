@@ -48,25 +48,54 @@ fn shacl_required(root: &Path) -> bool {
         .unwrap_or(false)
 }
 
+fn empty_shapes_check(project_path: &Path, name: &str) -> ComplianceCheck {
+    if shacl_required(project_path) {
+        ComplianceCheck {
+            name: name.into(),
+            status: CheckStatus::Fail,
+            message: "Refused (exit 3): shacl.required = true in pmat.toml but 0 shapes found"
+                .into(),
+            severity: Severity::Error,
+        }
+    } else {
+        skip_check(
+            name,
+            "No SHACL shape files found under contracts/ or .pmat/shapes/",
+        )
+    }
+}
+
+fn format_dx3_result(
+    name: &str,
+    file_count: usize,
+    total_shapes: usize,
+    failures: &[String],
+) -> ComplianceCheck {
+    if failures.is_empty() {
+        ComplianceCheck {
+            name: name.into(),
+            status: CheckStatus::Pass,
+            message: format!(
+                "{file_count} SHACL shape file(s) ({total_shapes} NodeShape(s)) passed DX-3"
+            ),
+            severity: Severity::Info,
+        }
+    } else {
+        ComplianceCheck {
+            name: name.into(),
+            status: CheckStatus::Fail,
+            message: format!("DX-3 failed: {}", failures.join("; ")),
+            severity: Severity::Error,
+        }
+    }
+}
+
 /// CB-2200: DX-3 static safety check on all discovered SHACL shapes.
 pub(crate) fn check_shacl_static_safety(project_path: &Path) -> ComplianceCheck {
     let name = "CB-2200: SHACL Static Safety (DX-3)";
     let files = discover_shape_files(project_path);
     if files.is_empty() {
-        return if shacl_required(project_path) {
-            ComplianceCheck {
-                name: name.into(),
-                status: CheckStatus::Fail,
-                message: "Refused (exit 3): shacl.required = true in pmat.toml but 0 shapes found"
-                    .into(),
-                severity: Severity::Error,
-            }
-        } else {
-            skip_check(
-                name,
-                "No SHACL shape files found under contracts/ or .pmat/shapes/",
-            )
-        };
+        return empty_shapes_check(project_path, name);
     }
     let engine = OntologyShaclEngine;
     let (mut total_shapes, mut failures) = (0usize, Vec::new());
@@ -82,24 +111,7 @@ pub(crate) fn check_shacl_static_safety(project_path: &Path) -> ComplianceCheck 
             ));
         }
     }
-    let ok = failures.is_empty();
-    ComplianceCheck {
-        name: name.into(),
-        status: if ok {
-            CheckStatus::Pass
-        } else {
-            CheckStatus::Fail
-        },
-        message: if ok {
-            format!(
-                "{} SHACL shape file(s) ({total_shapes} NodeShape(s)) passed DX-3",
-                files.len()
-            )
-        } else {
-            format!("DX-3 failed: {}", failures.join("; "))
-        },
-        severity: if ok { Severity::Info } else { Severity::Error },
-    }
+    format_dx3_result(name, files.len(), total_shapes, &failures)
 }
 
 #[cfg(test)]

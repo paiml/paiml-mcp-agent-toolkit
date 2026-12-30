@@ -65,15 +65,23 @@ fn load_turtle(path: &Path, text: &str) -> Result<Vec<NodeShape>, (V, String)> {
     }
 }
 
+fn is_refused_yaml_err(msg: &str) -> bool {
+    msg.contains(" uses unsupported ") || msg.starts_with("unknown top-level key")
+}
+
 fn load_yaml(stem: &str, text: &str) -> Result<Vec<NodeShape>, (V, String)> {
-    match shapes::parse_shapes_str(stem, text) {
-        Ok(s) if s.is_empty() => Err((V::Refused, format!("shapes `{stem}` defines zero shapes"))),
-        Ok(s) => Ok(s),
-        Err(m) if m.contains(" uses unsupported ") || m.starts_with("unknown top-level key") => {
-            Err((V::Refused, m))
-        }
-        Err(m) => Err((V::Malformed, m)),
+    let parsed = shapes::parse_shapes_str(stem, text).map_err(|m| {
+        let verdict = if is_refused_yaml_err(&m) {
+            V::Refused
+        } else {
+            V::Malformed
+        };
+        (verdict, m)
+    })?;
+    if parsed.is_empty() {
+        return Err((V::Refused, format!("shapes `{stem}` defines zero shapes")));
     }
+    Ok(parsed)
 }
 
 impl ShaclEngine for OntologyShaclEngine {
