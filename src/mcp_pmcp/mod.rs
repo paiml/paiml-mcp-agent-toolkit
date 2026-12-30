@@ -16,11 +16,10 @@
 //! `detect_execution_mode` in `src/bin/pmat.rs` decides.
 //!
 //! Two other spellings have been documented here over time and neither works.
-//! `PMAT_PMCP_MCP` is read by no code at all. `pmat agent mcp-server` runs a
-//! *different* server — `ClaudeCodeAgentMcpServer`, which exposes four
-//! agent-monitoring tools rather than these analysis tools — and it is
-//! compiled out entirely unless `--features agent-daemon` is set, which is not
-//! in `default`.
+//! `PMAT_PMCP_MCP` is read by no code at all. The removed agent-daemon MCP
+//! subcommand ran a *different* server — `ClaudeCodeAgentMcpServer`, which
+//! exposed four agent-monitoring tools rather than these analysis tools — and
+//! was removed in v3.77.0.
 //!
 //! ## Running the pmcp server
 //!

@@ -178,7 +178,7 @@ mod full {
             Err(e) => {
                 // NOT `tracing::error!` — MCP-server mode installs
                 // `EnvFilter::new("off")`, which silently discarded this, so
-                // `pmat agent mcp-server` exited 1 printing nothing at all.
+                // the removed agent-daemon MCP subcommand exited 1 printing nothing at all.
                 // See `cli::write_fatal_error` for the full history.
                 cli::write_fatal_error(std::io::stderr(), &e);
                 categorize_error(&e)

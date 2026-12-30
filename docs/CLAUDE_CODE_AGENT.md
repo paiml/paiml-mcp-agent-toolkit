@@ -19,6 +19,6 @@ pmat hooks install
 - [Check the grade of every commit](guides/ci-cd-tdg-integration.md)
 - [pmat in GitHub Actions](guides/github-actions-quality-gate.md)
 
-## `pmat agent`
+## Removed agent daemon
 
-Earlier versions of this page described `pmat agent`, a service that watches a project in the background. It is not finished, and a normal build refuses it. With `--features agent-daemon`, `pmat agent start` runs in the foreground, and `pmat agent status` and `stop` do not find it. Its server, `pmat agent mcp-server`, is not the one above.
+Earlier versions of this page described the background agent daemon subcommand (`agent`, gated behind `--features agent-daemon`). It was unfinished and removed in v3.77.0; use `MCP_VERSION=1 pmat` or `pmat --mode mcp` for the MCP server described above.
