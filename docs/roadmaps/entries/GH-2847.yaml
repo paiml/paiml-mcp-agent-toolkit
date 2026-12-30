@@ -2,12 +2,11 @@
   github_issue: 2847
   item_type: task
   title: "fix(comply): do not credit --self-test hops or quoted mentions as ENFORCED in comply ledger"
-  release: "v3.77.0 — Dead and Duplicate Code"
-  status: inprogress
+  status: completed
   priority: high
   assigned_to: null
   created: "2026-12-29T23:50:00Z"
-  updated: "2026-12-29T23:50:00Z"
+  updated: "2026-12-30T10:07:04.135045610+00:00"
   spec: null
   acceptance_criteria: []
   phases: []
@@ -15,3 +14,4 @@
   estimated_effort: null
   labels: []
   notes: null
+  release: v3.77.0 — Dead and Duplicate Code

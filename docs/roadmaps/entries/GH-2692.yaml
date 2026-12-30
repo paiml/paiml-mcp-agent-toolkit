@@ -2,17 +2,17 @@
   github_issue: 2692
   item_type: task
   title: "ci: a failing test makes ci / test and ci / coverage run the whole suite twice (old sovereign-ci pin)"
-  status: inprogress
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-22T09:57:32+00:00"
-  updated: "2026-12-28T10:30:00+00:00"
+  updated: "2026-12-30T10:07:04.135045610+00:00"
   spec: null
   acceptance_criteria:
-  - ci.yml and nightly-bench.yml pin sovereign-ci.yml at the same ref, 55aa9d13c4 or later
   - >-
-    pr-gate.yml keeps its older ref: the newer shared gate skips pull requests
-    from forks instead of closing them
+    ci.yml and nightly-bench.yml pin sovereign-ci.yml at the same ref, 55aa9d13c4
+    or later
+  - "pr-gate.yml keeps its older ref: the newer shared gate skips pull requests from forks instead of closing them"
   - A test failure fails ci / test and ci / coverage without a second run
   - >-
     Container jobs only ask for runners whose architecture the pinned image is

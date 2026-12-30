@@ -1,20 +1,20 @@
 - id: NIGHTLY-001
   github_issue: 2139
   item_type: task
-  title: 'Nightly Bench: re-enable the schedule once its bench gate is green (NIGHTLY-001)'
+  title: "Nightly Bench: re-enable the schedule once its bench gate is green (NIGHTLY-001)"
   status: inprogress
   priority: high
   assigned_to: null
-  created: 2026-12-05T07:51:00Z
-  updated: 2026-12-18T04:05:53.239134177+00:00
+  created: "2026-12-05T07:51:00Z"
+  updated: "2026-12-30T10:07:04.135045610+00:00"
   spec: null
   acceptance_criteria:
-  - '[ ] nightly-bench.yml stays without its schedule cron until the bench gate is green on master'
-  - '[ ] the cron (30 5 * * *) is restored in the same PR that makes the gate green'
+  - "[ ] nightly-bench.yml stays without its schedule cron until the bench gate is green on master"
+  - "[ ] the cron (30 5 * * *) is restored in the same PR that makes the gate green"
   phases: []
   subtasks: []
   estimated_effort: null
   labels:
   - kind:fix
   notes: null
-  release: v3.51.0 — Platform Velocity
+  release: lane-ci — Nightly Health

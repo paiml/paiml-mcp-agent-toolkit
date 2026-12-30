@@ -6,7 +6,7 @@
   priority: medium
   assigned_to: null
   created: "2026-12-29T10:12:09.943282080+00:00"
-  updated: "2026-12-29T10:12:09.943282080+00:00"
+  updated: "2026-12-30T10:07:04.135045610+00:00"
   spec: null
   acceptance_criteria: []
   phases: []
@@ -14,3 +14,4 @@
   estimated_effort: null
   labels: []
   notes: null
+  release: lane-ci — Nightly Health

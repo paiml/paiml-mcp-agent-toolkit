@@ -1,12 +1,12 @@
 - id: GH-1090
   github_issue: 1090
   item_type: task
-  title: '[EPIC] PMAT Deep MCP Capability Improvements & Defect Hardening'
+  title: "[EPIC] PMAT Deep MCP Capability Improvements & Defect Hardening"
   status: planned
   priority: medium
   assigned_to: null
-  created: 2026-09-10T18:18:21.932438877+00:00
-  updated: 2026-12-18T04:05:53.239134177+00:00
+  created: "2026-09-10T18:18:21.932438877+00:00"
+  updated: "2026-12-30T10:07:04.135045610+00:00"
   spec: null
   acceptance_criteria: []
   phases: []
@@ -14,4 +14,4 @@
   estimated_effort: null
   labels: []
   notes: null
-  release: v3.51.0 — Platform Velocity
+  release: v3.78.0 — Next Minor
