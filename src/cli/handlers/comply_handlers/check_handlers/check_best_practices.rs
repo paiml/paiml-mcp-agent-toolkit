@@ -43,7 +43,7 @@ pub(crate) fn check_of_rule(rule: &str) -> Option<(u32, RuleCheck)> {
         (900..=904, check_markdown_best_practices_with_config),
         (950..=954, check_yaml_best_practices_with_config),
         (1000..=1008, check_model_quality_with_config),
-        (1050..=1053, check_lean_best_practices_with_config),
+        (1050..=1059, check_lean_best_practices_with_config),
         (1060..=1066, check_rattle_antt_best_practices_with_config),
         (1222..=1224, check_concurrency_error_safety_with_config),
         (1225..=1225, check_doc_contract_drift_with_config),
@@ -896,20 +896,10 @@ pub(crate) fn check_scala_best_practices_with_config(
     )
 }
 
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub(crate) fn check_lean_best_practices_with_config(
+fn lean_best_practice_detectors(
     project_path: &Path,
-    comply_config: Option<&ComplyConfig>,
-) -> ComplianceCheck {
-    if !comply_cb_detect::has_lean_project(project_path) {
-        return ComplianceCheck {
-            name: "CB-1050: Lean 4 Best Practices (CB-1050 to CB-1053)".into(),
-            status: CheckStatus::Pass,
-            message: "Not a Lean project (no lakefile or .lean files found)".into(),
-            severity: Severity::Info,
-        };
-    }
-    let detectors: Vec<(&str, Vec<CbPatternViolation>)> = vec![
+) -> Vec<(&'static str, Vec<CbPatternViolation>)> {
+    vec![
         (
             "CB-1050",
             comply_cb_detect::detect_cb1050_sorry_usage(project_path),
@@ -926,9 +916,65 @@ pub(crate) fn check_lean_best_practices_with_config(
             "CB-1053",
             comply_cb_detect::detect_cb1053_undocumented_theorems(project_path),
         ),
-    ];
+        (
+            "CB-1054",
+            comply_cb_detect::detect_cb1054_auto_implicit(project_path),
+        ),
+        (
+            "CB-1055",
+            comply_cb_detect::detect_cb1055_toolchain_and_manifest(project_path),
+        ),
+        (
+            "CB-1056",
+            comply_cb_detect::detect_cb1056_reservoir_metadata(project_path),
+        ),
+        (
+            "CB-1057",
+            comply_cb_detect::detect_cb1057_lake_build_hygiene(project_path),
+        ),
+        (
+            "CB-1058",
+            comply_cb_detect::detect_cb1058_axioms_bijection(project_path),
+        ),
+        (
+            "CB-1059",
+            comply_cb_detect::detect_cb1059_proof_imports_and_hygiene(project_path),
+        ),
+    ]
+}
+
+#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+pub(crate) fn check_lean_best_practices_with_config(
+    project_path: &Path,
+    comply_config: Option<&ComplyConfig>,
+) -> ComplianceCheck {
+    if !comply_cb_detect::has_lean_project(project_path) {
+        return ComplianceCheck {
+            name: "CB-1050: Lean 4 Best Practices (CB-1050 to CB-1059)".into(),
+            status: CheckStatus::Pass,
+            message: "Not a Lean project (no lakefile or .lean files found)".into(),
+            severity: Severity::Info,
+        };
+    }
+    let detectors = lean_best_practice_detectors(project_path);
     aggregate_violations(
-        "CB-1050: Lean 4 Best Practices (CB-1050 to CB-1053)",
+        "CB-1050: Lean 4 Best Practices (CB-1050 to CB-1059)",
+        &detectors,
+        comply_config,
+        true,
+    )
+}
+
+pub(crate) fn check_lean_verify_workspace(
+    project_path: &Path,
+    comply_config: Option<&ComplyConfig>,
+) -> ComplianceCheck {
+    let detectors = [(
+        "CB-1059-VERIFY",
+        comply_cb_detect::verify_lean_workspace(project_path),
+    )];
+    aggregate_violations(
+        "CB-1059-VERIFY: Lean 4 Lake Build Verification",
         &detectors,
         comply_config,
         true,

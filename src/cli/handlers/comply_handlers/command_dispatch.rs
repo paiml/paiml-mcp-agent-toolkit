@@ -17,6 +17,7 @@ pub async fn handle_comply_command(command: ComplyCommands) -> Result<()> {
             github_snapshot,
             list,
             actionability_report,
+            verify_lean,
         } => {
             if list {
                 return print_rule_list(format);
@@ -33,7 +34,16 @@ pub async fn handle_comply_command(command: ComplyCommands) -> Result<()> {
                 crate::utils::verdict_hygiene::strict_exits_enabled(),
                 &crate::utils::verdict_hygiene::collect_could_not_tell(&path),
             )?;
-            let result = handle_check(&path, strict, failures_only, format, &checks, github_snapshot.as_deref()).await;
+            let result = handle_check_with_options(
+                &path,
+                strict,
+                failures_only,
+                format,
+                &checks,
+                github_snapshot.as_deref(),
+                verify_lean,
+            )
+            .await;
             if !include_project.is_empty() {
                 if let Err(e) = check_file_health_multi(&path, &include_project) {
                     eprintln!("Cross-stack health check warning: {}", e);
