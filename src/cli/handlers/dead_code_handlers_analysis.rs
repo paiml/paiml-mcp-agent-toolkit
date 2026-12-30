@@ -799,7 +799,7 @@ fn count_source_files(root: &Path) -> usize {
         "rs", "ruchy", "rh", "c", "h", "cpp", "cc", "cxx", "hpp", "hxx", "py", "pyi", "lua", "go",
         "java", "kt", "kts", "scala", "swift", "cs", "rb", "php", "js", "jsx", "mjs", "cjs", "ts",
         "tsx", "sh", "bash", "zig", "zsh", "pl", "pm", "ex", "exs", "erl", "hs", "ml", "dart",
-        "vim", "r", "jl",
+        "vim", "r", "jl", "lean",
     ];
 
     walkdir::WalkDir::new(root)

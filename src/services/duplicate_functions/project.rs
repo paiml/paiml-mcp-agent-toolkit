@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 const WITHOUT_PARSER: &[&str] = &["java", "kt", "kts", "cs", "rb", "php", "swift", "scala"];
 const WITH_PARSER: &[&str] = &[
     "rs", "py", "pyi", "ts", "mts", "cts", "tsx", "js", "jsx", "mjs", "cjs", "c", "h", "cpp", "cc",
-    "cxx", "hpp", "hh", "hxx", "lua", "go",
+    "cxx", "hpp", "hh", "hxx", "lua", "go", "lean",
 ];
 
 /// How the functions of a block are related.

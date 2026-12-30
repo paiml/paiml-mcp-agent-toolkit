@@ -82,6 +82,9 @@ pub(super) fn read_file(
     options: &Options,
 ) -> (Vec<Function>, Option<&'static str>) {
     let ending = file.rsplit('.').next().unwrap_or_default();
+    if ending == "lean" {
+        return super::read_lean::read_lean_file(file, source, options);
+    }
     let Some((language, kinds)) = grammar(ending) else {
         return (Vec::new(), Some(NO_PARSER));
     };
