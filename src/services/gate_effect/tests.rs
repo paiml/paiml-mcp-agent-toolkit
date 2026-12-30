@@ -1146,17 +1146,7 @@ jobs:
     assert_eq!(report.enforcing().count(), 1, "{}", why(&report));
 }
 
-#[test]
-fn gh_2847_bash_n_lint_plus_self_test_and_quoted_pipe_stay_neutered() {
-    let wf = r#"
-name: CI
-jobs:
-  quality:
-    name: quality
-    runs-on: ubuntu-latest
-    steps:
-      - run: bash -n scripts/clean-room-install.sh && bash scripts/clean-room-install.sh --filter "a|b" --self-test
-"#;
+fn assert_neutered_with_script(wf: &str) {
     let script = "#!/usr/bin/env bash\nset -euo pipefail\npmat comply check\n";
     let dir = fixture(&[
         (".github/workflows/ci.yml", wf),
@@ -1168,8 +1158,24 @@ jobs:
 }
 
 #[test]
+fn gh_2847_bash_n_lint_plus_self_test_and_quoted_pipe_stay_neutered() {
+    assert_neutered_with_script(
+        r#"
+name: CI
+jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    steps:
+      - run: bash -n scripts/clean-room-install.sh && bash scripts/clean-room-install.sh --filter "a|b" --self-test
+"#,
+    );
+}
+
+#[test]
 fn gh_2847_quoted_heredoc_ansi_c_and_array_are_not_invocations() {
-    let wf = r#"
+    assert_neutered_with_script(
+        r#"
 name: CI
 jobs:
   quality:
@@ -1185,15 +1191,8 @@ jobs:
           EOF
           bash -eo noexec scripts/clean-room-install.sh
           bash scripts/clean-room-install.sh 2>&1 --self-test
-"#;
-    let script = "#!/usr/bin/env bash\nset -euo pipefail\npmat comply check\n";
-    let dir = fixture(&[
-        (".github/workflows/ci.yml", wf),
-        ("scripts/clean-room-install.sh", script),
-    ]);
-    let report = run(&dir, &["quality"]);
-    assert!(!report.passed(), "{}", why(&report));
-    assert_eq!(report.enforcing().count(), 0, "{}", why(&report));
+"#,
+    );
 }
 
 #[test]

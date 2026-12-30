@@ -6,31 +6,6 @@ enum LeanScopeEntry {
     Block(Option<String>),
 }
 
-fn find_matching_lean_bracket(s: &str) -> Option<usize> {
-    let mut depth = 0usize;
-    for (idx, ch) in s.char_indices() {
-        if ch == '[' {
-            depth += 1;
-        } else if ch == ']' {
-            depth = depth.saturating_sub(1);
-            if depth == 0 {
-                return Some(idx);
-            }
-        }
-    }
-    None
-}
-
-fn strip_lean_attrs(mut trimmed: &str) -> &str {
-    while trimmed.starts_with("@[") {
-        let Some(close) = find_matching_lean_bracket(&trimmed[1..]) else {
-            break;
-        };
-        trimmed = trimmed[close + 2..].trim_start();
-    }
-    trimmed
-}
-
 fn pop_one_scope_segment(scopes: &mut Vec<LeanScopeEntry>, seg: &str) {
     if let Some(LeanScopeEntry::Namespace(ns)) = scopes.last_mut() {
         if let Some(prefix) = ns.strip_suffix(&format!(".{seg}")) {
@@ -155,7 +130,7 @@ impl LeanAstVisitor {
         for (line_num, line) in source.lines().enumerate() {
             let code =
                 crate::services::lean_text::strip_lean_comments_and_strings(line, &mut block_depth);
-            let trimmed = strip_lean_attrs(code.trim());
+            let trimmed = crate::services::lean_text::strip_leading_attrs(code.trim());
             if trimmed.is_empty() || self.handle_scope_directive(trimmed, &mut scopes) {
                 continue;
             }

@@ -308,7 +308,7 @@ pub fn tracing_ansi_from(
 ///
 /// It used to be. But [`EarlyCliArgs::is_mcp_server`] causes the binary to
 /// install `EnvFilter::new("off")`, which discards every event including the
-/// fatal one. `pmat agent mcp-server` therefore exited 1 with both stdout and
+/// fatal one. The removed agent-daemon MCP subcommand therefore exited 1 with both stdout and
 /// stderr completely empty, even though the command had already produced an
 /// accurate message ("Agent daemon feature not enabled. Build with --features
 /// agent-daemon"). The diagnostic existed; the log filter ate it.

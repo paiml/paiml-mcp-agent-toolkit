@@ -22,8 +22,8 @@
 //!
 //! If you need an MCP server today, use stdio transport via `MCP_VERSION=1
 //! pmat` — see the `SimpleUnifiedServer` in `mcp_pmcp`. Do not add
-//! `pmat agent mcp-server` back here: it is compiled out unless
-//! `--features agent-daemon` is set, and it starts the agent-monitoring
+//! the removed agent-daemon MCP subcommand back here: it was gated behind
+//! `--features agent-daemon` and started a separate agent-monitoring
 //! server, not the 20 analysis tools.
 #![cfg_attr(coverage_nightly, coverage(off))]
 
@@ -65,7 +65,7 @@ pub fn write_serve_unimplemented_message<W: std::io::Write>(
     // Two earlier versions of this hint did not work. It first named
     // `PMAT_PMCP_MCP=1`, an environment variable nothing in the binary reads
     // (MCP mode is gated on `MCP_VERSION`, src/bin/pmat.rs). The fix for that
-    // led with `pmat agent mcp-server`, which dogfooding then showed exits 1
+    // led with the removed agent-daemon MCP subcommand, which dogfooding then showed exits 1
     // with no output at all — it starts the separate agent-monitoring server,
     // not this one. A hint is only worth printing if it has been run.
     writeln!(
@@ -268,7 +268,7 @@ mod tests {
         );
         assert!(
             !s.contains("agent mcp-server"),
-            "must not name `pmat agent mcp-server`, which exits 1 without \
+            "must not name the removed agent-daemon MCP subcommand, which exited 1 without \
              serving these tools, got: {s}"
         );
     }

@@ -119,7 +119,7 @@ const NOT_MEASURED: &str = "not_measured";
 /// date") without reading anything, and `check_complexity`/`check_satd`/
 /// `check_dead_code` derived their verdicts from `let violations = vec![]`,
 /// which `is_empty()` unconditionally. Both agent entry points ask for exactly
-/// those stubs with `strict: true`, so `pmat agent`'s gate printed
+/// those stubs with `strict: true`, so the removed agent daemon's gate printed
 /// "PASSED / All Toyota Way standards met! / Great work!" for every tree on
 /// earth, including one it could not read.
 ///

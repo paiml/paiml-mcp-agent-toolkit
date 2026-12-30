@@ -704,7 +704,7 @@ fn is_pure_env_assignment(tok: &str) -> bool {
         && !rhs.contains('`')
 }
 
-fn is_shell_wrapper(tok: &str) -> bool {
+pub(super) fn is_shell_wrapper(tok: &str) -> bool {
     let base = tok.rsplit('/').next().unwrap_or(tok);
     matches!(
         base,

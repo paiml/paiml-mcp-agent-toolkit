@@ -12,6 +12,9 @@
 use super::mentions::{self, Text};
 use super::project::{is_copied, is_generated, Language, Package, Report, Strings};
 use super::{Definition, Kind, Reference, SourceFile, Target};
+use crate::services::lean_text::{
+    find_matching_bracket, is_interp_str_prefix, strip_leading_attrs,
+};
 use crate::services::lean_workspace::{LeanPackage, LeanWorkspace};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -79,31 +82,6 @@ fn is_lean_test(relative: &Path) -> bool {
     })
 }
 
-fn find_matching_bracket(s: &str) -> Option<usize> {
-    let mut depth = 0usize;
-    for (idx, ch) in s.char_indices() {
-        if ch == '[' {
-            depth += 1;
-        } else if ch == ']' {
-            depth = depth.saturating_sub(1);
-            if depth == 0 {
-                return Some(idx);
-            }
-        }
-    }
-    None
-}
-
-fn strip_leading_attrs(mut s: &str) -> &str {
-    while s.starts_with("@[") {
-        let Some(close) = find_matching_bracket(&s[1..]) else {
-            break;
-        };
-        s = s[close + 2..].trim_start();
-    }
-    s
-}
-
 fn strip_one_modifier(rest: &str) -> Option<(bool, &str)> {
     if let Some(after) = rest.strip_prefix("private ") {
         return Some((true, after.trim_start()));
@@ -139,14 +117,15 @@ fn attr_body_is_implicit_hook(body: &str) -> bool {
 
 fn has_implicit_attr(mut rest: &str) -> bool {
     while rest.starts_with("@[") {
-        match find_matching_bracket(&rest[1..]) {
+        let after_open = &rest[2..];
+        match find_matching_bracket(after_open) {
             Some(close) => {
-                if attr_body_is_implicit_hook(&rest[2..close + 1]) {
+                if attr_body_is_implicit_hook(&after_open[..close]) {
                     return true;
                 }
-                rest = rest[close + 2..].trim_start();
+                rest = after_open[close + 1..].trim_start();
             }
-            None => return attr_body_is_implicit_hook(&rest[2..]),
+            None => return attr_body_is_implicit_hook(after_open),
         }
     }
     false
@@ -404,15 +383,6 @@ struct LeanScanState {
     current_def: Option<(usize, usize)>,
 }
 
-fn is_interp_prefix(out: &str) -> bool {
-    out.len() >= 2
-        && out.ends_with('!')
-        && out[..out.len() - 1]
-            .chars()
-            .last()
-            .is_some_and(char::is_alphanumeric)
-}
-
 fn in_string_body(str_stack: &[(bool, usize)]) -> bool {
     str_stack.last().is_some_and(|&(_, braces)| braces == 0)
 }
@@ -538,7 +508,7 @@ fn step_lean_code_char(
         return true;
     }
     if c == '"' {
-        str_stack.push((is_interp_prefix(out), 0));
+        str_stack.push((is_interp_str_prefix(out), 0));
         out.push(' ');
         return true;
     }

@@ -6,6 +6,7 @@
 
 use super::read::{hash, Function};
 use super::Options;
+use crate::services::lean_text::{is_interp_str_prefix, strip_leading_attrs};
 use std::collections::HashMap;
 
 const LEAN_KEYWORDS: &[&str] = &[
@@ -71,31 +72,6 @@ fn is_lean_test_path(file: &str) -> bool {
         let lower = seg.to_ascii_lowercase();
         matches!(lower.as_str(), "test" | "tests" | "fixtures")
     })
-}
-
-fn find_matching_bracket(s: &str) -> Option<usize> {
-    let mut depth = 0usize;
-    for (idx, ch) in s.char_indices() {
-        if ch == '[' {
-            depth += 1;
-        } else if ch == ']' {
-            depth = depth.saturating_sub(1);
-            if depth == 0 {
-                return Some(idx);
-            }
-        }
-    }
-    None
-}
-
-fn strip_leading_attrs(mut rest: &str) -> &str {
-    while rest.starts_with("@[") {
-        let Some(close) = find_matching_bracket(&rest[1..]) else {
-            break;
-        };
-        rest = rest[close + 2..].trim_start();
-    }
-    rest
 }
 
 fn strip_one_modifier(rest: &str) -> Option<&str> {
@@ -175,15 +151,6 @@ fn step_block_comment(bytes: &[u8], i: &mut usize, depth: &mut i32) {
     } else {
         *i += 1;
     }
-}
-
-fn is_interp_str_prefix(out: &str) -> bool {
-    out.len() >= 2
-        && out.ends_with('!')
-        && out[..out.len() - 1]
-            .chars()
-            .last()
-            .is_some_and(char::is_alphanumeric)
 }
 
 fn in_str_body(str_stack: &[(bool, usize)]) -> bool {

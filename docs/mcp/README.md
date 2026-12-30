@@ -50,7 +50,6 @@ echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":
 ## Problems
 
 - The client shows no tools: run the test above. If it prints nothing, the client may find another `pmat` first; use the full path from `which pmat`.
-- `pmat agent mcp-server` is a different server with four tools, and it needs a build with `--features agent-daemon`.
 
 ## Verify
 

@@ -210,22 +210,27 @@ fn pmat_serve_help_does_not_advertise_a_dead_route() {
 
 /// A non-zero exit must always be accompanied by a diagnostic.
 ///
-/// `pmat agent mcp-server` sets `EarlyCliArgs::is_mcp_server`, which installs
-/// `EnvFilter::new("off")`. The fatal error was logged with `tracing::error!`,
-/// so the filter discarded it and the command exited 1 with both streams
-/// empty — the user got a failure with no way to learn why.
+/// With `--trace-filter off` (`EnvFilter::new("off")`), a fatal error that was
+/// logged only with `tracing::error!` would be discarded by the filter, leaving
+/// both streams empty on exit 1. `write_fatal_error` writes directly to stderr
+/// so the diagnostic survives even when tracing is silenced.
 #[test]
 fn fatal_errors_are_never_silent() {
     let mut cmd = pmat();
-    cmd.args(["agent", "mcp-server"]);
+    cmd.args([
+        "--trace-filter",
+        "off",
+        "analyze",
+        "dead-code",
+        "--path",
+        "/nonexistent-pmat-fatal-test",
+    ]);
     let out = output_of(cmd);
 
-    // Built without `--features agent-daemon` (not in `default`), this must
-    // fail. If the feature *is* enabled the command is a long-running server,
-    // so only assert the contract when it actually exited non-zero.
-    if out.status.success() {
-        return;
-    }
+    assert!(
+        !out.status.success(),
+        "analyzing a nonexistent path must exit non-zero"
+    );
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
         !stderr.trim().is_empty(),

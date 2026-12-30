@@ -52,7 +52,6 @@ const COMMAND_LINES: &[&[&str]] = &[
     &["mcp", "manifest"],
     &["agy", "sync"],
     &["config"],
-    &["agent", "status"],
     &["tdg"],
     &["demo"],
     &["enforce", "extreme"],

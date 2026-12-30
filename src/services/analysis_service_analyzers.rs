@@ -12,7 +12,7 @@ impl AnalysisService {
     ///
     /// It did not stay a harmless placeholder. `QualityGateService::check_complexity`
     /// called this, discarded the result, and reported "All functions within
-    /// complexity limit", so `pmat agent`'s quality gate answered PASSED for a
+    /// complexity limit", so the removed agent daemon's quality gate answered PASSED for a
     /// tree it had not opened. A fabricated number is worse than no number
     /// precisely because it survives being passed on.
     ///

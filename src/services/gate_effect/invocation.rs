@@ -661,24 +661,6 @@ fn is_shell_binary(tok: &str) -> bool {
     matches!(base, "sh" | "bash" | "dash" | "zsh" | "source" | ".")
 }
 
-fn is_shell_prefix_wrapper(tok: &str) -> bool {
-    let base = tok.rsplit('/').next().unwrap_or(tok);
-    matches!(
-        base,
-        "if" | "!"
-            | "then"
-            | "else"
-            | "elif"
-            | "do"
-            | "env"
-            | "exec"
-            | "nice"
-            | "time"
-            | "nohup"
-            | "command"
-    )
-}
-
 fn is_shell_noexec_flag(tok: &str) -> bool {
     matches!(tok, "--noexec" | "-c" | "-onoexec" | "-o=noexec")
         || (tok.starts_with('-')
@@ -722,7 +704,7 @@ fn advance_exec_cmd<'a>(tok: &'a str, st: &mut ExecPrefixState) -> Option<&'a st
         st.saw_wrapper = true;
         return None;
     }
-    if is_shell_prefix_wrapper(tok) {
+    if super::effect::is_shell_wrapper(tok) {
         st.in_command = base == "command";
         st.saw_wrapper = true;
         return None;

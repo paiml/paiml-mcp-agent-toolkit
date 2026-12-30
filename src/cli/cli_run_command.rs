@@ -240,9 +240,9 @@ pub fn print_help_and_exit_for_piped_stdin(is_mcp_server: bool) -> ! {
     let mut cmd = <commands::Cli as clap::CommandFactory>::command();
     let _ = cmd.print_help();
     // Names only the route that has been run end-to-end. This used
-    // to also offer `pmat agent mcp-server`, which is compiled out
-    // unless `--features agent-daemon` is set (it is not in
-    // `default`), so on every published binary it exits 1 — and,
+    // to also offer the removed agent-daemon MCP subcommand, which was compiled out
+    // unless `--features agent-daemon` was set (it was not in
+    // `default`), so on every published binary it exited 1 — and,
     // until `write_fatal_error` existed, did so in total silence.
     eprintln!(
         "\nerror: no subcommand given and stdin is not a terminal. \
@@ -296,7 +296,6 @@ mod sigpipe_policy_tests {
 
             for argv in [
                 vec!["pmat", "serve"],
-                vec!["pmat", "agent", "mcp-server"],
                 vec!["pmat", "mcp", "connect"],
                 vec!["pmat", "demo"],
             ] {
