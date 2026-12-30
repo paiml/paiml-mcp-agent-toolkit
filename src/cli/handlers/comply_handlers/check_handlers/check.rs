@@ -513,6 +513,8 @@ const GROUP_IDS_PROVABLE_CONTRACTS: &[RuleDecl] = &[
     ),
     ("cb-2118", "contracts-armed-gates-monotone"),
     ("cb-2200", "SHACL Static Safety (DX-3)"),
+    ("cb-2201", "Repo SHACL Artifact Validation"),
+    ("cb-2202", "SHACL Anti-Vacuity & Determinism"),
 ];
 const GROUP_IDS_CONTRACT_SURFACES: &[RuleDecl] = &[
     ("cb-1300", "CLI Arg Contracts"),
