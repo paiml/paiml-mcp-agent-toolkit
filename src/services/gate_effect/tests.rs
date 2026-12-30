@@ -1206,14 +1206,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          # Windows path C:\foo\
+          echo ok # Windows path C:\foo\
           cat <<\EOF > /dev/null
           banner \
           EOF
           mask=$(( 1 << shift ))
-          /usr/bin/timeout --signal TERM 60 "${PMAT:-./target/release/pmat}" comply check
+          RUSTFLAGS="-D warnings" bash scripts/check.sh
 "#;
-    let dir = fixture(&[(".github/workflows/ci.yml", wf)]);
+    let script = "#!/usr/bin/env bash\nset -euo pipefail\n/usr/bin/timeout --signal TERM 60 \"${PMAT:-./target/release/pmat}\" comply check\n";
+    let dir = fixture(&[
+        (".github/workflows/ci.yml", wf),
+        ("scripts/check.sh", script),
+    ]);
+    let report = run(&dir, &["quality"]);
+    assert!(report.passed(), "{}", why(&report));
+    assert_eq!(report.enforcing().count(), 1, "{}", why(&report));
+}
+
+#[test]
+fn gh_2847_makefile_pmat_var_and_multiline_quote_heredoc_work() {
+    let dir = hop_fixture(
+        "          make comply",
+        "comply:\n\t@$(PMAT) comply check\n",
+    );
     let report = run(&dir, &["quality"]);
     assert!(report.passed(), "{}", why(&report));
     assert_eq!(report.enforcing().count(), 1, "{}", why(&report));

@@ -270,8 +270,7 @@ fn is_comment_boundary(out: &str) -> bool {
         || out.ends_with(|c: char| c.is_whitespace() || matches!(c, ';' | '&' | '|' | '('))
 }
 
-fn skip_quoted_bytes(bytes: &[u8], i: &mut usize, q: u8, allow_bs: bool) {
-    *i += 1;
+fn skip_quoted_body(bytes: &[u8], i: &mut usize, q: u8, allow_bs: bool) {
     while *i < bytes.len() {
         let b = bytes[*i];
         *i += 1;
@@ -281,6 +280,11 @@ fn skip_quoted_bytes(bytes: &[u8], i: &mut usize, q: u8, allow_bs: bool) {
             break;
         }
     }
+}
+
+fn skip_quoted_bytes(bytes: &[u8], i: &mut usize, q: u8, allow_bs: bool) {
+    *i += 1;
+    skip_quoted_body(bytes, i, q, allow_bs);
 }
 
 fn skip_arith_parens(bytes: &[u8], i: &mut usize) {
@@ -327,9 +331,12 @@ fn is_heredoc_op_at(bytes: &[u8], i: usize) -> bool {
         && !matches!(bytes.get(i + 2), Some(b'<' | b'='))
 }
 
-fn find_unquoted_heredoc_tail(line: &str) -> Option<&str> {
+fn find_unquoted_heredoc_tail(line: &str, open_before: Option<(char, bool)>) -> Option<&str> {
     let bytes = line.as_bytes();
     let mut i = 0usize;
+    if let Some((q, allow_bs)) = open_before {
+        skip_quoted_body(bytes, &mut i, q as u8, allow_bs);
+    }
     while i < bytes.len() {
         if try_skip_heredoc_non_op(bytes, &mut i) {
             continue;
@@ -391,8 +398,11 @@ fn parse_heredoc_delim_word(rest: &str) -> Option<String> {
     valid.then_some(delim)
 }
 
-pub(super) fn raw_heredoc_delimiter(line: &str) -> Option<(String, bool)> {
-    let tail = find_unquoted_heredoc_tail(line)?;
+pub(super) fn raw_heredoc_delimiter(
+    line: &str,
+    open_before: Option<(char, bool)>,
+) -> Option<(String, bool)> {
+    let tail = find_unquoted_heredoc_tail(line, open_before)?;
     let (strip_tabs, rest) = tail.strip_prefix('-').map_or((false, tail), |r| (true, r));
     let delim = parse_heredoc_delim_word(rest)?;
     Some((delim, strip_tabs))
@@ -407,18 +417,38 @@ pub(super) fn matches_heredoc_end(line: &str, delim: &str, strip_tabs: bool) -> 
     candidate.trim_end_matches('\r') == delim
 }
 
+pub(super) fn line_has_unquoted_comment(line: &str, open_before: Option<(char, bool)>) -> bool {
+    let bytes = line.as_bytes();
+    let mut i = 0usize;
+    if let Some((q, allow_bs)) = open_before {
+        skip_quoted_body(bytes, &mut i, q as u8, allow_bs);
+    }
+    while i < bytes.len() {
+        if try_skip_heredoc_non_op(bytes, &mut i) {
+            continue;
+        }
+        if bytes[i] == b'#' && is_comment_boundary(&line[..i]) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
 fn push_logical_line(
     raw: &str,
     idx: usize,
+    open_quote: Option<(char, bool)>,
     start: &mut usize,
     cur: &mut String,
 ) -> Option<(usize, String)> {
     if cur.is_empty() {
         *start = idx;
     }
-    let is_comment = cur.is_empty() && raw.trim_start().starts_with('#');
+    let has_comment =
+        line_has_unquoted_comment(raw, if cur.is_empty() { open_quote } else { None });
     let trimmed_end = raw.trim_end();
-    if !is_comment && has_odd_trailing_backslashes(trimmed_end) {
+    if !has_comment && has_odd_trailing_backslashes(trimmed_end) {
         cur.push_str(&trimmed_end[..trimmed_end.len() - 1]);
         cur.push(' ');
         return None;
@@ -439,15 +469,18 @@ pub fn find_line(script: &str, needle: &str) -> Option<usize> {
             }
             continue;
         }
-        let Some((line_idx, logical)) = push_logical_line(raw, idx, &mut start, &mut cur) else {
+        let Some((line_idx, logical)) =
+            push_logical_line(raw, idx, open_quote, &mut start, &mut cur)
+        else {
             continue;
         };
+        let open_before = open_quote;
         let code = unquoted_code_with_state(&logical, &mut open_quote);
         if code_invokes(&code, needle) {
             return Some(line_idx);
         }
         if open_quote.is_none() {
-            heredoc = raw_heredoc_delimiter(&logical);
+            heredoc = raw_heredoc_delimiter(&logical, open_before);
         }
     }
     if !cur.is_empty() && code_invokes(&unquoted_code_with_state(&cur, &mut open_quote), needle) {
@@ -525,7 +558,8 @@ fn unquoted_code_with_state(line: &str, open_quote: &mut Option<(char, bool)>) -
     let mut out = String::with_capacity(line.len());
     let mut chars = line.chars().peekable();
     if let Some((q, allow_bs)) = *open_quote {
-        out.push_str(read_quoted_literal(q, allow_bs, &mut chars, open_quote));
+        let _ = read_quoted_literal(q, allow_bs, &mut chars, open_quote);
+        out.push_str("__QSTR__");
     }
     while let Some(c) = chars.next() {
         if !step_unquoted_char(c, &mut chars, &mut out, open_quote) {
@@ -601,6 +635,14 @@ fn scan_wrapper_or_cmd<'a>(tok: &'a str, st: &mut PrefixScan) -> Option<&'a str>
     Some(tok)
 }
 
+fn is_skippable_prefix_tok(tok: &str) -> bool {
+    tok.is_empty()
+        || tok.contains('>')
+        || tok.contains('<')
+        || (tok.ends_with(')') && !tok.starts_with("$("))
+        || is_pure_env_assignment(tok)
+}
+
 fn scan_prefix_token<'a>(raw: &'a str, st: &mut PrefixScan) -> Option<&'a str> {
     if st.skip_next {
         st.skip_next = false;
@@ -611,7 +653,7 @@ fn scan_prefix_token<'a>(raw: &'a str, st: &mut PrefixScan) -> Option<&'a str> {
         return None;
     }
     let tok = raw.trim_start_matches(['@', '-', '+', '(', '{']);
-    if tok.is_empty() || tok.contains('>') || tok.contains('<') || is_pure_env_assignment(tok) {
+    if is_skippable_prefix_tok(tok) {
         return None;
     }
     scan_wrapper_or_cmd(tok, st)
@@ -620,11 +662,11 @@ fn scan_prefix_token<'a>(raw: &'a str, st: &mut PrefixScan) -> Option<&'a str> {
 fn replace_closed_cmdsubs(prefix: &str) -> String {
     let mut out = String::with_capacity(prefix.len());
     let mut rest = prefix;
-    while let Some(pos) = rest.find("$(") {
-        out.push_str(&rest[..pos]);
-        let after = &rest[pos + 2..];
+    while let Some(pos) = rest.find("=$(") {
+        out.push_str(&rest[..pos + 1]);
+        let after = &rest[pos + 3..];
         let Some(close) = after.find(')') else {
-            out.push_str(&rest[pos..]);
+            out.push_str(&rest[pos + 1..]);
             return out;
         };
         out.push_str("__SUB__");
@@ -658,8 +700,9 @@ fn is_pmat_or_cargo_head(h: &str) -> bool {
         return true;
     }
     let base = h.rsplit('/').next().unwrap_or(h);
+    let stem = base.strip_suffix(".exe").unwrap_or(base);
     matches!(
-        base,
+        stem,
         "pmat"
             | "cargo"
             | "$pmat"
@@ -706,7 +749,7 @@ fn split_code_stmts(code: &str) -> Vec<String> {
     let mut cur = String::new();
     let mut chars = code.chars().peekable();
     while let Some(c) = chars.next() {
-        let is_redir_amp = c == '&' && (cur.ends_with('>') || chars.peek() == Some(&'>'));
+        let is_redir_amp = c == '&' && (cur.ends_with(['>', '<']) || chars.peek() == Some(&'>'));
         if !is_redir_amp && matches!(c, ';' | '|' | '&') {
             stmts.push(std::mem::take(&mut cur));
         } else {

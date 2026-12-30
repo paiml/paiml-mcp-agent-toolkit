@@ -426,12 +426,21 @@ fn step_comment_char(
     true
 }
 
-fn strip_shell_comment(line: &str) -> String {
+fn strip_shell_comment_with_state(line: &str, quote: &mut Option<(char, bool)>) -> String {
     let mut out = String::with_capacity(line.len());
-    let mut quote: Option<(char, bool)> = None;
     let mut chars = line.chars().peekable();
+    if let Some((q, allow_bs)) = *quote {
+        while let Some(ch) = chars.next() {
+            if allow_bs && ch == '\\' {
+                chars.next();
+            } else if ch == q {
+                *quote = None;
+                break;
+            }
+        }
+    }
     while let Some(ch) = chars.next() {
-        if !step_comment_char(ch, &mut chars, &mut quote, &mut out) {
+        if !step_comment_char(ch, &mut chars, quote, &mut out) {
             break;
         }
     }
@@ -441,21 +450,28 @@ fn strip_shell_comment(line: &str) -> String {
 fn push_indirect_line(
     raw: &str,
     idx: usize,
+    open_quote: Option<(char, bool)>,
     start: &mut usize,
     cur: &mut String,
 ) -> Option<(usize, String)> {
     if cur.is_empty() {
         *start = idx;
     }
-    let is_comment = cur.is_empty() && raw.trim_start().starts_with('#');
+    let has_comment =
+        effect::line_has_unquoted_comment(raw, if cur.is_empty() { open_quote } else { None });
     let trimmed = raw.trim_end();
-    if !is_comment && has_odd_trailing_backslashes(trimmed) {
+    if !has_comment && has_odd_trailing_backslashes(trimmed) {
         cur.push_str(&trimmed[..trimmed.len() - 1]);
         cur.push(' ');
         return None;
     }
     cur.push_str(raw);
     Some((*start, std::mem::take(cur)))
+}
+
+fn is_safe_repo_rel_path(path: &str) -> bool {
+    let p = Path::new(path);
+    !p.is_absolute() && !p.components().any(|c| c == std::path::Component::ParentDir)
 }
 
 fn collect_hops_on_line(
@@ -476,6 +492,9 @@ fn collect_hops_on_line(
         }
     }
     for call in script_calls(code) {
+        if !is_safe_repo_rel_path(&call.path) {
+            continue;
+        }
         if let Ok(body) = std::fs::read_to_string(project_path.join(&call.path)) {
             out.push(Hop {
                 line: n,
@@ -492,6 +511,7 @@ fn indirect_targets(project_path: &Path, script: &str) -> Vec<Hop> {
     let mut out = Vec::new();
     let makefile = load_makefile(project_path);
     let mut heredoc: Option<(String, bool)> = None;
+    let mut open_quote: Option<(char, bool)> = None;
     let mut cur = String::new();
     let mut start = 0usize;
     for (idx, raw) in script.lines().enumerate() {
@@ -501,15 +521,18 @@ fn indirect_targets(project_path: &Path, script: &str) -> Vec<Hop> {
             }
             continue;
         }
-        let Some((n, line)) = push_indirect_line(raw, idx, &mut start, &mut cur) else {
+        let Some((n, line)) = push_indirect_line(raw, idx, open_quote, &mut start, &mut cur) else {
             continue;
         };
-        let code = strip_shell_comment(&line);
+        let open_before = open_quote;
+        let code = strip_shell_comment_with_state(&line, &mut open_quote);
         collect_hops_on_line(project_path, &makefile, n, &code, &mut out);
-        heredoc = effect::raw_heredoc_delimiter(&line);
+        if open_quote.is_none() {
+            heredoc = effect::raw_heredoc_delimiter(&line, open_before);
+        }
     }
     if !cur.is_empty() {
-        let code = strip_shell_comment(&cur);
+        let code = strip_shell_comment_with_state(&cur, &mut open_quote);
         collect_hops_on_line(project_path, &makefile, start, &code, &mut out);
     }
     out
@@ -660,6 +683,14 @@ fn advance_exec_cmd<'a>(tok: &'a str, st: &mut ExecPrefixState) -> Option<&'a st
     Some(tok)
 }
 
+fn is_skippable_exec_tok(tok: &str) -> bool {
+    tok.is_empty()
+        || tok.contains('=')
+        || tok.contains('>')
+        || tok.contains('<')
+        || (tok.ends_with(')') && !tok.starts_with("$("))
+}
+
 fn advance_exec_prefix<'a>(raw: &'a str, st: &mut ExecPrefixState) -> Option<&'a str> {
     if st.skip_next {
         st.skip_next = false;
@@ -673,7 +704,7 @@ fn advance_exec_prefix<'a>(raw: &'a str, st: &mut ExecPrefixState) -> Option<&'a
         return None;
     }
     let tok = raw.trim_start_matches(['@', '-', '+', '{', '(']);
-    if tok.is_empty() || tok.contains('=') || tok.contains('>') || tok.contains('<') {
+    if is_skippable_exec_tok(tok) {
         return None;
     }
     advance_exec_cmd(tok, st)
@@ -693,15 +724,58 @@ fn segment_executes_script(before: &[&str]) -> bool {
     true
 }
 
+fn step_word_char(
+    ch: char,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    quote: &mut Option<(char, bool)>,
+    cur: &mut String,
+    out: &mut Vec<String>,
+) {
+    if step_quoted_or_escape(ch, chars, quote, cur) {
+        return;
+    }
+    if matches!(ch, '\'' | '"') {
+        *quote = Some((ch, ch == '"'));
+        cur.push(ch);
+    } else if ch.is_whitespace() || matches!(ch, ';' | '&' | '|' | '(' | '`') {
+        if !cur.is_empty() {
+            out.push(std::mem::take(cur));
+        }
+    } else {
+        cur.push(ch);
+    }
+}
+
+fn quote_aware_words(seg: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<(char, bool)> = None;
+    let mut chars = seg.chars().peekable();
+    while let Some(ch) = chars.next() {
+        step_word_char(ch, &mut chars, &mut quote, &mut cur, &mut out);
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
 fn script_call_in_segment(seg: &str) -> Option<ScriptCall> {
-    let toks = words(seg);
+    let owned = quote_aware_words(seg);
+    let toks: Vec<&str> = owned.iter().map(String::as_str).collect();
     let idx = toks.iter().position(|t| {
-        !t.starts_with('-') && !t.contains('=') && t.trim_start_matches("./").ends_with(".sh")
+        let bare = t.trim_matches(['"', '\'']);
+        !bare.starts_with('-')
+            && !bare.contains('=')
+            && bare.trim_start_matches("./").ends_with(".sh")
     })?;
     if !segment_executes_script(&toks[..idx]) {
         return None;
     }
-    let path = toks[idx].trim_start_matches("./").to_string();
+    let path = toks[idx]
+        .trim_matches(['"', '\''])
+        .trim_start_matches("./")
+        .to_string();
     let extra = toks[idx + 1..]
         .iter()
         .filter(|arg| SCRIPT_SELF_TEST_FLAGS.contains(arg))
@@ -725,7 +799,7 @@ fn step_seg_char(
     if step_quoted_or_escape(ch, chars, quote, cur) {
         return;
     }
-    let is_redir_amp = ch == '&' && (cur.ends_with('>') || chars.peek() == Some(&'>'));
+    let is_redir_amp = ch == '&' && (cur.ends_with(['>', '<']) || chars.peek() == Some(&'>'));
     if matches!(ch, '\'' | '"') {
         *quote = Some((ch, ch == '"'));
         cur.push(ch);
