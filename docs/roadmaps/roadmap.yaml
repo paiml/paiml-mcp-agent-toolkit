@@ -9304,7 +9304,7 @@ roadmap:
 - id: GH-2882
   github_issue: 2882
   item_type: task
-  title: "Fix tests-dont-write-control.sh empty EXECUTED count on aborted runs"
+  title: Fix tests-dont-write-control.sh empty EXECUTED count on aborted runs
   status: inprogress
   priority: high
   assigned_to: null
@@ -9312,9 +9312,13 @@ roadmap:
   updated: "2026-12-30T21:35:00Z"
   spec: null
   acceptance_criteria:
-  - "judge_suite_log sanitizes empty/non-numeric counts and fails closed as NOT MEASURED"
-  - "arm 3 resets EXECUTED to 0 on judge_suite_log failure without bash integer expression errors"
-  - "arm 2b --self-test covers aborted-without-summary logs"
+  - >-
+    judge_suite_log sanitizes empty/non-numeric counts and fails closed as NOT
+    MEASURED
+  - >-
+    arm 3 resets EXECUTED to 0 on judge_suite_log failure without bash integer
+    expression errors
+  - arm 2b --self-test covers aborted-without-summary logs
   phases: []
   subtasks: []
   estimated_effort: null
