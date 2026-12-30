@@ -158,20 +158,28 @@ fn is_lake_subpath(pat: &str) -> bool {
 }
 
 fn is_global_unignore(neg: &str) -> bool {
-    matches!(
-        neg,
-        "*" | "/*" | "**" | "/**" | "**/*" | "/**/*" | ".*" | "/.*" | ".lake*" | "/.lake*"
-    )
+    let norm = strip_lake_prefix(neg).trim_end_matches('/');
+    matches!(norm, "*" | "**" | "**/*" | ".*" | ".lake*")
 }
 
 fn clears_lake_ignore(neg: &str, state: LakeIgnoreState) -> bool {
     if classify_lake_pattern(neg).is_some() || is_global_unignore(neg) {
         return true;
     }
+    let norm = strip_lake_prefix(neg).trim_end_matches('/');
     state == LakeIgnoreState::Glob
-        && (is_lake_subpath(neg)
-            || neg.ends_with(".olean")
-            || matches!(neg.trim_end_matches('/'), "build" | "packages"))
+        && (is_lake_subpath(neg) || neg.ends_with(".olean") || matches!(norm, "build" | "packages"))
+}
+
+fn upgrade_lake_state(state: LakeIgnoreState, pat: &str) -> LakeIgnoreState {
+    let Some(next) = classify_lake_pattern(pat) else {
+        return state;
+    };
+    if next == LakeIgnoreState::Dir || state != LakeIgnoreState::Dir {
+        next
+    } else {
+        state
+    }
 }
 
 fn apply_gitignore_line(line: &str, state: LakeIgnoreState) -> LakeIgnoreState {
@@ -186,11 +194,7 @@ fn apply_gitignore_line(line: &str, state: LakeIgnoreState) -> LakeIgnoreState {
             state
         };
     }
-    match classify_lake_pattern(t) {
-        Some(LakeIgnoreState::Dir) => LakeIgnoreState::Dir,
-        Some(LakeIgnoreState::Glob) if state != LakeIgnoreState::Dir => LakeIgnoreState::Glob,
-        _ => state,
-    }
+    upgrade_lake_state(state, t)
 }
 
 fn gitignore_ignores_lake(content: &str) -> bool {
@@ -248,7 +252,7 @@ fn step_lean_token_char(
         }
         *in_guil = true;
         cur.push(ch);
-    } else if ch.is_whitespace() || ch == ';' {
+    } else if ch.is_whitespace() || matches!(ch, ';' | ')' | '}') {
         flush_cur_tok(cur, line_no, tokens);
     } else if ch == ']' {
         cur.push(ch);
@@ -303,10 +307,7 @@ fn last_dot_segment_outside_guillemets(s: &str) -> &str {
             last_dot = Some(idx);
         }
     }
-    match last_dot {
-        Some(pos) => &s[pos + 1..],
-        None => s,
-    }
+    last_dot.map_or(s, |pos| &s[pos + 1..])
 }
 
 fn clean_axiom_ident(raw: &str) -> Option<String> {
@@ -343,54 +344,173 @@ fn insert_guillemet_idents(code: &str, words: &mut BTreeSet<String>) {
     }
 }
 
-fn is_axioms_header_directive(trimmed: &str) -> bool {
-    let mut iter = trimmed.split_whitespace();
-    let first = iter.find(|t| !matches!(*t, "public" | "private" | "meta" | "scoped"));
-    matches!(first, Some("import" | "open" | "namespace"))
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AxiomsScanMode {
+    Body,
+    ExpectOne,
+    ExpectEndLine(usize),
+    Open,
 }
 
-fn axioms_line_body<'a>(trimmed: &'a str, skip_next: &mut bool) -> Option<&'a str> {
-    if trimmed.is_empty() {
-        return None;
+fn step_axioms_char(
+    ch: char,
+    line_no: usize,
+    in_guil: &mut bool,
+    cur: &mut String,
+    tokens: &mut Vec<(usize, String)>,
+) {
+    if *in_guil {
+        cur.push(ch);
+        *in_guil = ch != '»';
+        return;
     }
-    if *skip_next {
-        *skip_next = false;
-        return None;
+    if ch == '«' {
+        *in_guil = true;
+        cur.push(ch);
+    } else if ch == ';' {
+        flush_cur_tok(cur, line_no, tokens);
+        tokens.push((line_no, ";".to_string()));
+    } else if ch.is_whitespace() {
+        flush_cur_tok(cur, line_no, tokens);
+    } else {
+        cur.push(ch);
     }
-    if !is_axioms_header_directive(trimmed) {
-        return Some(trimmed);
+}
+
+fn tokenize_axioms_code(content: &str) -> Vec<(usize, String)> {
+    let mut depth = 0i32;
+    let mut tokens = Vec::new();
+    for (idx, line) in content.lines().enumerate() {
+        let code = strip_lean_comments_and_strings(line, &mut depth);
+        let mut cur = String::new();
+        let mut in_guil = false;
+        for ch in code.chars() {
+            step_axioms_char(ch, idx + 1, &mut in_guil, &mut cur, &mut tokens);
+        }
+        flush_cur_tok(&mut cur, idx + 1, &mut tokens);
     }
-    if let Some((_, after_in)) = trimmed.split_once(" in ") {
-        return Some(after_in);
+    tokens
+}
+
+fn is_axioms_decl_or_cmd(tok: &str) -> bool {
+    tok.starts_with('#')
+        || tok.starts_with("@[")
+        || matches!(
+            tok,
+            "axiom"
+                | "theorem"
+                | "def"
+                | "lemma"
+                | "example"
+                | "structure"
+                | "inductive"
+                | "class"
+                | "instance"
+                | "abbrev"
+                | "opaque"
+                | "attribute"
+                | "section"
+                | "universe"
+                | "variable"
+                | "set_option"
+        )
+}
+
+fn is_axioms_mod(tok: &str) -> bool {
+    matches!(tok, "public" | "private" | "meta" | "scoped")
+}
+
+fn is_axioms_directive_head(tok: &str) -> bool {
+    matches!(tok, "import" | "open" | "namespace" | "end")
+}
+
+fn is_mod_before_directive(tok: &str, next: Option<&str>) -> bool {
+    is_axioms_mod(tok) && next.is_some_and(|n| is_axioms_directive_head(n) || is_axioms_mod(n))
+}
+
+fn emit_axioms_word_tok(tok: &str, words: &mut BTreeSet<String>) {
+    insert_guillemet_idents(tok, words);
+    for part in
+        tok.split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '\'' | '?' | '!' | '′'))
+    {
+        if !part.is_empty() {
+            words.insert(part.to_string());
+        }
     }
-    if let Some((_, after_semi)) = trimmed.split_once(';') {
-        return Some(after_semi);
+}
+
+fn step_axioms_body_tok(
+    tok: &str,
+    next: Option<&str>,
+    line_no: usize,
+    mode: &mut AxiomsScanMode,
+    words: &mut BTreeSet<String>,
+) {
+    if matches!(tok, "import" | "namespace") {
+        *mode = AxiomsScanMode::ExpectOne;
+    } else if tok == "open" {
+        *mode = AxiomsScanMode::Open;
+    } else if tok == "end" {
+        *mode = AxiomsScanMode::ExpectEndLine(line_no);
+    } else if !is_mod_before_directive(tok, next) {
+        emit_axioms_word_tok(tok, words);
     }
-    if trimmed.split_whitespace().count() == 1 {
-        *skip_next = true;
+}
+
+fn step_axioms_open_mode(tok: &str, next: Option<&str>, mode: &mut AxiomsScanMode) -> bool {
+    if tok == "in" {
+        *mode = AxiomsScanMode::Body;
+        return true;
     }
-    None
+    let exits = is_axioms_decl_or_cmd(tok)
+        || is_axioms_directive_head(tok)
+        || is_mod_before_directive(tok, next);
+    if exits {
+        *mode = AxiomsScanMode::Body;
+    }
+    !exits
+}
+
+fn step_axioms_non_body(
+    tok: &str,
+    next: Option<&str>,
+    line_no: usize,
+    mode: &mut AxiomsScanMode,
+) -> bool {
+    if *mode == AxiomsScanMode::ExpectOne {
+        if !matches!(tok, "all" | "scoped" | "hiding" | "renaming") {
+            *mode = AxiomsScanMode::Body;
+        }
+        return true;
+    }
+    if let AxiomsScanMode::ExpectEndLine(end_line) = *mode {
+        *mode = AxiomsScanMode::Body;
+        return line_no == end_line
+            && !is_axioms_decl_or_cmd(tok)
+            && !is_axioms_directive_head(tok);
+    }
+    if *mode == AxiomsScanMode::Open {
+        return step_axioms_open_mode(tok, next, mode);
+    }
+    false
 }
 
 fn extract_words_from_axioms_file(path: &Path, words: &mut BTreeSet<String>) {
     let Ok(content) = fs::read_to_string(path) else {
         return;
     };
-    let mut depth = 0i32;
-    let mut skip_next = false;
-    for line in content.lines() {
-        let code = strip_lean_comments_and_strings(line, &mut depth);
-        let Some(body) = axioms_line_body(code.trim(), &mut skip_next) else {
+    let tokens = tokenize_axioms_code(&content);
+    let mut mode = AxiomsScanMode::Body;
+    for (idx, (line_no, tok)) in tokens.iter().enumerate() {
+        if tok == ";" {
+            mode = AxiomsScanMode::Body;
             continue;
-        };
-        insert_guillemet_idents(body, words);
-        for tok in
-            body.split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '\'' | '?' | '!' | '′'))
-        {
-            if !tok.is_empty() {
-                words.insert(tok.to_string());
-            }
         }
+        let next = tokens.get(idx + 1).map(|(_, t)| t.as_str());
+        if step_axioms_non_body(tok, next, *line_no, &mut mode) {
+            continue;
+        }
+        step_axioms_body_tok(tok, next, *line_no, &mut mode, words);
     }
 }
 
@@ -720,6 +840,22 @@ mod tests {
 
         fs::write(dir.path().join(".gitignore"), "/**/.lake/\n").expect("gi");
         assert!(detect_cb1057_lake_build_hygiene(dir.path()).is_empty());
+
+        for bad in [
+            ".lake/\n!*/\n",
+            ".lake/\n!**/\n",
+            ".lake/\n!.*/\n",
+            ".lake/\n!.lake*/\n",
+            ".lake/*\n!**/build\n",
+            ".lake/*\n!**/packages/\n",
+        ] {
+            fs::write(dir.path().join(".gitignore"), bad).expect("gi");
+            assert_eq!(
+                detect_cb1057_lake_build_hygiene(dir.path()).len(),
+                1,
+                "unignore pattern must trigger CB-1057: {bad:?}"
+            );
+        }
     }
 
     #[test]
@@ -735,25 +871,32 @@ mod tests {
             dir.path().join("Core/Extra.lean"),
             "axiom  myCustomAxiom.{u} : Prop\n\
              noncomputable axiom myNcAxiom : Nat\n\
-             @[simp [foo]] axiom myAttrAxiom : Prop\n",
+             @[simp [foo]] axiom myAttrAxiom : Prop\n\
+             def f := (1)axiom myTightAxiom : False\n",
         )
         .expect("write");
-        assert_eq!(detect_cb1058_axioms_bijection(dir.path()).len(), 3);
+        assert_eq!(detect_cb1058_axioms_bijection(dir.path()).len(), 4);
 
         fs::write(
             dir.path().join("Core/Axioms.lean"),
-            "-- myCustomAxiom myNcAxiom myAttrAxiom\n",
+            "-- myCustomAxiom myNcAxiom myAttrAxiom myTightAxiom\n\
+             public import\n  Core.myCustomAxiom\n\
+             import Init; import Core.myNcAxiom\n\
+             open\n  Std\n  myAttrAxiom\n\
+             namespace myTightAxiom\n#print axioms known\nend myTightAxiom\n",
         )
         .expect("write");
         assert_eq!(
             detect_cb1058_axioms_bijection(dir.path()).len(),
-            3,
-            "comment-only mentions must not satisfy Axioms.lean bijection"
+            4,
+            "comments and header directives must not satisfy Axioms.lean bijection"
         );
 
         fs::write(
             dir.path().join("Core/Axioms.lean"),
-            "#print axioms Core.myCustomAxiom\n#print axioms myNcAxiom\n#print axioms myAttrAxiom\n",
+            "open Core in #print axioms Core.myCustomAxiom\n\
+             namespace Foo\n#print axioms myNcAxiom\nend\n\
+             #print axioms myAttrAxiom\n#print axioms myTightAxiom\n",
         )
         .expect("write");
         assert!(detect_cb1058_axioms_bijection(dir.path()).is_empty());
