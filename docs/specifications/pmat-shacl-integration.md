@@ -1,3 +1,9 @@
+---
+epic: null
+status: active
+vendors: []
+---
+
 # PMAT-SHACL-001: In-Process W3C SHACL 1.0 & SHACL-SPARQL Code-Quality Enforcement
 
 - **Spec ID:** PMAT-SHACL-001
@@ -26,12 +32,13 @@ Every slice implementing this specification must enforce all seven invariants (m
 1. **In-Process Engine & TCB Isolation:** Call `provable_contracts::ontology` directly in-process. Zero `Command::new("pv")` subprocesses on the SHACL gate path, zero Java / Apache Jena dependencies, and zero external RDF/SPARQL crates (`oxigraph`, `sophia`, `rio_*`, `spargebra`, `oxttl` remain banned from `Cargo.toml`).
 2. **Read-Only, Offline Gate Path:** `pmat comply`, `pmat shacl check|validate|explain|stats`, `pmat query --sparql`, and all SHACL MCP tools perform zero disk writes (outside explicit opt-in cache / `export-graph`) and zero network I/O. Remote `owl:imports` IRIs fail closed unless explicitly mapped to a local offline bundle.
 3. **Byte-Identical Determinism:** Never iterate over `HashMap` or `HashSet` when constructing RDF triples, projection tables, SPARQL rows, or `sh:ValidationReport` graphs. Use `BTreeMap` / `BTreeSet` and canonical sorting via `Term::cmp_canonical`. Running validation twice must yield identical N-Triples SHA-256 hashes.
-4. **Fail-Closed 4-Level Exit Lattice (`verdict.rs`):** Mirror PVSHACL-001's exact exit lattice whenever shapes are present:
+4. **Fail-Closed 4-Level Exit Lattice (`ShaclVerdict` / `verdict.rs`):** Mirror PVSHACL-001's exact exit lattice whenever shapes are present (on `aprender-contracts 0.83`, where `ontology::verdict::Verdict` is the 3-level `Pass=0 | Fail=1 | Unknown=2` lattice, `src/services/shacl/mod.rs` adapts `Unknown(Reason)` into `2 Malformed` vs `3 Refused` until PVSHACL-001 lands upstream):
    - `0 — Conforms`: zero `sh:Violation` results (`sh:Warning` and `sh:Info` map to `Warn` in `pmat comply`, or `Fail` under `--strict-severity`).
    - `1 — Violation`: one or more `sh:Violation` results → `Fail`.
    - `2 — Malformed`: syntax error, malformed/cyclic RDF list, invalid regex, I/O error, or step/recursion/row budget exhaustion → `Fail` (hard error).
-   - `3 — Refused`: unsupported construct, static DX-3 safety violation (`SERVICE`, Update, `$this` rebinding), or empty graph → `Fail` (hard error).
-   - Repositories with zero discovered shapes emit `Skip` unless `pmat.toml` sets `shacl.required = true` (or `--require-shacl` is passed).
+   - `3 — Refused`: unsupported construct, static DX-3 safety violation (`SERVICE`, Update, `$this` rebinding), empty graph, or `shacl.required = true` with zero discovered shapes → `Fail` (hard error).
+   - Repositories with zero discovered shapes emit `Skip` when `shacl.required = false` (default).
+   - **Reconciliation with `src/cli_exit.rs`:** `pmat comply` maps all four `ShaclVerdict` outcomes into `pmat`'s standard `ExitCode` taxonomy (`Pass=0`, `Fail=1`, `AnalysisError=5` under `--strict-exits` when `Malformed`/`Refused` cannot judge conformance). Standalone `pmat shacl` subcommands expose the PVSHACL-001 4-level exit lattice (`0|1|2|3`) directly and explicitly refuse `--strict-exits` with `ExitCode::MisuseError (2)` per `contracts/verdict-hygiene-v1.yaml`.
 5. **Bounded Resource Safety:** Kleene property paths (`*` / `+`), recursive shapes (`sh:node` / `sh:and` / `sh:or` / `sh:xone`), regexes, and SPARQL joins enforce deterministic step, depth, and row-count budgets, failing closed as `Malformed` rather than panicking or hanging.
 6. **Anti-Gaming & Non-Vacuity:** Scoring (`pmat score`, `rust-project-score`, `infra-score`) awards SHACL credit **only** when DX-3 (`shape-check`) passes, validation returns `Conforms`, and DX-5 telemetry proves non-vacuous focus-node coverage (`focus_nodes > 0`).
 7. **Slice Hygiene & Popperian Falsification:** Keep every implementation PR at or under `400 LOC` of production code. Every built-in check and shape ships with both a positive test and a 1-triple planted-defect red falsifier proving that a single-triple mutation flips `sh:conforms` from `true` to `false` with the exact expected `sh:sourceConstraintComponent`.
@@ -203,8 +210,8 @@ PMAT-SHACL-001 is complete when all commands below exit `0` on `master` with zer
 # 1. Zero external RDF/SPARQL crate leakage in pmat TCB
 ! git grep -n -E 'oxigraph|sophia|rio_|spargebra|oxttl' Cargo.toml
 
-# 2. Zero pv subprocesses remaining in SHACL gate path
-! git grep -n 'Command::new("pv")' src/services/shacl/
+# 2. Zero pv subprocesses remaining in SHACL or migrated CB-12xx ontology gate paths
+! git grep -n 'Command::new("pv")' src/services/shacl/ src/cli/handlers/comply_handlers/check_handlers/check_provable_contracts.rs
 
 # 3. Full SHACL adapter, projector, built-in shape, falsifier, and MCP tests
 cargo test --lib services::shacl
