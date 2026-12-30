@@ -1166,3 +1166,55 @@ jobs:
     assert!(!report.passed(), "{}", why(&report));
     assert_eq!(report.enforcing().count(), 0, "{}", why(&report));
 }
+
+#[test]
+fn gh_2847_quoted_heredoc_ansi_c_and_array_are_not_invocations() {
+    let wf = r#"
+name: CI
+jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo $'don\'t; pmat comply check'
+          cmd=(pmat comply check --strict)
+          cat <<'EOF' > /dev/null
+          pmat comply check
+          bash scripts/clean-room-install.sh
+          EOF
+          bash -eo noexec scripts/clean-room-install.sh
+          bash scripts/clean-room-install.sh 2>&1 --self-test
+"#;
+    let script = "#!/usr/bin/env bash\nset -euo pipefail\npmat comply check\n";
+    let dir = fixture(&[
+        (".github/workflows/ci.yml", wf),
+        ("scripts/clean-room-install.sh", script),
+    ]);
+    let report = run(&dir, &["quality"]);
+    assert!(!report.passed(), "{}", why(&report));
+    assert_eq!(report.enforcing().count(), 0, "{}", why(&report));
+}
+
+#[test]
+fn gh_2847_escaped_heredoc_arith_and_default_var_still_enforce() {
+    let wf = r#"
+name: CI
+jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          # Windows path C:\foo\
+          cat <<\EOF > /dev/null
+          banner \
+          EOF
+          mask=$(( 1 << shift ))
+          /usr/bin/timeout --signal TERM 60 "${PMAT:-./target/release/pmat}" comply check
+"#;
+    let dir = fixture(&[(".github/workflows/ci.yml", wf)]);
+    let report = run(&dir, &["quality"]);
+    assert!(report.passed(), "{}", why(&report));
+    assert_eq!(report.enforcing().count(), 1, "{}", why(&report));
+}

@@ -352,37 +352,20 @@ struct Hop {
     extra: Vec<String>,
 }
 
-fn join_line_continuations(script: &str) -> Vec<(usize, String)> {
-    let mut joined = Vec::new();
-    let mut cur = String::new();
-    let mut start_line = 0usize;
-    for (n, line) in script.lines().enumerate() {
-        if cur.is_empty() {
-            start_line = n;
-        }
-        if let Some(prefix) = line.trim_end().strip_suffix('\\') {
-            cur.push_str(prefix);
-            cur.push(' ');
-        } else {
-            cur.push_str(line);
-            joined.push((start_line, std::mem::take(&mut cur)));
-        }
-    }
-    if !cur.is_empty() {
-        joined.push((start_line, cur));
-    }
-    joined
+fn has_odd_trailing_backslashes(s: &str) -> bool {
+    s.chars().rev().take_while(|&c| c == '\\').count() % 2 == 1
 }
 
 fn step_inside_quote(
     q: char,
+    allow_bs: bool,
     ch: char,
-    chars: &mut std::str::Chars<'_>,
-    quote: &mut Option<char>,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    quote: &mut Option<(char, bool)>,
     out: &mut String,
 ) {
     out.push(ch);
-    if q == '"' && ch == '\\' {
+    if allow_bs && ch == '\\' {
         if let Some(esc) = chars.next() {
             out.push(esc);
         }
@@ -393,12 +376,12 @@ fn step_inside_quote(
 
 fn step_quoted_or_escape(
     ch: char,
-    chars: &mut std::str::Chars<'_>,
-    quote: &mut Option<char>,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    quote: &mut Option<(char, bool)>,
     out: &mut String,
 ) -> bool {
-    if let Some(q) = *quote {
-        step_inside_quote(q, ch, chars, quote, out);
+    if let Some((q, allow_bs)) = *quote {
+        step_inside_quote(q, allow_bs, ch, chars, quote, out);
         return true;
     }
     if ch == '\\' {
@@ -408,23 +391,36 @@ fn step_quoted_or_escape(
         }
         return true;
     }
+    if ch == '$' && chars.peek() == Some(&'\'') {
+        out.push(ch);
+        if let Some(q) = chars.next() {
+            out.push(q);
+        }
+        *quote = Some(('\'', true));
+        return true;
+    }
     false
+}
+
+fn is_comment_start(out: &str) -> bool {
+    out.is_empty()
+        || out.ends_with(|c: char| c.is_whitespace() || matches!(c, ';' | '&' | '|' | '('))
 }
 
 fn step_comment_char(
     ch: char,
-    chars: &mut std::str::Chars<'_>,
-    quote: &mut Option<char>,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    quote: &mut Option<(char, bool)>,
     out: &mut String,
 ) -> bool {
     if step_quoted_or_escape(ch, chars, quote, out) {
         return true;
     }
-    if ch == '#' && (out.is_empty() || out.ends_with(char::is_whitespace)) {
+    if ch == '#' && is_comment_start(out) {
         return false;
     }
     if matches!(ch, '\'' | '"') {
-        *quote = Some(ch);
+        *quote = Some((ch, ch == '"'));
     }
     out.push(ch);
     true
@@ -432,8 +428,8 @@ fn step_comment_char(
 
 fn strip_shell_comment(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
-    let mut quote: Option<char> = None;
-    let mut chars = line.chars();
+    let mut quote: Option<(char, bool)> = None;
+    let mut chars = line.chars().peekable();
     while let Some(ch) = chars.next() {
         if !step_comment_char(ch, &mut chars, &mut quote, &mut out) {
             break;
@@ -442,32 +438,79 @@ fn strip_shell_comment(line: &str) -> String {
     out
 }
 
+fn push_indirect_line(
+    raw: &str,
+    idx: usize,
+    start: &mut usize,
+    cur: &mut String,
+) -> Option<(usize, String)> {
+    if cur.is_empty() {
+        *start = idx;
+    }
+    let is_comment = cur.is_empty() && raw.trim_start().starts_with('#');
+    let trimmed = raw.trim_end();
+    if !is_comment && has_odd_trailing_backslashes(trimmed) {
+        cur.push_str(&trimmed[..trimmed.len() - 1]);
+        cur.push(' ');
+        return None;
+    }
+    cur.push_str(raw);
+    Some((*start, std::mem::take(cur)))
+}
+
+fn collect_hops_on_line(
+    project_path: &Path,
+    makefile: &HashMap<String, String>,
+    n: usize,
+    code: &str,
+    out: &mut Vec<Hop>,
+) {
+    for call in make_calls(code) {
+        if let Some(recipe) = makefile.get(&call.target) {
+            out.push(Hop {
+                line: n,
+                label: format!("make {}", call.target),
+                body: recipe.clone(),
+                extra: call.extra,
+            });
+        }
+    }
+    for call in script_calls(code) {
+        if let Ok(body) = std::fs::read_to_string(project_path.join(&call.path)) {
+            out.push(Hop {
+                line: n,
+                label: call.path,
+                body,
+                extra: call.extra,
+            });
+        }
+    }
+}
+
 /// Bodies reachable one hop from `script`: Makefile recipes and shell scripts.
 fn indirect_targets(project_path: &Path, script: &str) -> Vec<Hop> {
     let mut out = Vec::new();
     let makefile = load_makefile(project_path);
-    for (n, line) in join_line_continuations(script) {
+    let mut heredoc: Option<(String, bool)> = None;
+    let mut cur = String::new();
+    let mut start = 0usize;
+    for (idx, raw) in script.lines().enumerate() {
+        if let Some((ref delim, strip_tabs)) = heredoc {
+            if effect::matches_heredoc_end(raw, delim, strip_tabs) {
+                heredoc = None;
+            }
+            continue;
+        }
+        let Some((n, line)) = push_indirect_line(raw, idx, &mut start, &mut cur) else {
+            continue;
+        };
         let code = strip_shell_comment(&line);
-        for call in make_calls(&code) {
-            if let Some(recipe) = makefile.get(&call.target) {
-                out.push(Hop {
-                    line: n,
-                    label: format!("make {}", call.target),
-                    body: recipe.clone(),
-                    extra: call.extra,
-                });
-            }
-        }
-        for call in script_calls(&code) {
-            if let Ok(body) = std::fs::read_to_string(project_path.join(&call.path)) {
-                out.push(Hop {
-                    line: n,
-                    label: call.path,
-                    body,
-                    extra: call.extra,
-                });
-            }
-        }
+        collect_hops_on_line(project_path, &makefile, n, &code, &mut out);
+        heredoc = effect::raw_heredoc_delimiter(&line);
+    }
+    if !cur.is_empty() {
+        let code = strip_shell_comment(&cur);
+        collect_hops_on_line(project_path, &makefile, start, &code, &mut out);
     }
     out
 }
@@ -551,8 +594,9 @@ fn is_shell_binary(tok: &str) -> bool {
 }
 
 fn is_shell_prefix_wrapper(tok: &str) -> bool {
+    let base = tok.rsplit('/').next().unwrap_or(tok);
     matches!(
-        tok,
+        base,
         "if" | "!"
             | "then"
             | "else"
@@ -568,11 +612,14 @@ fn is_shell_prefix_wrapper(tok: &str) -> bool {
 }
 
 fn is_shell_noexec_flag(tok: &str) -> bool {
-    tok == "--noexec"
-        || tok == "-c"
+    matches!(tok, "--noexec" | "-c" | "-onoexec" | "-o=noexec")
         || (tok.starts_with('-')
             && !tok.starts_with("--")
             && tok[1..].chars().any(|c| matches!(c, 'n' | 'c')))
+}
+
+fn is_short_opt_o(tok: &str) -> bool {
+    tok == "-o" || (tok.starts_with('-') && !tok.starts_with("--") && tok.ends_with('o'))
 }
 
 fn shell_flags_allow_exec(flags: &[&str]) -> bool {
@@ -581,7 +628,7 @@ fn shell_flags_allow_exec(flags: &[&str]) -> bool {
         if prev_o && t == "noexec" {
             return false;
         }
-        prev_o = t == "-o";
+        prev_o = is_short_opt_o(t);
         if is_shell_noexec_flag(t) {
             return false;
         }
@@ -592,36 +639,51 @@ fn shell_flags_allow_exec(flags: &[&str]) -> bool {
 struct ExecPrefixState {
     in_timeout: bool,
     skip_next: bool,
+    saw_wrapper: bool,
 }
 
-fn advance_exec_prefix<'a>(raw: &'a str, st: &mut ExecPrefixState) -> Option<&'a str> {
-    let tok = raw.trim_start_matches(['@', '{', '(']);
-    if st.skip_next {
-        st.skip_next = false;
-        return None;
-    }
-    if tok.is_empty() || tok.contains('=') {
-        return None;
-    }
-    if tok.starts_with('-') {
-        st.skip_next = matches!(tok, "-n" | "-u" | "-C" | "-k" | "-s");
-        return None;
-    }
+fn advance_exec_cmd<'a>(tok: &'a str, st: &mut ExecPrefixState) -> Option<&'a str> {
     if st.in_timeout {
         st.in_timeout = false;
         return None;
     }
-    if tok == "timeout" {
+    let base = tok.rsplit('/').next().unwrap_or(tok);
+    if base == "timeout" {
         st.in_timeout = true;
+        st.saw_wrapper = true;
         return None;
     }
-    (!is_shell_prefix_wrapper(tok)).then_some(tok)
+    if is_shell_prefix_wrapper(tok) {
+        st.saw_wrapper = true;
+        return None;
+    }
+    Some(tok)
+}
+
+fn advance_exec_prefix<'a>(raw: &'a str, st: &mut ExecPrefixState) -> Option<&'a str> {
+    if st.skip_next {
+        st.skip_next = false;
+        return None;
+    }
+    if (st.saw_wrapper || st.in_timeout) && raw.starts_with('-') {
+        st.skip_next = matches!(
+            raw,
+            "-n" | "-u" | "-C" | "-k" | "-s" | "--signal" | "--kill-after"
+        );
+        return None;
+    }
+    let tok = raw.trim_start_matches(['@', '-', '+', '{', '(']);
+    if tok.is_empty() || tok.contains('=') || tok.contains('>') || tok.contains('<') {
+        return None;
+    }
+    advance_exec_cmd(tok, st)
 }
 
 fn segment_executes_script(before: &[&str]) -> bool {
     let mut st = ExecPrefixState {
         in_timeout: false,
         skip_next: false,
+        saw_wrapper: false,
     };
     for (idx, raw) in before.iter().enumerate() {
         if let Some(cmd) = advance_exec_prefix(raw, &mut st) {
@@ -655,18 +717,19 @@ fn script_call_in_segment(seg: &str) -> Option<ScriptCall> {
 
 fn step_seg_char(
     ch: char,
-    chars: &mut std::str::Chars<'_>,
-    quote: &mut Option<char>,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    quote: &mut Option<(char, bool)>,
     cur: &mut String,
     segs: &mut Vec<String>,
 ) {
     if step_quoted_or_escape(ch, chars, quote, cur) {
         return;
     }
+    let is_redir_amp = ch == '&' && (cur.ends_with('>') || chars.peek() == Some(&'>'));
     if matches!(ch, '\'' | '"') {
-        *quote = Some(ch);
+        *quote = Some((ch, ch == '"'));
         cur.push(ch);
-    } else if matches!(ch, ';' | '|' | '&') {
+    } else if !is_redir_amp && matches!(ch, ';' | '|' | '&') {
         segs.push(std::mem::take(cur));
     } else {
         cur.push(ch);
@@ -676,8 +739,8 @@ fn step_seg_char(
 fn split_shell_segments_unquoted(code: &str) -> Vec<String> {
     let mut segs = Vec::new();
     let mut cur = String::new();
-    let mut quote: Option<char> = None;
-    let mut chars = code.chars();
+    let mut quote: Option<(char, bool)> = None;
+    let mut chars = code.chars().peekable();
     while let Some(ch) = chars.next() {
         step_seg_char(ch, &mut chars, &mut quote, &mut cur, &mut segs);
     }
