@@ -706,6 +706,7 @@ fn shell_flags_allow_exec(flags: &[&str]) -> bool {
 
 struct ExecPrefixState {
     in_timeout: bool,
+    in_command: bool,
     skip_next: bool,
     saw_wrapper: bool,
 }
@@ -722,6 +723,7 @@ fn advance_exec_cmd<'a>(tok: &'a str, st: &mut ExecPrefixState) -> Option<&'a st
         return None;
     }
     if is_shell_prefix_wrapper(tok) {
+        st.in_command = base == "command";
         st.saw_wrapper = true;
         return None;
     }
@@ -742,6 +744,9 @@ fn advance_exec_prefix<'a>(raw: &'a str, st: &mut ExecPrefixState) -> Option<&'a
         return None;
     }
     if (st.saw_wrapper || st.in_timeout) && raw.starts_with('-') {
+        if st.in_command && matches!(raw, "-v" | "-V") {
+            return Some("command-v");
+        }
         st.skip_next = matches!(
             raw,
             "-n" | "-u" | "-C" | "-k" | "-s" | "--signal" | "--kill-after"
@@ -758,6 +763,7 @@ fn advance_exec_prefix<'a>(raw: &'a str, st: &mut ExecPrefixState) -> Option<&'a
 fn segment_executes_script(before: &[&str]) -> bool {
     let mut st = ExecPrefixState {
         in_timeout: false,
+        in_command: false,
         skip_next: false,
         saw_wrapper: false,
     };
@@ -826,16 +832,14 @@ fn clean_script_tok(t: &str) -> &str {
 fn unwrap_cmdsub_script_tok(tok: &str) -> Option<&str> {
     let (_, rhs) = tok.split_once('=')?;
     let trimmed = rhs.trim_matches('"');
-    let inner = trimmed.strip_prefix("$(")?.strip_suffix(')')?;
+    if !effect::is_single_cmdsub(trimmed) {
+        return None;
+    }
+    let inner = &trimmed[2..trimmed.len() - 1];
     inner.contains(".sh").then_some(inner)
 }
 
-fn script_call_in_segment(seg: &str) -> Option<ScriptCall> {
-    let owned = quote_aware_words(seg);
-    let toks: Vec<&str> = owned.iter().map(String::as_str).collect();
-    if let Some(inner) = toks.iter().find_map(|t| unwrap_cmdsub_script_tok(t)) {
-        return script_call_in_segment(inner);
-    }
+fn outer_script_call(toks: &[&str]) -> Option<ScriptCall> {
     let idx = toks.iter().position(|t| {
         let bare = clean_script_tok(t);
         !bare.starts_with('-')
@@ -864,6 +868,21 @@ fn script_call_in_segment(seg: &str) -> Option<ScriptCall> {
     Some(ScriptCall { path, extra })
 }
 
+fn script_calls_in_segment(seg: &str) -> Vec<ScriptCall> {
+    let owned = quote_aware_words(seg);
+    let toks: Vec<&str> = owned.iter().map(String::as_str).collect();
+    let mut calls = Vec::new();
+    for tok in &toks {
+        if let Some(inner) = unwrap_cmdsub_script_tok(tok) {
+            calls.extend(script_calls(inner));
+        }
+    }
+    if let Some(outer) = outer_script_call(&toks) {
+        calls.push(outer);
+    }
+    calls
+}
+
 fn step_seg_char(
     ch: char,
     chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
@@ -872,6 +891,11 @@ fn step_seg_char(
     segs: &mut Vec<String>,
 ) {
     if step_quoted_or_escape(ch, chars, quote, cur) {
+        return;
+    }
+    if ch == '$' && cur.ends_with('=') && chars.peek() == Some(&'(') {
+        cur.push(ch);
+        effect::consume_nested_cmdsub(chars, cur);
         return;
     }
     let is_redir_amp = ch == '&' && (cur.ends_with(['>', '<']) || chars.peek() == Some(&'>'));
@@ -901,7 +925,7 @@ fn script_calls(code: &str) -> Vec<ScriptCall> {
     let collapsed = effect::collapse_gha_exprs(code);
     split_shell_segments_unquoted(&collapsed)
         .iter()
-        .filter_map(|seg| script_call_in_segment(seg))
+        .flat_map(|seg| script_calls_in_segment(seg))
         .collect()
 }
 

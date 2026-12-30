@@ -533,7 +533,7 @@ pub fn find_line(script: &str, needle: &str) -> Option<usize> {
     None
 }
 
-fn is_single_cmdsub(t: &str) -> bool {
+pub(super) fn is_single_cmdsub(t: &str) -> bool {
     if !t.starts_with("$(") || !t.ends_with(')') {
         return false;
     }
@@ -635,7 +635,9 @@ fn read_quoted_literal(
                 inner.push(esc);
             }
         } else if q == '"' && c == '$' && chars.peek() == Some(&'(') {
-            has_real_cmdsub = true;
+            if inner.trim().is_empty() {
+                has_real_cmdsub = true;
+            }
             inner.push('$');
             consume_nested_cmdsub(chars, &mut inner);
         } else if c == q {
@@ -779,13 +781,14 @@ fn replace_closed_cmdsubs(prefix: &str) -> String {
     let mut out = String::with_capacity(prefix.len());
     let mut rest = prefix;
     while let Some(pos) = rest.find("=$(") {
-        out.push_str(&rest[..pos + 1]);
         let bytes = rest.as_bytes();
         let mut i = pos + 2;
         if !skip_nested_cmdsub_bytes(bytes, &mut i) {
-            out.push_str(&rest[pos + 1..]);
-            return out;
+            out.push_str(&rest[..pos + 3]);
+            rest = &rest[pos + 3..];
+            continue;
         }
+        out.push_str(&rest[..pos + 1]);
         out.push_str("__SUB__");
         rest = &rest[i..];
     }
@@ -826,16 +829,20 @@ fn first_command_head(prefix: &str) -> Option<String> {
     None
 }
 
-fn is_pmat_or_cargo_head(h: &str) -> bool {
-    if h.contains("=(") {
-        return false;
-    }
-    if h.starts_with("${PMAT:-")
+fn is_pmat_default_expr(h: &str) -> bool {
+    h.starts_with("${PMAT:-")
         || h.starts_with("${PMAT_BIN:-")
         || h.starts_with("${pmat:-")
         || h.starts_with("${CARGO:-")
         || h.starts_with("${cargo:-")
-    {
+}
+
+fn is_pmat_or_cargo_head(raw_h: &str) -> bool {
+    if raw_h.contains("=(") {
+        return false;
+    }
+    let h = raw_h.strip_prefix("$$").map_or(raw_h, |_| &raw_h[1..]);
+    if is_pmat_default_expr(h) {
         return true;
     }
     let base = h.rsplit('/').next().unwrap_or(h);
@@ -877,7 +884,15 @@ fn stmt_head_runs_needle(stmt: &str, needle: &str) -> bool {
     let Some(pos) = stmt.find(needle) else {
         return false;
     };
-    let prefix = unwrap_assign_cmdsub(stmt[..pos].trim());
+    let closed = replace_closed_cmdsubs(stmt[..pos].trim());
+    let unwrapped = unwrap_assign_cmdsub(&closed);
+    let inner_stmts;
+    let prefix = if unwrapped.len() < closed.len() {
+        inner_stmts = split_code_stmts(unwrapped);
+        inner_stmts.last().map_or(unwrapped, String::as_str)
+    } else {
+        unwrapped
+    };
     match first_command_head(prefix) {
         None => true,
         Some(h) => is_pmat_or_cargo_head(&h),
@@ -889,6 +904,11 @@ fn split_code_stmts(code: &str) -> Vec<String> {
     let mut cur = String::new();
     let mut chars = code.chars().peekable();
     while let Some(c) = chars.next() {
+        if c == '$' && cur.ends_with('=') && chars.peek() == Some(&'(') {
+            cur.push(c);
+            consume_nested_cmdsub(&mut chars, &mut cur);
+            continue;
+        }
         let is_redir_amp = c == '&' && (cur.ends_with(['>', '<']) || chars.peek() == Some(&'>'));
         if !is_redir_amp && matches!(c, ';' | '|' | '&') {
             stmts.push(std::mem::take(&mut cur));
