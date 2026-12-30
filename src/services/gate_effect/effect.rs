@@ -384,8 +384,16 @@ enum HeadStep<'a> {
     Found(&'a str),
 }
 
+fn is_flag_token(raw: &str) -> bool {
+    raw.starts_with('-') && !matches!(raw, "-pmat" | "-cargo")
+}
+
+fn is_skippable_prefix_tok(tok: &str, in_timeout: bool) -> bool {
+    tok.is_empty() || in_timeout || is_pure_env_assignment(tok) || is_shell_wrapper(tok)
+}
+
 fn classify_prefix_token(raw: &str, in_timeout: bool) -> HeadStep<'_> {
-    if raw.starts_with('-') && !matches!(raw, "-pmat" | "-cargo") {
+    if is_flag_token(raw) {
         return if is_value_taking_flag(raw) {
             HeadStep::SkipNext
         } else {
@@ -394,13 +402,10 @@ fn classify_prefix_token(raw: &str, in_timeout: bool) -> HeadStep<'_> {
     }
     let tok = raw.trim_start_matches(['@', '(', '{']);
     let tok = tok.strip_prefix('-').unwrap_or(tok);
-    if tok.is_empty() || is_pure_env_assignment(tok) || in_timeout {
-        return HeadStep::Skip;
-    }
-    if tok == "timeout" {
+    if tok == "timeout" && !in_timeout {
         return HeadStep::EnterTimeout;
     }
-    if is_shell_wrapper(tok) {
+    if is_skippable_prefix_tok(tok, in_timeout) {
         return HeadStep::Skip;
     }
     HeadStep::Found(tok)
