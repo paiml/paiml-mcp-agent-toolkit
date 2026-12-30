@@ -1,7 +1,7 @@
-//! Unit tests & adversarial DX-3 falsifiers for PMAT-SHACL-001 Slice S1a.
+//! Unit tests & 1-triple planted-defect red falsifiers for PMAT-SHACL-001 Slice S1.
 
 use super::engine_ontology::OntologyShaclEngine;
-use super::{ShaclEngine, ShaclVerdict};
+use super::{ShaclBudgets, ShaclEngine, ShaclVerdict};
 
 const VALID_SHAPE_YAML: &str = r#"
 shapes:
@@ -26,6 +26,13 @@ pmat:ContractShape a sh:NodeShape ;
   ] .
 "#;
 
+const CONFORMING_DATA_NT: &str = "\
+<https://paiml.com/id/c1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://paiml.com/ns/pmat#Contract> .\n\
+<https://paiml.com/id/c1> <https://paiml.com/ns/pmat#version> \"1.0.0\" .\n";
+
+const PLANTED_DEFECT_DATA_NT: &str = "\
+<https://paiml.com/id/c1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://paiml.com/ns/pmat#Contract> .\n";
+
 #[test]
 fn valid_yaml_and_turtle_shapes_pass_dx3() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -34,7 +41,7 @@ fn valid_yaml_and_turtle_shapes_pass_dx3() {
     std::fs::write(&yaml_path, VALID_SHAPE_YAML).expect("write yaml");
     std::fs::write(&ttl_path, VALID_SHAPE_TTL).expect("write ttl");
 
-    let engine = OntologyShaclEngine;
+    let engine = OntologyShaclEngine::default();
     let y = engine.check_shapes(&yaml_path);
     assert_eq!(y.verdict, ShaclVerdict::Conforms);
     assert_eq!(y.verdict.exit_code(), 0);
@@ -46,9 +53,42 @@ fn valid_yaml_and_turtle_shapes_pass_dx3() {
 }
 
 #[test]
+fn yaml_and_native_turtle_validate_and_planted_defect_flips_verdict() {
+    let engine = OntologyShaclEngine::default();
+    let pass = engine.validate_strings("contract", VALID_SHAPE_YAML, CONFORMING_DATA_NT, false);
+    assert_eq!(pass.verdict, ShaclVerdict::Conforms);
+    assert_eq!(pass.stats.focus_nodes, 1);
+    assert_eq!(pass.stats.nt_sha256.len(), 64);
+
+    let fail = engine.validate_strings("contract", VALID_SHAPE_YAML, PLANTED_DEFECT_DATA_NT, false);
+    assert_eq!(fail.verdict, ShaclVerdict::Violation);
+    assert_eq!(fail.verdict.exit_code(), 1);
+    assert_eq!(fail.stats.violations, 1);
+    assert!(fail
+        .findings
+        .iter()
+        .any(|f| f.component.to_ascii_lowercase().contains("mincount")));
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let ttl = dir.path().join("contract.shapes.ttl");
+    let good = dir.path().join("good.nt");
+    let bad = dir.path().join("bad.nt");
+    std::fs::write(&ttl, VALID_SHAPE_TTL).expect("write ttl");
+    std::fs::write(&good, CONFORMING_DATA_NT).expect("write good");
+    std::fs::write(&bad, PLANTED_DEFECT_DATA_NT).expect("write bad");
+    assert_eq!(
+        engine.validate_pair(&ttl, &good, false).verdict,
+        ShaclVerdict::Conforms
+    );
+    let ttl_fail = engine.validate_pair(&ttl, &bad, false);
+    assert_eq!(ttl_fail.verdict, ShaclVerdict::Violation);
+    assert_eq!(ttl_fail.stats.violations, 1);
+}
+
+#[test]
 fn dx3_refuses_adversarial_turtle_sparql_and_owl_imports() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let engine = OntologyShaclEngine;
+    let engine = OntologyShaclEngine::default();
     let cases = [
         (
             "multiline_quote.ttl",
@@ -91,16 +131,12 @@ fn dx3_refuses_adversarial_turtle_sparql_and_owl_imports() {
 #[test]
 fn malformed_and_empty_turtle_fail_closed() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let engine = OntologyShaclEngine;
+    let engine = OntologyShaclEngine::default();
     for (name, body) in [
         ("broken_parens.ttl", "((("),
         (
             "missing_obj.ttl",
             "<https://example.org/s> <https://example.org/p> .",
-        ),
-        (
-            "prefix_only.ttl",
-            "@prefix sh: <http://www.w3.org/ns/shacl#> .\n",
         ),
     ] {
         let path = dir.path().join(name);
@@ -109,12 +145,25 @@ fn malformed_and_empty_turtle_fail_closed() {
         assert_eq!(rep.verdict, ShaclVerdict::Malformed, "case {name}: {rep:?}");
         assert_eq!(rep.verdict.exit_code(), 2);
     }
+    for (name, body) in [
+        ("empty.ttl", ""),
+        (
+            "prefix_only.ttl",
+            "@prefix sh: <http://www.w3.org/ns/shacl#> .\n",
+        ),
+    ] {
+        let path = dir.path().join(name);
+        std::fs::write(&path, body).expect("write empty ttl");
+        let rep = engine.check_shapes(&path);
+        assert_eq!(rep.verdict, ShaclVerdict::Refused, "case {name}: {rep:?}");
+        assert_eq!(rep.verdict.exit_code(), 3);
+    }
 }
 
 #[test]
 fn yaml_allows_benign_keywords_and_classifies_errors_accurately() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let engine = OntologyShaclEngine;
+    let engine = OntologyShaclEngine::default();
 
     let benign_path = dir.path().join("benign.shapes.yaml");
     std::fs::write(
@@ -160,6 +209,76 @@ fn yaml_allows_benign_keywords_and_classifies_errors_accurately() {
     std::fs::write(&empty_map_path, "{}\n").expect("write empty map");
     assert_eq!(
         engine.check_shapes(&empty_map_path).verdict,
+        ShaclVerdict::Refused
+    );
+}
+
+#[test]
+fn budgets_strict_severity_empty_data_and_determinism() {
+    let engine = OntologyShaclEngine::default();
+    assert_eq!(
+        engine
+            .validate_strings("c", VALID_SHAPE_YAML, "bad nt", false)
+            .verdict,
+        ShaclVerdict::Malformed
+    );
+    assert_eq!(
+        engine
+            .validate_strings("c", VALID_SHAPE_YAML, "", false)
+            .verdict,
+        ShaclVerdict::Refused
+    );
+    let step_lim = OntologyShaclEngine::new(ShaclBudgets {
+        max_steps: 1,
+        ..Default::default()
+    });
+    assert_eq!(
+        step_lim
+            .validate_strings("c", VALID_SHAPE_YAML, CONFORMING_DATA_NT, false)
+            .verdict,
+        ShaclVerdict::Malformed
+    );
+    let row_lim = OntologyShaclEngine::new(ShaclBudgets {
+        max_rows: 0,
+        ..Default::default()
+    });
+    assert_eq!(
+        row_lim
+            .validate_strings("c", VALID_SHAPE_YAML, PLANTED_DEFECT_DATA_NT, false)
+            .verdict,
+        ShaclVerdict::Malformed
+    );
+    let depth_lim = OntologyShaclEngine::new(ShaclBudgets {
+        max_depth: 0,
+        ..Default::default()
+    });
+    assert_eq!(
+        depth_lim
+            .validate_strings("c", VALID_SHAPE_YAML, CONFORMING_DATA_NT, false)
+            .verdict,
+        ShaclVerdict::Malformed
+    );
+
+    let warn_shape = "shapes:\n  - id: W\n    targetClass: \"https://paiml.com/ns/pmat#Contract\"\n    properties:\n      - path: \"https://paiml.com/ns/pmat#version\"\n        minCount: 1\n        severity: warning\n";
+    assert_eq!(
+        engine
+            .validate_strings("w", warn_shape, PLANTED_DEFECT_DATA_NT, false)
+            .verdict,
+        ShaclVerdict::Conforms
+    );
+    assert_eq!(
+        engine
+            .validate_strings("w", warn_shape, PLANTED_DEFECT_DATA_NT, true)
+            .verdict,
+        ShaclVerdict::Violation
+    );
+
+    let r1 = engine.validate_strings("c", VALID_SHAPE_YAML, CONFORMING_DATA_NT, false);
+    let r2 = engine.validate_strings("c", VALID_SHAPE_YAML, CONFORMING_DATA_NT, false);
+    assert_eq!(r1.stats.nt_sha256, r2.stats.nt_sha256);
+    assert_eq!(r1.findings, r2.findings);
+    assert_eq!(
+        ShaclVerdict::Violation.worst(ShaclVerdict::Refused),
         ShaclVerdict::Refused
     );
 }
