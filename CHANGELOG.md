@@ -7,9 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Removed
+## [3.77.0] - 2026-12-30
 
-- **Removed the stubbed `pmat agent` daemon CLI and `agent-daemon` Cargo feature (`#2846`).** `DaemonManager::is_running()` always returned `false`, and the daemon status/health/quality-gate/lifecycle methods returned hardcoded values without talking to a running daemon. Use `pmat mcp` for MCP server access and `pmat comply` / `pmat quality-gate` for quality checks.
+This release adds syntax-tree dead-code analysis across 9 languages (including Lean 4), whole-function duplicate detection enforced by CB-304/CB-306, first-class Lean 4 compliance checks (CB-1050 to CB-1059) with `--verify-lean`, an honest `comply ledger` that no longer credits `--self-test` script hops, and removes the stubbed `pmat agent` daemon CLI.
 
 ### Results that change
 
@@ -70,11 +70,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **First-class Lean 4 compliance and analysis (`#2859`).** Adds shared `LeanWorkspace` discovery (`lakefile.toml` + `srcDir`), MCP `SOURCE_EXTENSIONS` `"lean"` parity, `CB-1050`–`CB-1059` (`autoImplicit`/`relaxedAutoImplicit`, `lean-toolchain`/`lake-manifest.json`, Reservoir metadata scoping, `.lake` `.gitignore` hygiene, package-scoped `Axioms.lean` bijection, blanket `import Mathlib`), `--verify-lean` with a fail-fast Mathlib `.olean` cache guard, and pure-Rust Lean 4 dead-code reference graph (`CB-304`) and duplicate proof detection (`CB-306`).
 - **`incremental-coverage --patch-only --fail-under <PERCENT>` (`#2826`)** ends with an error if patch coverage is below the percentage, or if a changed source file was not measured. Test files, pages and configuration files do not count.
 - **Go is in the normal build.** `context` and `query` read it without `--features go-ast`.
 
 ### Fixed
 
+- **`analyze complexity` unifies pure lookup-table `match`/`switch` cyclomatic complexity across Rust and tree-sitter (`#2849`).** Pure literal/constant lookup tables no longer inflate cyclomatic scores inconsistently between the Rust and tree-sitter analyzers.
+- **`comply ledger` no longer credits `--self-test` script hops or quoted command mentions as `ENFORCED` (`#2847`).** Regenerated `docs/status/comply-enforcement-ledger.md` to reflect real enforcement status.
+- **`ci / test` and `ci / coverage` fail once on a red test instead of re-running the suite on a narrower scope (`#2692`, `#2845`).**
 - **Workflows run their steps in the order of the file.** Steps that do not depend on each other came in a random order, new in each run.
 - **`pmat-agent` writes its messages to stderr.** They were mixed into the JSON of the MCP server on stdout. `info` no longer lists parts that do not exist.
 - **Four options now say in `--help` that they change nothing:** `analyze satd --days` and `--timeout`, `analyze tdg --verbose` and `analyze deep-wasm --focus`. `analyze dag --enhanced` says what it does: it draws a larger diagram.
@@ -84,6 +88,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **Removed the stubbed `pmat agent` daemon CLI and `agent-daemon` Cargo feature (`#2846`).** `DaemonManager::is_running()` always returned `false`, and the daemon status/health/quality-gate/lifecycle methods returned hardcoded values without talking to a running daemon. Use `pmat mcp` for MCP server access and `pmat comply` / `pmat quality-gate` for quality checks.
 - **pmat's own 680 groups of copied functions are one function each (`#2779`),** and every function in a file that this touched is under the limits for complexity. From the library went `CSharpComplexityAnalyzer` and `KotlinComplexityAnalyzer`: call `csharp_complexity` and `kotlin_complexity`. `HarnessFinding` and `InfraScoreMetadata` are gone too, and so are the scripts `fix_property_test_warnings.py` and `fix_proptest_backslashes.py`.
 - **22 `.rs` files that no build compiled and no code read (`#2778`),** among them the packages `fuzz/`, `test_coverage/` and `fixtures/rust/`, which cargo could not load, and the `make fuzz` targets.
 - **Library: every public item that no command, MCP tool or example reaches (`#2778`).** 830 source files and 240,000 lines, tests of these items included. pmat is a program, and crates.io lists no crate that uses it as a library. If you do, stay on 3.76.0 and open an issue. What the programs do is unchanged. Gone are these public modules, and functions and types in others:
@@ -129,8 +134,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **aprender 0.80 is now 0.83 (`#2839`)**, also in the page of `pmat showcase --webgpu`.
+- **aprender 0.80 is now 0.83.1 (`#2839`)**, also in the page of `pmat showcase --webgpu`.
 - **Library: `PatchCoverageReport::patch_coverage_pct` is an `Option<f64>`,** and the report has the field `not_measured`.
+
+### Known defects
+
+- `chrono` (`RUSTSEC-2026-0543`, `#2470`) remains in `Cargo.lock` transitively via `pmcp`; `pmat`'s own code already uses `jiff`.
 
 ## [3.76.0] - 2026-12-27
 
