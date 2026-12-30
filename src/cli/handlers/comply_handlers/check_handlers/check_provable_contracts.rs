@@ -80,8 +80,8 @@ use super::types::*;
 /// Detection: looks for `contracts/` directory containing YAML files with
 /// `proof_obligations` or `equations` keys (provable-contracts schema markers).
 ///
-/// If detected, runs in-process `provable_contracts::lint::run_lint` (read-only,
-/// zero `pv` subprocess) to validate contracts and reports:
+/// If detected, runs read-only in-process `provable_contracts::lint::run_named_gate(..., "validate")`
+/// and in-memory contract scoring (zero `pv` subprocess, zero disk writes) and reports:
 /// - Contract count and coverage
 /// - Proof obligation status
 /// - Quality score (A-F grade)
@@ -107,8 +107,9 @@ pub(crate) fn check_provable_contracts(project_path: &Path) -> ComplianceCheck {
         );
     }
 
-    // Phase 2: Run in-process lint + score (read-only, zero external `pv` binary)
-    let (lint_result, score_result) = run_in_process_lint_and_score(&contracts_dir);
+    // Phase 2: Run read-only in-process validation + score (zero external `pv` binary)
+    let (lint_result, score_result) =
+        run_in_process_lint_and_score(&contracts_dir, &contract_files);
 
     // Phase 3: Check binding coverage
     let binding_result = check_binding_coverage(project_path);
@@ -243,11 +244,53 @@ fn score_contracts_read_only(contracts_dir: &Path) -> PvScoreResult {
     }
 }
 
+fn unvalidated_contract_files(contracts_dir: &Path, discovered: &[String]) -> Vec<String> {
+    let mut walked = Vec::new();
+    collect_yaml_files(contracts_dir, &mut walked);
+    let walked_rel: std::collections::BTreeSet<String> = walked
+        .iter()
+        .map(|p| {
+            p.strip_prefix(contracts_dir)
+                .unwrap_or(p)
+                .display()
+                .to_string()
+        })
+        .collect();
+    let mut skipped: Vec<String> = discovered
+        .iter()
+        .filter(|f| !walked_rel.contains(f.as_str()))
+        .cloned()
+        .collect();
+    skipped.sort();
+    skipped
+}
+
+fn merge_unvalidated(mut lint: PvLintResult, unvalidated: &[String]) -> PvLintResult {
+    if unvalidated.is_empty() {
+        return lint;
+    }
+    lint.passed = false;
+    lint.errors = lint.errors.saturating_add(unvalidated.len());
+    let mut details: Vec<String> = unvalidated
+        .iter()
+        .take(5)
+        .map(|u| format!("unvalidated contract skipped by linter: {u}"))
+        .collect();
+    details.extend(lint.error_details);
+    details.truncate(5);
+    lint.error_details = details;
+    lint
+}
+
 /// Run read-only in-process validation and scoring (zero disk writes, zero subprocesses).
-fn run_in_process_lint_and_score(contracts_dir: &Path) -> (PvLintResult, PvScoreResult) {
+fn run_in_process_lint_and_score(
+    contracts_dir: &Path,
+    discovered: &[String],
+) -> (PvLintResult, PvScoreResult) {
+    let unvalidated = unvalidated_contract_files(contracts_dir, discovered);
     match run_named_gate(contracts_dir, "validate") {
         NamedGateOutcome::Ran { result, findings } => (
-            extract_validate_result(&result, &findings),
+            merge_unvalidated(extract_validate_result(&result, &findings), &unvalidated),
             score_contracts_read_only(contracts_dir),
         ),
         _ => (
@@ -551,7 +594,8 @@ falsification_tests:
 "#,
         )
         .expect("write demo yaml");
-        let (lint, score) = run_in_process_lint_and_score(&contracts_dir);
+        let discovered = find_contract_files(&contracts_dir);
+        let (lint, score) = run_in_process_lint_and_score(&contracts_dir, &discovered);
         assert!(
             lint.passed,
             "expected valid contract to pass lint: {:?}",
@@ -606,6 +650,67 @@ falsification_tests:
         assert!(!res.passed);
         assert_eq!(res.errors, 1);
         assert!(res.error_details.iter().any(|d| d.contains("entity style")));
+    }
+
+    #[test]
+    fn test_in_process_partial_vacuity_fails_closed() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let contracts_dir = temp.path().join("contracts");
+        std::fs::create_dir(&contracts_dir).expect("mkdir contracts");
+        let valid_yaml = r#"metadata:
+  version: "1.0.0"
+  kind: pattern
+  description: "Valid contract for partial-vacuity test"
+  references:
+    - "Internal specification"
+equations:
+  identity:
+    formula: "f(x) = x"
+    domain: "x in R"
+    invariants:
+      - "f(x) == x"
+proof_obligations:
+  - type: invariant
+    property: "Identity preservation"
+    formal: "forall x, f(x) = x"
+falsification_tests:
+  - id: FALSIFY-DEMO-001
+    rule: "Identity preservation"
+    prediction: "f(1) == 1"
+    if_fails: "Identity violated"
+"#;
+        std::fs::write(contracts_dir.join("good-v1.yaml"), valid_yaml).expect("write good yaml");
+
+        // Counterexample A: malformed .yml alongside valid .yaml
+        let yml = contracts_dir.join("broken.yml");
+        std::fs::write(&yml, "equations:\n  eq1: not_a_map\n").expect("write broken yml");
+        let check = check_provable_contracts(temp.path());
+        assert_eq!(check.status, CheckStatus::Fail);
+        assert_eq!(check.severity, Severity::Error);
+        assert!(check.message.contains("broken.yml"));
+        assert!(!temp.path().join(".pv").exists());
+        std::fs::remove_file(&yml).expect("remove broken yml");
+
+        // Counterexample B: malformed contract in UNWALKED_DIRS (legacy/) alongside valid .yaml
+        let legacy = contracts_dir.join("legacy");
+        std::fs::create_dir(&legacy).expect("mkdir legacy");
+        let legacy_file = legacy.join("broken.yaml");
+        std::fs::write(&legacy_file, "equations:\n  eq1: not_a_map\n").expect("write legacy yaml");
+        let check = check_provable_contracts(temp.path());
+        assert_eq!(check.status, CheckStatus::Fail);
+        assert_eq!(check.severity, Severity::Error);
+        assert!(check.message.contains("legacy/broken.yaml"));
+        assert!(!temp.path().join(".pv").exists());
+        std::fs::remove_file(&legacy_file).expect("remove legacy yaml");
+
+        // Counterexample C: malformed dotfile alongside valid .yaml
+        let dotfile = contracts_dir.join(".broken.yaml");
+        std::fs::write(&dotfile, "equations:\n  eq1: not_a_map\n").expect("write dotfile yaml");
+        let check = check_provable_contracts(temp.path());
+        assert_eq!(check.status, CheckStatus::Fail);
+        assert_eq!(check.severity, Severity::Error);
+        assert!(check.message.contains(".broken.yaml"));
+        assert!(!temp.path().join(".pv").exists());
     }
 
     #[test]
