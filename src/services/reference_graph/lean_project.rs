@@ -382,7 +382,7 @@ fn is_value_bearing_top_level(trimmed: &str) -> bool {
             "infix",
             "prefix",
             "postfix",
-            "notation ",
+            "notation",
             "macro",
             "elab",
             "deriving ",
@@ -397,25 +397,55 @@ fn is_value_bearing_top_level(trimmed: &str) -> bool {
 
 struct LeanScanState {
     depth: i32,
-    in_str: bool,
+    str_stack: Vec<(bool, usize)>,
     attr_depth: usize,
     pending_hook: bool,
-    in_value_block: bool,
+    value_block_indent: Option<usize>,
     current_def: Option<(usize, usize)>,
+}
+
+fn is_interp_prefix(out: &str) -> bool {
+    out.len() >= 2
+        && out.ends_with('!')
+        && out[..out.len() - 1]
+            .chars()
+            .last()
+            .is_some_and(char::is_alphanumeric)
+}
+
+fn in_string_body(str_stack: &[(bool, usize)]) -> bool {
+    str_stack.last().is_some_and(|&(_, braces)| braces == 0)
+}
+
+fn step_string_body_char(
+    c: char,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    str_stack: &mut Vec<(bool, usize)>,
+    out: &mut String,
+) {
+    if c == '\\' {
+        chars.next();
+        return;
+    }
+    if c == '{' && str_stack.last().is_some_and(|&(interp, _)| interp) {
+        if let Some((_, braces)) = str_stack.last_mut() {
+            *braces = 1;
+        }
+        out.push(' ');
+    } else if c == '"' {
+        str_stack.pop();
+    }
 }
 
 fn step_in_str_or_comment(
     c: char,
     chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
     depth: &mut i32,
-    in_str: &mut bool,
+    str_stack: &mut Vec<(bool, usize)>,
+    out: &mut String,
 ) -> bool {
-    if *in_str {
-        if c == '\\' {
-            chars.next();
-        } else if c == '"' {
-            *in_str = false;
-        }
+    if in_string_body(str_stack) {
+        step_string_body_char(c, chars, str_stack, out);
         return true;
     }
     if *depth > 0 {
@@ -431,14 +461,18 @@ fn step_in_str_or_comment(
     false
 }
 
-fn step_lean_line_with_str(line: &str, depth: &mut i32, in_str: &mut bool) -> String {
+fn step_lean_line_with_str(
+    line: &str,
+    depth: &mut i32,
+    str_stack: &mut Vec<(bool, usize)>,
+) -> String {
     let mut out = String::with_capacity(line.len());
     let mut chars = line.chars().peekable();
     while let Some(c) = chars.next() {
-        if step_in_str_or_comment(c, &mut chars, depth, in_str) {
+        if step_in_str_or_comment(c, &mut chars, depth, str_stack, &mut out) {
             continue;
         }
-        if !step_lean_code_char(c, &mut chars, depth, in_str, &mut out) {
+        if !step_lean_code_char(c, &mut chars, depth, str_stack, &mut out) {
             break;
         }
     }
@@ -468,11 +502,27 @@ fn skip_char_lit_if_any(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, ou
     false
 }
 
+fn step_interp_brace(c: char, str_stack: &mut [(bool, usize)]) -> bool {
+    let Some((_, braces)) = str_stack.last_mut() else {
+        return false;
+    };
+    if *braces == 0 {
+        return false;
+    }
+    if c == '{' {
+        *braces += 1;
+    } else if c == '}' {
+        *braces -= 1;
+        return *braces == 0;
+    }
+    false
+}
+
 fn step_lean_code_char(
     c: char,
     chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
     depth: &mut i32,
-    in_str: &mut bool,
+    str_stack: &mut Vec<(bool, usize)>,
     out: &mut String,
 ) -> bool {
     if c == '-' && chars.peek() == Some(&'-') {
@@ -488,7 +538,11 @@ fn step_lean_code_char(
         return true;
     }
     if c == '"' {
-        *in_str = true;
+        str_stack.push((is_interp_prefix(out), 0));
+        out.push(' ');
+        return true;
+    }
+    if step_interp_brace(c, str_stack) {
         out.push(' ');
         return true;
     }
@@ -515,11 +569,12 @@ fn update_pending_hook(raw_line: &str, trimmed: &str, st: &mut LeanScanState) {
         return;
     }
     if trimmed.starts_with("@[") {
-        let standalone = !trimmed.contains(']') || strip_leading_attrs(trimmed).is_empty();
-        if standalone && has_implicit_attr(trimmed) {
-            st.pending_hook = true;
-        }
         update_attr_brackets(trimmed, &mut st.attr_depth);
+        if st.attr_depth > 0 || strip_leading_attrs(trimmed).is_empty() {
+            st.pending_hook |= has_implicit_attr(trimmed);
+        } else {
+            st.pending_hook = false;
+        }
         return;
     }
     if !raw_line.starts_with(char::is_whitespace) || is_scope_reset_line(trimmed) {
@@ -541,7 +596,7 @@ fn try_start_lean_decl(
         return false;
     };
     header.is_implicit_hook |= std::mem::take(&mut st.pending_hook);
-    st.in_value_block = false;
+    st.value_block_indent = None;
     let mut prev_idx = st.current_def.map(|(i, _)| i);
     push_lean_decl(file, header, line_no, trimmed, &mut prev_idx);
     st.current_def = prev_idx.map(|i| (i, indent));
@@ -550,9 +605,9 @@ fn try_start_lean_decl(
 
 fn update_value_block_state(trimmed: &str, indent: usize, st: &mut LeanScanState) {
     if is_value_bearing_top_level(trimmed) {
-        st.in_value_block = true;
-    } else if indent == 0 && is_scope_reset_line(trimmed) {
-        st.in_value_block = false;
+        st.value_block_indent = Some(indent);
+    } else if st.value_block_indent.is_some_and(|vi| indent <= vi) && is_scope_reset_line(trimmed) {
+        st.value_block_indent = None;
     }
 }
 
@@ -560,6 +615,7 @@ fn record_lean_line_refs(
     trimmed: &str,
     indent: usize,
     line_no: usize,
+    was_in_attr: bool,
     file: &mut SourceFile,
     st: &mut LeanScanState,
 ) {
@@ -574,13 +630,27 @@ fn record_lean_line_refs(
     if cur_idx.is_none() {
         update_value_block_state(trimmed, indent, st);
     }
-    let is_attr = st.attr_depth > 0 || trimmed.starts_with("@[");
-    if cur_idx.is_some() || st.in_value_block || is_attr {
+    let is_attr = was_in_attr || st.attr_depth > 0 || trimmed.starts_with("@[");
+    if cur_idx.is_some() || st.value_block_indent.is_some() || is_attr {
         extract_ident_refs(trimmed, cur_idx, None, &mut file.references);
     }
     if let Some(cur) = cur_idx {
         file.definitions[cur].end_line = line_no;
     }
+}
+
+fn split_multiline_attr_close<'a>(trimmed: &'a str, attr_depth: &mut usize) -> (&'a str, &'a str) {
+    for (idx, ch) in trimmed.char_indices() {
+        if ch == '[' {
+            *attr_depth += 1;
+        } else if ch == ']' {
+            *attr_depth = attr_depth.saturating_sub(1);
+            if *attr_depth == 0 {
+                return (&trimmed[..=idx], trimmed[idx + 1..].trim_start());
+            }
+        }
+    }
+    (trimmed, "")
 }
 
 fn process_lean_source_line(
@@ -599,11 +669,22 @@ fn process_lean_source_line(
         return;
     }
     let indent = leading_indent(raw_line);
+    if st.attr_depth > 0 {
+        let (attr_part, tail) = split_multiline_attr_close(trimmed, &mut st.attr_depth);
+        if attr_body_is_implicit_hook(attr_part) {
+            st.pending_hook = true;
+        }
+        extract_ident_refs(attr_part, None, None, &mut file.references);
+        if !tail.is_empty() {
+            process_lean_source_line(raw_line, tail, line_no, file, strings, st);
+        }
+        return;
+    }
     if try_start_lean_decl(trimmed, indent, line_no, file, st) {
         return;
     }
     update_pending_hook(raw_line, trimmed, st);
-    record_lean_line_refs(trimmed, indent, line_no, file, st);
+    record_lean_line_refs(trimmed, indent, line_no, false, file, st);
 }
 
 fn read_lean_source(root: &Path, path: &Path) -> Option<(SourceFile, Strings)> {
@@ -622,15 +703,15 @@ fn read_lean_source(root: &Path, path: &Path) -> Option<(SourceFile, Strings)> {
     let mut strings = Strings::default();
     let mut st = LeanScanState {
         depth: 0,
-        in_str: false,
+        str_stack: Vec::new(),
         attr_depth: 0,
         pending_hook: false,
-        in_value_block: false,
+        value_block_indent: None,
         current_def: None,
     };
 
     for (idx, raw_line) in source.lines().enumerate() {
-        let code = step_lean_line_with_str(raw_line, &mut st.depth, &mut st.in_str);
+        let code = step_lean_line_with_str(raw_line, &mut st.depth, &mut st.str_stack);
         process_lean_source_line(
             raw_line,
             code.trim(),

@@ -177,7 +177,25 @@ fn step_block_comment(bytes: &[u8], i: &mut usize, depth: &mut i32) {
     }
 }
 
-fn step_string_literal(line: &str, i: &mut usize, in_str: &mut bool, out: &mut String) {
+fn is_interp_str_prefix(out: &str) -> bool {
+    out.len() >= 2
+        && out.ends_with('!')
+        && out[..out.len() - 1]
+            .chars()
+            .last()
+            .is_some_and(char::is_alphanumeric)
+}
+
+fn in_str_body(str_stack: &[(bool, usize)]) -> bool {
+    str_stack.last().is_some_and(|&(_, braces)| braces == 0)
+}
+
+fn step_string_literal(
+    line: &str,
+    i: &mut usize,
+    str_stack: &mut Vec<(bool, usize)>,
+    out: &mut String,
+) {
     let ch = line[*i..].chars().next().unwrap_or('\0');
     out.push(ch);
     *i += ch.len_utf8();
@@ -185,8 +203,12 @@ fn step_string_literal(line: &str, i: &mut usize, in_str: &mut bool, out: &mut S
         let esc = line[*i..].chars().next().unwrap_or('\0');
         out.push(esc);
         *i += esc.len_utf8();
+    } else if ch == '{' && str_stack.last().is_some_and(|&(interp, _)| interp) {
+        if let Some((_, braces)) = str_stack.last_mut() {
+            *braces = 1;
+        }
     } else if ch == '"' {
-        *in_str = false;
+        str_stack.pop();
     }
 }
 
@@ -201,12 +223,26 @@ fn char_lit_byte_len(s: &str) -> Option<usize> {
     (first != '\'' && first != '\n' && chars.next() == Some('\'')).then_some(2 + first.len_utf8())
 }
 
+fn update_interp_brace(b: u8, str_stack: &mut [(bool, usize)]) {
+    let Some((_, braces)) = str_stack.last_mut() else {
+        return;
+    };
+    if *braces == 0 {
+        return;
+    }
+    if b == b'{' {
+        *braces += 1;
+    } else if b == b'}' {
+        *braces -= 1;
+    }
+}
+
 fn step_code_char(
     line: &str,
     bytes: &[u8],
     i: &mut usize,
     depth: &mut i32,
-    in_str: &mut bool,
+    str_stack: &mut Vec<(bool, usize)>,
     out: &mut String,
 ) -> bool {
     let prev_is_ident = out.chars().last().is_some_and(is_lean_ident_cont);
@@ -218,7 +254,7 @@ fn step_code_char(
         }
     }
     if bytes[*i] == b'"' {
-        *in_str = true;
+        str_stack.push((is_interp_str_prefix(out), 0));
         out.push('"');
         *i += 1;
     } else if starts_bytes(bytes, *i, b'-', b'-') {
@@ -227,6 +263,7 @@ fn step_code_char(
         *depth = 1;
         *i += 2;
     } else {
+        update_interp_brace(bytes[*i], str_stack);
         let ch = line[*i..].chars().next().unwrap_or('\0');
         out.push(ch);
         *i += ch.len_utf8();
@@ -234,16 +271,20 @@ fn step_code_char(
     true
 }
 
-fn strip_lean_comments_preserve_strings(line: &str, depth: &mut i32, in_str: &mut bool) -> String {
+fn strip_lean_comments_preserve_strings(
+    line: &str,
+    depth: &mut i32,
+    str_stack: &mut Vec<(bool, usize)>,
+) -> String {
     let bytes = line.as_bytes();
     let mut out = String::with_capacity(line.len());
     let mut i = 0;
     while i < bytes.len() {
         if *depth > 0 {
             step_block_comment(bytes, &mut i, depth);
-        } else if *in_str {
-            step_string_literal(line, &mut i, in_str, &mut out);
-        } else if !step_code_char(line, bytes, &mut i, depth, in_str, &mut out) {
+        } else if in_str_body(str_stack) {
+            step_string_literal(line, &mut i, str_stack, &mut out);
+        } else if !step_code_char(line, bytes, &mut i, depth, str_stack, &mut out) {
             break;
         }
     }
@@ -497,13 +538,13 @@ pub(super) fn read_lean_file(
 ) -> (Vec<Function>, Option<&'static str>) {
     let test = is_lean_test_path(file);
     let mut depth = 0i32;
-    let mut in_str = false;
+    let mut str_stack: Vec<(bool, usize)> = Vec::new();
     let mut blocks: Vec<LeanBlock> = Vec::new();
     let mut active: Option<(usize, usize)> = None;
 
     for (idx, raw_line) in source.lines().enumerate() {
-        let was_in_str = in_str;
-        let code = strip_lean_comments_preserve_strings(raw_line, &mut depth, &mut in_str);
+        let was_in_str = in_str_body(&str_stack);
+        let code = strip_lean_comments_preserve_strings(raw_line, &mut depth, &mut str_stack);
         if was_in_str {
             append_multiline_string_line(&code, idx + 1, &mut blocks, active);
         } else {
