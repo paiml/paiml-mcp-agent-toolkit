@@ -374,13 +374,71 @@ fn join_line_continuations(script: &str) -> Vec<(usize, String)> {
     joined
 }
 
+fn step_quoted_or_escape(
+    ch: char,
+    chars: &mut std::str::Chars<'_>,
+    quote: &mut Option<char>,
+    out: &mut String,
+) -> bool {
+    if let Some(q) = *quote {
+        out.push(ch);
+        if q == '"' && ch == '\\' {
+            if let Some(esc) = chars.next() {
+                out.push(esc);
+            }
+        } else if ch == q {
+            *quote = None;
+        }
+        return true;
+    }
+    if ch == '\\' {
+        out.push(ch);
+        if let Some(esc) = chars.next() {
+            out.push(esc);
+        }
+        return true;
+    }
+    false
+}
+
+fn step_comment_char(
+    ch: char,
+    chars: &mut std::str::Chars<'_>,
+    quote: &mut Option<char>,
+    out: &mut String,
+) -> bool {
+    if step_quoted_or_escape(ch, chars, quote, out) {
+        return true;
+    }
+    if ch == '#' && (out.is_empty() || out.ends_with(char::is_whitespace)) {
+        return false;
+    }
+    if matches!(ch, '\'' | '"') {
+        *quote = Some(ch);
+    }
+    out.push(ch);
+    true
+}
+
+fn strip_shell_comment(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut quote: Option<char> = None;
+    let mut chars = line.chars();
+    while let Some(ch) = chars.next() {
+        if !step_comment_char(ch, &mut chars, &mut quote, &mut out) {
+            break;
+        }
+    }
+    out
+}
+
 /// Bodies reachable one hop from `script`: Makefile recipes and shell scripts.
 fn indirect_targets(project_path: &Path, script: &str) -> Vec<Hop> {
     let mut out = Vec::new();
     let makefile = load_makefile(project_path);
     for (n, line) in join_line_continuations(script) {
-        let code = line.split('#').next().unwrap_or("");
-        for call in make_calls(code) {
+        let code = strip_shell_comment(&line);
+        for call in make_calls(&code) {
             if let Some(recipe) = makefile.get(&call.target) {
                 out.push(Hop {
                     line: n,
@@ -390,7 +448,7 @@ fn indirect_targets(project_path: &Path, script: &str) -> Vec<Hop> {
                 });
             }
         }
-        for call in script_calls(code) {
+        for call in script_calls(&code) {
             if let Ok(body) = std::fs::read_to_string(project_path.join(&call.path)) {
                 out.push(Hop {
                     line: n,
@@ -477,47 +535,97 @@ struct ScriptCall {
     extra: Vec<String>,
 }
 
-fn is_script_executor(tok: &str) -> bool {
+fn is_shell_binary(tok: &str) -> bool {
     let base = tok.rsplit('/').next().unwrap_or(tok);
+    matches!(base, "sh" | "bash" | "dash" | "zsh" | "source" | ".")
+}
+
+fn is_shell_prefix_wrapper(tok: &str) -> bool {
     matches!(
-        base,
-        "sh" | "bash"
-            | "dash"
-            | "zsh"
+        tok,
+        "if" | "!"
+            | "then"
+            | "else"
+            | "elif"
+            | "do"
             | "env"
             | "exec"
-            | "timeout"
             | "nice"
             | "time"
-            | "source"
-            | "."
+            | "nohup"
+            | "command"
     )
 }
 
-fn is_noexec_flag(tok: &str) -> bool {
-    matches!(tok, "-n" | "--noexec")
+fn is_shell_noexec_flag(tok: &str) -> bool {
+    tok == "--noexec"
+        || tok == "-c"
+        || (tok.starts_with('-')
+            && !tok.starts_with("--")
+            && tok[1..].chars().any(|c| matches!(c, 'n' | 'c')))
 }
 
-fn is_ignorable_prefix(tok: &str) -> bool {
-    tok.is_empty() || tok.contains('=') || tok.starts_with('-')
+fn shell_flags_allow_exec(flags: &[&str]) -> bool {
+    let mut prev_o = false;
+    for &t in flags {
+        if prev_o && t == "noexec" {
+            return false;
+        }
+        prev_o = t == "-o";
+        if is_shell_noexec_flag(t) {
+            return false;
+        }
+    }
+    true
+}
+
+struct ExecPrefixState {
+    in_timeout: bool,
+    skip_next: bool,
+}
+
+fn advance_exec_prefix<'a>(raw: &'a str, st: &mut ExecPrefixState) -> Option<&'a str> {
+    let tok = raw.trim_start_matches(['@', '{', '(']);
+    if st.skip_next {
+        st.skip_next = false;
+        return None;
+    }
+    if tok.is_empty() || tok.contains('=') {
+        return None;
+    }
+    if tok.starts_with('-') {
+        st.skip_next = matches!(tok, "-n" | "-u" | "-C" | "-k" | "-s");
+        return None;
+    }
+    if st.in_timeout {
+        st.in_timeout = false;
+        return None;
+    }
+    if tok == "timeout" {
+        st.in_timeout = true;
+        return None;
+    }
+    (!is_shell_prefix_wrapper(tok)).then_some(tok)
 }
 
 fn segment_executes_script(before: &[&str]) -> bool {
-    if before.iter().any(|t| is_noexec_flag(t)) {
-        return false;
+    let mut st = ExecPrefixState {
+        in_timeout: false,
+        skip_next: false,
+    };
+    for (idx, raw) in before.iter().enumerate() {
+        if let Some(cmd) = advance_exec_prefix(raw, &mut st) {
+            return is_shell_binary(cmd) && shell_flags_allow_exec(&before[idx + 1..]);
+        }
     }
-    let first_cmd = before
-        .iter()
-        .map(|t| t.trim_start_matches(['@', '{', '(']))
-        .find(|t| !is_ignorable_prefix(t));
-    first_cmd.is_none_or(is_script_executor)
+    true
 }
 
 fn script_call_in_segment(seg: &str) -> Option<ScriptCall> {
     let toks = words(seg);
-    let idx = toks
-        .iter()
-        .position(|t| t.trim_start_matches("./").ends_with(".sh") && !t.starts_with('-'))?;
+    let idx = toks.iter().position(|t| {
+        !t.starts_with('-') && !t.contains('=') && t.trim_start_matches("./").ends_with(".sh")
+    })?;
     if !segment_executes_script(&toks[..idx]) {
         return None;
     }
@@ -535,24 +643,33 @@ fn script_call_in_segment(seg: &str) -> Option<ScriptCall> {
     Some(ScriptCall { path, extra })
 }
 
+fn step_seg_char(
+    ch: char,
+    chars: &mut std::str::Chars<'_>,
+    quote: &mut Option<char>,
+    cur: &mut String,
+    segs: &mut Vec<String>,
+) {
+    if step_quoted_or_escape(ch, chars, quote, cur) {
+        return;
+    }
+    if matches!(ch, '\'' | '"') {
+        *quote = Some(ch);
+        cur.push(ch);
+    } else if matches!(ch, ';' | '|' | '&') {
+        segs.push(std::mem::take(cur));
+    } else {
+        cur.push(ch);
+    }
+}
+
 fn split_shell_segments_unquoted(code: &str) -> Vec<String> {
     let mut segs = Vec::new();
     let mut cur = String::new();
     let mut quote: Option<char> = None;
-    for ch in code.chars() {
-        if let Some(q) = quote {
-            cur.push(ch);
-            if ch == q {
-                quote = None;
-            }
-        } else if matches!(ch, '\'' | '"') {
-            quote = Some(ch);
-            cur.push(ch);
-        } else if matches!(ch, ';' | '|' | '&') {
-            segs.push(std::mem::take(&mut cur));
-        } else {
-            cur.push(ch);
-        }
+    let mut chars = code.chars();
+    while let Some(ch) = chars.next() {
+        step_seg_char(ch, &mut chars, &mut quote, &mut cur, &mut segs);
     }
     segs.push(cur);
     segs

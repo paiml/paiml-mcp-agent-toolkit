@@ -262,55 +262,95 @@ fn exit_nonzero(t: &str) -> bool {
 }
 
 /// Index of the first line of `script` containing a real invocation of `needle`.
-fn heredoc_delimiter(line: &str) -> Option<String> {
-    let (_, after) = line.split_once("<<")?;
+fn join_continuations(script: &str) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut start = 0usize;
+    for (idx, line) in script.lines().enumerate() {
+        if cur.is_empty() {
+            start = idx;
+        }
+        if let Some(prefix) = line.trim_end().strip_suffix('\\') {
+            cur.push_str(prefix);
+            cur.push(' ');
+        } else {
+            cur.push_str(line);
+            out.push((start, std::mem::take(&mut cur)));
+        }
+    }
+    if !cur.is_empty() {
+        out.push((start, cur));
+    }
+    out
+}
+
+fn heredoc_delimiter(code: &str) -> Option<(String, bool)> {
+    let (_, after) = code.split_once("<<")?;
     if after.starts_with('<') {
         return None;
     }
-    let trimmed = after.strip_prefix('-').unwrap_or(after).trim_start();
-    let tok = trimmed.split_whitespace().next()?;
+    let (strip_tabs, rest) = match after.strip_prefix('-') {
+        Some(r) => (true, r),
+        None => (false, after),
+    };
+    let tok = rest
+        .trim_start()
+        .split(|c: char| c.is_whitespace() || matches!(c, ';' | '|' | '&' | '>' | '<' | ')'))
+        .next()?;
     let delim = tok.trim_matches(['\'', '"', '\\']);
-    (!delim.is_empty()).then(|| delim.to_string())
+    let valid = !delim.is_empty()
+        && delim != "__QSTR__"
+        && !delim.starts_with(|c: char| c.is_ascii_digit());
+    valid.then(|| (delim.to_string(), strip_tabs))
+}
+
+fn matches_heredoc_end(line: &str, delim: &str, strip_tabs: bool) -> bool {
+    let candidate = if strip_tabs {
+        line.trim_start_matches('\t')
+    } else {
+        line
+    };
+    candidate.trim_end_matches('\r') == delim
 }
 
 pub fn find_line(script: &str, needle: &str) -> Option<usize> {
-    let mut heredoc: Option<String> = None;
-    for (idx, line) in script.lines().enumerate() {
-        if let Some(ref delim) = heredoc {
-            if line.trim() == delim {
+    let mut heredoc: Option<(String, bool)> = None;
+    for (idx, line) in join_continuations(script) {
+        if let Some((ref delim, strip_tabs)) = heredoc {
+            if matches_heredoc_end(&line, delim, strip_tabs) {
                 heredoc = None;
             }
             continue;
         }
-        if line_invokes(line, needle) {
+        let code = unquoted_code(&line);
+        if code_invokes(&code, needle) {
             return Some(idx);
         }
-        heredoc = heredoc_delimiter(line);
+        heredoc = heredoc_delimiter(&code);
     }
     None
 }
 
-fn quoted_placeholder(inner: &str, quote_char: char) -> String {
+fn quoted_placeholder(inner: &str, quote_char: char) -> &'static str {
     if quote_char == '\'' {
-        return " __QSTR__ ".to_string();
+        return "__QSTR__";
     }
     let t = inner.trim();
-    if matches!(
-        t,
-        "$pmat" | "${pmat}" | "$PMAT" | "${PMAT}" | "$PMAT_BIN" | "${PMAT_BIN}"
-    ) {
-        return " pmat ".to_string();
+    let base = t.rsplit('/').next().unwrap_or(t);
+    if is_pmat_or_cargo_head(base) {
+        return if base.to_ascii_lowercase().contains("cargo") {
+            "cargo"
+        } else {
+            "pmat"
+        };
     }
-    if matches!(t, "$cargo" | "${cargo}" | "$CARGO" | "${CARGO}") {
-        return " cargo ".to_string();
-    }
-    if let Some(pos) = t.find("$(") {
-        return format!(" {} ", &t[pos..]);
-    }
-    " __QSTR__ ".to_string()
+    "__QSTR__"
 }
 
-fn read_quoted_literal(q: char, chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> String {
+fn read_quoted_literal(
+    q: char,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+) -> &'static str {
     let mut inner = String::new();
     while let Some(c) = chars.next() {
         if q == '"' && c == '\\' {
@@ -327,8 +367,7 @@ fn read_quoted_literal(q: char, chars: &mut std::iter::Peekable<std::str::Chars<
 }
 
 /// Replace opaque single/double-quoted literals with `__QSTR__` (preserving
-/// quoted `$PMAT`/`$CARGO` binaries and `"$(...)"` command substitutions) and
-/// drop trailing `#` comments.
+/// quoted `$PMAT`/`$CARGO` binaries and paths) and drop trailing `#` comments.
 fn unquoted_code(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let mut chars = line.chars().peekable();
@@ -338,7 +377,7 @@ fn unquoted_code(line: &str) -> String {
                 chars.next();
                 out.push(' ');
             }
-            '\'' | '"' => out.push_str(&read_quoted_literal(c, &mut chars)),
+            '\'' | '"' => out.push_str(read_quoted_literal(c, &mut chars)),
             '#' if out.is_empty() || out.ends_with(char::is_whitespace) => break,
             _ => out.push(c),
         }
@@ -377,53 +416,57 @@ fn is_value_taking_flag(tok: &str) -> bool {
     matches!(tok, "-n" | "-u" | "-C" | "-k" | "-s")
 }
 
-enum HeadStep<'a> {
-    Skip,
-    SkipNext,
-    EnterTimeout,
-    Found(&'a str),
+struct PrefixScan {
+    skip_next: bool,
+    in_timeout: bool,
+    saw_wrapper: bool,
 }
 
-fn is_flag_token(raw: &str) -> bool {
-    raw.starts_with('-') && !matches!(raw, "-pmat" | "-cargo")
+fn scan_wrapper_or_cmd<'a>(tok: &'a str, st: &mut PrefixScan) -> Option<&'a str> {
+    if st.in_timeout {
+        st.in_timeout = false;
+        return None;
+    }
+    if tok == "timeout" {
+        st.in_timeout = true;
+        st.saw_wrapper = true;
+        return None;
+    }
+    if is_shell_wrapper(tok) {
+        st.saw_wrapper = true;
+        return None;
+    }
+    Some(tok)
 }
 
-fn is_skippable_prefix_tok(tok: &str, in_timeout: bool) -> bool {
-    tok.is_empty() || in_timeout || is_pure_env_assignment(tok) || is_shell_wrapper(tok)
-}
-
-fn classify_prefix_token(raw: &str, in_timeout: bool) -> HeadStep<'_> {
-    if is_flag_token(raw) {
-        return if is_value_taking_flag(raw) {
-            HeadStep::SkipNext
-        } else {
-            HeadStep::Skip
-        };
+fn scan_prefix_token<'a>(raw: &'a str, st: &mut PrefixScan) -> Option<&'a str> {
+    if st.skip_next {
+        st.skip_next = false;
+        return None;
+    }
+    if st.saw_wrapper && raw.starts_with('-') {
+        st.skip_next = is_value_taking_flag(raw);
+        return None;
     }
     let tok = raw.trim_start_matches(['@', '(', '{']);
-    let tok = tok.strip_prefix('-').unwrap_or(tok);
-    if tok == "timeout" && !in_timeout {
-        return HeadStep::EnterTimeout;
+    if let Some(after_dash) = tok.strip_prefix('-') {
+        return Some(after_dash);
     }
-    if is_skippable_prefix_tok(tok, in_timeout) {
-        return HeadStep::Skip;
+    if tok.is_empty() || is_pure_env_assignment(tok) {
+        return None;
     }
-    HeadStep::Found(tok)
+    scan_wrapper_or_cmd(tok, st)
 }
 
 fn first_command_head(prefix: &str) -> Option<&str> {
-    let mut skip_next = false;
-    let mut in_timeout = false;
+    let mut st = PrefixScan {
+        skip_next: false,
+        in_timeout: false,
+        saw_wrapper: false,
+    };
     for raw in prefix.split_whitespace() {
-        if skip_next {
-            skip_next = false;
-            continue;
-        }
-        match classify_prefix_token(raw, in_timeout) {
-            HeadStep::Skip => in_timeout = false,
-            HeadStep::SkipNext => skip_next = true,
-            HeadStep::EnterTimeout => in_timeout = true,
-            HeadStep::Found(tok) => return Some(tok),
+        if let Some(tok) = scan_prefix_token(raw, &mut st) {
+            return Some(tok);
         }
     }
     None
@@ -464,15 +507,19 @@ fn stmt_head_runs_needle(stmt: &str, needle: &str) -> bool {
     }
 }
 
+fn code_invokes(code: &str, needle: &str) -> bool {
+    if !code.contains(needle) {
+        return false;
+    }
+    code.split([';', '|', '&'])
+        .any(|stmt| stmt_head_runs_needle(stmt, needle))
+}
+
 /// A line invokes `needle` only when `needle` appears outside comments and
 /// quoted string literals, in a statement whose command executes `pmat` (or
 /// `cargo`), not a string-matching/logging/test-harness helper like `grep`,
 /// `echo`, or `try`.
 fn line_invokes(line: &str, needle: &str) -> bool {
     let code = unquoted_code(line);
-    if !code.contains(needle) {
-        return false;
-    }
-    code.split([';', '|', '&'])
-        .any(|stmt| stmt_head_runs_needle(stmt, needle))
+    code_invokes(&code, needle)
 }
