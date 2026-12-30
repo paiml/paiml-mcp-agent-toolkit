@@ -338,6 +338,7 @@ wasmparser = { version = "0.264", optional = true }
 # walrus = "0.22" # REMOVED: Unused (0 references in codebase)
 # object = "0.37"  # REMOVED: cargo-machete verified unused
 # ahash = "0.8"  # REMOVED: cargo-machete verified unused
+aprender-contracts = "0.83"
 aprender-contracts-macros = "0.83"
 
 
@@ -362,7 +363,6 @@ aprender-contracts-macros = "0.83"
 libc = "0.2"
 
 [dev-dependencies]
-aprender-contracts = "0.83"
 aprender-test-lib = { version = "0.83", default-features = false, features = ["tui"] }
 rmp-serde = "1.3"  # MessagePack codec for integration tests (replaces bincode after its removal)
 tokio-test = "0.4"
@@ -761,6 +761,7 @@ http = { e2e = "e2e_http_serve_t", features = ["mcp-http"] }
 # `[lib] name` field if a rename ever lands upstream.
 ignored = [
     "aprender-compute",           # [lib] name = "trueno"
+    "aprender-contracts",         # [lib] name = "provable_contracts"
     "aprender-contracts-macros",  # [lib] name = "provable_contracts_macros"
     "aprender-graph",             # [lib] name = "trueno_graph"
     "aprender-present-scene3d",   # [lib] name = "presentar_scene3d"
