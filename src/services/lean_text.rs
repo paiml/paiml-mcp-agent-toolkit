@@ -116,6 +116,28 @@ pub(crate) fn find_matching_bracket(s: &str) -> Option<usize> {
     None
 }
 
+/// Strip one or more leading `@[...]` Lean attributes (supporting nested brackets).
+pub(crate) fn strip_leading_attrs(mut s: &str) -> &str {
+    while let Some(after_open) = s.strip_prefix("@[") {
+        let Some(close) = find_matching_bracket(after_open) else {
+            break;
+        };
+        s = after_open[close + 1..].trim_start();
+    }
+    s
+}
+
+/// Return true when `out` ends with an alphanumeric identifier followed by `!`
+/// (e.g. `s!`, `m!`), indicating a Lean interpolated string prefix before `"`.
+pub(crate) fn is_interp_str_prefix(out: &str) -> bool {
+    out.len() >= 2
+        && out.ends_with('!')
+        && out[..out.len() - 1]
+            .chars()
+            .last()
+            .is_some_and(char::is_alphanumeric)
+}
+
 /// Return the first Lean proof escape hatch present in comment/string-stripped code.
 pub(crate) fn find_lean_escape_hatch(code: &str) -> Option<&'static str> {
     use crate::utils::words::positions_of_word;

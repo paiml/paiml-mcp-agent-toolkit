@@ -196,14 +196,16 @@ async fn tdg_dashboard_really_refuses_without_the_feature() {
 #[test]
 fn removed_agent_command_is_rejected_by_cli() {
     use clap::Parser;
-    assert!(
-        crate::cli::Cli::try_parse_from(["pmat", "agent", "status"]).is_err(),
-        "`pmat agent` must no longer be accepted"
-    );
-    assert!(
-        crate::cli::Cli::try_parse_from(["pmat", "ag", "status"]).is_err(),
-        "`pmat ag` alias must no longer be accepted"
-    );
+    on_big_stack(|| {
+        assert!(
+            crate::cli::Cli::try_parse_from(["pmat", "agent", "status"]).is_err(),
+            "`pmat agent` must no longer be accepted"
+        );
+        assert!(
+            crate::cli::Cli::try_parse_from(["pmat", "ag", "status"]).is_err(),
+            "`pmat ag` alias must no longer be accepted"
+        );
+    });
 }
 
 /// `--watch` is documented on `analyze complexity` as "Watch mode for

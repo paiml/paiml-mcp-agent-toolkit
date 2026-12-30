@@ -853,16 +853,6 @@ checks; the argument tables, examples and prose are still owed. #1228 step 3 —
 generating the WHOLE reference from the command registry and deleting the
 markdown-parsing test — is the proper end of this road.
 
-### `agent`
-
-[NOT AVAILABLE in the default build] Claude Code background agent — needs --features agent-daemon
-
-Aliases: `ag`
-
-```bash
-pmat agent --help
-```
-
 ### `agy`
 
 Google Anti-Gravity customizations translator

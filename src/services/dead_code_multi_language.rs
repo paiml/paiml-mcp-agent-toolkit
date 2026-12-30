@@ -108,6 +108,7 @@ const DEAD_CODE_SUPPORTED_LANGUAGES: &[(&str, &[&str])] = &[
     ("go", &["go"]),
     ("typescript", &["ts", "tsx", "mts", "cts"]),
     ("javascript", &["js", "jsx", "mjs", "cjs"]),
+    ("lean", &["lean"]),
 ];
 
 /// Is there a file with one of these endings below `path`?
@@ -158,26 +159,8 @@ pub fn analyze_dead_code_multi_language(path: &Path) -> Result<DeadCodeResult> {
     read(language, path).ok_or_else(|| not_built(language))
 }
 
-#[cfg(any(
-    feature = "python-ast",
-    feature = "typescript-ast",
-    feature = "go-ast",
-    feature = "c-ast",
-    feature = "lua-ast"
-))]
 fn read(language: &str, path: &Path) -> Option<DeadCodeResult> {
     crate::services::reference_graph::result::analyze(language, path)
-}
-
-#[cfg(not(any(
-    feature = "python-ast",
-    feature = "typescript-ast",
-    feature = "go-ast",
-    feature = "c-ast",
-    feature = "lua-ast"
-)))]
-fn read(_language: &str, _path: &Path) -> Option<DeadCodeResult> {
-    None
 }
 
 fn not_built(language: &str) -> anyhow::Error {
