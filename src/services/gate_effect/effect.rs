@@ -270,18 +270,24 @@ fn is_comment_boundary(out: &str) -> bool {
         || out.ends_with(|c: char| c.is_whitespace() || matches!(c, ';' | '&' | '|' | '('))
 }
 
+fn step_cmdsub_byte_quoted(iq: u8, b: u8, len: usize, i: &mut usize, inner_q: &mut Option<u8>) {
+    if iq == b'"' && b == b'\\' && *i < len {
+        *i += 1;
+    } else if b == iq {
+        *inner_q = None;
+    }
+}
+
 fn step_cmdsub_byte(bytes: &[u8], i: &mut usize, inner_q: &mut Option<u8>, depth: &mut usize) {
     let b = bytes[*i];
     *i += 1;
     if let Some(iq) = *inner_q {
-        if iq == b'"' && b == b'\\' && *i < bytes.len() {
-            *i += 1;
-        } else if b == iq {
-            *inner_q = None;
-        }
+        step_cmdsub_byte_quoted(iq, b, bytes.len(), i, inner_q);
         return;
     }
-    if b == b'\'' || b == b'"' {
+    if b == b'\\' && *i < bytes.len() {
+        *i += 1;
+    } else if b == b'\'' || b == b'"' {
         *inner_q = Some(b);
     } else if b == b'(' {
         *depth += 1;
@@ -290,13 +296,14 @@ fn step_cmdsub_byte(bytes: &[u8], i: &mut usize, inner_q: &mut Option<u8>, depth
     }
 }
 
-fn skip_nested_cmdsub_bytes(bytes: &[u8], i: &mut usize) {
+fn skip_nested_cmdsub_bytes(bytes: &[u8], i: &mut usize) -> bool {
     *i += 1;
     let mut depth = 1usize;
     let mut inner_q: Option<u8> = None;
     while *i < bytes.len() && depth > 0 {
         step_cmdsub_byte(bytes, i, &mut inner_q, &mut depth);
     }
+    depth == 0
 }
 
 fn skip_quoted_body(bytes: &[u8], i: &mut usize, q: u8, allow_bs: bool) {
@@ -532,16 +539,15 @@ fn is_single_cmdsub(t: &str) -> bool {
     }
     let bytes = t.as_bytes();
     let mut i = 1usize;
-    skip_nested_cmdsub_bytes(bytes, &mut i);
-    i == bytes.len()
+    skip_nested_cmdsub_bytes(bytes, &mut i) && i == bytes.len()
 }
 
-fn quoted_placeholder(inner: &str, quote_char: char) -> String {
+fn quoted_placeholder(inner: &str, quote_char: char, has_real_cmdsub: bool) -> String {
     if quote_char == '\'' {
         return "__QSTR__".to_string();
     }
     let t = inner.trim();
-    if is_single_cmdsub(t) {
+    if has_real_cmdsub && is_single_cmdsub(t) {
         let inner_code = unquoted_code_with_state(&t[2..t.len() - 1], &mut None);
         return format!("$({inner_code})");
     }
@@ -583,7 +589,11 @@ fn step_cmdsub_char(
         step_cmdsub_quoted(iq, c, chars, inner_q, out);
         return true;
     }
-    if c == '\'' || c == '"' {
+    if c == '\\' {
+        if let Some(esc) = chars.next() {
+            out.push(esc);
+        }
+    } else if c == '\'' || c == '"' {
         *inner_q = Some(c);
     } else if c == '(' {
         *depth += 1;
@@ -618,17 +628,19 @@ fn read_quoted_literal(
     open_quote: &mut Option<(char, bool)>,
 ) -> String {
     let mut inner = String::new();
+    let mut has_real_cmdsub = false;
     while let Some(c) = chars.next() {
         if allow_bs && c == '\\' {
             if let Some(esc) = chars.next() {
                 inner.push(esc);
             }
         } else if q == '"' && c == '$' && chars.peek() == Some(&'(') {
+            has_real_cmdsub = true;
             inner.push('$');
             consume_nested_cmdsub(chars, &mut inner);
         } else if c == q {
             *open_quote = None;
-            return quoted_placeholder(&inner, q);
+            return quoted_placeholder(&inner, q, has_real_cmdsub);
         } else {
             inner.push(c);
         }
@@ -770,8 +782,7 @@ fn replace_closed_cmdsubs(prefix: &str) -> String {
         out.push_str(&rest[..pos + 1]);
         let bytes = rest.as_bytes();
         let mut i = pos + 2;
-        skip_nested_cmdsub_bytes(bytes, &mut i);
-        if i <= pos + 3 || bytes.get(i - 1) != Some(&b')') {
+        if !skip_nested_cmdsub_bytes(bytes, &mut i) {
             out.push_str(&rest[pos + 1..]);
             return out;
         }
@@ -816,6 +827,9 @@ fn first_command_head(prefix: &str) -> Option<String> {
 }
 
 fn is_pmat_or_cargo_head(h: &str) -> bool {
+    if h.contains("=(") {
+        return false;
+    }
     if h.starts_with("${PMAT:-")
         || h.starts_with("${PMAT_BIN:-")
         || h.starts_with("${pmat:-")
@@ -890,7 +904,8 @@ fn code_invokes(code: &str, needle: &str) -> bool {
     if !code.contains(needle) {
         return false;
     }
-    split_code_stmts(code)
+    let collapsed = collapse_gha_exprs(code);
+    split_code_stmts(&collapsed)
         .iter()
         .any(|stmt| stmt_head_runs_needle(stmt, needle))
 }

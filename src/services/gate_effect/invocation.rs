@@ -576,6 +576,27 @@ fn parse_make_call(after: &[&str]) -> Option<MakeCall> {
     None
 }
 
+fn step_make_unquoted_char(
+    ch: char,
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    quote: &mut Option<(char, bool)>,
+    out: &mut String,
+) {
+    if ch == '\\' {
+        chars.next();
+        out.push(' ');
+    } else if ch == '$' && chars.peek() == Some(&'\'') {
+        chars.next();
+        *quote = Some(('\'', true));
+        out.push_str("__QSTR__");
+    } else if ch == '\'' || ch == '"' {
+        *quote = Some((ch, ch == '"'));
+        out.push_str("__QSTR__");
+    } else {
+        out.push(ch);
+    }
+}
+
 fn strip_quoted_for_make(code: &str) -> String {
     let mut out = String::with_capacity(code.len());
     let mut quote: Option<(char, bool)> = None;
@@ -586,12 +607,7 @@ fn strip_quoted_for_make(code: &str) -> String {
             step_inside_quote(q, allow_bs, ch, &mut chars, &mut quote, &mut discard);
             continue;
         }
-        if ch == '\'' || ch == '"' {
-            quote = Some((ch, ch == '"'));
-            out.push_str("__QSTR__");
-        } else {
-            out.push(ch);
-        }
+        step_make_unquoted_char(ch, &mut chars, &mut quote, &mut out);
     }
     out
 }
@@ -807,9 +823,19 @@ fn clean_script_tok(t: &str) -> &str {
     t.trim_end_matches(')').trim_matches(['"', '\''])
 }
 
+fn unwrap_cmdsub_script_tok(tok: &str) -> Option<&str> {
+    let (_, rhs) = tok.split_once('=')?;
+    let trimmed = rhs.trim_matches('"');
+    let inner = trimmed.strip_prefix("$(")?.strip_suffix(')')?;
+    inner.contains(".sh").then_some(inner)
+}
+
 fn script_call_in_segment(seg: &str) -> Option<ScriptCall> {
     let owned = quote_aware_words(seg);
     let toks: Vec<&str> = owned.iter().map(String::as_str).collect();
+    if let Some(inner) = toks.iter().find_map(|t| unwrap_cmdsub_script_tok(t)) {
+        return script_call_in_segment(inner);
+    }
     let idx = toks.iter().position(|t| {
         let bare = clean_script_tok(t);
         !bare.starts_with('-')
@@ -872,7 +898,8 @@ fn split_shell_segments_unquoted(code: &str) -> Vec<String> {
 }
 
 fn script_calls(code: &str) -> Vec<ScriptCall> {
-    split_shell_segments_unquoted(code)
+    let collapsed = effect::collapse_gha_exprs(code);
+    split_shell_segments_unquoted(&collapsed)
         .iter()
         .filter_map(|seg| script_call_in_segment(seg))
         .collect()
