@@ -282,12 +282,6 @@ jobs:
           # Every reason below was checked against the tree, not assumed.
           # `files_with_cfg` is `grep -rl 'feature = "F"' src/ --include='*.rs'`.
           EXCLUDED = {
-              # MEASURED DEBT, not a clean bill of health. The previous
-              # revision excluded it as part of a "clippy-red" group of 14
-              # errors. It has NOT been re-measured since `mcp-integration` was
-              # fixed, so the honest state is unknown, not red:
-              'agent-daemon':      'clippy state unremeasured since the mcp-integration fix; lib-test delta unmeasured',
-
               # Deliberate quarantines. `broken-tests` was here too, until #1023
               # made it the cfg flag `pmat_broken_tests`; it is not a feature any
               # more, so an entry for it would be stale and this job would say so.
