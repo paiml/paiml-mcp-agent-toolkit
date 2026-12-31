@@ -58,8 +58,8 @@ required-features = ["mcp-integration"]
 
 [dependencies]
 # Sovereign stack: shared utilities (batuta-common: old name, lib.name still batuta_common)
-aprender-common = { version = "0.83", default-features = false }
-aprender-update = "0.83"
+aprender-common = { version = "0.83.2", default-features = false }
+aprender-update = "0.83.2"
 
 # Async runtime
 # Sprint 46 Phase 4: Removed "io-std", "signal", "process" features (saves 180-280 KB)
@@ -91,7 +91,7 @@ actix-rt = { version = "2.10", optional = true }
 # the aprender library API, and aprender's lib.rs has zero `cfg(feature)` gates, so
 # turning defaults off costs nothing here. Do not re-enable: every other aprender
 # feature also implies `cli`.
-aprender = { version = "0.83", default-features = false }  # Aprender monorepo: ML, stats, text similarity, sovereign stack foundation
+aprender = { version = "0.83.2", default-features = false }  # Aprender monorepo: ML, stats, text similarity, sovereign stack foundation
 
 # High-Performance Compute (SIMD/GPU)
 #
@@ -101,12 +101,12 @@ aprender = { version = "0.83", default-features = false }  # Aprender monorepo: 
 # pmat passes types across those boundaries, and the resulting error reads
 # "expected `X`, found `X`". `dependency_policy_sovereign_stack_is_linked_at_one_version`
 # in `src/dependency_policy_tests.rs` fails if they ever drift apart again.
-aprender-compute = { version = "0.83", optional = true }
+aprender-compute = { version = "0.83.2", optional = true }
 
 # Semantic Search Stack (Pure Rust - Zero API Keys)
 # See: docs/specifications/semantic-search-feature.md
-aprender-graph = { version = "0.83", default-features = false }  # CSR graph, PageRank, Louvain
-aprender-rag = { version = "0.83", optional = true }  # RAG pipeline
+aprender-graph = { version = "0.83.2", default-features = false }  # CSR graph, PageRank, Louvain
+aprender-rag = { version = "0.83.2", optional = true }  # RAG pipeline
 
 # Document indexing (PDF text extraction for `pmat query --docs`)
 
@@ -324,7 +324,7 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "rus
 # presentar-terminal provides: TuiApp, DiffRenderer, BrailleGraph, Meter, Table
 # Benefits: Jidoka verification gates, zero-allocation rendering, 95% coverage
 # presentar-terminal = { version = "0.3.0", path = "../../presentar/crates/presentar-terminal", optional = true }  # Not yet on crates.io
-aprender-present-scene3d = "=0.83.1"
+aprender-present-scene3d = "=0.83.2"
 # crossterm 0.28 matches presentar-terminal's version (ratatui REMOVED)
 # sys-info removed (#2434, Pillar E1): diagnostics now uses sysinfo
 
@@ -338,8 +338,8 @@ wasmparser = { version = "0.264", optional = true }
 # walrus = "0.22" # REMOVED: Unused (0 references in codebase)
 # object = "0.37"  # REMOVED: cargo-machete verified unused
 # ahash = "0.8"  # REMOVED: cargo-machete verified unused
-aprender-contracts = "0.83"
-aprender-contracts-macros = "0.83"
+aprender-contracts = "0.83.2"
+aprender-contracts-macros = "0.83.2"
 
 
 # POSIX bindings. Non-optional on unix because `run_with_timeout`
@@ -363,7 +363,7 @@ aprender-contracts-macros = "0.83"
 libc = "0.2"
 
 [dev-dependencies]
-aprender-test-lib = { version = "0.83", default-features = false, features = ["tui"] }
+aprender-test-lib = { version = "0.83.2", default-features = false, features = ["tui"] }
 rmp-serde = "1.3"  # MessagePack codec for integration tests (replaces bincode after its removal)
 tokio-test = "0.4"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "rustls-native-certs"] }
