@@ -5,7 +5,7 @@
 //! implementing structured logging, metrics collection, and performance monitoring
 //! following the Toyota Way principle of ONE implementation for telemetry.
 
-use crate::services::service_base::{Service, ServiceMetrics};
+use crate::services::service_base::ServiceMetrics;
 use anyhow::Result;
 use dashmap::DashMap;
 use serde::{Deserialize, Serialize};
@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tracing::{debug, error, info, instrument, span, trace, Level};
+use tracing::{debug, error, info, instrument, trace};
 use uuid::Uuid;
 
 // Types: structs, enums, and TelemetryService struct + Default impl

@@ -69,8 +69,6 @@ mod defect_aware_prompts_real_world;
 mod dependency_duplicates_test;
 mod dependency_scorer_tests;
 mod determinism_tests;
-mod docs_enforcement_quality_gate_test;
-mod docs_enforcement_unit_test;
 mod documentation_examples;
 mod documentation_scorer_tests;
 #[cfg(feature = "cli-integration")]
@@ -92,7 +90,6 @@ mod issue_053_mcp_tool_placeholders;
 mod issue_67_integration_test;
 mod manifest_guard_tests;
 mod mcp_agent_context_tools_test;
-mod mcp_docs_enforcement;
 mod mcp_documentation_sync;
 #[cfg(feature = "mcp-integration")]
 mod mcp_semantic_integration;

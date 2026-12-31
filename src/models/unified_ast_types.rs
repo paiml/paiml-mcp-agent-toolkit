@@ -14,9 +14,6 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use uuid::Uuid;
 
-/// Unique identifier for AST nodes
-pub type NodeKey = u32;
-
 /// Type alias for proof mappings
 pub type ProofMap = HashMap<Location, Vec<ProofAnnotation>>;
 

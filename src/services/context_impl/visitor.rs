@@ -395,23 +395,6 @@ pub async fn analyze_project(
     analyze_project_with_cache(root_path, toolchain, None).await
 }
 
-/// Optimized project analysis for dead code detection - focuses only on source files
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn analyze_project_for_dead_code(
-    root_path: &Path,
-    toolchain: &str,
-) -> Result<ProjectContext, TemplateError> {
-    let gitignore = build_gitignore(root_path)?;
-    let files = scan_rust_files_only(root_path, toolchain, None, &gitignore).await;
-    let summary = build_project_summary(&files, root_path, toolchain).await;
-
-    Ok(ProjectContext {
-        project_type: toolchain.to_string(),
-        files,
-        summary,
-    })
-}
-
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub async fn analyze_project_with_cache(
     root_path: &Path,

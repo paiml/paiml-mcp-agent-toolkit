@@ -8,9 +8,7 @@
 //! # Service Architecture (Per SPECIFICATION.md Section 2)
 //!
 //! Services now implement a unified `Service` trait for consistency and composability.
-//! - **`service_base`**: Core Service trait
-//! - **`analysis_service`**: Unified analysis service
-//! - **`quality_gate_service`**: Quality enforcement service
+//! - **`service_base`**: Core service metrics
 //!
 //! # Service Categories
 //!
@@ -49,7 +47,6 @@
 //! ```
 
 // Service architecture (SPECIFICATION.md Section 2)
-pub mod analysis_service;
 pub mod asset_validator; // R-10: Non-code asset layout validation service
 pub mod ast; // Toyota Way: Unified AST module (consolidates 25+ AST files)
 pub mod closing_keywords; // PMAT-900001: find and neutralise GitHub closing keywords (one predicate, Rust + shell)
@@ -70,7 +67,6 @@ pub mod memory_manager;
 pub mod metric_trends;
 pub mod modularity_violations; // Phase 3: O(1) Quality Gates trend analysis
 pub mod perfection_score; // master-plan-pmat-work-system.md: 200-point unified quality score
-pub mod quality_gate_service;
 pub mod service_base;
 
 pub mod accurate_complexity_analyzer;
@@ -110,10 +106,6 @@ pub mod dag_builder;
 pub mod dag_call_edges;
 pub mod dag_complexity;
 pub mod dag_pipeline;
-pub mod dead_code_analyzer;
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod dead_code_analyzer_tests;
 pub(crate) mod dead_code_baseline;
 pub mod dead_code_multi_language; // BUG-004: Multi-language dead code analysis
 #[cfg_attr(coverage_nightly, coverage(off))]

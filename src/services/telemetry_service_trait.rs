@@ -1,24 +1,3 @@
-#[async_trait::async_trait]
-impl Service for TelemetryService {
-    type Input = TelemetryInput;
-    type Output = TelemetryOutput;
-    type Error = anyhow::Error;
-
-    #[instrument(skip(self, input))]
-    async fn process(&self, input: Self::Input) -> Result<Self::Output, Self::Error> {
-        span!(Level::INFO, "telemetry_process", service = %input.service_name)
-            .in_scope(|| async { self.record_operation(input).await })
-            .await
-    }
-
-    fn metrics(&self) -> ServiceMetrics {
-        self.system_metrics
-            .read()
-            .map(|m| m.clone())
-            .unwrap_or_default()
-    }
-}
-
 // Global telemetry service instance (singleton pattern)
 static TELEMETRY: std::sync::LazyLock<Arc<TelemetryService>> =
     std::sync::LazyLock::new(|| Arc::new(TelemetryService::new()));

@@ -45,34 +45,6 @@ use super::check_mono_spec::{
 };
 use super::types::*;
 
-/// Check project compliance with current PMAT version.
-///
-/// Read-only by construction: nothing on this path writes into the project
-/// being audited. It used to end with `update_last_check_timestamp`, which
-/// CREATED `.pmat/project.toml` (and the `.pmat/` directory) in a tree that had
-/// neither — so the audit manufactured the pin it reported one run later
-/// (#939). Recording a project's pinned version is `pmat comply init`'s job.
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub(crate) async fn handle_check(
-    project_path: &Path,
-    strict: bool,
-    failures_only: bool,
-    format: ComplyOutputFormat,
-    selected: &[String],
-    github_snapshot: Option<&Path>,
-) -> Result<()> {
-    handle_check_with_options(
-        project_path,
-        strict,
-        failures_only,
-        format,
-        selected,
-        github_snapshot,
-        false,
-    )
-    .await
-}
-
 fn effective_selected_checks(selected: &[String], verify_lean: bool) -> Vec<String> {
     if !verify_lean || selected.is_empty() {
         return selected.to_vec();

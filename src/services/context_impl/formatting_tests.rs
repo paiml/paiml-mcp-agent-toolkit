@@ -93,15 +93,6 @@ fn private_fn() {}
         let derives = RustVisitor::get_derives(&[]);
         assert!(derives.is_empty());
     }
-
-    #[tokio::test]
-    async fn test_analyze_project_for_dead_code() {
-        // Test with current directory
-        let result = analyze_project_for_dead_code(Path::new("."), "rust").await;
-        // May or may not succeed depending on cwd, but shouldn't panic
-        let _ = result;
-    }
-
 }
 
 #[cfg(test)]
