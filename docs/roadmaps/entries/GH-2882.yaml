@@ -2,7 +2,7 @@
   github_issue: 2882
   item_type: task
   title: "tests-dont-write: the nightly check that the test suite leaves the repository unchanged is red"
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-30T22:02:22.467697879+00:00"
