@@ -9312,8 +9312,8 @@ roadmap:
   updated: "2026-12-31T10:05:00Z"
   spec: null
   acceptance_criteria:
-  - "All aprender* dependencies in Cargo.toml and Cargo.lock resolve to 0.83.2"
-  - "cargo check --all-targets and clippy pass cleanly"
+  - All aprender* dependencies in Cargo.toml and Cargo.lock resolve to 0.83.2
+  - cargo check --all-targets and clippy pass cleanly
   phases: []
   subtasks: []
   estimated_effort: null
