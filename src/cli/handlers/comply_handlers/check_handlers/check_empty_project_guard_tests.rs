@@ -31,8 +31,8 @@ mod comply_check_empty_project_guard_tests {
             None,
             false,
         )
-            .await
-            .expect_err("an empty directory must not be reported as COMPLIANT");
+        .await
+        .expect_err("an empty directory must not be reported as COMPLIANT");
 
         let msg = format!("{err:#}");
         assert!(

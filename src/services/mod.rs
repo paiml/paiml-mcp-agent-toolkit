@@ -7,7 +7,6 @@
 //!
 //! # Service Architecture (Per SPECIFICATION.md Section 2)
 //!
-//! Services now implement a unified `Service` trait for consistency and composability.
 //! - **`service_base`**: Core service metrics
 //!
 //! # Service Categories

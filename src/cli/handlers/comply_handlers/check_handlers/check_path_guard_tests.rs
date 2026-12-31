@@ -28,8 +28,8 @@ mod comply_check_path_guard_tests {
             None,
             false,
         )
-            .await
-            .expect_err("a missing project path must not produce a compliance report");
+        .await
+        .expect_err("a missing project path must not produce a compliance report");
         let msg = format!("{err:#}");
         assert!(
             msg.contains("Path not found"),
