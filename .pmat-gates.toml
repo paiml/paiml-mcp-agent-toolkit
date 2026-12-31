@@ -164,7 +164,8 @@ exclude = [
 # 2026-12-29, LOWERED 1192 -> 1095 (GH-2779). pmat's own copies are merged, and the long functions beside them are split; measured on the branch; banked with zero slack.
 # 2026-12-29, LOWERED 1095 -> 1092 (GH-2470). Five long functions in files the jiff change touched are split; measured on the branch; banked with zero slack.
 # 2026-12-29, LOWERED 1092 -> 1087 (GH-2846). Removing the stubbed src/agent/ module and agent_handlers eliminated 5 below-A definitions; measured by CI CB-200 ratchet; banked with zero slack.
-baseline = 1087
+# 2026-12-31, LOWERED 1087 -> 1078 (GH-2886). Removing dead service/analyzer modules and relocating docs_enforcement to tests/modules/ eliminated 9 below-A definitions; measured by CI CB-200 ratchet; banked with zero slack.
+baseline = 1078
 
 [entropy]
 # Entropy analysis configuration (#227)

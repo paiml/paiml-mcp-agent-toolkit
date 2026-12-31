@@ -72,20 +72,18 @@ static LAZY_WORDS: &[&str] = &["parameter", "value", "input", "output", "option"
 ///
 /// ## Examples
 ///
-/// ```rust
-/// use pmat::docs_enforcement::generic_detector::is_generic_description;
-///
+/// ```text
 /// // Generic
-/// assert!(is_generic_description("The name parameter"));
-/// assert!(is_generic_description("Project name"));
-/// assert!(is_generic_description("Name"));
+/// is_generic_description("The name parameter") == true
+/// is_generic_description("Project name") == true
+/// is_generic_description("Name") == true
 ///
 /// // Specific
-/// assert!(!is_generic_description("Agent name (lowercase, alphanumeric)"));
-/// assert!(!is_generic_description("Quality level: standard, high, extreme"));
+/// is_generic_description("Agent name (lowercase, alphanumeric)") == false
+/// is_generic_description("Quality level: standard, high, extreme") == false
 /// ```
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn is_generic_description(desc: &str) -> bool {
+pub(crate) fn is_generic_description(desc: &str) -> bool {
     // Empty is generic
     if desc.is_empty() {
         return true;

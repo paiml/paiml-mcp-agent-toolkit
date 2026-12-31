@@ -15,8 +15,8 @@
 //! 4. Schema accuracy
 //! 5. Required vs optional clarity
 
-use pmat::docs_enforcement::generic_detector::is_generic_description;
-use pmat::docs_enforcement::mcp_checker::{load_mcp_tool_definitions, McpToolDefinition};
+use super::docs_enforcement::generic_detector::is_generic_description;
+use super::docs_enforcement::mcp_checker::{load_mcp_tool_definitions, McpToolDefinition};
 
 // ============================================================================
 // Category 1: Tool Description Completeness

@@ -1,11 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
-//! Base service architecture per SPECIFICATION.md Section 2
-//!
-//! This module provides the foundational Service trait
-//! for unified service architecture across PMAT.
+//! Base service metrics per SPECIFICATION.md Section 2
 
-use anyhow::Result;
-use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
 /// Service metrics for monitoring and performance tracking
@@ -37,27 +33,6 @@ impl ServiceMetrics {
     }
 }
 
-/// Core service trait - all services implement this
-#[async_trait::async_trait]
-pub trait Service: Send + Sync {
-    type Input: Serialize + DeserializeOwned + Send + Sync;
-    type Output: Serialize + DeserializeOwned + Send + Sync;
-    type Error: Into<anyhow::Error> + Send + Sync;
-
-    /// Process the input and return output
-    async fn process(&self, input: Self::Input) -> Result<Self::Output, Self::Error>;
-
-    /// Get service metrics
-    fn metrics(&self) -> ServiceMetrics {
-        ServiceMetrics::default()
-    }
-
-    /// Get service name for logging and monitoring
-    fn name(&self) -> &str {
-        std::any::type_name::<Self>()
-    }
-}
-
 #[cfg(test)]
 impl ServiceMetrics {
     #[must_use]
@@ -75,31 +50,6 @@ impl ServiceMetrics {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[derive(Debug, Serialize, Deserialize)]
-    struct TestInput {
-        value: i32,
-    }
-
-    #[derive(Debug, Serialize, Deserialize)]
-    struct TestOutput {
-        result: i32,
-    }
-
-    struct TestService;
-
-    #[async_trait::async_trait]
-    impl Service for TestService {
-        type Input = TestInput;
-        type Output = TestOutput;
-        type Error = anyhow::Error;
-
-        async fn process(&self, input: Self::Input) -> Result<Self::Output, Self::Error> {
-            Ok(TestOutput {
-                result: input.value * 2,
-            })
-        }
-    }
 
     #[test]
     fn test_service_metrics() {
@@ -204,29 +154,5 @@ mod tests {
         metrics.record_request(Duration::from_millis(200), true);
         // Average should be 150
         assert_eq!(metrics.average_duration_ms, 150);
-    }
-
-    // ============ Service Trait Default Tests ============
-
-    #[tokio::test]
-    async fn test_service_metrics_from_trait() {
-        let service = TestService;
-        let metrics = service.metrics();
-        assert_eq!(metrics.request_count, 0);
-    }
-
-    #[tokio::test]
-    async fn test_service_name() {
-        let service = TestService;
-        let name = service.name();
-        assert!(!name.is_empty());
-    }
-
-    #[tokio::test]
-    async fn test_service_process() {
-        let service = TestService;
-        let input = TestInput { value: 21 };
-        let output = service.process(input).await.unwrap();
-        assert_eq!(output.result, 42);
     }
 }

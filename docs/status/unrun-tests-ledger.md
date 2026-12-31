@@ -217,7 +217,7 @@ crate::services::tdg_calculator::tests::simd_equivalence_tests::simd_variance_ma
 
 ## Residual — what this walk could not reach
 
-68 `#[ignore]`d test(s) are compiled by some leg and executed by none.
+66 `#[ignore]`d test(s) are compiled by some leg and executed by none.
 `cargo test` prints its own "N ignored" line, so they are declared, not
 hidden, and are not ledgered here.
 

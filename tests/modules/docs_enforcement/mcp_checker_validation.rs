@@ -9,7 +9,7 @@
 /// - Parameter types specified
 /// - Required parameters marked
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn validate_mcp_documentation(tool: &McpToolDefinition) -> Result<McpDocumentationReport> {
+pub(crate) fn validate_mcp_documentation(tool: &McpToolDefinition) -> Result<McpDocumentationReport> {
     let mut report = McpDocumentationReport {
         tool_name: tool.name.clone(),
         has_description: !tool.description.is_empty(),
