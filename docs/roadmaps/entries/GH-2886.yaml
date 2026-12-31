@@ -2,7 +2,7 @@
   github_issue: 2886
   item_type: task
   title: "chore(dead-code): clean up 74 advisory CB-304 dead items exposed by #2873/#2876"
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-30T22:02:22.467697879+00:00"

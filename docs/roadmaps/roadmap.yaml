@@ -9301,3 +9301,22 @@ roadmap:
   - p0
   - hotfix
   notes: "FS-2026-PMAT done: deadline #2161, index reuse #2164, mem caps #2170"
+- id: GH-2896
+  github_issue: 2896
+  item_type: task
+  title: "deps: bump aprender family to 0.83.2"
+  status: inprogress
+  priority: medium
+  assigned_to: null
+  created: "2026-12-31T10:05:00Z"
+  updated: "2026-12-31T10:05:00Z"
+  spec: null
+  acceptance_criteria:
+  - All aprender* dependencies in Cargo.toml and Cargo.lock resolve to 0.83.2
+  - cargo check --all-targets and clippy pass cleanly
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - dependencies
+  notes: null
