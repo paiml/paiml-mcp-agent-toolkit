@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.78.0] - 2026-12-31
+
+This release introduces in-process W3C SHACL 1.0 compliance validation (`CB-2200`–`CB-2203`) with ontology parity and in-process `CB-1200`/SARIF migration, updates the `aprender` workspace dependencies to `0.83.2`, removes 74 unused `CB-304` dead-code items, and tightens quality ratchets.
+
+### Added
+
+- **In-process W3C SHACL 1.0 compliance validation (`#2885`, `#2888`, `#2889`, `#2890`).** Adds the DX-3 static safety seam (`CB-2200`), bounded SHACL validation (`CB-2201`, `CB-2202`), ontology parity (`CB-2203`), and migrates `CB-1200`/SARIF compliance validation in-process with read-only validation and partial-vacuity guards.
+
+### Changed
+
+- **Updated `aprender` workspace dependencies to `0.83.2` (`#2897`).** Bumps all 18 `aprender` family packages across workspace manifests and `Cargo.lock` with single-version resolution.
+
+### Fixed
+
+- **Removed 74 unused `CB-304` dead-code items (`#2894`).** Tightens the TDG baseline from 1087 to 1078 while preserving MCP doc-enforcement tests.
+- **Lowered `.pmat-ratchet.toml` `unwrap_calls_src_total` ratchet to 9627 (`#2898`).**
+- **Guarded empty `EXECUTED` count in nightly `tests-dont-write` read-only suite (`#2892`).**
+
 ## [3.77.0] - 2026-12-30
 
 This release adds syntax-tree dead-code analysis across 9 languages (including Lean 4), whole-function duplicate detection enforced by CB-304/CB-306, first-class Lean 4 compliance checks (CB-1050 to CB-1059) with `--verify-lean`, an honest `comply ledger` that no longer credits `--self-test` script hops, and removes the stubbed `pmat agent` daemon CLI.
