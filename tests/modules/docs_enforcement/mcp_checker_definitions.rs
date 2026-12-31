@@ -8,8 +8,8 @@
 /// (GH-1230). It used to be a hand-written list of four tools, one of which
 /// (`scaffold_agent`) never existed on the MCP surface.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn load_mcp_tool_definitions() -> Result<Vec<McpToolDefinition>> {
-    use crate::mcp_pmcp::tool_manifest::{live_tool_infos, LIVE_MCP_TOOLS};
+pub(crate) fn load_mcp_tool_definitions() -> Result<Vec<McpToolDefinition>> {
+    use pmat::mcp_pmcp::tool_manifest::{live_tool_infos, LIVE_MCP_TOOLS};
 
     let infos = live_tool_infos();
     anyhow::ensure!(

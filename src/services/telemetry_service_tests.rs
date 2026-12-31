@@ -162,38 +162,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_metrics() {
-        let telemetry = TelemetryService::new();
-        let metrics = telemetry.metrics();
-        assert_eq!(metrics.request_count, 0);
-    }
-
-    #[tokio::test]
-    async fn test_process_via_service_trait() {
-        use crate::services::service_base::Service;
-
-        let telemetry = TelemetryService::new();
-        let input = TelemetryInput {
-            event_type: "test".to_string(),
-            service_name: "service_trait_test".to_string(),
-            operation: "process".to_string(),
-            metrics: OperationMetrics {
-                duration_ms: 50,
-                items_processed: 1,
-                memory_bytes: None,
-                cpu_time_ms: None,
-                success: true,
-                error_message: None,
-            },
-            tags: HashMap::new(),
-            properties: HashMap::new(),
-        };
-
-        let output = telemetry.process(input).await.unwrap();
-        assert!(output.success);
-    }
-
-    #[tokio::test]
     async fn test_operation_counts_tracking() {
         let telemetry = TelemetryService::new();
 

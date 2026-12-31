@@ -69,7 +69,7 @@ mod defect_aware_prompts_real_world;
 mod dependency_duplicates_test;
 mod dependency_scorer_tests;
 mod determinism_tests;
-mod docs_enforcement_quality_gate_test;
+mod docs_enforcement;
 mod docs_enforcement_unit_test;
 mod documentation_examples;
 mod documentation_scorer_tests;

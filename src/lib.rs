@@ -134,8 +134,6 @@ pub mod self_update;
 #[cfg(all(feature = "standard-deps", feature = "demo"))]
 pub mod demo;
 #[cfg(feature = "standard-deps")]
-pub mod docs_enforcement; // Documentation quality enforcement (TICKET-PMAT-7001)
-#[cfg(feature = "standard-deps")]
 pub mod entropy; // Actionable entropy analysis
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(feature = "standard-deps")]

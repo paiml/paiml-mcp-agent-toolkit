@@ -75,7 +75,7 @@ mod tests {
     fn test_load_mcp_tool_definitions_match_live_inventory() {
         let tools = load_mcp_tool_definitions().unwrap();
         let loaded: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
-        let live: Vec<&str> = crate::mcp_pmcp::tool_manifest::LIVE_MCP_TOOLS
+        let live: Vec<&str> = pmat::mcp_pmcp::tool_manifest::LIVE_MCP_TOOLS
             .iter()
             .map(|&(n, _)| n)
             .collect();
