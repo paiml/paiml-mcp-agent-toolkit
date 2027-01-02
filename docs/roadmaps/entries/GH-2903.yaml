@@ -1,0 +1,17 @@
+- id: GH-2903
+  github_issue: 2903
+  item_type: task
+  title: "CB-1700 fails in GitHub Actions: the job token cannot read branch protection"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2027-01-02T03:15:20.253739682+00:00"
+  updated: "2027-01-02T03:15:20.253739682+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.79.0 — Next Minor
