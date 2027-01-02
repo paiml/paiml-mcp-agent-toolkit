@@ -6,7 +6,7 @@
   priority: medium
   assigned_to: null
   created: "2026-09-10T18:18:21.932438877+00:00"
-  updated: "2026-12-30T10:07:04.135045610+00:00"
+  updated: "2027-01-02T03:15:20.253739682+00:00"
   spec: null
   acceptance_criteria: []
   phases: []
@@ -14,4 +14,4 @@
   estimated_effort: null
   labels: []
   notes: null
-  release: v3.78.0 — Next Minor
+  release: v3.79.0 — Next Minor
